@@ -1504,7 +1504,10 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 	case !hasCode:
 		// A discovered device's commissioning is bounded at 600 s, the
 		// contract's maximum: go-fabric bounds it by ctx and the device's
-		// own budgets only. A code's ctx is not: go-fabric's Pair bounds
+		// own budgets only, and by ctx only until CommissioningComplete is
+		// started; from there each exchange's response timeout bounds it
+		// (controller/commissioner/commissioner.go:339-347 at v0.30.0).
+		// A code's ctx is not: go-fabric's Pair bounds
 		// its search for the device at one minute only while ctx has no
 		// deadline; its commissioning gets the 600 s as
 		// PairOptions.CommissionTimeout below (decision 71, UR-P4-bound-02;

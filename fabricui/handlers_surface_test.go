@@ -43,8 +43,9 @@ func TestSurface_UnencodableReport_Returns500(t *testing.T) {
 func TestSubscribe_SurfaceChangedFromTheObserver(t *testing.T) {
 	n := sampleNode()
 	assemble := func(context.Context) error {
-		// The node reports the change on the assembly's goroutine, after
-		// it recorded it (go-fabric node/observers.go:75-84).
+		// The node reports the change after it recorded it, once the
+		// assembly's locks are released (go-fabric node/observers.go:99-118
+		// at v0.30.0).
 		n.notify(func(o node.Observers) { o.OnSurfaceChanged(surface.SurfaceChange{Endpoint: "lamp-1", At: testNow}) })
 		return nil
 	}

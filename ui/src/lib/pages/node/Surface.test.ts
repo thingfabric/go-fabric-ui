@@ -25,8 +25,8 @@ describe("Surface", () => {
     expect(head).toHaveTextContent('node.status.surface_level:{"level":"1.5.1","origin":"node.status.level_origin_explicit"}');
     expect(head).toHaveTextContent('node.status.surface_profiles:{"profiles":"apple-home, home-assistant"}');
     expect(head).toHaveTextContent("node.surface.assembled");
-    const digest = within(head).getByText('node.surface.policies:{"digest":"4865d61a5fc2"}');
-    expect(digest).toHaveAttribute("title", "4865d61a5fc2857785b6cd1f65dc06c3343840275b4ff4fdc49e9521fad2d342");
+    const digest = within(head).getByText('node.surface.policies:{"digest":"7e98237232a2"}');
+    expect(digest).toHaveAttribute("title", "7e98237232a2d60e1557fc4c574ff6b0653986bc37cccafc3aff19f13c60a4fa");
   });
 
   it("renders the two endpoints with device type and cluster names joined from the endpoints route", async () => {

@@ -1360,7 +1360,7 @@ func TestCommissionDiscovered_ACommissionedNodeAgainIsNoSuccess(t *testing.T) {
 // commissioning answers 500 and the stream's progress fails with the
 // plain "failed", not invalid_argument (UR-P4-err-404; go-fabric's
 // ErrConfiguration for a closed controller, controller/controller.go:
-// 1323-1326 at v0.28.0).
+// 1324-1327 at v0.30.0).
 func TestEndToEnd_ClosedControllerCommissionIs500(t *testing.T) {
 	s := newCtrlSite(t)
 	progress := s.controllerStream(fabricui.EventCommissioningProgress)

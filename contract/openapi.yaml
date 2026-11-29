@@ -2409,7 +2409,7 @@ components:
             level: { type: string, description: "The specification level the surface is composed at (go-fabric surface.Report.Level), e.g. \"1.6.1\"." }
             level_origin: { type: string, description: "\"explicit\", \"profile <name>[, <name>…]\" or \"pin\" (surface.Report.LevelOrigin)." }
             profiles: { type: array, items: { type: string }, description: "The selected controller profiles, sorted." }
-            extensions: { type: array, items: { type: string }, description: "The enabled ahead-of-matter.js register IDs, sorted." }
+            extensions: { type: array, items: { type: string }, description: "The enabled ahead-of-matter.js register IDs without the retired ones, sorted." }
             assembled: { type: boolean, description: "The report reads the assembled topology (after the first assembly)." }
             withheld_count: { type: integer, description: "Elements the level policy withheld an endpoint for." }
             warning_count: { type: integer, description: "Warn decisions: elements a policy keeps and flags (surface.Warn)." }
@@ -3009,7 +3009,7 @@ components:
           description: Every decision of the policy chain, in its order.
           items: { $ref: "#/components/schemas/SurfaceDecision" }
         effective: { $ref: "#/components/schemas/SurfaceEffective" }
-        extensions: { type: array, items: { type: string }, description: 'The enabled ahead-of-matter.js register IDs, sorted.' }
+        extensions: { type: array, items: { type: string }, description: 'The enabled ahead-of-matter.js register IDs without the retired ones, sorted.' }
         level: { type: string, description: 'The specification level the surface is composed at.' }
         level_origin: { type: string, description: '"explicit", "profile <name>[, <name>…]" or "pin".' }
         policies: { type: string, description: 'The digest of the policies, 64 hex digits.' }
@@ -3727,7 +3727,7 @@ components:
           type: integer
           minimum: 1
           maximum: 600
-          description: "The whole commissioning's bound, a device search included. Absent (0.11.0): a `discovered` device's commissioning is bounded at 600 s; a `code` keeps go-fabric's one-minute bound on the search for the device, and the commissioning of a found device is bounded at 600 s after it (0.12.0; before, it had no bound of this route's)."
+          description: "The whole commissioning's bound, a device search included. Absent (0.11.0): a `discovered` device's commissioning is bounded at 600 s; a `code` keeps go-fabric's one-minute bound on the search for the device, and the commissioning of a found device is bounded at 600 s after it (0.12.0; before, it had no bound of this route's). None of these bounds ends a commissioning once CommissioningComplete is started (go-fabric v0.29.0 on: from there each exchange's response timeout bounds it)."
 
         terms_and_conditions: { $ref: "#/components/schemas/TermsAcknowledgement" }
         commissioning_id: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "The client's id for this commissioning, echoed as `commissioning_id` on its `commissioning_progress` events (0.10.0); absent: the server draws one." }

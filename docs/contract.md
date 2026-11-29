@@ -260,13 +260,16 @@ Details the fixtures pin:
   goroutine. `surface_changed` is go-fabric's
   `Observers.OnSurfaceChanged`: one event per endpoint whose served surface
   an assembly changed, after the node recorded the change in
-  `Surface().Changed` and on the assembly's goroutine; `endpoints` names
+  `Surface().Changed` and after the assembly's locks are released —
+  usually before the call that assembled returns, not always (go-fabric
+  v0.30.0); `endpoints` names
   that endpoint's key (`""` for the root endpoint). It arrives for a
   reassembly this handler runs (`POST /node/maintenance/reassemble`,
   `PUT /node/exposure`) and for one the host runs on its own; the routes
   publish `endpoints_changed` alone, and only after `reassemble` returned
   nil; a host that rebuilds on its own publishes it through
-  `Options.Events`. The node page clears its "not in effect" notice on
+  `Options.Events`. A `surface_changed` may therefore reach the stream
+  after the route's `endpoints_changed`. The node page clears its "not in effect" notice on
   `endpoints_changed` only, never on `surface_changed` (0.16.0). The session events are go-fabric's
   `Observers.OnSessionOpened`, `OnSessionClosed` and
   `OnSubscriptionsChanged`: CASE sessions only (a commissioning's PASE
@@ -968,7 +971,12 @@ Details the fixtures pin:
   code keeps go-fabric's one-minute bound on the search for the device,
   and the commissioning of a found device is bounded at 600 s after it
   (0.12.0, go-fabric's `PairOptions.CommissionTimeout`; before, this route
-  set no bound there).
+  set no bound there). None of these bounds ends a commissioning once
+  CommissioningComplete is started: go-fabric (v0.29.0 on) lets a context
+  end a commissioning only until CommissioningComplete is started; from
+  there each exchange's response timeout bounds it
+  (`controller/commissioner/commissioner.go:339-347`,
+  `controller/controller.go:1143-1146` at v0.30.0).
   `terms_and_conditions` `{version, acknowledgements}` (0.7.0, each
   0–65535, else 400) is the Terms and Conditions acknowledgement the
   commissioning sends with SetTCAcknowledgements, chip-tool's
