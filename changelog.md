@@ -5,6 +5,43 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.16.1] - 2026-11-29
+
+go-fabric v0.30.0 and the other dependencies brought up to date. No
+route, field or status change; contract stays 0.16.0 (two descriptions
+reworded, below).
+
+### Hosts
+
+- **go-fabric v0.30.0** is the minimum a host builds with. Its own
+  changes across v0.29.0 and v0.30.0 (a cancelled commissioning returns
+  the cancel's reason and no longer ends once CommissioningComplete is
+  started, `OnSurfaceChanged` runs after the assembly's locks are
+  released, `BD-chip-Thermostat-Schedules` retired) are the host's when
+  it lifts its own pin to meet this one; see go-fabric's changelog
+  (0.29.0, 0.30.0).
+
+### Changed
+
+- go-fabric `v0.28.0` → `v0.30.0`; no source change. `go mod tidy` lifts
+  `golang.org/x/net` `v0.63.0`, `golang.org/x/sys` `v0.50.0`,
+  `modernc.org/libc` `v1.80.1`, `modernc.org/sqlite` `v1.63.0`.
+- `timeout_seconds` (`docs/contract.md`, the contract's description):
+  none of the commissioning's bounds ends it once CommissioningComplete
+  is started (go-fabric v0.29.0 on).
+- `surface_changed` (`docs/contract.md`): go-fabric delivers it after
+  the assembly's locks are released, usually but not always before the
+  call that assembled returns, so it may reach the stream after the
+  route's `endpoints_changed`.
+- The fixtures' surface report enables
+  `BD-chip-TimeSynchronization-Features` in place of the retired
+  `BD-chip-Thermostat-Schedules`; six fixtures re-recorded (`extensions`,
+  and `node-surface.200`'s `policies` digest).
+- npm, bundled: `@lucide/svelte` `1.82.0` → `1.83.0`;
+  `THIRD-PARTY-NOTICES.md` follows; the bundle `fabricui/dist` is rebuilt.
+- Pinned tools: golangci-lint `v2.14.0` → `v2.15.0`, govulncheck
+  `v1.8.0` → `v1.10.0` (`Makefile`, CI).
+
 ## [0.16.0] - 2026-11-27
 
 Contract 0.16.0, additive: `POST /controller/nodes/{id}/ping` declares 409
