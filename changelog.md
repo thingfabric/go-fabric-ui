@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.16.1] - 2026-11-29
 
 go-fabric v0.30.0 and the other dependencies brought up to date. No
-route, field or status change; contract stays 0.16.0 (two descriptions
+route, field or status change; contract stays 0.16.0 (three descriptions
 reworded, below).
 
 ### Hosts
@@ -33,6 +33,8 @@ reworded, below).
   the assembly's locks are released, usually but not always before the
   call that assembled returns, so it may reach the stream after the
   route's `endpoints_changed`.
+- `extensions` (the contract's two descriptions): the enabled register
+  IDs without the retired ones, as go-fabric reports them.
 - The fixtures' surface report enables
   `BD-chip-TimeSynchronization-Features` in place of the retired
   `BD-chip-Thermostat-Schedules`; six fixtures re-recorded (`extensions`,
