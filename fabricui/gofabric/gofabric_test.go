@@ -202,8 +202,8 @@ func TestCommissionError_ConfigurationIsTheHosts(t *testing.T) {
 }
 
 // A closed controller answers every commissioning path with go-fabric's
-// ErrConfiguration (controller/controller.go:1323-1326 and
-// controller/code.go:131-134 at v0.28.0), which reaches the handler
+// ErrConfiguration (controller/controller.go:1324-1327 and
+// controller/code.go:131-134 at v0.30.0), which reaches the handler
 // without a port kind: the code path, the discovered path with a cached
 // device and its re-discovery branch (UR-P4-err-404).
 func TestSource_ClosedControllerIsNoRequestFault(t *testing.T) {

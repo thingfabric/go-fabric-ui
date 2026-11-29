@@ -37,7 +37,7 @@
         "changed_count": 1,
         "extensions": [
           "BD-chip-Thermostat-Events",
-          "BD-chip-Thermostat-Schedules"
+          "BD-chip-TimeSynchronization-Features"
         ],
         "level": "1.5.1",
         "level_origin": "explicit",

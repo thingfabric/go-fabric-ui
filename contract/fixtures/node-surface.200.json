@@ -203,11 +203,11 @@
       },
       "extensions": [
         "BD-chip-Thermostat-Events",
-        "BD-chip-Thermostat-Schedules"
+        "BD-chip-TimeSynchronization-Features"
       ],
       "level": "1.5.1",
       "level_origin": "explicit",
-      "policies": "4865d61a5fc2857785b6cd1f65dc06c3343840275b4ff4fdc49e9521fad2d342",
+      "policies": "7e98237232a2d60e1557fc4c574ff6b0653986bc37cccafc3aff19f13c60a4fa",
       "profiles": [
         "apple-home",
         "home-assistant"

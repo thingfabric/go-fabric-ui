@@ -276,7 +276,8 @@ func (e *Events) Publish(ev Event) {
 // cluster_event runs on the goroutine of the cluster server that emitted
 // the event (observers.go:121-122, :291-292); push must not block. A surface change is
 // surface_changed, whichever assembly made it — a route's reassembly or
-// one the host runs on its own (go-fabric node/observers.go:75-84).
+// one the host runs on its own (go-fabric node/observers.go:99-118 at
+// v0.30.0).
 //
 // The handler registers it with node.Observe for each open stream, and the
 // transitions reach those streams alone, never [Events]. A host that

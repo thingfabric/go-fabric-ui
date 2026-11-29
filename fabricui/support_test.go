@@ -626,7 +626,7 @@ func sampleSurface() surface.Report {
 	r := surface.Policies{
 		Level:      "1.5.1",
 		Profiles:   []string{"home-assistant", "apple-home"},
-		Extensions: surface.NewExtensions("BD-chip-Thermostat-Schedules", "BD-chip-Thermostat-Events"),
+		Extensions: surface.NewExtensions("BD-chip-TimeSynchronization-Features", "BD-chip-Thermostat-Events"),
 	}.Report()
 	r.Assembled = true
 	r.Effective = surface.Surface{Root: surface.Endpoint{

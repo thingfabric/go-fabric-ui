@@ -24,7 +24,7 @@ import (
 // (UR-P4-test-403). A product's check fails only where
 // Images.DownloadUpdate fails, and the manager goes on with the next
 // product (controller/softwareupdate/manager.go:1980-1981 and
-// :1907-1911 at v0.28.0); offline — NewImages without a ledger — it
+// :1907-1911 at v0.30.0); offline — NewImages without a ledger — it
 // fails when no valid image is stored (images.go:1105-1106). Which stored
 // image does that for one product alone was not read; this test
 // establishes it: two commissioned nodes of two products, a newer local
@@ -46,7 +46,7 @@ func TestEndToEnd_UpdateCheckFailsOneProduct(t *testing.T) {
 	s := newCtrlSiteWith(t, ctrlSiteOptions{
 		// The images are local ones: the manager asks the store for
 		// production images only without AllowTestImages
-		// (manager.go:1972-1975 at v0.28.0), and production
+		// (manager.go:1972-1975 at v0.30.0), and production
 		// drops stored local images (images.go:842-845).
 		ota:       &controller.OTAConfig{Images: images, AllowTestImages: true},
 		configure: product(0x8101),

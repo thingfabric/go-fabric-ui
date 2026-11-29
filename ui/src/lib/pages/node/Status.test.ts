@@ -111,7 +111,7 @@ describe("Status", () => {
       "node.status.surface",
       'node.status.surface_level:{"level":"1.5.1","origin":"node.status.level_origin_explicit"}',
       'node.status.surface_profiles:{"profiles":"apple-home, home-assistant"}',
-      'node.status.surface_extensions:{"extensions":"BD-chip-Thermostat-Events, BD-chip-Thermostat-Schedules"}',
+      'node.status.surface_extensions:{"extensions":"BD-chip-Thermostat-Events, BD-chip-TimeSynchronization-Features"}',
       'node.status.surface_withheld:{"count":1}',
       'node.status.surface_warnings:{"count":1}',
       'node.status.surface_changed:{"count":1}',
