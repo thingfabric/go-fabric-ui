@@ -284,6 +284,20 @@ type Options struct {
 	// with 503 and Retry-After: a controller that subscribes before the
 	// first endpoint appears caches an empty parts list.
 	AllowEmptyTopology bool
+	// ReplaceOwnWindow makes POST /node/pairing/window (and
+	// /nodes/{node}/pairing/window) replace the node's own window instead
+	// of answering 409 (issue 99): the window an uncommissioned node opens
+	// at Start, the one go-fabric reopens after a fresh window closed, and
+	// one this handler opened once its duration has passed. A window this
+	// handler opened that still runs, and an administrator's window, are
+	// still answered 409. The replacement is decided after the request's
+	// admission, body, duration and topology checks, under the lock that
+	// serialises the opens, so a request refused there (403, 400, 503)
+	// leaves the window open;
+	// the open replaces the window in place (node.OpenBasicWindow,
+	// node.OpenOwnWindow), so the stream reports one window_opened, no
+	// window_closed. The default answers 409 while any window is open.
+	ReplaceOwnWindow bool
 	// FrameAncestors are the origins besides the page's own that may frame
 	// the web interface [Handler] serves: its Content-Security-Policy says
 	// frame-ancestors 'self' and these. Each is a CSP host-source
@@ -340,6 +354,31 @@ type Options struct {
 	// /node/status (and /nodes/{node}/status); nil omits the status
 	// response's counters.
 	Counters func(ctx context.Context) []Counter
+	// HostSecrets reports values of the host an administrator needs to
+	// read and nobody else may: an API token the host created for itself,
+	// a URL that carries it (issue 100, contract 0.17.0). It is called on
+	// GET /node/status (and /nodes/{node}/status) for a request with admin
+	// rights in host mode ([Options].Admin set) only; a request without
+	// them gets no host_secrets and the hook is not asked. In token mode it
+	// is never asked: the status hands the token to every reader, so the
+	// token gates no long-lived secret, as for the onboarding codes. The status page shows each value hidden behind a
+	// reveal toggle, with a copy button. Nothing of it is logged, and the
+	// answer carries Cache-Control: no-store, as every answer of the API.
+	// Nil omits the status response's host_secrets.
+	HostSecrets func(ctx context.Context) []HostSecret
+}
+
+// HostSecret is one value [Options].HostSecrets reports (contract 0.17.0,
+// HostSecret).
+type HostSecret struct {
+	// Label names the value in the host's language ("API URL"); the page
+	// shows it verbatim.
+	Label string `json:"label"`
+	// Value is the secret itself, shown only on request and copied as is.
+	Value string `json:"value"`
+	// Hint says where the value goes, in one line in the host's language
+	// ("Paste it into the Matter integration"); empty omits it.
+	Hint string `json:"hint,omitempty"`
 }
 
 // Warning is one finding of the host about its own configuration.

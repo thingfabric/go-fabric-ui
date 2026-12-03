@@ -85,7 +85,7 @@ func TestSibling_CopiesEverySharedField(t *testing.T) {
 	own := map[string]bool{
 		// the node's own
 		"node": true, "exposure": true, "hooks": true, "hub": true, "extra": true, "config": true,
-		"done": true, "stop": true, "mu": true, "ephemeral": true, "openMu": true,
+		"done": true, "stop": true, "mu": true, "ephemeral": true, "openMu": true, "opened": true,
 		"logMu": true, "fabricsErr": true, "skipped": true,
 		// the default handler's alone: the controller family, the node
 		// list and the registry's cache

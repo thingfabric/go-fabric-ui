@@ -166,4 +166,28 @@ describe("Status", () => {
     expect(screen.queryByTestId("node-attestation")).toBeNull();
     expect(screen.getByTestId("node-boot-reason")).toHaveTextContent("node.status.boot_reason.1");
   });
+
+  it("shows the host's secrets hidden until revealed, and copies the value (0.17.0)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(Harness, { ui: testUI({ fixtures: ["node-status.200-secrets"] }), page: Status });
+    const card = await screen.findByTestId("host-secrets");
+    expect(card).toHaveTextContent("node.secrets.title");
+    expect(within(card).getByText("API URL")).toBeInTheDocument();
+    expect(within(card).getByText("Paste it into the Matter integration.")).toBeInTheDocument();
+    const value = "ws://localhost:5580/ws?token=example-token";
+    expect(card).not.toHaveTextContent(value);
+    expect(within(card).getAllByTestId("host-secret-hidden")).toHaveLength(2);
+    within(card).getByRole("button", { name: 'node.secrets.show_label:{"label":"API URL"}' }).click();
+    expect(await within(card).findByText(value)).toBeInTheDocument();
+    expect(within(card).getAllByTestId("host-secret-hidden")).toHaveLength(1);
+    within(card).getByRole("button", { name: 'node.secrets.copy_label:{"label":"API token"}' }).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("example-token"));
+  });
+
+  it("shows no secrets card when the status carries none", async () => {
+    render(Harness, { ui: testUI({ fixtures: ["node-status.200"] }), page: Status });
+    await screen.findByTestId("node-status");
+    expect(screen.queryByTestId("host-secrets")).toBeNull();
+  });
 });

@@ -53,6 +53,7 @@ valid prefix and serves no page.
 | `Logger` | The handlers' logger; nothing it receives carries a passcode. |
 | `ConfiguredWindow` | Open the window on the node's configured passcode instead of fresh credentials. Without it, a node without a fabric has its own window on the configured passcode open again once the window on fresh credentials closes or expires (go-fabric's design; `Commissioning.WindowOnDemand` turns it off); with it, the closed window stays closed. |
 | `AllowEmptyTopology` | Allow a window while no endpoint is exposed. |
+| `ReplaceOwnWindow` | `POST /node/pairing/window` replaces the node's own window instead of answering 409 (0.17.0, #99): the one an uncommissioned node opens at start, the one go-fabric reopens after a fresh window closed, and one the route opened whose duration has passed. A window the route opened that still runs, and an administrator's window, stay 409. Decided after the request's admission, body, duration and topology checks, so a request refused there (403, 400, 503) leaves the window open; the window is replaced in place, so the stream reports one `window_opened` and no `window_closed`. |
 | `FrameAncestors` | Further origins that may frame the page, each a CSP host-source. See [Response headers and framing](#response-headers-and-framing). |
 | `Warnings` | The host's findings about its own configuration, shown on the status and selection pages. |
 | `AllowedHosts` | The DNS names besides loopback names and IP addresses under which the handler answers (0.10.0); host names only, no scheme, port, path, wildcard or white space. Any other `Host` is 403 `host_not_allowed`. The check sees the `Host` the proxy sends: a proxy that replaces it makes the check constant (stated from 0.11.0). See [Behind an Ingress](#behind-an-ingress). |
@@ -60,6 +61,7 @@ valid prefix and serves no page.
 | `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more answers 503 `too_many_streams` with `Retry-After: 5`. |
 | `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. |
 | `Counters` | The host's own counters (0.8.0), shown on the status page and served to a scraper on `GET /node/status`. |
+| `HostSecrets` | Values of the host an administrator needs and nobody else may read (0.17.0, #100), such as an API token the host created. See [Host secrets](#host-secrets). |
 
 ### Admin rights
 
@@ -122,6 +124,24 @@ when the list is absent or empty; every node event that reloads the
 status (a health verdict, a fabric, a window, an endpoint change) reloads
 the counters with it, as it does the warnings — a counter alone sends no
 event.
+
+### Host secrets
+
+Some values only an administrator may read: an API token the host created
+for itself, or a URL that carries it, which the operator pastes into a
+controller. `Options.HostSecrets` (0.17.0) returns them as
+`HostSecret{Label, Value, Hint}`. `GET /node/status` and
+`GET /nodes/{node}/status` answer them as `host_secrets` to a request with
+admin rights in host mode only (`Options.Admin` set; see
+[Admin rights](#admin-rights)). In token mode the field is always absent:
+the status hands the token to every reader, so the token is no gate for a
+long-lived secret, as for the onboarding codes. For any other request the
+field is absent too, and the hook is not asked. It is absent
+without the hook, `[]` when the host has none to show, and host-wide, as
+the counters. Nothing of it is logged, and the answer carries
+`Cache-Control: no-store`, as every answer of the API. The status page
+shows each value hidden until its toggle reveals it, with a copy button;
+`Label` and `Hint` are shown verbatim in the host's language.
 
 `GET /node/status` is not an admin route and the page polls it, so any
 client that passes the Host check calls four host ports per request, on

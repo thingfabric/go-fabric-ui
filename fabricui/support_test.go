@@ -176,6 +176,9 @@ type fakeNode struct {
 	// go-fabric's snapshot (UR-P3-test-32).
 	opens    int
 	openedAt time.Time
+	// expired reports the open window's deadline as passed on the node's
+	// clock while the node has not closed it yet.
+	expired bool
 	// beforeBasic, when set, runs at the start of openBasicWindow, outside
 	// the lock: a second request that lands while the first opens.
 	beforeBasic func()
@@ -416,6 +419,12 @@ func (f *fakeNode) window() node.WindowSnapshot {
 		w.OpenedAt = f.openedAt
 	}
 	w.Deadline = w.OpenedAt.Add(w.Timeout)
+	if f.expired {
+		w.Deadline = testNow.Add(-time.Second)
+	}
+	// Each open has a generation of its own, as go-fabric's (v0.32.0):
+	// the window a test opened by hand is 1, the first stampOpen's 2.
+	w.Generation = uint64(f.opens) + 1
 	return w
 }
 
@@ -459,6 +468,7 @@ func (f *fakeNode) openOwnWindow(_ context.Context, timeout time.Duration) error
 func (f *fakeNode) stampOpen() {
 	f.openedAt = testNow.Add(time.Duration(f.opens) * time.Second)
 	f.opens++
+	f.expired = false
 }
 
 func (f *fakeNode) closeWindow(context.Context) error {
@@ -780,11 +790,15 @@ type testOptions struct {
 	events     EventSource
 	configured bool
 	allowEmpty bool
+	// replaceOwn is Options.ReplaceOwnWindow (issue 99).
+	replaceOwn bool
 	warnings   func(context.Context) []Warning
 	counters   func(context.Context) []Counter
-	log        *bytes.Buffer
-	controller ControllerSource
-	operations Operations
+	// hostSecrets is Options.HostSecrets (contract 0.17.0).
+	hostSecrets func(context.Context) []HostSecret
+	log         *bytes.Buffer
+	controller  ControllerSource
+	operations  Operations
 	// exposureReason is Options.ExposureReason.
 	exposureReason string
 	// second, when set, is a second node under the key "second" with the
@@ -815,8 +829,8 @@ func newTestHandler(tb testing.TB, o testOptions) (*handler, *http.ServeMux) {
 	h, err := newHandler(Options{
 		Node: placeholder, Registry: o.registry, NodeConfig: o.nodeConfig,
 		Exposure: o.exposure, Admin: o.admin, Reassemble: o.reassemble, Erase: o.erase, Events: o.events,
-		Logger: logger, ConfiguredWindow: o.configured, AllowEmptyTopology: o.allowEmpty,
-		Warnings: o.warnings, Counters: o.counters, Controller: o.controller, Operations: o.operations, ExposureReason: o.exposureReason,
+		Logger: logger, ConfiguredWindow: o.configured, AllowEmptyTopology: o.allowEmpty, ReplaceOwnWindow: o.replaceOwn,
+		Warnings: o.warnings, Counters: o.counters, HostSecrets: o.hostSecrets, Controller: o.controller, Operations: o.operations, ExposureReason: o.exposureReason,
 		AllowedHosts: []string{"example.com"}, AllowHost: o.allowHost,
 	})
 	if err != nil {

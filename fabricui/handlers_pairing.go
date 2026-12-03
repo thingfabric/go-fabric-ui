@@ -25,13 +25,15 @@ const (
 )
 
 // ephemeralWindow is a window this handler opened on fresh credentials.
-// openedAt is the node's OpenedAt for it, read right after the open; zero
-// when the node reported no basic window then.
+// openedAt and generation are the node's OpenedAt and Generation for it,
+// read right after the open; zero when the node reported no basic window
+// then.
 type ephemeralWindow struct {
-	creds    node.WindowCredentials
-	qr       string
-	manual   string
-	openedAt time.Time
+	creds      node.WindowCredentials
+	qr         string
+	manual     string
+	openedAt   time.Time
+	generation uint64
 }
 
 // pairingResponse is the body of GET /node/pairing: the codes with the
@@ -135,6 +137,10 @@ func (h *handler) servesEphemeral(win node.WindowSnapshot, eph *ephemeralWindow)
 	switch {
 	case !win.Open, win.Kind != node.WindowBasic:
 		return false
+	case eph.generation != 0 && win.Generation != eph.generation:
+		// Generation tells two windows apart that opened at one clock
+		// instant (go-fabric v0.32.0, WindowSnapshot.Generation).
+		return false
 	case !eph.openedAt.IsZero() && !win.OpenedAt.Equal(eph.openedAt):
 		return false
 	case win.Discriminator != 0 && win.Discriminator != eph.creds.Discriminator:
@@ -143,6 +149,13 @@ func (h *handler) servesEphemeral(win node.WindowSnapshot, eph *ephemeralWindow)
 		return false
 	}
 	return true
+}
+
+// openedWindow names the window POST /node/pairing/window last opened: its
+// Generation and OpenedAt on the node (replaces).
+type openedWindow struct {
+	generation uint64
+	at         time.Time
 }
 
 // windowRequest is the body of POST /node/pairing/window.
@@ -197,10 +210,15 @@ func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	}
 	// openMu holds from the check to the stored credentials: a second
 	// open finds the first one's window open, 409, instead of replacing
-	// it with codes of its own (UR-P2-conc-07).
+	// it with codes of its own (UR-P2-conc-07). The replacement of the
+	// node's own window (Options.ReplaceOwnWindow, issue 99) is decided
+	// here, after every check above, so a refused request leaves the
+	// window as it was.
 	h.openMu.Lock()
 	defer h.openMu.Unlock()
-	if h.node.window().Open {
+	prev := h.node.window()
+	replacing := prev.Open && h.replaces(prev)
+	if prev.Open && !replacing {
 		writeProblem(w, r, http.StatusConflict, codeConflict, title, "a commissioning window is already open")
 		return
 	}
@@ -228,6 +246,7 @@ func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	}
 	if win := h.node.window(); win.Open {
 		res.DurationSeconds = durationSeconds(win.Timeout)
+		h.opened = openedWindow{generation: win.Generation, at: win.OpenedAt}
 	}
 	if res.DurationSeconds == 0 {
 		res.DurationSeconds = duration
@@ -235,8 +254,32 @@ func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	// window_opened reaches the stream through the node's observer.
 	h.log.InfoContext(r.Context(), "fabricui.window.opened",
 		slog.Int("discriminator", int(*res.Discriminator)), slog.Int("duration_seconds", int(res.DurationSeconds)),
-		slog.Bool("configured", h.configured))
+		slog.Bool("configured", h.configured), slog.Bool("replaced", replacing))
 	writeJSON(w, res)
+}
+
+// replaces reports whether openWindow replaces the open window win instead
+// of answering 409 (Options.ReplaceOwnWindow, issue 99): the node's own
+// window (win.Own; never an administrator's) that is not the one this
+// handler last opened while that one still runs. The node's own window at
+// Start and the one go-fabric reopens after a fresh window closed carry a
+// generation of their own, so they are replaced; the handler's window is
+// replaced once its deadline has passed on the node's clock. The window is
+// told by its Generation and OpenedAt together: a node swapped in through
+// NodeSwitch counts its generations from the start again, so a generation
+// alone could name the new node's boot window as the handler's. No close runs
+// first: node.OpenBasicWindow and node.OpenOwnWindow replace the node's own
+// window themselves and refuse an administrator's
+// (node.ErrAdministratorWindowOpen, 409), where node.CloseWindow would close
+// an administrator's window opened after this check. Called under openMu.
+func (h *handler) replaces(win node.WindowSnapshot) bool {
+	if !h.replaceOwn || !win.Own {
+		return false
+	}
+	running := h.opened.generation != 0 && win.Generation == h.opened.generation &&
+		win.OpenedAt.Equal(h.opened.at) &&
+		(win.Deadline.IsZero() || h.node.now().Before(win.Deadline))
+	return !running
 }
 
 // openConfigured opens the node's own window on its configured
@@ -271,7 +314,7 @@ func (h *handler) openFresh(r *http.Request, timeout time.Duration) (windowRespo
 	}
 	eph := &ephemeralWindow{creds: creds, qr: qr, manual: manual}
 	if win := h.node.window(); win.Open && win.Kind == node.WindowBasic {
-		eph.openedAt = win.OpenedAt
+		eph.openedAt, eph.generation = win.OpenedAt, win.Generation
 	}
 	h.mu.Lock()
 	h.ephemeral = eph

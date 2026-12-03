@@ -5,6 +5,61 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.17.0] - 2026-12-03
+
+Contract 0.17.0, additive: `Options.ReplaceOwnWindow` (#99) and
+`Options.HostSecrets` (#100), on go-fabric v0.32.0.
+
+### Added
+
+- `Options.ReplaceOwnWindow` (#99): `POST /node/pairing/window` and
+  `POST /nodes/{node}/pairing/window` replace the node's own window
+  instead of answering 409 — the window an uncommissioned node opens at
+  start, the one go-fabric reopens after a fresh window closed, and one
+  the route opened whose duration has passed. A window the route opened
+  that still runs, and an administrator's window, stay 409. The
+  replacement is decided after the admission, body, duration and topology
+  checks, under the lock that serialises the opens, so a request refused
+  there (403, 400, 503) leaves the window open. The route tells its own
+  window by go-fabric's `WindowSnapshot.Generation` together with its
+  `OpenedAt`: two windows opened at one clock instant are not mistaken for
+  each other, nor is a node swapped in through `NodeSwitch`, whose
+  generations start again. The window is replaced in place
+  (`node.OpenBasicWindow`, `node.OpenOwnWindow`), not closed first:
+  `node.CloseWindow` would close an administrator's window opened after
+  the check, while the open refuses one with 409. The stream therefore
+  reports one `window_opened` and no `window_closed`. Default off:
+  without the option nothing changes.
+- `Options.HostSecrets` and `HostSecret{Label, Value, Hint}` (#100):
+  values of the host an administrator needs and nobody else may read,
+  such as an API token the host created. `GET /node/status` (and
+  `/nodes/{node}/status`) answers them as `host_secrets` to a request
+  with admin rights in host mode (`Options.Admin` set) only, as the
+  onboarding codes; in token mode the status hands the token to every
+  reader, so there the field is always absent. For any other request it
+  is absent and the hook is not asked. Never logged; the answer carries
+  `Cache-Control: no-store`. The status page shows each value hidden
+  behind a reveal toggle, with a copy button. Fixture
+  `node-status.200-secrets`, used on both sides.
+
+### Changed
+
+- go-fabric `v0.30.0` → `v0.32.0`. The stream and the fresh window's
+  credentials tell a window by its `Generation` beside its `OpenedAt`.
+
+### Hosts
+
+- **go-fabric v0.32.0** is the minimum a host builds with. Its own
+  changes (`WindowSnapshot.Generation`; the OnOff switch of a "with
+  On/Off" LevelControl command reaches the OnOff server's listeners as
+  `contract.OriginCommand`, a behavioural change for a host that tells
+  its own Sets apart by origin) are the host's when it lifts its pin;
+  see go-fabric's changelog (0.31.0, 0.32.0).
+- openccu-loom sets `ReplaceOwnWindow: true` and drops its wrapper that
+  revoked the boot window before the handler's checks
+  (SukramJ/openccu-loom#1207).
+- go-fabric-server passes its API URL through `HostSecrets`.
+
 ## [0.16.1] - 2026-11-29
 
 go-fabric v0.30.0 and the other dependencies brought up to date. No

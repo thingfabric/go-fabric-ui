@@ -54,6 +54,8 @@ type handler struct {
 	hooks    atomic.Pointer[nodeHooks]
 	warnings func(context.Context) []Warning
 	counters func(context.Context) []Counter
+	// hostSecrets is Options.HostSecrets: served to an admin only.
+	hostSecrets func(context.Context) []HostSecret
 	// hub carries the handler's own events; extra is the host's source
 	// when it is not an *Events. The node's transitions come from
 	// node.Observe, per stream (subscribe).
@@ -63,6 +65,7 @@ type handler struct {
 	log        *slog.Logger
 	configured bool
 	allowEmpty bool
+	replaceOwn bool
 	heartbeat  time.Duration
 	// fresh draws the credentials of a window on fresh credentials:
 	// node.NewWindowCredentials.
@@ -104,8 +107,10 @@ type handler struct {
 	mu        sync.Mutex
 	ephemeral *ephemeralWindow
 	// openMu serialises POST /node/pairing/window from its check of the
-	// node's window to the stored credentials.
+	// node's window to the stored credentials, and guards opened: the
+	// Generation of the window that route last opened (replaces).
 	openMu sync.Mutex
+	opened openedWindow
 
 	// streams counts the open event streams of every kind and node,
 	// shared by the siblings (Options.MaxStreams); hostDone is
@@ -313,10 +318,12 @@ func newHandler(o Options) (*handler, error) {
 		admin:          o.Admin,
 		warnings:       o.Warnings,
 		counters:       o.Counters,
+		hostSecrets:    o.HostSecrets,
 		prefix:         prefix,
 		log:            o.Logger,
 		configured:     o.ConfiguredWindow,
 		allowEmpty:     o.AllowEmptyTopology,
+		replaceOwn:     o.ReplaceOwnWindow,
 		heartbeat:      15 * time.Second,
 		fresh:          node.NewWindowCredentials,
 		streams:        &streamCount{max: int64(maxStreams)},
@@ -596,7 +603,7 @@ func (h *handler) mountNodes() {
 }
 
 // sibling is the handler of another node: h's admin check, token, host
-// warnings and counters, logger, window options and registry on the node of e, with
+// warnings, counters and secrets, logger, window options and registry on the node of e, with
 // e's selection, rebuild and events.
 func (h *handler) sibling(e nodeEntry) *handler {
 	s := &handler{
@@ -608,11 +615,13 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		token:          h.token,
 		warnings:       h.warnings,
 		counters:       h.counters,
+		hostSecrets:    h.hostSecrets,
 		ctrlHub:        h.ctrlHub,
 		prefix:         h.prefix,
 		log:            h.log,
 		configured:     h.configured,
 		allowEmpty:     h.allowEmpty,
+		replaceOwn:     h.replaceOwn,
 		heartbeat:      h.heartbeat,
 		fresh:          h.fresh,
 		ops:            h.ops,
