@@ -15,7 +15,7 @@ The terms the pages use — the node family and the controller family,
 Topology versus Network, the window kinds — and the Matter terms behind
 them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/reference/glossary/).
 
-> **Status: `v0.16.1`** (contract 0.16.0) of
+> **Status: `v0.17.0`** (contract 0.17.0) of
 > [concept v9](https://github.com/thingfabric/go-fabric/blob/main/docs/concept-v9-fabric-ui.md).
 > Both page families: the node family (status, pairing, fabrics,
 > selection, endpoints, surface, diagnostics, topology) and the controller
@@ -65,6 +65,8 @@ them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/referenc
 > - `v0.16.0` — the #85 close-out: `pingNode` declares 409 and 502
 >   (contract 0.16.0).
 > - `v0.16.1` — go-fabric v0.30.0, dependencies up to date.
+> - `v0.17.0` — go-fabric v0.32.0; `Options.ReplaceOwnWindow` (#99) and
+>   `Options.HostSecrets` (#100) (contract 0.17.0).
 
 ## Two artefacts, one version
 

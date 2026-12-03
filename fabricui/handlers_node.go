@@ -82,6 +82,10 @@ type statusResponse struct {
 	// Counters is nil, and omitted, without Options.Counters; with the
 	// hook it is a list, empty when the host reports none (0.8.0).
 	Counters []Counter `json:"counters,omitzero"`
+	// HostSecrets is nil, and omitted, without Options.HostSecrets, in
+	// token mode and for a request without admin rights; for an admin it is a list, empty
+	// when the host has none to show (0.17.0, issue 100).
+	HostSecrets []HostSecret `json:"host_secrets,omitzero"`
 	// Surface summarises the policies the node's served surface is
 	// composed under (Node.Surface); absent without a node.
 	Surface *surfaceSummary `json:"surface,omitempty"`
@@ -188,6 +192,18 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		res.Counters = h.counters(r.Context())
 		if res.Counters == nil {
 			res.Counters = []Counter{}
+		}
+	}
+	if h.hostSecrets != nil && h.admin != nil && admin {
+		// The host's secrets, like its counters, are the host's: a host
+		// without a node reports them too. Only an admin's request in host
+		// mode asks the hook at all (issue 100): in token mode this route
+		// hands the token to every reader (csrf_token), so the token is no
+		// gate for a long-lived secret — the onboarding codes' rule
+		// (onboardingServed, contract 0.13.0).
+		res.HostSecrets = h.hostSecrets(r.Context())
+		if res.HostSecrets == nil {
+			res.HostSecrets = []HostSecret{}
 		}
 	}
 	if h.node == nil {

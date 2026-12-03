@@ -295,11 +295,14 @@ func NodeObservers(push func(Event), open bool) node.Observers {
 }
 
 // windowID is what tells one open window from another: who opened it with
-// which credentials and when. A zero OpenedAt on an open window is a
-// window known by its open state alone (NodeObservers).
+// which credentials, when, and its generation (go-fabric v0.32.0, which
+// tells apart two windows opened at one clock instant). A zero OpenedAt
+// and Generation on an open window is a window known by its open state
+// alone (NodeObservers).
 type windowID struct {
-	kind     node.WindowKind
-	openedAt time.Time
+	kind       node.WindowKind
+	openedAt   time.Time
+	generation uint64
 }
 
 // nodeObservers is NodeObservers from the window the subscriber last saw;
@@ -308,7 +311,7 @@ type windowID struct {
 func nodeObservers(push func(Event), last node.WindowSnapshot) node.Observers {
 	var mu sync.Mutex
 	open := last.Open
-	id := windowID{last.Kind, last.OpenedAt}
+	id := windowID{last.Kind, last.OpenedAt, last.Generation}
 	return node.Observers{
 		OnFabricAdded: func(f node.FabricInfo) {
 			push(Event{Type: EventFabricAdded, Data: fabricEvent(f)})
@@ -327,9 +330,9 @@ func nodeObservers(push func(Event), last node.WindowSnapshot) node.Observers {
 		},
 		OnWindowTransition: func(w node.WindowSnapshot) {
 			mu.Lock()
-			next := windowID{w.Kind, w.OpenedAt}
+			next := windowID{w.Kind, w.OpenedAt, w.Generation}
 			changed := open != w.Open
-			if !changed && w.Open && !id.openedAt.IsZero() && next != id {
+			if !changed && w.Open && (!id.openedAt.IsZero() || id.generation != 0) && next != id {
 				changed = true // replaced without closing
 			}
 			open, id = w.Open, next

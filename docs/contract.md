@@ -19,11 +19,11 @@ open route is `host_not_allowed`; see [Admin rights](#admin-rights) and
 
 | Route | Method | Admin | Answers | Reads in go-fabric |
 | --- | --- | --- | --- | --- |
-| `/node/status` | GET | – | 200, 403 | `Health`, `LocalAddr`, `Topology`, `MDNSEnabled`, `Window` (open, duration, `window_kind` — `administrator_basic` from 0.11.0 —, `window_deadline`), `FabricInfos`; the provider's `List` for `enabled_count`; `Options.Warnings` for `warnings`; `Surface` for `surface`; `AttestationError` for `attestation_error`, `BootReason` for `boot_reason`, `Options.Erase`/`NodeEntry.Erase` for `erase` (0.7.0) |
+| `/node/status` | GET | – | 200, 403 | `Health`, `LocalAddr`, `Topology`, `MDNSEnabled`, `Window` (open, duration, `window_kind` — `administrator_basic` from 0.11.0 —, `window_deadline`), `FabricInfos`; the provider's `List` for `enabled_count`; `Options.Warnings` for `warnings`; `Surface` for `surface`; `AttestationError` for `attestation_error`, `BootReason` for `boot_reason`, `Options.Erase`/`NodeEntry.Erase` for `erase` (0.7.0); `Options.HostSecrets` for `host_secrets`, to an admin in host mode only (0.17.0) |
 | `/node/fabrics` | GET | yes | 200, 403, 500, 503 | `FabricInfos`, `eligibility.VendorName` |
 | `/node/fabrics/{index}` | DELETE | yes | 204, 400, 403, 404, 500, 503 | `FabricInfos`, `RemoveFabric`; its `node.ErrFabricNotFound` (a fabric gone meanwhile) is 404 (0.11.0) |
 | `/node/pairing` | GET | yes | 200, 403, 503 | `SetupPayload`, or the credentials of the window this handler opened while `Window` still reports it |
-| `/node/pairing/window` | POST | yes | 200, 400, 403, 409, 413, 415, 500, 503 | `NewWindowCredentials`, `PairingCodesFor` and `OpenBasicWindow`, or `CommissioningWindow().OpenOwnWindow` and `SetupPayload` with `Options.ConfiguredWindow`; `Window` for the duration |
+| `/node/pairing/window` | POST | yes | 200, 400, 403, 409, 413, 415, 500, 503 | `NewWindowCredentials`, `PairingCodesFor` and `OpenBasicWindow`, or `CommissioningWindow().OpenOwnWindow` and `SetupPayload` with `Options.ConfiguredWindow`; `Window` for the duration; with `Options.ReplaceOwnWindow` (0.17.0) the node's own window is replaced instead of 409, unless it is the route's own running window (`Window().Generation`) |
 | `/node/pairing/window/close` | POST | yes | 204, 403, 500, 503 | `Node.CloseWindow`; after a window on fresh credentials a node without a fabric has its own window open again on its configured codes, closed by a second close (0.11.0) |
 | `/node/endpoints` | GET | yes | 200, 403, 503 | `Topology` (`Clusters`, `DeviceTypeRevision` of every endpoint, parts included) |
 | `/node/endpoints/{ep}` | GET | yes | 200, 400, 403, 404, 500, 503 | `ReadCluster` (the Descriptor, then every cluster of its ServerList), `ReadAttribute` (the parts' PartsList), `Topology`, `Surface`, `schema` names — served from 0.4.1 |
@@ -522,6 +522,12 @@ New in 0.15.0: **409** `conflict` on `PUT /controller/fabric/label` when
 the host's `ControllerSource.SetFabricLabel` refuses with an error
 wrapping `fabricui.ErrConflict` — a label the host pins. The shipped
 adapter never answers it.
+
+New in 0.17.0: with `Options.ReplaceOwnWindow`, **409** on
+`POST /node/pairing/window` (and the per-node twin) is no longer answered
+over the node's own window: the route replaces it, unless it is the
+window the route opened and it still runs. An administrator's window is
+409 as before. Without the option nothing changes.
 - **503** `too_many_streams` with `Retry-After: 5` on the four streams
   when the handler serves `Options.MaxStreams` streams already.
 

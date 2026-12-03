@@ -79,7 +79,21 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open a commissioning window. */
+        /**
+         * Open a commissioning window.
+         * @description Opens a commissioning window and answers with its codes. While a
+         *     window is open it answers 409, with one exception (0.17.0): where
+         *     the host sets `Options.ReplaceOwnWindow`, the node's own window —
+         *     the one an uncommissioned node opens at start, the one go-fabric
+         *     reopens after a fresh window closed, or one this route opened
+         *     whose duration has passed — is replaced by the requested one. A
+         *     window this route opened that still runs, and an administrator's
+         *     window, are still answered 409. The replacement is decided after
+         *     the request's admission, body, duration and topology checks, so a
+         *     request refused there (403, 400, 503) leaves the window open; it replaces the window in
+         *     place, so the stream reports one `window_opened` and no
+         *     `window_closed`.
+         */
         post: operations["openWindow"];
         delete?: never;
         options?: never;
@@ -2154,6 +2168,8 @@ export interface components {
             erase?: boolean;
             /** @description The host's findings about its own configuration; absent when the host reports none (no Options.Warnings), empty when it finds nothing. A request without admin rights gets every entry with its `code`, an empty `message` and no `since` (0.10.0). */
             warnings?: components["schemas"]["Warning"][];
+            /** @description Values of the host an administrator needs and nobody else may read (0.17.0, Options.HostSecrets), e.g. an API token the host created or a URL that carries it. Only in the answer to a request with admin rights in host mode (`Options.Admin` set), as the onboarding codes; absent in token mode, where this route hands the token to every reader, and for any other request and when the host reports none (no Options.HostSecrets), empty when it has none to show. Never logged. Host-wide: every node's status carries the same list. */
+            host_secrets?: components["schemas"]["HostSecret"][];
             /** @description The host's own counters a scraper reads beside the health (0.8.0), e.g. `discards`, commands the host answered with success and acted on nothing; absent when the host reports none (no Options.Counters), empty when it has none to report. Host-wide: every node's status carries the same list. */
             counters?: components["schemas"]["Counter"][];
             /** @description The policies the node's served surface is composed under (go-fabric node.Node.Surface) and the counts that tell whether to look further; absent without a node. */
@@ -2186,6 +2202,15 @@ export interface components {
              * @description When the host first saw it; absent when unknown or for a request without admin rights.
              */
             since?: string;
+        };
+        /** @description One of the host's secrets (0.17.0, Options.HostSecrets); the page shows the value only on request and copies it as is. */
+        HostSecret: {
+            /** @description What the value is, in the host's language, e.g. API URL. */
+            label: string;
+            /** @description The secret itself. */
+            value: string;
+            /** @description Where the value goes, in one line in the host's language; absent when the host gives none. */
+            hint?: string;
         };
         /** @description One of the host's counters (0.8.0, Options.Counters). */
         Counter: {
