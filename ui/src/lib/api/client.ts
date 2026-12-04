@@ -155,8 +155,15 @@ export type LogWindow = { since?: number; limit?: number };
 /** What GET /controller/discovery selects by. */
 export type DiscoverFilter = { filter?: "any" | "long_discriminator" | "short_discriminator" | "vendor" | "device_type"; value?: number; timeout?: number };
 
-/** The header the admin token travels in (token mode); sent on every request to a same-origin base. */
+/** The header the admin token travels in (token mode, the host's admin secret too); sent on every request to a same-origin base. */
 export const TOKEN_HEADER = "X-Fabric-UI-Token";
+
+/**
+ * Why the page must ask for the host's admin secret (0.18.0): "required"
+ * when no secret was sent, "rejected" when the one sent was refused (the
+ * client has dropped it).
+ */
+export type AdminSecretNeed = "required" | "rejected";
 
 /** The header the client sends on every request, the streams included, with REQUEST_HEADER_VALUE (0.10.0). */
 export const REQUEST_HEADER = "X-Fabric-UI";
@@ -238,6 +245,15 @@ export interface FabricClient {
    * with it to tell whether a stream was opened with that token.
    */
   currentToken?(): string | undefined;
+  /**
+   * Calls fn whenever the server takes the host's admin secret (a status
+   * with admin_secret, 0.18.0) and the request lacked it or carried a
+   * wrong one: a status answering admin false, or a 403 forbidden to a
+   * request or stream. A refused secret is dropped first, so setToken
+   * with the user's next entry is what the client sends next. Returns the
+   * unsubscribe.
+   */
+  onAdminSecret?(fn: (need: AdminSecretNeed) => void): () => void;
   /**
    * The event source the client's streams open with (0.10.0): fetch with
    * the client's request headers, as every other request (fetchEventSource);
@@ -384,7 +400,18 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fetch(i, init)): FabricClient {
   const base = baseUrl.replace(/\/+$/, "");
   // One token for every node's client: the handler issues one per process.
-  const auth: { token?: string } = {};
+  // secret: the server takes the host's admin secret (a status said
+  // admin_secret, 0.18.0); the token is then the user's entry, never one
+  // a status hands out, and a refusal is not repaired by a reload.
+  const auth: { token?: string; secret?: boolean } = {};
+  const secretListeners = new Set<(need: AdminSecretNeed) => void>();
+  // The secret sent (or none) was refused: drop it unless a newer one is
+  // already in place, and tell the listeners.
+  function secretRefused(sent: string | undefined) {
+    if (sent !== undefined && auth.token !== sent) return;
+    auth.token = undefined;
+    for (const fn of [...secretListeners]) fn(sent === undefined ? "required" : "rejected");
+  }
   // The token goes only to a base of the page's own origin (UR-P1-web-197).
   const sameOrigin = isSameOrigin(base);
 
@@ -415,6 +442,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       src = s;
       s.addEventListener("error", (ev) => {
         if (src !== s || closed) return;
+        if (s.status === 403 && s.problemCode === "forbidden" && auth.secret) {
+          secretRefused(token);
+          dispatch("error", ev);
+          return;
+        }
         if (s.status === 403 && s.problemCode === "forbidden" && token && !retried) {
           retried = true;
           void refreshToken(token).then((changed) => {
@@ -461,9 +493,16 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // A status route: it carries the token, and the request that fetched it
   // without (or with a stale one) was answered as one without admin
   // rights; it is repeated once with the token (UR-P3-web-190).
-  async function statusWithToken<T extends { csrf_token?: string }>(path: string): Promise<T> {
+  // With the host's admin secret (0.18.0) the status hands out no token:
+  // its admin says whether the secret sent was right.
+  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean }>(path: string): Promise<T> {
     const sent = requestHeaders()[TOKEN_HEADER];
     const s = await call<T>("GET", path);
+    auth.secret = s.admin_secret === true;
+    if (auth.secret) {
+      if (s.admin !== true) secretRefused(sent);
+      return s;
+    }
     if (!s.csrf_token || s.csrf_token === sent) return s;
     auth.token = s.csrf_token;
     return sameOrigin ? call<T>("GET", path) : s;
@@ -516,7 +555,9 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       const p = parsed && isProblem(data) ? data : undefined;
       // The handler draws a new token per process: after a restart the
       // page holds a stale one. Reload it once and repeat the call once.
-      if (res.status === 403 && token && !opts.retried && p?.code === "forbidden" && (await refreshToken(token))) {
+      // The host's admin secret is the user's: a refusal asks for it again.
+      if (res.status === 403 && p?.code === "forbidden" && auth.secret) secretRefused(token);
+      else if (res.status === 403 && token && !opts.retried && p?.code === "forbidden" && (await refreshToken(token))) {
         return call<T>(method, path, { ...opts, retried: true });
       }
       throw new ApiError(res.status, p ? p.detail || p.title : `${method} ${path}: ${res.status}`, p);
@@ -575,6 +616,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         auth.token = t || undefined;
       },
       currentToken: () => auth.token,
+      onAdminSecret(fn) {
+        secretListeners.add(fn);
+        return () => secretListeners.delete(fn);
+      },
       status: () => statusWithToken<Status>(np + "/status"),
       fabrics: () => call("GET", np + "/fabrics"),
       removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`),

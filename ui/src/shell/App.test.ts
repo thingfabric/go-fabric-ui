@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The standalone shell's probes and streams (review phase 1b).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { body as fixtureBody, fixtureFetch } from "../test/support";
 import App from "./App.svelte";
 
@@ -269,5 +269,67 @@ describe("the onboarding inventory's tab (0.13.0)", () => {
     render(App);
     await screen.findByRole("heading", { name: "Controller" });
     expect(screen.queryByRole("link", { name: "Inventory" })).toBeNull();
+  });
+});
+
+describe("the host's admin secret (0.18.0)", () => {
+  const SECRET = "right-secret";
+  const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
+  // A controller-only host that takes SECRET: the status answers admin by
+  // it, the nodes and the stream 403 without it.
+  function secretHost(secret = SECRET) {
+    serve(["controller-status.200-admin-secret", "controller-nodes.200"]);
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const base = inner.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    inner.mockImplementation(async (url: string, init?: RequestInit) => {
+      const ok = ((init?.headers ?? {}) as Record<string, string>)["X-Fabric-UI-Token"] === secret;
+      if (url.endsWith("/controller/status") && ok) return json(200, { ...fixtureBody<object>("controller-status.200"), csrf_token: undefined, admin: true, admin_secret: true });
+      if (url.endsWith("/controller/status")) return base(url, init);
+      if (!ok) return json(403, { code: "forbidden", title: "Admin rights required", status: 403, type: "x" });
+      return streamAnswer(url, init) ?? base(url, init);
+    });
+  }
+  async function enter(value: string) {
+    await fireEvent.input(screen.getByLabelText("Admin secret"), { target: { value } });
+    await fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  }
+  beforeEach(() => {
+    streams = [];
+    sessionStorage.clear();
+    location.hash = "#/controller/nodes";
+  });
+
+  it("asks once, refuses a wrong entry, and keeps the right one for the tab", async () => {
+    secretHost();
+    render(App);
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    expect(live("/controller/stream")).toHaveLength(0);
+    await enter("wrong");
+    expect(await screen.findByTestId("admin-login-rejected")).toBeInTheDocument();
+    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
+    // The refused entry is cleared once its check is done.
+    await waitFor(() => expect((screen.getByLabelText("Admin secret") as HTMLInputElement).value).toBe(""));
+    await enter(SECRET);
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    expect(screen.queryByTestId("admin-login")).toBeNull();
+    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBe(SECRET);
+    await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
+    expect(live("/controller/stream")[0].headers["X-Fabric-UI-Token"]).toBe(SECRET);
+  });
+
+  it("a stored secret is sent from the start: no form", async () => {
+    sessionStorage.setItem("fabric-ui.admin-secret", SECRET);
+    secretHost();
+    render(App);
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    expect(screen.queryByTestId("admin-login")).toBeNull();
+  });
+
+  it("a stored secret the host no longer takes is dropped and the form asks again", async () => {
+    sessionStorage.setItem("fabric-ui.admin-secret", "rotated");
+    secretHost();
+    render(App);
+    expect(await screen.findByTestId("admin-login-rejected")).toBeInTheDocument();
+    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
   });
 });

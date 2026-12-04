@@ -20,6 +20,10 @@ import (
 // is skipped. make e2e-web sets it through ui/playwright.config.ts.
 const e2eWebAddr = "FABRIC_UI_E2E_ADDR"
 
+// e2eWebSecret, when set, is the server's Options.AdminSecret (contract
+// 0.18.0): the login smoke's server; unset, the server is in token mode.
+const e2eWebSecret = "FABRIC_UI_E2E_ADMIN_SECRET"
+
 // TestServeE2EWeb is the server of the browser smoke tests (ui/e2e,
 // make e2e-web): the committed bundle and the API on the test doubles the
 // fixtures come from — two device nodes (the second, a node of the memory
@@ -62,7 +66,7 @@ func TestServeE2EWeb(t *testing.T) {
 	}
 	_, mux := newTestHandler(t, testOptions{
 		node: def, exposure: newMemoryProvider(), registry: reg, nodeConfig: defaultNodeConfig(),
-		controller: ctrl, operations: ops, erase: erase,
+		controller: ctrl, operations: ops, erase: erase, adminSecret: os.Getenv(e2eWebSecret),
 		exposureReason: "This host builds its endpoints without a selection.",
 	})
 	mux.Handle("/", spaHandler(nil))
