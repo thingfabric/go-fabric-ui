@@ -422,14 +422,17 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 	return st, nil
 }
 
-// statusAuth sets the status's csrf_token (token mode) or admin (host
-// mode).
+// statusAuth sets the status's csrf_token (token mode), or admin (host
+// mode, and with Options.AdminSecret, which also sets admin_secret).
 func (s *controllerServer) statusAuth(st *api.GetControllerStatus200JSONResponse, admin bool) {
-	if s.h.admin == nil {
-		st.CsrfToken = ptr(s.h.token)
-		return
+	token, a, secret := s.h.statusAuth(admin)
+	if token != "" {
+		st.CsrfToken = ptr(token)
 	}
-	st.Admin = ptr(admin)
+	st.Admin = a
+	if secret {
+		st.AdminSecret = ptr(true)
+	}
 }
 
 // requestAdminKey carries the request's admin test into a strict handler

@@ -46,6 +46,7 @@ valid prefix and serves no page.
 | `Exposure` | The host's `ExposureProvider` ([provider.md](provider.md)); nil hides the selection page. A list-valued (`Multi`) column reads `Item.Lists`, one entry per value; the comma-separated `Item.Fields` form is deprecated. |
 | `Controller` | The controller family's source (`gofabric.ControllerOf` over a `*controller.Controller`, see below); nil serves no controller family and every `/controller/*` path answers 404. |
 | `Admin` | Whether a request that carries `X-Fabric-UI: 1` has admin rights: every route the contract marks `x-admin` (the writes, the pairing secret and, from 0.10.0, the reading routes and the controller and log streams) and the full answer of the open ones; nil selects token mode. See [Admin rights](#admin-rights) and [contract.md](contract.md#admin-rights). |
+| `AdminSecret` | Token mode with the host's secret instead of a drawn token (0.18.0, #102): the user types it into the page once, no answer carries it. Not beside `Admin` (a start error); visible ASCII only. See [The host's admin secret](#the-hosts-admin-secret). |
 | `Reassemble` | Rebuilds the endpoints from the current selection (maintenance route, and after an exposure change). |
 | `Erase` | Erases the default node and brings it back (0.7.0): `POST /node/maintenance/erase`. Nil answers 501 and hides the page's button. See [Erasing a node](#erasing-a-node). A node of `Nodes` or of the registry carries its own in `NodeEntry.Erase`. |
 | `Events` | Events the host publishes beside the handler's own and the node's (an exposure change made outside the page); they reach admin streams only, whatever their type. The handler keeps a hub of its own (0.10.0): a host that reads the `*fabricui.Events` it passes here no longer sees the handler's events in it. |
@@ -90,6 +91,38 @@ counters); `GET /nodes`; `GET /operation/info` and
 stream with `nodes_changed`, `window_opened` and `window_closed` only;
 and the bundle. Everything else answers 403 `forbidden`. In token mode
 (`Admin` nil) the token decides the same routes and answers.
+
+### The host's admin secret
+
+Token mode hands its token to every reader of the open statuses
+(`csrf_token`), so whoever reaches the pages is their admin — on a
+loopback listener every local process. A host that has a credential of
+its own, an API token say, passes it as `Options.AdminSecret` (0.18.0,
+#102) and keeps one secret on every surface. The handler then draws no
+token: a request has admin rights when its `X-Fabric-UI-Token` header
+carries the secret (compared in constant time, on SHA-256 digests); the
+statuses carry no `csrf_token` but `admin_secret: true` and `admin`, the
+request's verdict. Without the secret every `x-admin` route answers 403
+`forbidden` and the open routes answer as to any non-admin.
+
+The page asks for the secret once with a login form, keeps it in the
+tab's `sessionStorage` (gone with the tab, never in `localStorage` or a
+cookie) and sends it in the header on every request, the streams
+included. A wrong secret — the status's `admin` false, or a 403
+`forbidden` to a request that carried it — drops the stored value and
+the form asks again.
+
+A header, not a cookie: a cross-site form or link cannot set a header,
+and a cross-origin `fetch` that sets one needs a CORS preflight the
+handler never grants, so the header needs no CSRF token; the Origin
+check of the admin routes stays on top. A cookie would travel with every
+cross-site request and need one. The secret is in no log, no answer, no
+fixture and no error text. `Admin` and `AdminSecret` together fail
+`NewHandler` and `Mount` — two admin tests, neither of which would be the
+one; so does a secret with a byte outside visible ASCII (0x21–0x7e),
+which a browser cannot send as a header value. `HostSecrets` and the
+onboarding codes stay host mode's. Without `AdminSecret` token mode is as
+before.
 
 A host's own client of the API — a script, its own app — sends
 `X-Fabric-UI: 1` on every request in host mode (in token mode the

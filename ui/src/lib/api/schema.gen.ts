@@ -1250,8 +1250,8 @@ export interface paths {
          *     (`Options.Controller`); without it every `/controller/*` path is
          *     404, which is how a page tells the family is absent. Open (0.10.0):
          *     a request without admin rights gets `enabled`, `capabilities`,
-         *     `admin` and `csrf_token` as they are and every other required member
-         *     empty or 0.
+         *     `admin`, `admin_secret` and `csrf_token` as they are and every other
+         *     required member empty or 0.
          */
         get: operations["getControllerStatus"];
         put?: never;
@@ -2153,10 +2153,12 @@ export interface components {
             exposure: boolean;
             /** @description Why the host serves no selection, in the host's language; absent when it serves one or gives no reason (0.5.0). */
             exposure_reason?: string;
-            /** @description The admin token of token mode; absent when the host decides admin rights. */
+            /** @description The admin token of token mode; absent when the host decides admin rights, and with the host's admin secret (0.18.0), which no answer carries. */
             csrf_token?: string;
-            /** @description Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, absent in token mode, where `csrf_token` says it. */
+            /** @description Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, and (0.18.0) with the host's admin secret, where it says whether the request's `X-Fabric-UI-Token` carried it; absent in token mode, where `csrf_token` says it. */
             admin?: boolean;
+            /** @description True when admin rights take the host's admin secret (0.18.0, Options.AdminSecret): the page asks the user for it and sends it in `X-Fabric-UI-Token`; `admin` says whether this request carried it. Absent otherwise. */
+            admin_secret?: boolean;
             /** @description Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one. */
             node_registry?: boolean;
             config?: components["schemas"]["NodeConfig"];
@@ -2915,10 +2917,12 @@ export interface components {
             label: string;
             node_count: number;
             capabilities: components["schemas"]["ControllerCapabilities"];
-            /** @description The admin token of token mode */
+            /** @description The admin token of token mode, as on GET /node/status; absent when the host decides admin rights, and with the host's admin secret (0.18.0). */
             csrf_token?: string;
-            /** @description Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights, absent in token mode. */
+            /** @description Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode. */
             admin?: boolean;
+            /** @description As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise. */
+            admin_secret?: boolean;
         };
         ControllerCapabilities: {
             /** @description The source serves the onboarding inventory and the host has an admin check (0.13.0); false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501. */

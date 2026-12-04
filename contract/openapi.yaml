@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.17.0
+  version: 0.18.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -25,7 +25,9 @@ info:
     that compares `type` as a string sees a new value. Contract 0.15.0 is
     additive: `setFabricLabel` declares 409. Contract 0.17.0 is additive:
     `Status.host_secrets`, and `openWindow` replaces the node's own window
-    where the host sets `Options.ReplaceOwnWindow`.
+    where the host sets `Options.ReplaceOwnWindow`. Contract 0.18.0 is
+    additive: `admin_secret` on both statuses, token mode with the host's
+    admin secret (`Options.AdminSecret`).
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter
@@ -52,7 +54,11 @@ info:
     Admin routes (`x-admin: true`) answer 403 `forbidden` unless, in host
     mode, the request carries the header `X-Fabric-UI: 1` and the host's
     admin check admits it, or, in token mode, the request carries the
-    `X-Fabric-UI-Token` header with the `csrf_token` of `GET /node/status`.
+    `X-Fabric-UI-Token` header with the `csrf_token` of `GET /node/status`
+    — or, where the host supplies an admin secret (0.18.0; `admin_secret`
+    true in both statuses, no `csrf_token`), that secret, which the user
+    types in and no answer carries; the statuses' `admin` then says
+    whether the request carried it.
     A client sends its admin headers on every request, the event streams
     included, so it reads the streams through `fetch`. The open routes
     answer a request without admin rights reduced: `GET /node/status`
@@ -1280,8 +1286,8 @@ paths:
         (`Options.Controller`); without it every `/controller/*` path is
         404, which is how a page tells the family is absent. Open (0.10.0):
         a request without admin rights gets `enabled`, `capabilities`,
-        `admin` and `csrf_token` as they are and every other required member
-        empty or 0.
+        `admin`, `admin_secret` and `csrf_token` as they are and every other
+        required member empty or 0.
       responses:
         "200":
           description: The status.
@@ -2397,8 +2403,9 @@ components:
         window_remaining_seconds: { type: integer, minimum: 0, description: "Seconds until the open window's timer closes it, on the node's clock when the answer was written (0.10.0); absent while no window is open." }
         exposure: { type: boolean, description: Whether the host serves a selection. }
         exposure_reason: { type: string, description: "Why the host serves no selection, in the host's language; absent when it serves one or gives no reason (0.5.0)." }
-        csrf_token: { type: string, description: The admin token of token mode; absent when the host decides admin rights. }
-        admin: { type: boolean, description: "Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, absent in token mode, where `csrf_token` says it." }
+        csrf_token: { type: string, description: "The admin token of token mode; absent when the host decides admin rights, and with the host's admin secret (0.18.0), which no answer carries." }
+        admin: { type: boolean, description: "Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, and (0.18.0) with the host's admin secret, where it says whether the request's `X-Fabric-UI-Token` carried it; absent in token mode, where `csrf_token` says it." }
+        admin_secret: { type: boolean, description: "True when admin rights take the host's admin secret (0.18.0, Options.AdminSecret): the page asks the user for it and sends it in `X-Fabric-UI-Token`; `admin` says whether this request carried it. Absent otherwise." }
         node_registry: { type: boolean, description: "Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one." }
         config: { $ref: "#/components/schemas/NodeConfig" }
         attestation_error: { type: string, description: "Why the node's attestation files did not load (0.7.0, go-fabric `Node.AttestationError`): the node runs on the test chain and refuses every commissioning until the files are fixed and a new node is built. Absent when the files loaded, named nothing, or without a node. Without admin rights (0.10.0, decision 63) a fixed sentence, \"The node's attestation files did not load.\", not the loader's text." }
@@ -3151,8 +3158,9 @@ components:
         label: { type: string }
         node_count: { type: integer }
         capabilities: { $ref: "#/components/schemas/ControllerCapabilities" }
-        csrf_token: { type: string, description: The admin token of token mode, as on GET /node/status; absent when the host decides admin rights. }
-        admin: { type: boolean, description: "Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights, absent in token mode." }
+        csrf_token: { type: string, description: "The admin token of token mode, as on GET /node/status; absent when the host decides admin rights, and with the host's admin secret (0.18.0)." }
+        admin: { type: boolean, description: "Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode." }
+        admin_secret: { type: boolean, description: "As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise." }
     ControllerCapabilities:
       type: object
       required: [ota, credentials, ble, diagnostics, onboarding_codes]

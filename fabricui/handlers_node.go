@@ -55,10 +55,16 @@ type statusResponse struct {
 	// ExposureReason is why the host serves no selection
 	// (Options.ExposureReason); absent with a selection.
 	ExposureReason string `json:"exposure_reason,omitempty"`
-	CSRFToken      string `json:"csrf_token,omitempty"`
+	// CSRFToken is the token of token mode; absent in host mode and with
+	// Options.AdminSecret, whose secret no answer carries.
+	CSRFToken string `json:"csrf_token,omitempty"`
 	// Admin is whether the host's admin check admits this request (host
-	// mode, 0.6.0); absent in token mode, where csrf_token says it.
+	// mode, 0.6.0), or whether it carries Options.AdminSecret (0.18.0);
+	// absent in token mode, where csrf_token says it.
 	Admin *bool `json:"admin,omitempty"`
+	// AdminSecret is true when the handler checks the host's
+	// Options.AdminSecret (0.18.0): the page asks for it; absent otherwise.
+	AdminSecret bool `json:"admin_secret,omitempty"`
 	// NodeRegistry is whether the host keeps a node registry
 	// (Options.Registry, 0.6.0): the page offers to create a node. Absent
 	// without one.
@@ -152,11 +158,9 @@ const attestationErrorNonAdmin = "The node's attestation files did not load."
 // 200 and enabled false, not 503: the status is what tells a page the
 // family is off (loom matter_exposures.go:363-372).
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
-	res := statusResponse{Exposure: h.exposure != nil, CSRFToken: h.token, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil}
+	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil}
 	admin := h.requestAdmin(r)
-	if h.admin != nil {
-		res.Admin = &admin
-	}
+	res.CSRFToken, res.Admin, res.AdminSecret = h.statusAuth(admin)
 	if c := h.config.Load(); c != nil {
 		res.Config = &nodeConfig{
 			Source: c.Source, SourceNote: c.SourceNote, Label: c.Label, Listen: c.Listen,

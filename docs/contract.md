@@ -425,8 +425,9 @@ Open to a request without admin rights, with this answer:
   node's attestation files did not load." instead of the loader's text;
   `counters` unchanged.
 - `GET /nodes`, `/operation/info`, `/operation/log/level`: unchanged.
-- `GET /controller/status`: `enabled`, `capabilities`, `admin` and
-  `csrf_token` as they are, every other member empty (`""`) or 0.
+- `GET /controller/status`: `enabled`, `capabilities`, `admin`,
+  `admin_secret` and `csrf_token` as they are, every other member empty
+  (`""`) or 0.
 - `GET /node/stream`, `/nodes/{node}/stream`: `nodes_changed`,
   `window_opened` and `window_closed` only (`x-non-admin-events`), and no
   event of `Options.Events`, whatever its type. The admin test runs once,
@@ -445,6 +446,14 @@ one of two modes:
   per process and serves it as `csrf_token` in `GET /node/status` and
   `GET /controller/status`; an admin request carries it in the
   `X-Fabric-UI-Token` header. The standalone shell does this on its own.
+  With `Options.AdminSecret` (0.18.0) the token is the host's secret
+  instead: no answer carries it, both statuses carry `admin_secret: true`
+  and `admin`, whether the request's header carried the secret, and the
+  shell asks the user for it once (a login form, kept in
+  `sessionStorage`); a wrong one is 403 `forbidden` and the form asks
+  again. A header needs no CSRF token: a cross-site form cannot set it,
+  and a cross-origin request that does is refused by the browser (no
+  CORS) and by the Origin check.
 
 A client sends its admin headers on every request, the event streams
 included. The browser's `EventSource` sends no header, so a stream it
@@ -838,6 +847,15 @@ when the request's deadline ends it. Every other controller operation
 answers a source's error with its status only where it declares that
 status, 500 with the cause in the log elsewhere (below, "A source's
 error kinds").
+
+Contract 0.18.0 (issue #102) is additive over 0.17.0, which
+`contract/previous/` holds as release 0.17.0 shipped it; no break is
+accepted. `Status.admin_secret` and `ControllerStatus.admin_secret`:
+true where the host supplies an admin secret (`Options.AdminSecret`),
+which `X-Fabric-UI-Token` then carries and no answer does — `csrf_token`
+is absent and `admin` reports the request's verdict, as in host mode.
+Without the option nothing changes. Fixtures
+`node-status.200-admin-secret` and `controller-status.200-admin-secret`.
 
 ## Controller routes (v0.2.0)
 

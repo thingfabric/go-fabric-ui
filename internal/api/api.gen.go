@@ -1114,12 +1114,15 @@ type ControllerPeer struct {
 
 // ControllerStatus defines model for ControllerStatus.
 type ControllerStatus struct {
-	// Admin Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights, absent in token mode.
-	Admin                 *bool                  `json:"admin,omitempty"`
+	// Admin Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode.
+	Admin *bool `json:"admin,omitempty"`
+
+	// AdminSecret As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise.
+	AdminSecret           *bool                  `json:"admin_secret,omitempty"`
 	Capabilities          ControllerCapabilities `json:"capabilities"`
 	CompressedFabricIDHex string                 `json:"compressed_fabric_id_hex"`
 
-	// CsrfToken The admin token of token mode
+	// CsrfToken The admin token of token mode, as on GET /node/status; absent when the host decides admin rights, and with the host's admin secret (0.18.0).
 	CsrfToken *string `json:"csrf_token,omitempty"`
 
 	// Enabled Always true; the route is absent without a controller.
