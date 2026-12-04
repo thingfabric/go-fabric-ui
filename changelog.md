@@ -5,6 +5,58 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.18.0] - 2026-12-04
+
+Contract 0.18.0, additive: `Options.AdminSecret` (#102), token mode with
+the host's admin secret.
+
+### Added
+
+- `Options.AdminSecret` (#102): the host's admin credential for token
+  mode, typically the API token it already has. Set, the handler draws
+  no token: a request has admin rights when its `X-Fabric-UI-Token`
+  header carries the secret (compared in constant time, on SHA-256
+  digests); every `x-admin` route answers 403 `forbidden` without it.
+  `GET /node/status`, `/nodes/{node}/status` and `/controller/status`
+  carry no `csrf_token` but `admin_secret: true` and `admin`, whether the
+  request carried the secret. The secret is in no log, no answer, no
+  fixture and no error text. `Admin` and `AdminSecret` together, a
+  secret shorter than 16 bytes, or one with a byte outside visible ASCII
+  fail `NewHandler` and `Mount`. A request with the secret is served
+  `host_secrets` and the onboarding inventory, as an admin of host mode
+  is; without it, or with a wrong one, they stay closed.
+- Wrong admin secrets are throttled per source, the request's remote
+  address: after 5 within a minute (counted from the first) every request
+  of that source that carries `X-Fabric-UI-Token` answers 429
+  `too_many_attempts` with `Retry-After` until the minute ends, the right
+  secret included, since it is not compared then. A request without the
+  header passes. The table holds at most 1024 sources, each expiring with
+  its minute; beyond, sources share one entry. New problem code
+  `too_many_attempts` and the `TooManyAttempts` response, at handler
+  level.
+  Fixtures `node-status.200-admin-secret` and
+  `controller-status.200-admin-secret`, used on both sides.
+- The shell's login form: while a status says `admin_secret` and the page
+  holds no accepted secret, the form takes the place of the pages and no
+  stream opens; the accepted secret is kept in the tab's
+  `sessionStorage` and sent on every request, the streams included; a
+  status answering `admin: false`, a 403 `forbidden` or a 429
+  `too_many_attempts` drops it and the form asks again (the 429 with its
+  own notice). A header, not a cookie, so no CSRF token: a cross-site
+  form cannot set it. `FabricClient.onAdminSecret` tells a host's own
+  shell the same.
+
+### Hosts
+
+- Opt-in: without `AdminSecret` token mode is unchanged (go-ha2fabric,
+  openccu-loom keep working as they are).
+- go-fabric-server passes its API token as `AdminSecret` (at least 16
+  bytes of visible ASCII) and no longer needs
+  `--web-admin-unauthenticated` on loopback for the pages.
+- Behind a proxy every request has the proxy's address, so one source's
+  wrong secrets throttle all of them: such a host weighs host mode
+  (`Admin`) instead.
+
 ## [0.17.0] - 2026-12-03
 
 Contract 0.17.0, additive: `Options.ReplaceOwnWindow` (#99) and
