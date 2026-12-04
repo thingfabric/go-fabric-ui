@@ -273,11 +273,11 @@ describe("the onboarding inventory's tab (0.13.0)", () => {
 });
 
 describe("the host's admin secret (0.18.0)", () => {
-  const SECRET = "right-secret";
+  const ENTRY = "right-entry-0123456789";
   const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
-  // A controller-only host that takes SECRET: the status answers admin by
+  // A controller-only host that takes ENTRY: the status answers admin by
   // it, the nodes and the stream 403 without it.
-  function secretHost(secret = SECRET) {
+  function secretHost(secret = ENTRY) {
     serve(["controller-status.200-admin-secret", "controller-nodes.200"]);
     const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     const base = inner.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
@@ -309,16 +309,16 @@ describe("the host's admin secret (0.18.0)", () => {
     expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
     // The refused entry is cleared once its check is done.
     await waitFor(() => expect((screen.getByLabelText("Admin secret") as HTMLInputElement).value).toBe(""));
-    await enter(SECRET);
+    await enter(ENTRY);
     expect(await screen.findByText("Kitchen")).toBeInTheDocument();
     expect(screen.queryByTestId("admin-login")).toBeNull();
-    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBe(SECRET);
+    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBe(ENTRY);
     await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
-    expect(live("/controller/stream")[0].headers["X-Fabric-UI-Token"]).toBe(SECRET);
+    expect(live("/controller/stream")[0].headers["X-Fabric-UI-Token"]).toBe(ENTRY);
   });
 
   it("a stored secret is sent from the start: no form", async () => {
-    sessionStorage.setItem("fabric-ui.admin-secret", SECRET);
+    sessionStorage.setItem("fabric-ui.admin-secret", ENTRY);
     secretHost();
     render(App);
     expect(await screen.findByText("Kitchen")).toBeInTheDocument();
@@ -336,7 +336,7 @@ describe("the host's admin secret (0.18.0)", () => {
     });
     render(App);
     expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
-    await enter(SECRET);
+    await enter(ENTRY);
     expect(await screen.findByTestId("admin-login-throttled")).toBeInTheDocument();
     expect(screen.queryByTestId("admin-login-rejected")).toBeNull();
     expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
