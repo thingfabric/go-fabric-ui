@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,7 +34,9 @@ func secretOptions(log *bytes.Buffer) testOptions {
 // walkContract sends every operation of contract/openapi.yaml once with
 // hdr, a stream for at most 100 ms, and hands each answer to check with
 // whether the contract marks the operation x-admin.
-func walkContract(t *testing.T, mux http.Handler, hdr map[string]string, check func(op contractOperation, admin bool, rec *httptest.ResponseRecorder)) {
+// The throttle of wrong secrets is emptied before each request (h's), so
+// the walk sees the admin test alone.
+func walkContract(t *testing.T, h *handler, mux http.Handler, hdr map[string]string, check func(op contractOperation, admin bool, rec *httptest.ResponseRecorder)) {
 	t.Helper()
 	admin := map[string]bool{}
 	for _, r := range contractAdminRoutes(t, func(string) bool { return true }) {
@@ -51,6 +54,9 @@ func walkContract(t *testing.T, mux http.Handler, hdr map[string]string, check f
 		}
 		for k, v := range hdr {
 			req.Header.Set(k, v)
+		}
+		if h.attempts != nil {
+			h.attempts.forget()
 		}
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
@@ -81,7 +87,7 @@ func noSecretIn(t *testing.T, what string, rec *httptest.ResponseRecorder) {
 // secret is in no answer and no log line.
 func TestAdminSecret_EveryRoute(t *testing.T) {
 	var logged bytes.Buffer
-	_, mux := newTestHandler(t, secretOptions(&logged))
+	h, mux := newTestHandler(t, secretOptions(&logged))
 	admins := 0
 	for name, hdr := range map[string]map[string]string{
 		"no header":      {},
@@ -90,7 +96,7 @@ func TestAdminSecret_EveryRoute(t *testing.T) {
 		"secret prefix":  {RequestHeader: "1", TokenHeader: sampleAdminSecret[:len(sampleAdminSecret)-1]},
 		"secret, longer": {RequestHeader: "1", TokenHeader: sampleAdminSecret + "x"},
 	} {
-		walkContract(t, mux, hdr, func(op contractOperation, admin bool, rec *httptest.ResponseRecorder) {
+		walkContract(t, h, mux, hdr, func(op contractOperation, admin bool, rec *httptest.ResponseRecorder) {
 			what := name + ": " + op.method + " " + op.path
 			if admin {
 				admins++
@@ -104,7 +110,7 @@ func TestAdminSecret_EveryRoute(t *testing.T) {
 	if admins < 5*60 {
 		t.Fatalf("walked %d admin operations over five header sets; the walk is not reading the contract", admins)
 	}
-	walkContract(t, mux, map[string]string{RequestHeader: "1", TokenHeader: sampleAdminSecret}, func(op contractOperation, admin bool, rec *httptest.ResponseRecorder) {
+	walkContract(t, h, mux, map[string]string{RequestHeader: "1", TokenHeader: sampleAdminSecret}, func(op contractOperation, admin bool, rec *httptest.ResponseRecorder) {
 		if admin && rec.Code == http.StatusForbidden {
 			t.Errorf("with the secret: %s %s: 403 %s", op.method, op.path, rec.Body)
 		}
@@ -204,6 +210,7 @@ func TestAdminSecret_StartErrors(t *testing.T) {
 		"newline":      {AdminSecret: sampleAdminSecret + "\n"},
 		"non-ASCII":    {AdminSecret: sampleAdminSecret + "ä"},
 		"control":      {AdminSecret: "\x00" + sampleAdminSecret},
+		"15 bytes":     {AdminSecret: sampleAdminSecret[:15]},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := NewHandler(o)
@@ -218,30 +225,152 @@ func TestAdminSecret_StartErrors(t *testing.T) {
 			}
 		})
 	}
-	if _, err := NewHandler(Options{AdminSecret: "!~" + sampleAdminSecret}); err != nil {
-		t.Fatalf("visible ASCII refused: %v", err)
+	for _, ok := range []string{"!~" + sampleAdminSecret, sampleAdminSecret[:16]} {
+		if _, err := NewHandler(Options{AdminSecret: ok}); err != nil {
+			t.Fatalf("a valid secret refused: %v", err)
+		}
 	}
 }
 
-// The host secrets and the onboarding codes stay host mode's: the secret
-// does not open them (issue 100, owner decision Q2 of U12).
-func TestAdminSecret_HostSecretsAndOnboardingStayHostMode(t *testing.T) {
+// forget empties the table (tests).
+func (l *attemptLimiter) forget() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	clear(l.sources)
+}
+
+// The secret opens the host secrets and the onboarding codes, as host
+// mode's admin check does (owner decision on issue 102); without it, or
+// with a wrong one, they stay closed, and neither the secret nor a host
+// secret reaches a log line or an open answer.
+func TestAdminSecret_OpensHostSecretsAndOnboarding(t *testing.T) {
 	asked := 0
-	o := secretOptions(nil)
+	var logged bytes.Buffer
+	o := secretOptions(&logged)
 	o.hostSecrets = func(ctx context.Context) []HostSecret { asked++; return sampleHostSecrets(ctx) }
-	_, mux := newTestHandler(t, o)
-	if b := statusBody(t, mux, "/node/status", map[string]string{TokenHeader: sampleAdminSecret}); b["host_secrets"] != nil || asked != 0 {
-		t.Fatalf("host_secrets %s, hook asked %d times", b["host_secrets"], asked)
+	h, mux := newTestHandler(t, o)
+	right := map[string]string{TokenHeader: sampleAdminSecret}
+	if b := statusBody(t, mux, "/node/status", right); b["host_secrets"] == nil || asked != 1 {
+		t.Fatalf("with the secret: host_secrets %s, hook asked %d times", b["host_secrets"], asked)
 	}
-	b := statusBody(t, mux, "/controller/status", map[string]string{TokenHeader: sampleAdminSecret})
+	b := statusBody(t, mux, "/controller/status", right)
 	var caps struct {
 		OnboardingCodes bool `json:"onboarding_codes"`
 	}
-	if err := json.Unmarshal(b["capabilities"], &caps); err != nil || caps.OnboardingCodes {
-		t.Fatalf("capabilities %s (%v): onboarding_codes served with the secret", b["capabilities"], err)
+	if err := json.Unmarshal(b["capabilities"], &caps); err != nil || !caps.OnboardingCodes {
+		t.Fatalf("capabilities %s (%v): onboarding_codes not served with the secret", b["capabilities"], err)
 	}
-	rec := reqWith(t, mux, http.MethodGet, DefaultPrefix+"/controller/inventory", "", map[string]string{TokenHeader: sampleAdminSecret})
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("GET /controller/inventory with the secret: %d, want 501", rec.Code)
+	if rec := reqWith(t, mux, http.MethodGet, DefaultPrefix+"/controller/inventory", "", right); rec.Code != http.StatusOK {
+		t.Fatalf("GET /controller/inventory with the secret: %d %s", rec.Code, rec.Body)
+	}
+	for name, hdr := range map[string]map[string]string{"none": nil, "wrong": {TokenHeader: "wrong"}} {
+		h.attempts.forget()
+		if b := statusBody(t, mux, "/node/status", hdr); b["host_secrets"] != nil {
+			t.Errorf("%s: host_secrets %s", name, b["host_secrets"])
+		}
+		if rec := reqWith(t, mux, http.MethodGet, DefaultPrefix+"/controller/inventory", "", hdr); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: GET /controller/inventory %d, want 403", name, rec.Code)
+		}
+	}
+	if asked != 1 {
+		t.Fatalf("hook asked %d times; only the request with the secret may ask it", asked)
+	}
+	for _, v := range []string{sampleAdminSecret, sampleSecretValue, "example-token"} {
+		if strings.Contains(logged.String(), v) {
+			t.Fatalf("the log carries %q", v)
+		}
+	}
+}
+
+// fakeClock is the throttle's clock in tests.
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) now() time.Time { return c.t }
+
+// fromSource sends GET path from remote with hdr.
+func fromSource(mux http.Handler, path, remote string, hdr map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, DefaultPrefix+path, http.NoBody)
+	req.RemoteAddr = remote
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec
+}
+
+// Wrong secrets are throttled per source: after attemptLimit within the
+// window every request of that source that carries a secret, the right
+// one too, answers 429 too_many_attempts with Retry-After; one without
+// the header and other sources pass; the window's end lifts it.
+func TestAdminSecret_Throttle(t *testing.T) {
+	h, mux := newTestHandler(t, secretOptions(nil))
+	clk := &fakeClock{t: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}
+	h.attempts.now = clk.now
+	wrong := map[string]string{TokenHeader: "wrong"}
+	right := map[string]string{TokenHeader: sampleAdminSecret}
+	const a, b = "192.0.2.1:40000", "192.0.2.2:40000"
+	for i := range attemptLimit {
+		if rec := fromSource(mux, "/node/fabrics", a, wrong); rec.Code != http.StatusForbidden {
+			t.Fatalf("wrong attempt %d: %d", i+1, rec.Code)
+		}
+		clk.t = clk.t.Add(time.Second)
+	}
+	// Another port of the same address is the same source.
+	rec := fromSource(mux, "/node/fabrics", "192.0.2.1:40001", right)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("X-Problem-Code") != codeTooManyAttempts || rec.Header().Get("Retry-After") != "55" {
+		t.Fatalf("the right secret, throttled: %d %s Retry-After %q", rec.Code, rec.Header().Get("X-Problem-Code"), rec.Header().Get("Retry-After"))
+	}
+	noSecretIn(t, "429", rec)
+	if rec := fromSource(mux, "/node/status", a, nil); rec.Code != http.StatusOK {
+		t.Fatalf("no header from the throttled source: %d", rec.Code)
+	}
+	if rec := fromSource(mux, "/node/status", a, right); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("the status with the secret from the throttled source: %d", rec.Code)
+	}
+	if rec := fromSource(mux, "/node/fabrics", b, right); rec.Code != http.StatusOK {
+		t.Fatalf("another source: %d", rec.Code)
+	}
+	clk.t = clk.t.Add(55 * time.Second)
+	if rec := fromSource(mux, "/node/fabrics", a, right); rec.Code != http.StatusOK {
+		t.Fatalf("after the window: %d", rec.Code)
+	}
+	// Four wrong ones stay below the limit.
+	for range attemptLimit - 1 {
+		fromSource(mux, "/node/fabrics", b, wrong)
+	}
+	if rec := fromSource(mux, "/node/fabrics", b, right); rec.Code != http.StatusOK {
+		t.Fatalf("below the limit: %d", rec.Code)
+	}
+}
+
+// The table is bounded: sources beyond attemptSources share one overflow
+// entry, which throttles them together; expired entries are swept.
+func TestAdminSecret_ThrottleTableBounded(t *testing.T) {
+	clk := &fakeClock{t: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}
+	l := newAttemptLimiter(clk.now)
+	src := func(i int) string { return fmt.Sprintf("10.%d.%d.%d", i>>16&255, i>>8&255, i&255) }
+	for i := range attemptSources {
+		l.fail(src(i))
+	}
+	if l.size() != attemptSources {
+		t.Fatalf("size %d, want %d", l.size(), attemptSources)
+	}
+	for i := range attemptLimit {
+		l.fail(src(attemptSources + i))
+	}
+	if l.size() > attemptSources+1 {
+		t.Fatalf("size %d beyond the bound", l.size())
+	}
+	if l.blocked(src(attemptSources+100)) == 0 {
+		t.Fatal("a new source while the overflow entry is at the limit is not throttled")
+	}
+	if l.blocked(src(0)) != 0 {
+		t.Fatal("a source with one failure is throttled")
+	}
+	clk.t = clk.t.Add(attemptWindow)
+	l.fail("192.0.2.9")
+	if l.size() != 1 || l.blocked(src(attemptSources+100)) != 0 {
+		t.Fatalf("after the window: size %d", l.size())
 	}
 }

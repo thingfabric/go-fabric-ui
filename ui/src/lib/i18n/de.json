@@ -834,6 +834,7 @@
   "shell.login.label": "Admin-Geheimnis",
   "shell.login.rejected": "Der Host hat dieses Geheimnis nicht angenommen. Gib es erneut ein.",
   "shell.login.submit": "Anmelden",
+  "shell.login.throttled": "Zu viele falsche Geheimnisse von dieser Adresse. Warte eine Minute und gib es dann erneut ein.",
   "shell.login.title": "Anmelden",
   "shell.no_family": "Dieser Host stellt weder einen Node noch einen Controller bereit.",
   "shell.node": "Node",

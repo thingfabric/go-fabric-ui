@@ -392,6 +392,7 @@ const (
 	ProblemCodePayloadTooLarge        ProblemCode = "payload_too_large"
 	ProblemCodeServiceUnready         ProblemCode = "service_unready"
 	ProblemCodeTermsRequired          ProblemCode = "terms_required"
+	ProblemCodeTooManyAttempts        ProblemCode = "too_many_attempts"
 	ProblemCodeTooManyStreams         ProblemCode = "too_many_streams"
 	ProblemCodeUnsupportedMediaType   ProblemCode = "unsupported_media_type"
 )
@@ -434,6 +435,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeServiceUnready:
 		return true
 	case ProblemCodeTermsRequired:
+		return true
+	case ProblemCodeTooManyAttempts:
 		return true
 	case ProblemCodeTooManyStreams:
 		return true
@@ -1008,7 +1011,7 @@ type ControllerCapabilities struct {
 	// Diagnostics The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501.
 	Diagnostics bool `json:"diagnostics"`
 
-	// OnboardingCodes The source serves the onboarding inventory and the host has an admin check (0.13.0); false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501.
+	// OnboardingCodes The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501.
 	OnboardingCodes bool `json:"onboarding_codes"`
 
 	// Ota The controller runs an OTA provider; the update routes answer.

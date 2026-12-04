@@ -240,10 +240,16 @@ type Options struct {
 	// and asks again. The header needs no CSRF token: a cross-site form
 	// cannot set it, and a cross-origin fetch that does is refused before
 	// it is sent (no CORS) and by the Origin check. Empty keeps token mode
-	// as it is. Only visible ASCII (0x21 to 0x7e); set beside Admin,
-	// NewHandler and Mount fail. The secret is in no log, no answer and
-	// no error text. HostSecrets and the onboarding codes stay host-mode
-	// only.
+	// as it is. At least 16 bytes, visible ASCII only (0x21 to 0x7e); set
+	// beside Admin, NewHandler and Mount fail. Wrong secrets are
+	// throttled per source (the remote address, so behind a proxy the
+	// proxy's): after 5 within a minute every request of that source that
+	// carries the header answers 429 too_many_attempts with Retry-After
+	// until the minute ends, the right secret included. The table of
+	// sources is bounded (1024; beyond, one shared entry) and expires per
+	// minute. The secret is in no log, no answer and no error text. A
+	// request with the secret also gets HostSecrets and the onboarding
+	// codes, as an admin of host mode does.
 	AdminSecret string
 	// Reassemble rebuilds the node's endpoints from the host's current
 	// selection: POST /node/maintenance/reassemble, and after an exposure
@@ -375,10 +381,12 @@ type Options struct {
 	// read and nobody else may: an API token the host created for itself,
 	// a URL that carries it (issue 100, contract 0.17.0). It is called on
 	// GET /node/status (and /nodes/{node}/status) for a request with admin
-	// rights in host mode ([Options].Admin set) only; a request without
-	// them gets no host_secrets and the hook is not asked. In token mode it
-	// is never asked: the status hands the token to every reader, so the
-	// token gates no long-lived secret, as for the onboarding codes. The status page shows each value hidden behind a
+	// rights in host mode ([Options].Admin set) or with
+	// [Options].AdminSecret only; a request without them gets no
+	// host_secrets and the hook is not asked. In token mode with a drawn
+	// token it is never asked: the status hands that token to every
+	// reader, so it gates no long-lived secret, as for the onboarding
+	// codes. The status page shows each value hidden behind a
 	// reveal toggle, with a copy button. Nothing of it is logged, and the
 	// answer carries Cache-Control: no-store, as every answer of the API.
 	// Nil omits the status response's host_secrets.

@@ -127,6 +127,30 @@ describe("0.18.0: the host's admin secret", () => {
     src.close();
   });
 
+  it("a 429 too_many_attempts drops the secret and says throttled, on a request and on a stream", async () => {
+    const throttled = () => json({ code: "too_many_attempts", title: "Too many attempts", status: 429, type: "x" }, 429);
+    const seen: string[] = [];
+    const client = createClient("/api/v1", async (url, init) => {
+      seen.push(`${url.replace("/api/v1", "")} ${tokenOf(init) ?? "-"}`);
+      if (url.endsWith("/node/status")) return json({ ...NODE, admin: false });
+      return throttled();
+    });
+    await client.status();
+    const l = listen(client);
+    client.setToken(SECRET);
+    await expect(client.fabrics()).rejects.toMatchObject({ status: 429 });
+    expect(l.needs).toEqual(["throttled"]);
+    expect(client.currentToken!()).toBeUndefined();
+    client.setToken(SECRET);
+    const events: string[] = [];
+    const src = client.openStream(client.controllerStreamUrl());
+    src.addEventListener("error", () => events.push("error"));
+    await vi.waitFor(() => expect(events).toEqual(["error"]));
+    expect(l.needs).toEqual(["throttled", "throttled"]);
+    expect(seen).toEqual(["/node/status -", `/node/fabrics ${SECRET}`, `/controller/stream ${SECRET}`]);
+    src.close();
+  });
+
   it("unsubscribed, a listener hears nothing", async () => {
     const client = createClient("/api/v1", secretServer().fetchImpl);
     const l = listen(client);

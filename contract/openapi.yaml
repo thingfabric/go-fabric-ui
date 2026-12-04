@@ -27,7 +27,8 @@ info:
     `Status.host_secrets`, and `openWindow` replaces the node's own window
     where the host sets `Options.ReplaceOwnWindow`. Contract 0.18.0 is
     additive: `admin_secret` on both statuses, token mode with the host's
-    admin secret (`Options.AdminSecret`).
+    admin secret (`Options.AdminSecret`), and with it 429
+    `too_many_attempts` (`TooManyAttempts`).
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter
@@ -58,7 +59,12 @@ info:
     — or, where the host supplies an admin secret (0.18.0; `admin_secret`
     true in both statuses, no `csrf_token`), that secret, which the user
     types in and no answer carries; the statuses' `admin` then says
-    whether the request carried it.
+    whether the request carried it. With the secret, wrong ones are
+    throttled per source: a source that sent 5 wrong secrets within a
+    minute gets 429 `too_many_attempts` with `Retry-After`
+    (`TooManyAttempts`) on every request that carries
+    `X-Fabric-UI-Token`, the right secret included, until the minute ends;
+    answered before any route, not listed per operation.
     A client sends its admin headers on every request, the event streams
     included, so it reads the streams through `fetch`. The open routes
     answer a request without admin rights reduced: `GET /node/status`
@@ -2331,6 +2337,16 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    TooManyAttempts:
+      description: "429 `too_many_attempts` (0.18.0): with the host's admin secret, the request carries `X-Fabric-UI-Token` and its source (the remote address) sent 5 wrong secrets within the minute that began with the first; the secret is not compared, the right one waits too. Answered before any route, not listed per operation."
+      headers:
+        Retry-After:
+          required: true
+          description: Seconds until the source's minute ends.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
     StreamUnavailable:
       description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, with `Retry-After`; else the problem the operation names."
       headers:
@@ -2352,7 +2368,7 @@ components:
         instance: { type: string }
         code:
           type: string
-          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch]
+          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts]
         version:
           type: integer
           minimum: 0
@@ -2421,7 +2437,7 @@ components:
           items: { $ref: "#/components/schemas/Warning" }
         host_secrets:
           type: array
-          description: "Values of the host an administrator needs and nobody else may read (0.17.0, Options.HostSecrets), e.g. an API token the host created or a URL that carries it. Only in the answer to a request with admin rights in host mode (`Options.Admin` set), as the onboarding codes; absent in token mode, where this route hands the token to every reader, and for any other request and when the host reports none (no Options.HostSecrets), empty when it has none to show. Never logged. Host-wide: every node's status carries the same list."
+          description: "Values of the host an administrator needs and nobody else may read (0.17.0, Options.HostSecrets), e.g. an API token the host created or a URL that carries it. Only in the answer to a request with admin rights in host mode (`Options.Admin` set) or (0.18.0) with the host's admin secret, as the onboarding codes; absent in token mode with a drawn token, where this route hands the token to every reader, and for any other request and when the host reports none (no Options.HostSecrets), empty when it has none to show. Never logged. Host-wide: every node's status carries the same list."
           items: { $ref: "#/components/schemas/HostSecret" }
         counters:
           type: array
@@ -3165,7 +3181,7 @@ components:
       type: object
       required: [ota, credentials, ble, diagnostics, onboarding_codes]
       properties:
-        onboarding_codes: { type: boolean, description: "The source serves the onboarding inventory and the host has an admin check (0.13.0); false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501." }
+        onboarding_codes: { type: boolean, description: "The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501." }
         diagnostics: { type: boolean, description: "The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501." }
         ota: { type: boolean, description: The controller runs an OTA provider; the update routes answer. }
         credentials: { type: boolean, description: The host stores Wi-Fi and Thread credentials; the credential routes answer. }

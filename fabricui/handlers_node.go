@@ -198,13 +198,14 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			res.Counters = []Counter{}
 		}
 	}
-	if h.hostSecrets != nil && h.admin != nil && admin {
+	if h.hostSecrets != nil && h.gated() && admin {
 		// The host's secrets, like its counters, are the host's: a host
 		// without a node reports them too. Only an admin's request in host
-		// mode asks the hook at all (issue 100): in token mode this route
-		// hands the token to every reader (csrf_token), so the token is no
-		// gate for a long-lived secret — the onboarding codes' rule
-		// (onboardingServed, contract 0.13.0).
+		// mode or with the host's admin secret asks the hook at all (issues
+		// 100, 102): in token mode with a drawn token this route hands the
+		// token to every reader (csrf_token), so it is no gate for a
+		// long-lived secret — the onboarding codes' rule (onboardingServed,
+		// contract 0.13.0).
 		res.HostSecrets = h.hostSecrets(r.Context())
 		if res.HostSecrets == nil {
 			res.HostSecrets = []HostSecret{}

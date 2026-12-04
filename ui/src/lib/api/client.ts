@@ -160,10 +160,12 @@ export const TOKEN_HEADER = "X-Fabric-UI-Token";
 
 /**
  * Why the page must ask for the host's admin secret (0.18.0): "required"
- * when no secret was sent, "rejected" when the one sent was refused (the
- * client has dropped it).
+ * when no secret was sent, "rejected" when the one sent was refused,
+ * "throttled" when the server answered 429 too_many_attempts to it (too
+ * many wrong ones from this address). The client has dropped a secret
+ * it sent.
  */
-export type AdminSecretNeed = "required" | "rejected";
+export type AdminSecretNeed = "required" | "rejected" | "throttled";
 
 /** The header the client sends on every request, the streams included, with REQUEST_HEADER_VALUE (0.10.0). */
 export const REQUEST_HEADER = "X-Fabric-UI";
@@ -407,10 +409,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   const secretListeners = new Set<(need: AdminSecretNeed) => void>();
   // The secret sent (or none) was refused: drop it unless a newer one is
   // already in place, and tell the listeners.
-  function secretRefused(sent: string | undefined) {
+  function secretRefused(sent: string | undefined, throttled = false) {
     if (sent !== undefined && auth.token !== sent) return;
     auth.token = undefined;
-    for (const fn of [...secretListeners]) fn(sent === undefined ? "required" : "rejected");
+    const need: AdminSecretNeed = throttled ? "throttled" : sent === undefined ? "required" : "rejected";
+    for (const fn of [...secretListeners]) fn(need);
   }
   // The token goes only to a base of the page's own origin (UR-P1-web-197).
   const sameOrigin = isSameOrigin(base);
@@ -442,8 +445,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       src = s;
       s.addEventListener("error", (ev) => {
         if (src !== s || closed) return;
-        if (s.status === 403 && s.problemCode === "forbidden" && auth.secret) {
-          secretRefused(token);
+        if (auth.secret && ((s.status === 403 && s.problemCode === "forbidden") || (s.status === 429 && s.problemCode === "too_many_attempts"))) {
+          secretRefused(token, s.status === 429);
           dispatch("error", ev);
           return;
         }
@@ -556,7 +559,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       // The handler draws a new token per process: after a restart the
       // page holds a stale one. Reload it once and repeat the call once.
       // The host's admin secret is the user's: a refusal asks for it again.
-      if (res.status === 403 && p?.code === "forbidden" && auth.secret) secretRefused(token);
+      if (auth.secret && res.status === 403 && p?.code === "forbidden") secretRefused(token);
+      else if (auth.secret && res.status === 429 && p?.code === "too_many_attempts") secretRefused(token, true);
       else if (res.status === 403 && token && !opts.retried && p?.code === "forbidden" && (await refreshToken(token))) {
         return call<T>(method, path, { ...opts, retried: true });
       }

@@ -325,6 +325,23 @@ describe("the host's admin secret (0.18.0)", () => {
     expect(screen.queryByTestId("admin-login")).toBeNull();
   });
 
+  it("a throttled entry says so and is not kept", async () => {
+    secretHost();
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const base = inner.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    inner.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (((init?.headers ?? {}) as Record<string, string>)["X-Fabric-UI-Token"])
+        return new Response(JSON.stringify({ code: "too_many_attempts", title: "Too many attempts", status: 429, type: "x" }), { status: 429, headers: { "Retry-After": "30" } });
+      return base(url, init);
+    });
+    render(App);
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    await enter(SECRET);
+    expect(await screen.findByTestId("admin-login-throttled")).toBeInTheDocument();
+    expect(screen.queryByTestId("admin-login-rejected")).toBeNull();
+    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
+  });
+
   it("a stored secret the host no longer takes is dropped and the form asks again", async () => {
     sessionStorage.setItem("fabric-ui.admin-secret", "rotated");
     secretHost();

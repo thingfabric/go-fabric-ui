@@ -2197,11 +2197,12 @@ func (s *controllerServer) diagnosticsServed() bool {
 const maxOnboardingCode = 512
 
 // onboardingServed is capabilities.onboarding_codes: the source's
-// statement, and a host that decides admin rights. Token mode never
-// serves a passcode (owner decision Q2): its token is handed to whoever
-// reaches GET /controller/status.
+// statement, and a real admin gate — a host that decides admin rights or
+// the host's admin secret (owner decision on issue 102). Token mode with
+// a drawn token never serves a passcode (owner decision Q2): its token is
+// handed to whoever reaches GET /controller/status.
 func (s *controllerServer) onboardingServed() bool {
-	return s.h.admin != nil && s.src.Capabilities().OnboardingCodes
+	return s.h.gated() && s.src.Capabilities().OnboardingCodes
 }
 
 // onboardingNotServed is the three routes' 501.

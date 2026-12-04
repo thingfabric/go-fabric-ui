@@ -97,13 +97,15 @@
   let secretNeed = $state<AdminSecretNeed | null>(null);
   const initialSecret = storedSecret();
   if (initialSecret) ui.client.setToken(initialSecret);
+  const NEED_RANK: Record<AdminSecretNeed, number> = { required: 0, rejected: 1, throttled: 2 };
   // Counts the refusals, so a login tells whether its check met one.
   let refusals = 0;
   const offSecret =
     ui.client.onAdminSecret?.((need) => {
       refusals++;
       keepSecret(null);
-      if (secretNeed !== "rejected") secretNeed = need;
+      // The stronger reason stays: throttled over rejected over required.
+      if (NEED_RANK[need] >= NEED_RANK[secretNeed ?? "required"]) secretNeed = need;
     }) ?? (() => {});
   // Sends the entry: the statuses of the families the host serves answer
   // whether it is the secret (a refusal reaches the listener above). The
@@ -111,6 +113,8 @@
   // start with them.
   async function login(secret: string): Promise<boolean> {
     const before = refusals;
+    // The entry's own check decides the notice anew.
+    secretNeed = "required";
     ui.client.setToken(secret);
     await Promise.all([nodeServed ? node.loadStatus() : undefined, controller.present ? controller.loadStatus() : undefined]);
     if (refusals !== before) return false;
@@ -389,7 +393,7 @@
   {:else if !probed && family === null}
     <LoadingState message={t("common.loading")} />
   {:else if secretNeed !== null && (family !== null || probed)}
-    <AdminLogin rejected={secretNeed === "rejected"} onLogin={login} />
+    <AdminLogin need={secretNeed} onLogin={login} />
   {:else if family === null && denied}
     <DeniedState code={denied} />
   {:else if family === null}

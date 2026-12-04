@@ -834,6 +834,7 @@
   "shell.login.label": "Admin secret",
   "shell.login.rejected": "The host did not accept this secret. Enter it again.",
   "shell.login.submit": "Sign in",
+  "shell.login.throttled": "Too many wrong secrets from this address. Wait a minute, then enter it again.",
   "shell.login.title": "Sign in",
   "shell.no_family": "This host serves neither a node nor a controller.",
   "shell.node": "Node",
