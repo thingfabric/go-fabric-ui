@@ -18,7 +18,12 @@
      answer that is neither the family nor a 404); with nothing to show,
      the shell says the server did not answer and offers a retry. A
      family's stream is open only while its pages are shown (decision 29);
-     the stream helper closes it while the tab is hidden. -->
+     the stream helper closes it while the tab is hidden. Contract 0.18.0
+     adds the host's admin secret: while a status says admin_secret and the
+     page holds no accepted secret, a login form takes the place of the
+     pages and no stream opens; the secret is kept in the tab's
+     sessionStorage and sent on every request, and a refusal drops it and
+     shows the form again. -->
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { ApiError, createClient, deniedCode } from "../lib/api/client";
@@ -52,6 +57,8 @@
   import ControllerInventory from "../lib/pages/controller/OnboardingInventory.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import NodeCreateDialog from "./NodeCreateDialog.svelte";
+  import AdminLogin from "./AdminLogin.svelte";
+  import type { AdminSecretNeed } from "../lib/api/client";
   import Toaster from "./Toaster.svelte";
   import { createConfirm } from "./confirm.svelte";
   import { createToasts } from "./toast.svelte";
@@ -64,6 +71,57 @@
   const ui = provideFabricUI(createFabricUI({ client: createClient("./api/v1"), t, toast: toasts.toast, confirm: confirm.ask }));
   const node = ui.node;
   const controller = ui.controller;
+
+  // The host's admin secret (0.18.0), kept for the tab's life only. The
+  // storage may be refused (a sandboxed frame): the page then asks once
+  // per load.
+  const SECRET_KEY = "fabric-ui.admin-secret";
+  function storedSecret(): string | null {
+    try {
+      return sessionStorage.getItem(SECRET_KEY);
+    } catch {
+      return null;
+    }
+  }
+  function keepSecret(secret: string | null) {
+    try {
+      if (secret) sessionStorage.setItem(SECRET_KEY, secret);
+      else sessionStorage.removeItem(SECRET_KEY);
+    } catch {
+      // not kept: asked again on the next load
+    }
+  }
+  // Why the login form shows; null while it does not. A refusal stays one
+  // until the user's next entry, also when a poll without the secret
+  // reports it required.
+  let secretNeed = $state<AdminSecretNeed | null>(null);
+  const initialSecret = storedSecret();
+  if (initialSecret) ui.client.setToken(initialSecret);
+  const NEED_RANK: Record<AdminSecretNeed, number> = { required: 0, rejected: 1, throttled: 2 };
+  // Counts the refusals, so a login tells whether its check met one.
+  let refusals = 0;
+  const offSecret =
+    ui.client.onAdminSecret?.((need) => {
+      refusals++;
+      keepSecret(null);
+      // The stronger reason stays: throttled over rejected over required.
+      if (NEED_RANK[need] >= NEED_RANK[secretNeed ?? "required"]) secretNeed = need;
+    }) ?? (() => {});
+  // Sends the entry: the statuses of the families the host serves answer
+  // whether it is the secret (a refusal reaches the listener above). The
+  // form stays until they granted the rights, so the pages and streams
+  // start with them.
+  async function login(secret: string): Promise<boolean> {
+    const before = refusals;
+    // The entry's own check decides the notice anew.
+    secretNeed = "required";
+    ui.client.setToken(secret);
+    await Promise.all([nodeServed ? node.loadStatus() : undefined, controller.present ? controller.loadStatus() : undefined]);
+    if (refusals !== before) return false;
+    keepSecret(secret);
+    secretNeed = null;
+    return true;
+  }
 
   const nodePages = { status: NodeStatus, pair: NodePair, fabrics: NodeFabrics, selection: NodeSelection, endpoints: NodeEndpoints, surface: NodeSurface, diagnostics: NodeDiagnostics, topology: NodeTopology };
   const controllerPages = { nodes: ControllerNodes, commission: ControllerCommission, settings: ControllerSettings, diagnostics: ControllerDiagnostics, inventory: ControllerInventory };
@@ -273,11 +331,11 @@
   // the controller's while the controller family shows (UR-P1-bound-103).
   // Connecting again reloads what the stream missed.
   $effect(() => {
-    const on = family === "node" && nodeKey === undefined;
+    const on = secretNeed === null && family === "node" && nodeKey === undefined;
     untrack(() => (on ? node.connect() : node.disconnect()));
   });
   $effect(() => {
-    const on = family === "controller";
+    const on = secretNeed === null && family === "controller";
     untrack(() => (on ? controller.connect() : controller.disconnect()));
   });
 
@@ -289,6 +347,7 @@
     window.removeEventListener("hashchange", onHash);
     media?.removeEventListener("change", onScheme);
     stopBridge();
+    offSecret();
     node.close();
     controller.close();
   });
@@ -333,6 +392,8 @@
     </EmptyState>
   {:else if !probed && family === null}
     <LoadingState message={t("common.loading")} />
+  {:else if secretNeed !== null && (family !== null || probed)}
+    <AdminLogin need={secretNeed} onLogin={login} />
   {:else if family === null && denied}
     <DeniedState code={denied} />
   {:else if family === null}

@@ -1250,8 +1250,8 @@ export interface paths {
          *     (`Options.Controller`); without it every `/controller/*` path is
          *     404, which is how a page tells the family is absent. Open (0.10.0):
          *     a request without admin rights gets `enabled`, `capabilities`,
-         *     `admin` and `csrf_token` as they are and every other required member
-         *     empty or 0.
+         *     `admin`, `admin_secret` and `csrf_token` as they are and every other
+         *     required member empty or 0.
          */
         get: operations["getControllerStatus"];
         put?: never;
@@ -2102,7 +2102,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -2153,10 +2153,12 @@ export interface components {
             exposure: boolean;
             /** @description Why the host serves no selection, in the host's language; absent when it serves one or gives no reason (0.5.0). */
             exposure_reason?: string;
-            /** @description The admin token of token mode; absent when the host decides admin rights. */
+            /** @description The admin token of token mode; absent when the host decides admin rights, and with the host's admin secret (0.18.0), which no answer carries. */
             csrf_token?: string;
-            /** @description Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, absent in token mode, where `csrf_token` says it. */
+            /** @description Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, and (0.18.0) with the host's admin secret, where it says whether the request's `X-Fabric-UI-Token` carried it; absent in token mode, where `csrf_token` says it. */
             admin?: boolean;
+            /** @description True when admin rights take the host's admin secret (0.18.0, Options.AdminSecret): the page asks the user for it and sends it in `X-Fabric-UI-Token`; `admin` says whether this request carried it. Absent otherwise. */
+            admin_secret?: boolean;
             /** @description Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one. */
             node_registry?: boolean;
             config?: components["schemas"]["NodeConfig"];
@@ -2168,7 +2170,7 @@ export interface components {
             erase?: boolean;
             /** @description The host's findings about its own configuration; absent when the host reports none (no Options.Warnings), empty when it finds nothing. A request without admin rights gets every entry with its `code`, an empty `message` and no `since` (0.10.0). */
             warnings?: components["schemas"]["Warning"][];
-            /** @description Values of the host an administrator needs and nobody else may read (0.17.0, Options.HostSecrets), e.g. an API token the host created or a URL that carries it. Only in the answer to a request with admin rights in host mode (`Options.Admin` set), as the onboarding codes; absent in token mode, where this route hands the token to every reader, and for any other request and when the host reports none (no Options.HostSecrets), empty when it has none to show. Never logged. Host-wide: every node's status carries the same list. */
+            /** @description Values of the host an administrator needs and nobody else may read (0.17.0, Options.HostSecrets), e.g. an API token the host created or a URL that carries it. Only in the answer to a request with admin rights in host mode (`Options.Admin` set) or (0.18.0) with the host's admin secret, as the onboarding codes; absent in token mode with a drawn token, where this route hands the token to every reader, and for any other request and when the host reports none (no Options.HostSecrets), empty when it has none to show. Never logged. Host-wide: every node's status carries the same list. */
             host_secrets?: components["schemas"]["HostSecret"][];
             /** @description The host's own counters a scraper reads beside the health (0.8.0), e.g. `discards`, commands the host answered with success and acted on nothing; absent when the host reports none (no Options.Counters), empty when it has none to report. Host-wide: every node's status carries the same list. */
             counters?: components["schemas"]["Counter"][];
@@ -2915,13 +2917,15 @@ export interface components {
             label: string;
             node_count: number;
             capabilities: components["schemas"]["ControllerCapabilities"];
-            /** @description The admin token of token mode */
+            /** @description The admin token of token mode, as on GET /node/status; absent when the host decides admin rights, and with the host's admin secret (0.18.0). */
             csrf_token?: string;
-            /** @description Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights, absent in token mode. */
+            /** @description Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode. */
             admin?: boolean;
+            /** @description As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise. */
+            admin_secret?: boolean;
         };
         ControllerCapabilities: {
-            /** @description The source serves the onboarding inventory and the host has an admin check (0.13.0); false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501. */
+            /** @description The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501. */
             onboarding_codes: boolean;
             /** @description The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501. */
             diagnostics: boolean;
@@ -3643,6 +3647,17 @@ export interface components {
             headers: {
                 /** @description The path's methods in this contract, plus `HEAD` where `GET` is listed. */
                 Allow: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description 429 `too_many_attempts` (0.18.0): with the host's admin secret, the request carries `X-Fabric-UI-Token` and its source (the remote address) sent 5 wrong secrets within the minute that began with the first; the secret is not compared, the right one waits too. Answered before any route, not listed per operation. */
+        TooManyAttempts: {
+            headers: {
+                /** @description Seconds until the source's minute ends. */
+                "Retry-After": number;
                 [name: string]: unknown;
             };
             content: {

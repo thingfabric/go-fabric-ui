@@ -226,8 +226,31 @@ type Options struct {
 	// that authenticates (an Ingress) answers from what the proxy vouches
 	// for. Nil selects the token mode: the handler issues a per-process
 	// random token in GET /node/status (csrf_token) and requires it in the
-	// X-Fabric-UI-Token header of every such request.
+	// X-Fabric-UI-Token header of every such request — or, with
+	// AdminSecret, the host's secret instead of a drawn token.
 	Admin func(*http.Request) bool
+	// AdminSecret is the host's admin credential for token mode (issue
+	// 102, contract 0.18.0), typically the API token the host already
+	// has, so one secret opens every surface. Set, the handler draws no
+	// token: a request has admin rights when its X-Fabric-UI-Token header
+	// carries this secret (compared in constant time), the statuses carry
+	// no csrf_token but admin_secret true and admin, the request's
+	// verdict, and the page asks for the secret once, keeps it in the
+	// tab's sessionStorage and sends it on every request; a 403 drops it
+	// and asks again. The header needs no CSRF token: a cross-site form
+	// cannot set it, and a cross-origin fetch that does is refused before
+	// it is sent (no CORS) and by the Origin check. Empty keeps token mode
+	// as it is. At least 16 bytes, visible ASCII only (0x21 to 0x7e); set
+	// beside Admin, NewHandler and Mount fail. Wrong secrets are
+	// throttled per source (the remote address, so behind a proxy the
+	// proxy's): after 5 within a minute every request of that source that
+	// carries the header answers 429 too_many_attempts with Retry-After
+	// until the minute ends, the right secret included. The table of
+	// sources is bounded (1024; beyond, one shared entry) and expires per
+	// minute. The secret is in no log, no answer and no error text. A
+	// request with the secret also gets HostSecrets and the onboarding
+	// codes, as an admin of host mode does.
+	AdminSecret string
 	// Reassemble rebuilds the node's endpoints from the host's current
 	// selection: POST /node/maintenance/reassemble, and after an exposure
 	// change. Nil answers 503 on the maintenance route and skips the
@@ -358,10 +381,12 @@ type Options struct {
 	// read and nobody else may: an API token the host created for itself,
 	// a URL that carries it (issue 100, contract 0.17.0). It is called on
 	// GET /node/status (and /nodes/{node}/status) for a request with admin
-	// rights in host mode ([Options].Admin set) only; a request without
-	// them gets no host_secrets and the hook is not asked. In token mode it
-	// is never asked: the status hands the token to every reader, so the
-	// token gates no long-lived secret, as for the onboarding codes. The status page shows each value hidden behind a
+	// rights in host mode ([Options].Admin set) or with
+	// [Options].AdminSecret only; a request without them gets no
+	// host_secrets and the hook is not asked. In token mode with a drawn
+	// token it is never asked: the status hands that token to every
+	// reader, so it gates no long-lived secret, as for the onboarding
+	// codes. The status page shows each value hidden behind a
 	// reveal toggle, with a copy button. Nothing of it is logged, and the
 	// answer carries Cache-Control: no-store, as every answer of the API.
 	// Nil omits the status response's host_secrets.

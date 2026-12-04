@@ -41,6 +41,9 @@ const (
 	// PUT /controller/nodes/{id}/onboarding-code (contract 0.13.0).
 	codeOnboardingInvalid  = "onboarding_code_invalid"
 	codeOnboardingMismatch = "onboarding_code_mismatch"
+	// codeTooManyAttempts is 429 to a source that sent too many wrong
+	// admin secrets (contract 0.18.0, TooManyAttempts).
+	codeTooManyAttempts = "too_many_attempts"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract

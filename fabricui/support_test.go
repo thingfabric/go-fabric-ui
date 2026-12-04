@@ -780,11 +780,14 @@ func sampleNode() *fakeNode {
 
 // testOptions are a handler's options in token mode with testToken.
 type testOptions struct {
-	node       *fakeNode
-	noNode     bool
-	exposure   ExposureProvider
-	admin      func(*http.Request) bool
-	reassemble func(context.Context) error
+	node     *fakeNode
+	noNode   bool
+	exposure ExposureProvider
+	admin    func(*http.Request) bool
+	// adminSecret is Options.AdminSecret (contract 0.18.0); set, the
+	// handler keeps it instead of testToken.
+	adminSecret string
+	reassemble  func(context.Context) error
 	// erase is Options.Erase (contract 0.7.0).
 	erase      func(context.Context) error
 	events     EventSource
@@ -828,7 +831,7 @@ func newTestHandler(tb testing.TB, o testOptions) (*handler, *http.ServeMux) {
 	}
 	h, err := newHandler(Options{
 		Node: placeholder, Registry: o.registry, NodeConfig: o.nodeConfig,
-		Exposure: o.exposure, Admin: o.admin, Reassemble: o.reassemble, Erase: o.erase, Events: o.events,
+		Exposure: o.exposure, Admin: o.admin, AdminSecret: o.adminSecret, Reassemble: o.reassemble, Erase: o.erase, Events: o.events,
 		Logger: logger, ConfiguredWindow: o.configured, AllowEmptyTopology: o.allowEmpty, ReplaceOwnWindow: o.replaceOwn,
 		Warnings: o.warnings, Counters: o.counters, HostSecrets: o.hostSecrets, Controller: o.controller, Operations: o.operations, ExposureReason: o.exposureReason,
 		AllowedHosts: []string{"example.com"}, AllowHost: o.allowHost,
@@ -845,7 +848,7 @@ func newTestHandler(tb testing.TB, o testOptions) (*handler, *http.ServeMux) {
 	if o.second != nil {
 		h.nodes = []nodeEntry{{key: DefaultNodeKey, port: h.node}, {key: "second", label: "Second bridge", kind: "bridge", port: o.second}}
 	}
-	if o.admin == nil {
+	if o.admin == nil && o.adminSecret == "" {
 		h.token = testToken
 	}
 	h.fresh = func(timeout time.Duration) (node.WindowCredentials, error) {

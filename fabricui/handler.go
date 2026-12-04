@@ -6,6 +6,7 @@ package fabricui
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -26,7 +27,8 @@ import (
 )
 
 // TokenHeader carries the admin token in token mode (a nil
-// [Options].Admin).
+// [Options].Admin): the token the handler draws and serves as csrf_token,
+// or the host's [Options].AdminSecret, which no answer carries.
 const TokenHeader = "X-Fabric-UI-Token" //nolint:gosec // a header name, not a credential
 
 // RequestHeader is the header that, with the value "1", marks a request of
@@ -46,8 +48,14 @@ type handler struct {
 	ctrlHub *Events
 	admin   func(*http.Request) bool
 	// token is the admin token of token mode; empty when Options.Admin is
-	// set.
+	// set. With Options.AdminSecret it is that secret.
 	token string
+	// secret is whether token is the host's Options.AdminSecret (0.18.0):
+	// no answer carries it, and the statuses report admin per request.
+	secret bool
+	// attempts throttles wrong secrets per source (secretGate); nil
+	// without Options.AdminSecret.
+	attempts *attemptLimiter
 	// hooks are the host's rebuild and erase of this node (Options.
 	// Reassemble and Erase, NodeEntry's); a registry node's are replaced
 	// on every lookup, as config is (UR-P1-conc-06).
@@ -278,6 +286,9 @@ func newHandler(o Options) (*handler, error) {
 	case maxStreams == 0:
 		maxStreams = DefaultMaxStreams
 	}
+	if err := validAdminSecret(&o); err != nil {
+		return nil, err
+	}
 	nodes, err := nodeEntries(&o)
 	if err != nil {
 		return nil, err
@@ -344,12 +355,43 @@ func newHandler(o Options) (*handler, error) {
 		h.nodesHub = NewEvents()
 		h.regCache = map[string]managedNode{}
 	}
-	if h.admin == nil {
+	switch {
+	case o.AdminSecret != "":
+		h.token, h.secret = o.AdminSecret, true
+		h.attempts = newAttemptLimiter(time.Now)
+	case h.admin == nil:
 		b := make([]byte, 16)
 		_, _ = rand.Read(b)
 		h.token = hex.EncodeToString(b)
 	}
 	return h, nil
+}
+
+// minAdminSecret is the shortest Options.AdminSecret (owner decision on
+// issue 102): with the attempts throttled per source, 16 visible ASCII
+// bytes leave guessing hopeless.
+const minAdminSecret = 16
+
+// validAdminSecret refuses an Options.AdminSecret beside Options.Admin —
+// two admin tests, neither of which would be the one — and one a browser
+// cannot send as a header value: anything but visible ASCII. The error
+// never names the secret.
+func validAdminSecret(o *Options) error {
+	if o.AdminSecret == "" {
+		return nil
+	}
+	if o.Admin != nil {
+		return errors.New("fabricui: Options.AdminSecret and Options.Admin are both set; the secret is token mode's admin test, Admin host mode's")
+	}
+	if len(o.AdminSecret) < minAdminSecret {
+		return fmt.Errorf("fabricui: Options.AdminSecret is shorter than %d bytes", minAdminSecret)
+	}
+	for i := range len(o.AdminSecret) {
+		if c := o.AdminSecret[i]; c < 0x21 || c > 0x7e {
+			return fmt.Errorf("fabricui: Options.AdminSecret has a byte outside visible ASCII at offset %d; a header cannot carry it", i)
+		}
+	}
+	return nil
 }
 
 // nodeRoute is one route of the node family: served under /node for the
@@ -436,7 +478,7 @@ func (h *handler) mount(mux *http.ServeMux) (err error) {
 			return fmt.Errorf("fabricui: mount: the mux already serves %q for the API route %q; nothing was registered", q, p)
 		}
 	}
-	mux.Handle(h.prefix+"/", apiHeaders(h.hostCheck(api)))
+	mux.Handle(h.prefix+"/", apiHeaders(h.hostCheck(h.secretGate(api))))
 	return nil
 }
 
@@ -613,6 +655,8 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		nodesHub:       h.nodesHub,
 		admin:          h.admin,
 		token:          h.token,
+		secret:         h.secret,
+		attempts:       h.attempts,
 		warnings:       h.warnings,
 		counters:       h.counters,
 		hostSecrets:    h.hostSecrets,
@@ -782,13 +826,39 @@ func (h *handler) originAllowed(r *http.Request) bool {
 }
 
 // isAdmin is the admin test: in host mode RequestHeader set to "1" and
-// the host's Admin; in token mode the token.
+// the host's Admin; in token mode the token, the drawn one or the host's
+// AdminSecret. The comparison runs on SHA-256 digests, so its time tells
+// neither the token's bytes nor its length.
 func (h *handler) isAdmin(r *http.Request) bool {
 	if h.admin != nil {
 		return r.Header.Get(RequestHeader) == "1" && h.admin(r)
 	}
-	got := r.Header.Get(TokenHeader)
-	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(h.token)) == 1
+	return h.tokenMatches(r.Header.Get(TokenHeader))
+}
+
+// tokenMatches compares got with the token on SHA-256 digests.
+func (h *handler) tokenMatches(got string) bool {
+	if got == "" || h.token == "" {
+		return false
+	}
+	a, b := sha256.Sum256([]byte(got)), sha256.Sum256([]byte(h.token))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1
+}
+
+// gated reports whether admin rights are a real gate: host mode, or the
+// host's AdminSecret — not a drawn token every status reader gets. The
+// host secrets and the onboarding codes are served only then.
+func (h *handler) gated() bool { return h.admin != nil || h.secret }
+
+// statusAuth is what a status answer says of the admin test: csrf_token in
+// token mode with the drawn token; admin, the request's verdict, in host
+// mode and with the host's AdminSecret, which then also sets adminSecret.
+// admin is the request's verdict (requestAdmin).
+func (h *handler) statusAuth(admin bool) (csrfToken string, adminField *bool, adminSecret bool) {
+	if h.admin == nil && !h.secret {
+		return h.token, nil, false
+	}
+	return "", &admin, h.secret
 }
 
 // publish hands ev to the stream's subscribers.

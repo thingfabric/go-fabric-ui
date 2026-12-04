@@ -8,6 +8,11 @@ import { defineConfig, devices } from "@playwright/test";
 const port = Number(process.env.FABRIC_UI_E2E_PORT ?? 18089);
 const addr = `127.0.0.1:${port}`;
 const bin = process.env.FABRIC_UI_E2E_BIN;
+// The login smoke's server (contract 0.18.0): the same doubles with
+// Options.AdminSecret, one port up; e2e/login.spec.ts names both again.
+const secretAddr = `127.0.0.1:${port + 1}`;
+const adminSecret = "e2e-admin-secret";
+const command = bin ? `"${bin}" -test.run "^TestServeE2EWeb$" -test.timeout 0` : `go test -count=1 -run "^TestServeE2EWeb$" -timeout 0 ./fabricui`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -24,12 +29,22 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } },
     },
   ],
-  webServer: {
-    command: bin ? `"${bin}" -test.run "^TestServeE2EWeb$" -test.timeout 0` : `go test -count=1 -run "^TestServeE2EWeb$" -timeout 0 ./fabricui`,
-    cwd: "..",
-    env: { FABRIC_UI_E2E_ADDR: addr, CGO_ENABLED: "0" },
-    url: `http://${addr}/api/v1/node/status`,
-    reuseExistingServer: false,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command,
+      cwd: "..",
+      env: { FABRIC_UI_E2E_ADDR: addr, CGO_ENABLED: "0" },
+      url: `http://${addr}/api/v1/node/status`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+    {
+      command,
+      cwd: "..",
+      env: { FABRIC_UI_E2E_ADDR: secretAddr, FABRIC_UI_E2E_ADMIN_SECRET: adminSecret, CGO_ENABLED: "0" },
+      url: `http://${secretAddr}/api/v1/node/status`,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
 });

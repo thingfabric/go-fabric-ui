@@ -46,6 +46,7 @@ valid prefix and serves no page.
 | `Exposure` | The host's `ExposureProvider` ([provider.md](provider.md)); nil hides the selection page. A list-valued (`Multi`) column reads `Item.Lists`, one entry per value; the comma-separated `Item.Fields` form is deprecated. |
 | `Controller` | The controller family's source (`gofabric.ControllerOf` over a `*controller.Controller`, see below); nil serves no controller family and every `/controller/*` path answers 404. |
 | `Admin` | Whether a request that carries `X-Fabric-UI: 1` has admin rights: every route the contract marks `x-admin` (the writes, the pairing secret and, from 0.10.0, the reading routes and the controller and log streams) and the full answer of the open ones; nil selects token mode. See [Admin rights](#admin-rights) and [contract.md](contract.md#admin-rights). |
+| `AdminSecret` | Token mode with the host's secret instead of a drawn token (0.18.0, #102): the user types it into the page once, no answer carries it. Not beside `Admin` (a start error); at least 16 bytes of visible ASCII; wrong ones throttled per source. See [The host's admin secret](#the-hosts-admin-secret). |
 | `Reassemble` | Rebuilds the endpoints from the current selection (maintenance route, and after an exposure change). |
 | `Erase` | Erases the default node and brings it back (0.7.0): `POST /node/maintenance/erase`. Nil answers 501 and hides the page's button. See [Erasing a node](#erasing-a-node). A node of `Nodes` or of the registry carries its own in `NodeEntry.Erase`. |
 | `Events` | Events the host publishes beside the handler's own and the node's (an exposure change made outside the page); they reach admin streams only, whatever their type. The handler keeps a hub of its own (0.10.0): a host that reads the `*fabricui.Events` it passes here no longer sees the handler's events in it. |
@@ -91,6 +92,53 @@ stream with `nodes_changed`, `window_opened` and `window_closed` only;
 and the bundle. Everything else answers 403 `forbidden`. In token mode
 (`Admin` nil) the token decides the same routes and answers.
 
+### The host's admin secret
+
+Token mode hands its token to every reader of the open statuses
+(`csrf_token`), so whoever reaches the pages is their admin — on a
+loopback listener every local process. A host that has a credential of
+its own, an API token say, passes it as `Options.AdminSecret` (0.18.0,
+#102) and keeps one secret on every surface. The handler then draws no
+token: a request has admin rights when its `X-Fabric-UI-Token` header
+carries the secret (compared in constant time, on SHA-256 digests); the
+statuses carry no `csrf_token` but `admin_secret: true` and `admin`, the
+request's verdict. Without the secret every `x-admin` route answers 403
+`forbidden` and the open routes answer as to any non-admin.
+
+The page asks for the secret once with a login form, keeps it in the
+tab's `sessionStorage` (gone with the tab, never in `localStorage` or a
+cookie) and sends it in the header on every request, the streams
+included. A wrong secret — the status's `admin` false, or a 403
+`forbidden` to a request that carried it — drops the stored value and
+the form asks again; so does a 429, with its own notice.
+
+Wrong secrets are throttled per source, the request's remote address
+without its port: after 5 within a minute (counted from the first),
+every request of that source that carries the header answers 429
+`too_many_attempts` with `Retry-After` until the minute ends — the right
+secret too, since it is not compared then, so the answer's time tells
+nothing about it. A request without the header passes. The table of
+sources holds at most 1024 entries and each expires with its minute; a
+source that finds it full of live entries is counted in one shared
+entry, so many addresses neither grow it nor escape the limit. Behind a
+proxy every request has the proxy's address: one wrong user throttles
+all, so a host behind a proxy weighs that before choosing the secret
+over host mode.
+
+A header, not a cookie: a cross-site form or link cannot set a header,
+and a cross-origin `fetch` that sets one needs a CORS preflight the
+handler never grants, so the header needs no CSRF token; the Origin
+check of the admin routes stays on top. A cookie would travel with every
+cross-site request and need one. The secret is in no log, no answer, no
+fixture and no error text. `Admin` and `AdminSecret` together fail
+`NewHandler` and `Mount` — two admin tests, neither of which would be the
+one; so do a secret shorter than 16 bytes and one with a byte outside
+visible ASCII (0x21–0x7e), which a browser cannot send as a header
+value. A request with the secret is served `HostSecrets` and the
+onboarding codes, as an admin of host mode is; without it, or with a
+wrong one, they stay closed. Without `AdminSecret` token mode is as
+before.
+
 A host's own client of the API — a script, its own app — sends
 `X-Fabric-UI: 1` on every request in host mode (in token mode the
 `X-Fabric-UI-Token` header instead); the npm package's client sends it
@@ -132,10 +180,12 @@ for itself, or a URL that carries it, which the operator pastes into a
 controller. `Options.HostSecrets` (0.17.0) returns them as
 `HostSecret{Label, Value, Hint}`. `GET /node/status` and
 `GET /nodes/{node}/status` answer them as `host_secrets` to a request with
-admin rights in host mode only (`Options.Admin` set; see
-[Admin rights](#admin-rights)). In token mode the field is always absent:
-the status hands the token to every reader, so the token is no gate for a
-long-lived secret, as for the onboarding codes. For any other request the
+admin rights in host mode (`Options.Admin` set; see
+[Admin rights](#admin-rights)) or, from 0.18.0, with the host's admin
+secret ([`AdminSecret`](#the-hosts-admin-secret)) only. In token mode with
+a drawn token the field is always absent: the status hands that token to
+every reader, so it is no gate for a long-lived secret, as for the
+onboarding codes. For any other request the
 field is absent too, and the hook is not asked. It is absent
 without the hook, `[]` when the host has none to show, and host-wide, as
 the counters. Nothing of it is logged, and the answer carries

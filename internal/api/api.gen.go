@@ -392,6 +392,7 @@ const (
 	ProblemCodePayloadTooLarge        ProblemCode = "payload_too_large"
 	ProblemCodeServiceUnready         ProblemCode = "service_unready"
 	ProblemCodeTermsRequired          ProblemCode = "terms_required"
+	ProblemCodeTooManyAttempts        ProblemCode = "too_many_attempts"
 	ProblemCodeTooManyStreams         ProblemCode = "too_many_streams"
 	ProblemCodeUnsupportedMediaType   ProblemCode = "unsupported_media_type"
 )
@@ -434,6 +435,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeServiceUnready:
 		return true
 	case ProblemCodeTermsRequired:
+		return true
+	case ProblemCodeTooManyAttempts:
 		return true
 	case ProblemCodeTooManyStreams:
 		return true
@@ -1008,7 +1011,7 @@ type ControllerCapabilities struct {
 	// Diagnostics The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501.
 	Diagnostics bool `json:"diagnostics"`
 
-	// OnboardingCodes The source serves the onboarding inventory and the host has an admin check (0.13.0); false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501.
+	// OnboardingCodes The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501.
 	OnboardingCodes bool `json:"onboarding_codes"`
 
 	// Ota The controller runs an OTA provider; the update routes answer.
@@ -1114,12 +1117,15 @@ type ControllerPeer struct {
 
 // ControllerStatus defines model for ControllerStatus.
 type ControllerStatus struct {
-	// Admin Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights, absent in token mode.
-	Admin                 *bool                  `json:"admin,omitempty"`
+	// Admin Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode.
+	Admin *bool `json:"admin,omitempty"`
+
+	// AdminSecret As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise.
+	AdminSecret           *bool                  `json:"admin_secret,omitempty"`
 	Capabilities          ControllerCapabilities `json:"capabilities"`
 	CompressedFabricIDHex string                 `json:"compressed_fabric_id_hex"`
 
-	// CsrfToken The admin token of token mode
+	// CsrfToken The admin token of token mode, as on GET /node/status; absent when the host decides admin rights, and with the host's admin secret (0.18.0).
 	CsrfToken *string `json:"csrf_token,omitempty"`
 
 	// Enabled Always true; the route is absent without a controller.

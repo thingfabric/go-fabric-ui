@@ -19,7 +19,7 @@ open route is `host_not_allowed`; see [Admin rights](#admin-rights) and
 
 | Route | Method | Admin | Answers | Reads in go-fabric |
 | --- | --- | --- | --- | --- |
-| `/node/status` | GET | – | 200, 403 | `Health`, `LocalAddr`, `Topology`, `MDNSEnabled`, `Window` (open, duration, `window_kind` — `administrator_basic` from 0.11.0 —, `window_deadline`), `FabricInfos`; the provider's `List` for `enabled_count`; `Options.Warnings` for `warnings`; `Surface` for `surface`; `AttestationError` for `attestation_error`, `BootReason` for `boot_reason`, `Options.Erase`/`NodeEntry.Erase` for `erase` (0.7.0); `Options.HostSecrets` for `host_secrets`, to an admin in host mode only (0.17.0) |
+| `/node/status` | GET | – | 200, 403 | `Health`, `LocalAddr`, `Topology`, `MDNSEnabled`, `Window` (open, duration, `window_kind` — `administrator_basic` from 0.11.0 —, `window_deadline`), `FabricInfos`; the provider's `List` for `enabled_count`; `Options.Warnings` for `warnings`; `Surface` for `surface`; `AttestationError` for `attestation_error`, `BootReason` for `boot_reason`, `Options.Erase`/`NodeEntry.Erase` for `erase` (0.7.0); `Options.HostSecrets` for `host_secrets`, to an admin in host mode (0.17.0) or with the admin secret (0.18.0) only |
 | `/node/fabrics` | GET | yes | 200, 403, 500, 503 | `FabricInfos`, `eligibility.VendorName` |
 | `/node/fabrics/{index}` | DELETE | yes | 204, 400, 403, 404, 500, 503 | `FabricInfos`, `RemoveFabric`; its `node.ErrFabricNotFound` (a fabric gone meanwhile) is 404 (0.11.0) |
 | `/node/pairing` | GET | yes | 200, 403, 503 | `SetupPayload`, or the credentials of the window this handler opened while `Window` still reports it |
@@ -425,8 +425,9 @@ Open to a request without admin rights, with this answer:
   node's attestation files did not load." instead of the loader's text;
   `counters` unchanged.
 - `GET /nodes`, `/operation/info`, `/operation/log/level`: unchanged.
-- `GET /controller/status`: `enabled`, `capabilities`, `admin` and
-  `csrf_token` as they are, every other member empty (`""`) or 0.
+- `GET /controller/status`: `enabled`, `capabilities`, `admin`,
+  `admin_secret` and `csrf_token` as they are, every other member empty
+  (`""`) or 0.
 - `GET /node/stream`, `/nodes/{node}/stream`: `nodes_changed`,
   `window_opened` and `window_closed` only (`x-non-admin-events`), and no
   event of `Options.Events`, whatever its type. The admin test runs once,
@@ -445,6 +446,17 @@ one of two modes:
   per process and serves it as `csrf_token` in `GET /node/status` and
   `GET /controller/status`; an admin request carries it in the
   `X-Fabric-UI-Token` header. The standalone shell does this on its own.
+  With `Options.AdminSecret` (0.18.0) the token is the host's secret
+  instead: no answer carries it, both statuses carry `admin_secret: true`
+  and `admin`, whether the request's header carried the secret, and the
+  shell asks the user for it once (a login form, kept in
+  `sessionStorage`); a wrong one is 403 `forbidden` and the form asks
+  again. A header needs no CSRF token: a cross-site form cannot set it,
+  and a cross-origin request that does is refused by the browser (no
+  CORS) and by the Origin check. Wrong secrets are throttled per source
+  (429 [`too_many_attempts`](#problem-too_many_attempts)), and a request
+  with the secret is served `host_secrets` and the onboarding codes as an
+  admin of host mode is.
 
 A client sends its admin headers on every request, the event streams
 included. The browser's `EventSource` sends no header, so a stream it
@@ -571,6 +583,14 @@ without `Content-Type` (415, 0.10.0).
 ### problem-too_many_streams
 The handler serves `Options.MaxStreams` event streams already (503,
 0.10.0); `Retry-After: 5`.
+
+### problem-too_many_attempts
+With the host's admin secret (0.18.0): the request carries
+`X-Fabric-UI-Token` and its source, the remote address, sent 5 wrong
+secrets within the minute that began with the first (429,
+`TooManyAttempts`); `Retry-After` says the seconds until that minute
+ends. The secret is not compared, so the right one waits too. Answered
+before any route, not listed per operation.
 
 ### problem-conflict
 A commissioning window is already open, or commissioning is blocked; on
@@ -839,6 +859,20 @@ answers a source's error with its status only where it declares that
 status, 500 with the cause in the log elsewhere (below, "A source's
 error kinds").
 
+Contract 0.18.0 (issue #102) is additive over 0.17.0, which
+`contract/previous/` holds as release 0.17.0 shipped it; no break is
+accepted. `Status.admin_secret` and `ControllerStatus.admin_secret`:
+true where the host supplies an admin secret (`Options.AdminSecret`),
+which `X-Fabric-UI-Token` then carries and no answer does — `csrf_token`
+is absent and `admin` reports the request's verdict, as in host mode.
+With the secret, `host_secrets` and the onboarding inventory
+(`capabilities.onboarding_codes`) are served to the request that carries
+it, as in host mode, and a source that sent 5 wrong secrets within a
+minute gets 429 `too_many_attempts` with `Retry-After` (the problem code
+and the `TooManyAttempts` response are new, at handler level). Without
+the option nothing changes. Fixtures `node-status.200-admin-secret` and
+`controller-status.200-admin-secret`.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1076,8 +1110,10 @@ anyone can commission the device. The port is
   when the source serves the inventory (`ControllerCapabilities.
   OnboardingCodes`; the go-fabric adapter only with
   `ControllerOptions.OnboardingCodes`, off by default) **and** the host
-  decides admin rights (`Options.Admin`). Token mode never serves a code:
-  its token is handed to whoever reaches `GET /controller/status`. False:
+  decides admin rights (`Options.Admin`) or (0.18.0) takes its admin
+  secret (`Options.AdminSecret`). Token mode with a drawn token never
+  serves a code: its token is handed to whoever reaches
+  `GET /controller/status`. False:
   the three routes answer `501 not_implemented`, `has_onboarding_code` is
   absent, and the shell hides the tab. The page, opened by its route,
   shows an empty state without asking the inventory once the status it
