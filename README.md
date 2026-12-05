@@ -69,6 +69,8 @@ them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/referenc
 >   `Options.HostSecrets` (#100) (contract 0.17.0).
 > - `v0.18.0` — `Options.AdminSecret` (#102): token mode with the host's
 >   secret and a login form (contract 0.18.0).
+> - `v0.18.1` — go-fabric v0.34.0; the network graph through the
+>   topology service's snapshot.
 
 ## Two artefacts, one version
 

@@ -5,6 +5,27 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.18.1] - 2026-12-05
+
+go-fabric v0.34.0. No route, field or status change; contract stays
+0.18.0.
+
+### Changed
+
+- `GET /controller/topology` without `refresh` answers through go-fabric's
+  `topology.Service.Snapshot` (go-fabric#676): the graph the page is
+  handed is the one the service's change gate compares its next rebuild
+  against, so a node shown and removed before the debounced rebuild of
+  its commissioning ran is told as removed to the service's observers.
+
+### Hosts
+
+- **go-fabric v0.34.0** is the minimum a host builds with. It removes
+  every deprecated identifier and moves the server runtime of
+  `cluster/spec` to `cluster/specserver`; a host migrates its own uses
+  when it lifts its pin to meet this one; see go-fabric's changelog
+  (0.33.0, 0.34.0).
+
 ## [0.18.0] - 2026-12-04
 
 Contract 0.18.0, additive: `Options.AdminSecret` (#102), token mode with

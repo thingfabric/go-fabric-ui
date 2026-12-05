@@ -36,7 +36,12 @@ func (s *source) NetworkTopology(ctx context.Context, refresh bool) (fabricui.Ne
 			return fabricui.NetworkTopology{}, fmt.Errorf("%w: %w", fabricui.ErrNodeFailed, err)
 		}
 	} else {
-		t = svc.Topology()
+		// Snapshot, not the pure read Topology: the graph the page is
+		// handed is the one the change gate compares the next rebuild
+		// against, so a node shown and removed before its commissioning's
+		// debounced rebuild ran is told as removed (go-fabric#676,
+		// v0.34.0).
+		t = svc.Snapshot()
 	}
 	root := "Controller"
 	if f := s.Fabric(); f.Label != "" {
