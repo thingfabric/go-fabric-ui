@@ -834,7 +834,7 @@ func (h *handler) originAllowed(r *http.Request) bool {
 // plainOrigin reports whether origin holds only printable ASCII and
 // none of "?", "#" and "%".
 func plainOrigin(origin string) bool {
-	for i := 0; i < len(origin); i++ {
+	for i := range len(origin) {
 		c := origin[i]
 		if c <= ' ' || c > '~' || c == '?' || c == '#' || c == '%' {
 			return false
