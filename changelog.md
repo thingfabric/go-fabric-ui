@@ -5,7 +5,9 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
-## [Unreleased]
+## [0.18.2] - 2026-12-05
+
+No route, field or status change; contract stays 0.18.0.
 
 ### Fixed
 

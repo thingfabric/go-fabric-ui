@@ -71,6 +71,8 @@ them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/referenc
 >   secret and a login form (contract 0.18.0).
 > - `v0.18.1` — go-fabric v0.34.0; the network graph through the
 >   topology service's snapshot.
+> - `v0.18.2` — the Origin check refuses `?`, `#`, `%` and non-ASCII
+>   (#105).
 
 ## Two artefacts, one version
 
