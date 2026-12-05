@@ -9,9 +9,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- The Origin check refuses an `Origin` that carries `?` or `#`: a
-  serialised origin has neither (RFC 6454 section 6.1), and before this a
-  query or fragment after an admitted host passed. Found by the nightly
+- The Origin check refuses an `Origin` that carries `?`, `#`, `%` or a
+  byte outside printable ASCII: no origin a browser sends has one (RFC
+  6454 sections 6.2 and 7.1). Before this a query or fragment after an
+  admitted host passed, and a percent-escaped non-ASCII byte was decoded
+  before the comparison with the request's `Host`. Found by the nightly
   `FuzzOrigin` (2026-11-30 and 2026-12-05); its oracle now asserts the
   refusal, and the inputs are seeds.
 
