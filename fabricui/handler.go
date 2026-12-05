@@ -807,12 +807,18 @@ func (h *handler) requestAdmin(r *http.Request) bool { return h.originAllowed(r)
 
 // originAllowed reports whether r's Origin, when it carries one, names a
 // host the name rules admit, or, for a request Options.AllowHost
-// admitted, the request's own Host and port; "null" and an unparsable
-// Origin are not.
+// admitted, the request's own Host and port; "null", an unparsable
+// Origin and one that is not a plain ASCII serialisation are not: no
+// origin a browser sends carries "?", "#", "%" or a byte outside
+// printable ASCII (RFC 6454 sections 6.2 and 7.1), and url.Parse would
+// drop a fragment or decode an escape the host checks then compare.
 func (h *handler) originAllowed(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return true
+	}
+	if !plainOrigin(origin) {
+		return false
 	}
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.User != nil {
@@ -823,6 +829,18 @@ func (h *handler) originAllowed(r *http.Request) bool {
 	}
 	a, _ := admissionOf(r)
 	return a.byPredicate && strings.EqualFold(u.Host, r.Host)
+}
+
+// plainOrigin reports whether origin holds only printable ASCII and
+// none of "?", "#" and "%".
+func plainOrigin(origin string) bool {
+	for i := range len(origin) {
+		c := origin[i]
+		if c <= ' ' || c > '~' || c == '?' || c == '#' || c == '%' {
+			return false
+		}
+	}
+	return true
 }
 
 // isAdmin is the admin test: in host mode RequestHeader set to "1" and
