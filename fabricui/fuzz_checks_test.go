@@ -70,6 +70,7 @@ func FuzzOrigin(f *testing.F) {
 	for _, s := range []string{
 		"", "null", "http://localhost", "https://example.com", "http://example.com:8080", "http://other.example",
 		"ftp://localhost", "http://", "http://user@localhost", "http://localhost/x", "http://[::1]:80", "HTTP://LOCALHOST", "http://unlisted.example:8123",
+		"http://eXAmple.Com#", "hTtp://[::0]#0", "http://localhost?x", "http://localhost?", "http://unlisted.example:8123#",
 	} {
 		f.Add(s, false)
 		f.Add(s, true)
@@ -93,6 +94,9 @@ func FuzzOrigin(f *testing.F) {
 			return
 		}
 		lower := strings.ToLower(origin)
+		if strings.ContainsAny(origin, "?#") {
+			t.Fatalf("%q admitted with a query or fragment", origin)
+		}
 		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
 			t.Fatalf("%q admitted without http(s)", origin)
 		}

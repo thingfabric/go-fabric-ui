@@ -482,8 +482,8 @@ server, unknown names refused).
 **Origin.** On an `x-admin` route a request that carries an `Origin`
 header answers `403 origin_not_allowed` unless the origin's host passes
 the name rules above or, for a request `AllowHost` admitted, the origin's
-host and port equal the request's `Host`; `null` and an origin that does
-not parse are refused. On an open route such an origin makes the request
+host and port equal the request's `Host`; `null`, an origin that does
+not parse and one that carries `?` or `#` are refused. On an open route such an origin makes the request
 a non-admin's. A request without `Origin` passes this check.
 
 **Order.** Host (403 `host_not_allowed`), then the route (404, 405), the

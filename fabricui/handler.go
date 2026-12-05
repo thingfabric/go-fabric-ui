@@ -807,12 +807,16 @@ func (h *handler) requestAdmin(r *http.Request) bool { return h.originAllowed(r)
 
 // originAllowed reports whether r's Origin, when it carries one, names a
 // host the name rules admit, or, for a request Options.AllowHost
-// admitted, the request's own Host and port; "null" and an unparsable
-// Origin are not.
+// admitted, the request's own Host and port; "null", an unparsable
+// Origin and one with a query or fragment (no serialised origin carries
+// "?" or "#", RFC 6454 section 6.1) are not.
 func (h *handler) originAllowed(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return true
+	}
+	if strings.ContainsAny(origin, "?#") {
+		return false
 	}
 	u, err := url.Parse(origin)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.User != nil {

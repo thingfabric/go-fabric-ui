@@ -5,6 +5,25 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [Unreleased]
+
+### Fixed
+
+- The Origin check refuses an `Origin` that carries `?` or `#`: a
+  serialised origin has neither (RFC 6454 section 6.1), and before this a
+  query or fragment after an admitted host passed. Found by the nightly
+  `FuzzOrigin` (2026-11-30 and 2026-12-05); its oracle now asserts the
+  refusal, and the inputs are seeds.
+
+### Security
+
+- The development override of `minimatch` (pulled in by
+  `openapi-typescript` through `@redocly/openapi-core`) is 11.0.10 (was
+  11.0.1), outside the affected ranges of the repository's two open
+  Dependabot alerts on `minimatch`; Dependabot's own update failed on the
+  pinned override. Development only; nothing of it lands in the
+  bundle.
+
 ## [0.18.1] - 2026-12-05
 
 go-fabric v0.34.0. No route, field or status change; contract stays
