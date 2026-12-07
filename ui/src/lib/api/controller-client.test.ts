@@ -75,6 +75,10 @@ const cases: [string, Call][] = [
   ["controller-updates.200", (c) => c.updates()],
   ["controller-updates-consent.204", (c, x) => c.consentUpdate(b(x))],
   ["controller-updates-check.200", (c) => c.checkUpdates()],
+  // The stored images (0.19.0).
+  ["controller-updates-images.200", (c) => c.updateImages()],
+  ["controller-updates-images.403", (c) => c.updateImages()],
+  ["controller-updates-images.501", (c) => c.updateImages()],
   ["controller-topology.200", (c) => c.controllerTopology()],
   ["controller-topology.403", (c) => c.controllerTopology(true)],
   ["controller-topology.501", (c) => c.controllerTopology()],

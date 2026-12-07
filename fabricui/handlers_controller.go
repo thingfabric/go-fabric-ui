@@ -5,6 +5,7 @@ package fabricui
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -79,6 +80,7 @@ var controllerAdmin = map[string]bool{
 	"POST /controller/nodes/{id}/ping":                                 true,
 	"POST /controller/updates/consent":                                 true,
 	"POST /controller/updates/check":                                   true,
+	"GET /controller/updates/images":                                   true,
 	"GET /controller/nodes":                                            true,
 	"GET /controller/nodes/{id}":                                       true,
 	"GET /controller/nodes/{id}/endpoints/{ep}":                        true,
@@ -397,6 +399,7 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		Ble:             s.src.Capabilities().BLE,
 		Diagnostics:     s.diagnosticsServed(),
 		OnboardingCodes: s.onboardingServed(),
+		UpdateImages:    s.updateImages() != nil,
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0
@@ -488,6 +491,7 @@ func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
 		Icd:                icd,
 		Addresses:          nonNil(rec.Addresses),
 		CommissionedAt:     optTime(rec.CommissionedAt),
+		SoftwareVersion:    optString(b.SoftwareVersion),
 	}
 }
 
@@ -1829,6 +1833,56 @@ func (s *controllerServer) CheckUpdates(ctx context.Context, _ api.CheckUpdatesR
 		})
 	}
 	// The update event is the source's (ControllerEvent.UpdateKind).
+	return out, nil
+}
+
+// updateImages is the source's image list when it serves one
+// (capabilities.update_images, contract 0.19.0): the capability, an OTA
+// provider, and the provider implements UpdateImageSource. Nil otherwise.
+func (s *controllerServer) updateImages() UpdateImageSource {
+	if !s.src.Capabilities().UpdateImages {
+		return nil
+	}
+	u := s.src.SoftwareUpdates()
+	if u == nil {
+		return nil
+	}
+	is, _ := u.(UpdateImageSource)
+	return is
+}
+
+// ListUpdateImages serves GET /controller/updates/images: the OTA
+// provider's stored images by vendor, product, then version descending; a
+// source that serves none answers 501 without being called.
+func (s *controllerServer) ListUpdateImages(ctx context.Context, _ api.ListUpdateImagesRequestObject) (api.ListUpdateImagesResponseObject, error) {
+	is := s.updateImages()
+	if is == nil {
+		return nil, notImplemented(ErrNotImplemented)
+	}
+	list, err := is.Images(ctx)
+	if err != nil {
+		// No port kind: 500 with the cause in the log.
+		return nil, fmt.Errorf("update images: %v", err) //nolint:errorlint // no port kind: 500
+	}
+	list = slices.Clone(list)
+	slices.SortStableFunc(list, func(a, b StoredImage) int {
+		return cmp.Or(cmp.Compare(a.VendorID, b.VendorID), cmp.Compare(a.ProductID, b.ProductID), cmp.Compare(b.SoftwareVersion, a.SoftwareVersion))
+	})
+	out := api.ListUpdateImages200JSONResponse{Images: make([]api.StoredImage, 0, len(list))}
+	for _, im := range list {
+		e := api.StoredImage{
+			Filename: im.Filename, VendorID: int(im.VendorID), ProductID: int(im.ProductID),
+			SoftwareVersion: int64(im.SoftwareVersion), SoftwareVersionString: im.SoftwareVersionString,
+			Mode: api.StoredImageMode(im.Mode), Size: im.Size, SpecificationVersion: nonZero64(im.SpecificationVersion),
+		}
+		if im.MinApplicable != nil {
+			e.MinApplicable = ptr(int64(*im.MinApplicable))
+		}
+		if im.MaxApplicable != nil {
+			e.MaxApplicable = ptr(int64(*im.MaxApplicable))
+		}
+		out.Images = append(out.Images, e)
+	}
 	return out, nil
 }
 

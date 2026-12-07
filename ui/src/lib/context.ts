@@ -42,6 +42,8 @@ export interface Routes {
   controllerDiagnostics: string;
   /** The controller's onboarding inventory (contract 0.13.0). */
   controllerInventory: string;
+  /** The controller's software updates: the nodes' updates and the stored images (contract 0.19.0). */
+  controllerUpdates: string;
   /** The prefix of one node's page; the page appends the node's 16-digit hex id. */
   controllerNode: string;
   /** The Operation page (contract 0.5.0). */
@@ -64,6 +66,7 @@ export const defaultRoutes: Routes = {
   controllerSettings: "#/controller/settings",
   controllerDiagnostics: "#/controller/diagnostics",
   controllerInventory: "#/controller/inventory",
+  controllerUpdates: "#/controller/updates",
   controllerNode: "#/controller/node/",
   operation: "#/operation",
 };

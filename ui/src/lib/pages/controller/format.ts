@@ -65,3 +65,16 @@ export function parseHexId(s: string): number | null {
   if (!/^[0-9a-f]{1,8}$/i.test(t)) return null;
   return parseInt(t, 16);
 }
+
+/** A byte count as people read it: "512 B", "1.5 KiB", "2.0 MiB". */
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toFixed(1)} ${units[i]}`;
+}

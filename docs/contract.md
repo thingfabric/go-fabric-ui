@@ -874,6 +874,18 @@ and the `TooManyAttempts` response are new, at handler level). Without
 the option nothing changes. Fixtures `node-status.200-admin-secret` and
 `controller-status.200-admin-secret`.
 
+Contract 0.19.0 (issues #107, #108) is additive over 0.18.0, which
+`contract/previous/` holds as release 0.18.2 shipped it; no break is
+accepted. `ControllerNodeSummary.software_version`: the node's software
+version as its Basic Information names it, absent when unknown.
+`capabilities.update_images` and the admin route
+`GET /controller/updates/images` (`listUpdateImages`): the images the
+OTA provider has stored (`StoredImageList`, `StoredImage`), by vendor,
+product, then version descending; read-only — no route stores or
+removes an image. False: the route answers `501 not_implemented`
+without asking the source. Fixtures `controller-updates-images.200`,
+`.403` and `.501`.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -915,6 +927,7 @@ hand-written.
 | `/controller/fabric/label` | PUT | yes | 204, 400, 403, 409 (0.15.0), 413, 415, 500 |
 | `/controller/updates` | GET | yes | 200, 403, 500 |
 | `/controller/updates/consent`, `/check` | POST | yes | 200/204, 400, 403, 404, 413 and 415 (`consent`), 500, 503; `check` answers 200 with `errors` for the nodes whose check failed (0.11.0) |
+| `/controller/updates/images` | GET | yes | 200, 403, 500, 501 — served from 0.19.0; 501 `not_implemented` while `capabilities.update_images` is false |
 | `/controller/topology` | GET | yes | 200, 400, 403, 500, 501, 502 — served from 0.3.1; 501 `not_implemented` from a host without a topology service |
 | `/controller/diagnostics` | GET | yes | 200, 403, 500, 501 — served from 0.9.0 |
 | `/controller/mdns` | GET | yes | 200, 403, 500, 501 — served from 0.9.0 |
@@ -1107,6 +1120,14 @@ anyone can commission the device. The port is
 `ControllerSource.OnboardingInventory`, `SetOnboardingCode` and
 `ClearOnboardingCode` with types of `fabricui` (`docs/embedding.md`).
 
+- **`capabilities.update_images`** (0.19.0) on `GET /controller/status`
+  is true when the source states it (`ControllerCapabilities.UpdateImages`),
+  runs an OTA provider (`SoftwareUpdates()` non-nil) and that provider
+  implements the optional port `fabricui.UpdateImageSource`; the go-fabric
+  adapter only with `ControllerOptions.Images`. False: `GET
+  /controller/updates/images` answers 501 without calling the port and
+  the Updates page hides its "Stored images" section. A port error is 500
+  with the cause in the log.
 - **`capabilities.onboarding_codes`** on `GET /controller/status` is true
   when the source serves the inventory (`ControllerCapabilities.
   OnboardingCodes`; the go-fabric adapter only with

@@ -16,7 +16,8 @@
         "credentials": true,
         "diagnostics": true,
         "onboarding_codes": true,
-        "ota": true
+        "ota": true,
+        "update_images": true
       },
       "compressed_fabric_id_hex": "87E1B004E235A130",
       "enabled": true,

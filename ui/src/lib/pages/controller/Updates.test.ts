@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+// The controller's Updates page (brief U13, contract 0.19.0) on the
+// controller-nodes, -updates, -updates-check and -updates-images
+// fixtures: one row per node with its version and queue entry, "Check
+// all" and its per-node errors, the consent while no entry is queued, the
+// last check kept across a remount, the reload of the node list on a
+// done update, the stored images while the capability says so, and the
+// notices without admin rights and without an OTA provider.
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import Harness from "../../../test/Harness.svelte";
+import { body, testUI } from "../../../test/support";
+import type { ControllerStatus } from "../../api/client";
+import Updates from "./Updates.svelte";
+
+afterEach(cleanup);
+
+const L = "0000000000000011";
+const S = "0000000000000012";
+const FLEET = ["controller-nodes.200", "controller-updates.200"];
+const EMPTY_QUEUE = { "GET /controller/updates": { status: 200, body: { available: true, queue: [] } } };
+const row = (name: string) => screen.getByText(name).closest("tr")!;
+const calls = (ui: ReturnType<typeof testUI>, method: string, path: string) => ui.sent.filter((x) => x.method === method && x.path === `/api/v1${path}`);
+
+function statusWith(caps: Partial<ControllerStatus["capabilities"]>) {
+  const s = body<ControllerStatus>("controller-status.200");
+  return { status: 200, body: { ...s, capabilities: { ...s.capabilities, ...caps } } };
+}
+
+describe("Controller Updates — the nodes", () => {
+  it("lists every node with its version and its queue entry, unchecked", async () => {
+    const ui = testUI({ fixtures: FLEET });
+    render(Harness, { ui, page: Updates });
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    await waitFor(() => expect(within(row("Kitchen")).getByText("controller.updates.status.queued")).toBeInTheDocument());
+    expect(within(row("Kitchen")).getByText("1.0.0")).toBeInTheDocument();
+    expect(within(row("Contact Sensor")).getByText("2.3")).toBeInTheDocument();
+    expect(within(row("Kitchen")).getByText("0x" + L)).toBeInTheDocument();
+    expect(screen.getAllByText("controller.updates.not_checked")).toHaveLength(2);
+    expect(screen.queryByText(/^controller\.updates\.consent/)).toBeNull();
+  });
+
+  it("checks all nodes and offers the consent only where no entry is queued", async () => {
+    // The light's update is found; its entry is queued in the fixture.
+    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200"] });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await waitFor(() => expect(within(row("Kitchen")).getByText("controller.updates.status.queued")).toBeInTheDocument());
+    await fireEvent.click(screen.getByText("controller.updates.check_all"));
+    await waitFor(() => expect(within(row("Kitchen")).getByText("1.1.0")).toBeInTheDocument());
+    expect(within(row("Contact Sensor")).getByText("controller.updates.no_update")).toBeInTheDocument();
+    expect(screen.queryByText(/^controller\.updates\.consent/)).toBeNull();
+    expect(ui.toastSpy.info).not.toHaveBeenCalled();
+  });
+
+  it("consents to a found update, then reloads the queue", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200", "controller-updates-consent.204"], answers: EMPTY_QUEUE });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await fireEvent.click(screen.getByText("controller.updates.check_all"));
+    const button = await within(row("Kitchen")).findByText(/^controller\.updates\.consent/);
+    const before = calls(ui, "GET", "/controller/updates").length;
+    await fireEvent.click(button);
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.updates.consented"));
+    const sent = calls(ui, "POST", "/controller/updates/consent");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toEqual({ node_id_hex: L, vendor_id: 65521, product_id: 32769, target_software_version: 2 });
+    expect(calls(ui, "GET", "/controller/updates").length).toBe(before + 1);
+    // The consented update leaves the last check.
+    await waitFor(() => expect(within(row("Kitchen")).queryByText(/^controller\.updates\.consent/)).toBeNull());
+  });
+
+  it("shows a node's check error in its row; the others keep their result", async () => {
+    const ui = testUI({
+      fixtures: FLEET,
+      answers: {
+        ...EMPTY_QUEUE,
+        "POST /controller/updates/check": {
+          status: 200,
+          body: { updates: [{ node_id_hex: L, vendor_id: 65521, product_id: 32769, software_version: 2, software_version_string: "1.1.0" }], errors: [{ node_id_hex: S, error: "no answer" }] },
+        },
+      },
+    });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await fireEvent.click(screen.getByText("controller.updates.check_all"));
+    const err = await within(row("Contact Sensor")).findByTestId("updates-row-error");
+    expect(err.textContent).toContain("no answer");
+    expect(within(row("Kitchen")).getByText(/^controller\.updates\.consent/)).toBeInTheDocument();
+    expect(within(row("Kitchen")).queryByTestId("updates-row-error")).toBeNull();
+  });
+
+  it("says so in a toast when no node has an update", async () => {
+    const ui = testUI({ fixtures: FLEET, answers: { "POST /controller/updates/check": { status: 200, body: { updates: [] } } } });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await fireEvent.click(screen.getByText("controller.updates.check_all"));
+    await waitFor(() => expect(ui.toastSpy.info).toHaveBeenCalledWith("controller.updates.none_available"));
+  });
+
+  it("keeps the last check when the page is opened again", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200"], answers: EMPTY_QUEUE });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await fireEvent.click(screen.getByText("controller.updates.check_all"));
+    await within(row("Kitchen")).findByText(/^controller\.updates\.consent/);
+    cleanup();
+    render(Harness, { ui, page: Updates });
+    expect(await within(await screen.findByText("Kitchen").then((e) => e.closest("tr")!)).findByText(/^controller\.updates\.consent/)).toBeInTheDocument();
+    expect(calls(ui, "POST", "/controller/updates/check")).toHaveLength(1);
+  });
+
+  it("shows the transfer's progress from the queue", async () => {
+    const ui = testUI({
+      fixtures: ["controller-nodes.200"],
+      answers: {
+        "GET /controller/updates": {
+          status: 200,
+          body: { available: true, queue: [{ node_id_hex: L, vendor_id: 65521, product_id: 32769, target_software_version: 2, status: "in_progress", transferred: 256, length: 1024 }] },
+        },
+      },
+    });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    expect(await within(row("Kitchen")).findByTestId("updates-row-progress")).toHaveTextContent("25%");
+  });
+
+  it("reloads the node list on a done update", async () => {
+    const ui = testUI({ fixtures: FLEET });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    const before = calls(ui, "GET", "/controller/nodes").length;
+    ui.controller.applyEvent({ type: "update", data: { node_id_hex: L, update_kind: "done", update_version: 2 } });
+    await waitFor(() => expect(calls(ui, "GET", "/controller/nodes").length).toBe(before + 1));
+  });
+
+  it("shows the empty state when the controller runs no OTA provider", async () => {
+    const ui = testUI({ fixtures: ["controller-nodes.200"], answers: { "GET /controller/updates": { status: 200, body: { available: false, queue: [] } } } });
+    render(Harness, { ui, page: Updates });
+    expect(await screen.findByText("controller.updates.unavailable")).toBeInTheDocument();
+  });
+
+  it("shows the notice and asks no route without admin rights", async () => {
+    const ui = testUI({ answers: { "GET /controller/status": { status: 200, body: { enabled: true, admin: false, capabilities: body<ControllerStatus>("controller-status.200").capabilities } } } });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    expect(await screen.findByTestId("denied")).toBeInTheDocument();
+    expect(ui.sent.filter((x) => !x.path.endsWith("/controller/status"))).toHaveLength(0);
+  });
+});
+
+describe("Controller Updates — the stored images", () => {
+  it("lists the images by vendor, product and version descending, with mode, size and range", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-status.200", "controller-updates-images.200"] });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    const section = await screen.findByTestId("controller-update-images");
+    await within(section).findByText("controller.updates.mode.prod");
+    const rows = within(section).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByText(/^(1\.1\.0|1\.0\.0|2\.4)$/)[0].textContent)).toEqual(["1.1.0", "1.0.0", "2.4"]);
+    expect(within(rows[0]).getByText("0xFFF1 / 0x8001")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("1.5 MiB")).toBeInTheDocument();
+    expect(within(rows[0]).getByText('controller.updates.range:{"min":1,"max":1}')).toBeInTheDocument();
+    expect(within(rows[1]).getByText("controller.updates.mode.local")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("1.0 KiB")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("controller.updates.range_any")).toBeInTheDocument();
+    // Read-only: no button in the rows; the refresh beside the sort headers.
+    expect(rows.flatMap((r) => within(r).queryAllByRole("button"))).toHaveLength(0);
+    expect(within(section).getAllByRole("button").filter((b) => !b.closest("thead")).map((b) => b.textContent?.trim())).toEqual(["common.refresh"]);
+  });
+
+  it("refreshes the list", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-status.200", "controller-updates-images.200"] });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    const section = await screen.findByTestId("controller-update-images");
+    await within(section).findByText("controller.updates.mode.prod");
+    await fireEvent.click(within(section).getByText("common.refresh"));
+    await waitFor(() => expect(calls(ui, "GET", "/controller/updates/images")).toHaveLength(2));
+  });
+
+  it("is hidden and not asked without the capability", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-updates-images.200"], answers: { "GET /controller/status": statusWith({ update_images: false }) } });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    expect(screen.queryByTestId("controller-update-images")).toBeNull();
+    expect(calls(ui, "GET", "/controller/updates/images")).toHaveLength(0);
+  });
+
+  it("is hidden when the route answers 501", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-status.200", "controller-updates-images.501"] });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await waitFor(() => expect(calls(ui, "GET", "/controller/updates/images")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId("controller-update-images")).toBeNull());
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+  });
+});

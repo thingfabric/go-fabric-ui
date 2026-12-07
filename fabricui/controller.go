@@ -351,6 +351,12 @@ type ControllerCapabilities struct {
 	// False, or a handler without Options.Admin: the three routes answer
 	// 501 without calling them.
 	OnboardingCodes bool
+	// UpdateImages: the source serves the OTA provider's stored images
+	// (contract 0.19.0, capabilities.update_images) — its
+	// SoftwareUpdates() implements [UpdateImageSource]. False, a nil
+	// SoftwareUpdates() or one that does not implement the port: GET
+	// /controller/updates/images answers 501 without calling it.
+	UpdateImages bool
 }
 
 // SecretText is a text the port carries and nothing renders: an
@@ -1006,6 +1012,38 @@ type SoftwareUpdateSource interface {
 	// answered as such; any other kind is 500 with the cause in the log
 	// (contract 0.16.0).
 	Consent(ctx context.Context, node uint64, vendorID, productID uint16, version uint32) error
+}
+
+// UpdateImageSource is the optional port of a [SoftwareUpdateSource]
+// that lists the OTA provider's stored images (contract 0.19.0, GET
+// /controller/updates/images). The handler asserts it on the source's
+// SoftwareUpdates(); it is a separate interface so that
+// SoftwareUpdateSource keeps its methods. The list is read-only: storing
+// and removing images is the host's.
+type UpdateImageSource interface {
+	// Images lists the stored images in any order; the handler sorts
+	// them. An error is 500 with the cause in the log.
+	Images(ctx context.Context) ([]StoredImage, error)
+}
+
+// StoredImage is one stored update image.
+type StoredImage struct {
+	// Filename is the image's name in the store.
+	Filename              string
+	VendorID              uint16
+	ProductID             uint16
+	SoftwareVersion       uint32
+	SoftwareVersionString string
+	// MinApplicable and MaxApplicable are the image header's applicable
+	// range; nil when it states none.
+	MinApplicable, MaxApplicable *uint32
+	// Mode is "prod", "test" or "local".
+	Mode string
+	// Size is the image's size in bytes.
+	Size int64
+	// SpecificationVersion is the one recorded when the image was
+	// stored; 0 when unknown.
+	SpecificationVersion uint32
 }
 
 // PendingUpdate is one entry of the update queue.

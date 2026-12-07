@@ -5,6 +5,36 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.19.0] - 2026-12-07
+
+Contract 0.19.0, additive over 0.18.0. go-fabric stays v0.34.0.
+
+### Added
+
+- The controller family's Updates tab (issues #107, #108): one row per
+  node with the version it runs, the version the last check found, its
+  queue entry with the transfer's progress, the consent while no entry is
+  queued and the node's check error; "Check all" runs
+  `POST /controller/updates/check`. The last check lives in the
+  controller store, shared with a node's Updates tab, so a tab switch
+  keeps it; a finished update reloads the node list.
+- `ControllerNodeSummary.software_version`: the node's software version,
+  absent when unknown.
+- `GET /controller/updates/images` (admin) and
+  `capabilities.update_images`: the images the OTA provider has stored,
+  by vendor, product, then version descending, read-only; 501 without
+  the capability. The page lists them below the nodes while the
+  capability is true.
+- Go: `fabricui.StoredImage`, the optional port
+  `fabricui.UpdateImageSource` (asserted on the `SoftwareUpdateSource`,
+  which keeps its methods), `ControllerCapabilities.UpdateImages`,
+  `MemoryController.NoUpdateImages`, and
+  `gofabric.ControllerOptions.Images` (the store the host passes as
+  `controller.OTAConfig.Images`).
+- Web: `ControllerUpdates` (page), `Routes.controllerUpdates`,
+  `FabricClient.updateImages`, the store's `lastCheck`, `checkUpdates`,
+  `consentUpdate` and `progressOf`.
+
 ## [0.18.2] - 2026-12-05
 
 No route, field or status change; contract stays 0.18.0.

@@ -26,6 +26,7 @@
           "node_label": "Kitchen",
           "product_id": 32769,
           "product_name": "Light",
+          "software_version": "1.0.0",
           "subscription_active": true,
           "vendor_id": 65521,
           "vendor_name": "Test Vendor"
@@ -43,6 +44,7 @@
           "node_id_hex": "0000000000000012",
           "product_id": 32771,
           "product_name": "Contact Sensor",
+          "software_version": "2.3",
           "subscription_active": false,
           "vendor_id": 65521,
           "vendor_name": "Test Vendor"

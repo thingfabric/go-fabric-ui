@@ -15,7 +15,8 @@
         "credentials": true,
         "diagnostics": true,
         "onboarding_codes": false,
-        "ota": true
+        "ota": true,
+        "update_images": true
       },
       "compressed_fabric_id_hex": "87E1B004E235A130",
       "csrf_token": "test-token",

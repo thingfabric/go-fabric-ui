@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"testing"
 
+	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -125,5 +126,22 @@ func TestUpdates_CheckCancelled(t *testing.T) {
 	}
 	if _, partial := errors.AsType[fabricui.UpdateCheckFailures](func() error { _, err := u.Check(ctx); return err }()); partial {
 		t.Error("a cancelled check names failed nodes")
+	}
+}
+
+// Without ControllerOptions.Images, or without the controller's update
+// manager, the source serves no image list (contract 0.19.0).
+func TestCapabilities_UpdateImagesNeedStoreAndManager(t *testing.T) {
+	images := softwareupdate.NewImages(softwareupdate.ImagesConfig{Blobs: &softwareupdate.MemoryBlobs{}})
+	for name, opts := range map[string]ControllerOptions{"no store": {}, "store, no manager": {Images: images}} {
+		s := ControllerOf(&controller.Controller{}, opts)
+		if s.Capabilities().UpdateImages {
+			t.Errorf("%s: update_images true, want false", name)
+		}
+		s.Close()
+	}
+	u := &updates{s: &source{}}
+	if list, err := u.Images(context.Background()); err != nil || len(list) != 0 {
+		t.Fatalf("Images without a store: %v, %v; want none", list, err)
 	}
 }

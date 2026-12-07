@@ -1943,6 +1943,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/updates/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The update images the controller's OTA provider has stored (0.19.0). Read-only.
+         * @description Every image the controller's image store holds, by vendor, product
+         *     and version descending. Upload and removal are the host's; no route
+         *     writes the store. 501 `not_implemented` when the source serves no
+         *     image list (`capabilities.update_images` false).
+         */
+        get: operations["listUpdateImages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/topology": {
         parameters: {
             query?: never;
@@ -2925,6 +2948,8 @@ export interface components {
             admin_secret?: boolean;
         };
         ControllerCapabilities: {
+            /** @description The source serves the OTA provider's stored images (0.19.0): `GET /controller/updates/images` answers. False: the route answers 501. */
+            update_images: boolean;
             /** @description The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501. */
             onboarding_codes: boolean;
             /** @description The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501. */
@@ -3013,6 +3038,8 @@ export interface components {
             auto_subscribe?: boolean;
             /** @description An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it. */
             has_onboarding_code?: boolean;
+            /** @description The node's software version as its Basic Information names it (0.19.0); absent when unknown. */
+            software_version?: string;
         };
         ControllerNodeList: {
             nodes: components["schemas"]["ControllerNodeSummary"][];
@@ -3582,6 +3609,46 @@ export interface components {
             node_id_hex: string;
             /** @description Why the check failed, as go-fabric names it (no secret). */
             error: string;
+        };
+        /** @description The OTA provider's stored images (0.19.0). */
+        StoredImageList: {
+            /** @description By vendor, product, then version descending. */
+            images: components["schemas"]["StoredImage"][];
+        };
+        /** @description One stored update image (0.19.0, go-fabric `softwareupdate.StoredImage`). */
+        StoredImage: {
+            /** @description The image's name in the store. */
+            filename: string;
+            vendor_id: number;
+            product_id: number;
+            /** Format: int64 */
+            software_version: number;
+            software_version_string: string;
+            /**
+             * Format: int64
+             * @description The lowest software version the image applies to; absent when the image's header states none.
+             */
+            min_applicable?: number;
+            /**
+             * Format: int64
+             * @description The highest software version the image applies to; absent when the image's header states none.
+             */
+            max_applicable?: number;
+            /**
+             * @description Where the image came from: the production or test ledger, or the host.
+             * @enum {string}
+             */
+            mode: "prod" | "test" | "local";
+            /**
+             * Format: int64
+             * @description The image's size in bytes.
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description The specification version recorded when the image was stored; absent when unknown.
+             */
+            specification_version?: number;
         };
         /** @description The payload of every controller stream event. */
         ControllerEvent: {
@@ -6357,6 +6424,29 @@ export interface operations {
             403: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    listUpdateImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored images. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredImageList"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
         };
     };
     getControllerTopology: {

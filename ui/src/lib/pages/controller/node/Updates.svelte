@@ -11,12 +11,14 @@
   import EmptyState from "../../../kit/EmptyState.svelte";
 
   let { nodeId }: { nodeId: string } = $props();
-  const { t, toast, client, controller } = useFabricUI();
+  const { t, toast, controller } = useFabricUI();
 
-  let available = $state<AvailableUpdate[]>([]);
-  // Why this node's last check failed, or null; another node's failure
-  // does not fail it (decision 70, contract 0.11.0).
-  let checkError = $state<string | null>(null);
+  // The last check is the controller store's, shared with the Updates
+  // page (brief U13): this node's updates and why its check failed, or
+  // null; another node's failure does not fail it (decision 70, contract
+  // 0.11.0).
+  const available = $derived((controller.lastCheck?.updates ?? []).filter((u) => u.node_id_hex === nodeId));
+  const checkError = $derived(controller.lastCheck?.errors?.find((e) => e.node_id_hex === nodeId)?.error ?? null);
   let busy = $state(false);
 
   // Whether a read of the queue finished: before it, and after one that
@@ -31,12 +33,11 @@
 
   async function check() {
     busy = true;
-    checkError = null;
     try {
-      const res = await client.checkUpdates();
-      available = res.updates.filter((u) => u.node_id_hex === nodeId);
-      checkError = res.errors?.find((e) => e.node_id_hex === nodeId)?.error ?? null;
-      if (available.length === 0 && checkError === null) toast.info(t("controller.updates.none_available"));
+      const res = await controller.checkUpdates();
+      const mine = res.updates.some((u) => u.node_id_hex === nodeId);
+      const failed = res.errors?.some((e) => e.node_id_hex === nodeId) ?? false;
+      if (!mine && !failed) toast.info(t("controller.updates.none_available"));
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -47,10 +48,8 @@
   async function consent(u: AvailableUpdate) {
     busy = true;
     try {
-      await client.consentUpdate({ node_id_hex: u.node_id_hex, vendor_id: u.vendor_id, product_id: u.product_id, target_software_version: u.software_version });
+      await controller.consentUpdate(u);
       toast.success(t("controller.updates.consented"));
-      available = available.filter((a) => a !== u);
-      await controller.loadUpdates();
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -74,7 +73,7 @@
             <span>{t("controller.updates.version", { version: u.target_software_version })}</span>
             <Badge>{t(`controller.updates.status.${u.status}`)}</Badge>
             {#if u.progress_status}<span class="text-xs text-[var(--ha-secondary-text-color)]">{u.progress_status}</span>{/if}
-            {#if u.transferred !== undefined && u.length}<span class="text-xs">{Math.round((u.transferred / u.length) * 100)}%</span>{/if}
+            {#if u.transferred !== undefined && u.length}<span class="text-xs">{controller.progressOf(nodeId)}%</span>{/if}
           </li>
         {/each}
       </ul>
