@@ -26,6 +26,7 @@ import (
 	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/attestation"
 	"thingfabric.dev/go-fabric/controller/ble/bletest"
+	"thingfabric.dev/go-fabric/controller/softwareupdate"
 	"thingfabric.dev/go-fabric/controller/topology"
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -84,6 +85,16 @@ type ctrlSiteOptions struct {
 func newCtrlSite(t *testing.T) *ctrlSite {
 	t.Helper()
 	return newCtrlSiteWith(t, ctrlSiteOptions{})
+}
+
+// imagesOf is the store of the controller's OTA configuration, which
+// the source lists (ControllerOptions.Images, contract 0.19.0); nil
+// without one.
+func imagesOf(ota *controller.OTAConfig) *softwareupdate.Images {
+	if ota == nil {
+		return nil
+	}
+	return ota.Images
 }
 
 func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
@@ -155,6 +166,7 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 		Pair:            pair,
 		Logger:          logger,
 		OnboardingCodes: o.onboarding,
+		Images:          imagesOf(o.ota),
 	})
 	s := &ctrlSite{t: t, site: site, dev: dev, plug: plug, ctrl: ctrl, src: src, events: make(chan string, 256)}
 	// The node family beside the controller family: the device's node

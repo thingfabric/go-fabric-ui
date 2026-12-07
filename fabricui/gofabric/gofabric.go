@@ -45,6 +45,7 @@ import (
 	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/controller/commissioner"
+	"thingfabric.dev/go-fabric/controller/softwareupdate"
 	"thingfabric.dev/go-fabric/controller/topology"
 	"thingfabric.dev/go-fabric/thread"
 
@@ -95,6 +96,14 @@ type ControllerOptions struct {
 	// The handler serves the routes only with fabricui.Options.Admin;
 	// false (the default) answers them 501.
 	OnboardingCodes bool
+	// Images is the controller's update image store: the same store the
+	// host passes as controller.OTAConfig.Images. GET
+	// /controller/updates/images lists what it holds (contract 0.19.0,
+	// softwareupdate.Images.Find); the list is read-only. Nil serves no
+	// image list: capabilities.update_images is false and the route
+	// answers 501, as it does while the controller runs no update
+	// manager.
+	Images *softwareupdate.Images
 }
 
 // ThreadDatasetName is a Thread operational dataset's network name, read
@@ -209,7 +218,10 @@ func beUint64(b []byte) uint64 {
 }
 
 func (s *source) Capabilities() fabricui.ControllerCapabilities {
-	return fabricui.ControllerCapabilities{BLE: s.opts.Pair.BLE != nil, Diagnostics: true, OnboardingCodes: s.opts.OnboardingCodes}
+	return fabricui.ControllerCapabilities{
+		BLE: s.opts.Pair.BLE != nil, Diagnostics: true, OnboardingCodes: s.opts.OnboardingCodes,
+		UpdateImages: s.opts.Images != nil && s.ctrl.SoftwareUpdates() != nil,
+	}
 }
 
 // nodeOf wraps a commissioned node; false while it has no peer address.

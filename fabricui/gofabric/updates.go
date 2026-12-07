@@ -86,6 +86,29 @@ func (u *updates) Check(ctx context.Context) ([]fabricui.AvailableUpdate, error)
 	return availableOf(found), failed
 }
 
+// Images lists the stored images (softwareupdate.Images.Find without a
+// filter, controller/softwareupdate/images.go:688 at v0.34.0; StoredImage
+// :60-76, Mode :37-43). Find reports no error; the handler sorts. Without
+// ControllerOptions.Images the list is empty (the capability is false and
+// the handler does not call it).
+func (u *updates) Images(ctx context.Context) ([]fabricui.StoredImage, error) {
+	imgs := u.s.opts.Images
+	if imgs == nil {
+		return nil, nil
+	}
+	found := imgs.Find(ctx, softwareupdate.FindOptions{})
+	out := make([]fabricui.StoredImage, 0, len(found))
+	for _, f := range found {
+		out = append(out, fabricui.StoredImage{
+			Filename: f.Filename, VendorID: f.VendorID, ProductID: f.ProductID,
+			SoftwareVersion: f.SoftwareVersion, SoftwareVersionString: f.SoftwareVersionString,
+			MinApplicable: f.MinApplicable, MaxApplicable: f.MaxApplicable,
+			Mode: string(f.Mode), Size: int64(f.Size), SpecificationVersion: f.SpecificationVersion,
+		})
+	}
+	return out, nil
+}
+
 func availableOf(found []softwareupdate.PeerUpdate) []fabricui.AvailableUpdate {
 	out := make([]fabricui.AvailableUpdate, 0, len(found))
 	for _, f := range found {

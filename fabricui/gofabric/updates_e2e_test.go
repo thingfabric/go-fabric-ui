@@ -122,3 +122,73 @@ func TestEndToEnd_UpdateCheckFailsOneProduct(t *testing.T) {
 		t.Fatalf("%d check_finished, want 1", finished)
 	}
 }
+
+// The stored images through the handler (contract 0.19.0): a real
+// softwareupdate.Images with three images of two products, stored out of
+// order, is listed by vendor, product, then version descending, with the
+// header's applicable range and the mode; capabilities.update_images is
+// true with the store and the controller's update manager.
+func TestEndToEnd_UpdateImages(t *testing.T) {
+	images := softwareupdate.NewImages(softwareupdate.ImagesConfig{Blobs: &softwareupdate.MemoryBlobs{}})
+	s := newCtrlSiteWith(t, ctrlSiteOptions{ota: &controller.OTAConfig{Images: images, AllowTestImages: true}})
+	ctx := context.Background()
+	low := uint32(2)
+	for _, c := range []struct {
+		pid     uint16
+		version uint32
+		mode    softwareupdate.Mode
+		min     *uint32
+	}{
+		{0x8002, 7, softwareupdate.ModeLocal, nil},
+		{0x8001, 3, softwareupdate.ModeLocal, &low},
+		{0x8001, 5, softwareupdate.ModeTest, nil},
+	} {
+		img, err := node.CreateOTAImage(node.OTAImageOptions{
+			VendorID: 0xFFF1, ProductID: c.pid, SoftwareVersion: c.version, SoftwareVersionString: fmt.Sprintf("%d.0", c.version),
+			MinApplicableSoftwareVersion: c.min, Payload: []byte("the payload of the image"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := images.Store(ctx, img, c.mode, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var status struct {
+		Capabilities struct {
+			UpdateImages bool `json:"update_images"`
+		} `json:"capabilities"`
+	}
+	s.json(http.MethodGet, "/controller/status", "", http.StatusOK, &status)
+	if !status.Capabilities.UpdateImages {
+		t.Fatal("capabilities.update_images false, want true")
+	}
+	var list struct {
+		Images []struct {
+			ProductID     int    `json:"product_id"`
+			Version       int64  `json:"software_version"`
+			VersionString string `json:"software_version_string"`
+			Mode          string `json:"mode"`
+			Min           *int64 `json:"min_applicable"`
+			Size          int64  `json:"size"`
+			Filename      string `json:"filename"`
+			Max           *int64 `json:"max_applicable"`
+		} `json:"images"`
+	}
+	s.json(http.MethodGet, "/controller/updates/images", "", http.StatusOK, &list)
+	got := make([]string, 0, len(list.Images))
+	for _, im := range list.Images {
+		if im.Size <= 0 || im.Filename == "" || im.Max != nil {
+			t.Fatalf("image %+v: want a size, a filename and no maximum", im)
+		}
+		minimum := "-"
+		if im.Min != nil {
+			minimum = fmt.Sprint(*im.Min)
+		}
+		got = append(got, fmt.Sprintf("%04x/%d/%s/%s/%s", im.ProductID, im.Version, im.VersionString, im.Mode, minimum))
+	}
+	want := []string{"8001/5/5.0/test/-", "8001/3/3.0/local/2", "8002/7/7.0/local/-"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("images %v, want %v", got, want)
+	}
+}
