@@ -1,0 +1,21 @@
+{
+  "route": "GET /controller/updates/images",
+  "request": {
+    "method": "GET",
+    "path": "/controller/updates/images",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 501,
+    "body": {
+      "code": "not_implemented",
+      "detail": "the host's controller does not serve this route yet",
+      "instance": "/api/v1/controller/updates/images",
+      "status": 501,
+      "title": "Not implemented",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_implemented"
+    }
+  }
+}

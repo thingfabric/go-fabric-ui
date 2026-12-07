@@ -489,6 +489,27 @@ func (e SessionTransport) Valid() bool {
 	}
 }
 
+// Defines values for StoredImageMode.
+const (
+	StoredImageModeLocal StoredImageMode = "local"
+	StoredImageModeProd  StoredImageMode = "prod"
+	StoredImageModeTest  StoredImageMode = "test"
+)
+
+// Valid indicates whether the value is a known member of the StoredImageMode enum.
+func (e StoredImageMode) Valid() bool {
+	switch e {
+	case StoredImageModeLocal:
+		return true
+	case StoredImageModeProd:
+		return true
+	case StoredImageModeTest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SurfaceDecisionKind.
 const (
 	SurfaceDecisionKindAttribute  SurfaceDecisionKind = "attribute"
@@ -1016,6 +1037,9 @@ type ControllerCapabilities struct {
 
 	// Ota The controller runs an OTA provider; the update routes answer.
 	Ota bool `json:"ota"`
+
+	// UpdateImages The source serves the OTA provider's stored images (0.19.0): `GET /controller/updates/images` answers. False: the route answers 501.
+	UpdateImages bool `json:"update_images"`
 }
 
 // ControllerDiagnostics The controller's sessions and peers (0.9.0, go-fabric `diag.SessionDiagnostics`).
@@ -1063,11 +1087,14 @@ type ControllerNodeSummary struct {
 	HasOnboardingCode *bool `json:"has_onboarding_code,omitempty"`
 
 	// Icd The node has ICD Management.
-	Icd                bool    `json:"icd"`
-	NodeIDHex          string  `json:"node_id_hex"`
-	NodeLabel          *string `json:"node_label,omitempty"`
-	ProductID          *int    `json:"product_id,omitempty"`
-	ProductName        *string `json:"product_name,omitempty"`
+	Icd         bool    `json:"icd"`
+	NodeIDHex   string  `json:"node_id_hex"`
+	NodeLabel   *string `json:"node_label,omitempty"`
+	ProductID   *int    `json:"product_id,omitempty"`
+	ProductName *string `json:"product_name,omitempty"`
+
+	// SoftwareVersion The node's software version as its Basic Information names it (0.19.0); absent when unknown.
+	SoftwareVersion    *string `json:"software_version,omitempty"`
 	SubscriptionActive bool    `json:"subscription_active"`
 	VendorID           *int    `json:"vendor_id,omitempty"`
 	VendorName         *string `json:"vendor_name,omitempty"`
@@ -1730,6 +1757,40 @@ type Session struct {
 // SessionTransport The session's carrier (0.9.0); the controller's sessions only, absent when unknown.
 type SessionTransport string
 
+// StoredImage One stored update image (0.19.0, go-fabric `softwareupdate.StoredImage`).
+type StoredImage struct {
+	// Filename The image's name in the store.
+	Filename string `json:"filename"`
+
+	// MaxApplicable The highest software version the image applies to; absent when the image's header states none.
+	MaxApplicable *int64 `json:"max_applicable,omitempty"`
+
+	// MinApplicable The lowest software version the image applies to; absent when the image's header states none.
+	MinApplicable *int64 `json:"min_applicable,omitempty"`
+
+	// Mode Where the image came from: the production or test ledger, or the host.
+	Mode      StoredImageMode `json:"mode"`
+	ProductID int             `json:"product_id"`
+
+	// Size The image's size in bytes.
+	Size                  int64  `json:"size"`
+	SoftwareVersion       int64  `json:"software_version"`
+	SoftwareVersionString string `json:"software_version_string"`
+
+	// SpecificationVersion The specification version recorded when the image was stored; absent when unknown.
+	SpecificationVersion *int64 `json:"specification_version,omitempty"`
+	VendorID             int    `json:"vendor_id"`
+}
+
+// StoredImageMode Where the image came from: the production or test ledger, or the host.
+type StoredImageMode string
+
+// StoredImageList The OTA provider's stored images (0.19.0).
+type StoredImageList struct {
+	// Images By vendor, product, then version descending.
+	Images []StoredImage `json:"images"`
+}
+
 // SurfaceDecision One policy's judgement of one element (surface.Decision).
 type SurfaceDecision struct {
 	Cluster   string                `json:"cluster"`
@@ -2156,6 +2217,9 @@ type ServerInterface interface {
 	// ConsentUpdate Consent to one node's update to a version.
 	// (POST /controller/updates/consent)
 	ConsentUpdate(w http.ResponseWriter, r *http.Request)
+	// ListUpdateImages The update images the controller's OTA provider has stored (0.19.0). Read-only.
+	// (GET /controller/updates/images)
+	ListUpdateImages(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -3255,6 +3319,20 @@ func (siw *ServerInterfaceWrapper) ConsentUpdate(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListUpdateImages operation middleware
+func (siw *ServerInterfaceWrapper) ListUpdateImages(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUpdateImages(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -3413,6 +3491,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/updates", wrapper.ListUpdates)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/updates/consent", wrapper.ConsentUpdate)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/updates/check", wrapper.CheckUpdates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/updates/images", wrapper.ListUpdateImages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/topology", wrapper.GetControllerTopology)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/diagnostics", wrapper.GetControllerDiagnostics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/mdns", wrapper.GetControllerMdns)
@@ -7722,6 +7801,71 @@ func (response ConsentUpdate503ApplicationProblemPlusJSONResponse) VisitConsentU
 	return err
 }
 
+type ListUpdateImagesRequestObject struct {
+}
+
+type ListUpdateImagesResponseObject interface {
+	VisitListUpdateImagesResponse(w http.ResponseWriter) error
+}
+
+type ListUpdateImages200JSONResponse StoredImageList
+
+func (response ListUpdateImages200JSONResponse) VisitListUpdateImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUpdateImages403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListUpdateImages403ApplicationProblemPlusJSONResponse) VisitListUpdateImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUpdateImages500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListUpdateImages500ApplicationProblemPlusJSONResponse) VisitListUpdateImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUpdateImages501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListUpdateImages501ApplicationProblemPlusJSONResponse) VisitListUpdateImagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CommissionNode Commission a device from a code or QR payload, or a discovered device and its passcode.
@@ -7853,6 +7997,9 @@ type StrictServerInterface interface {
 	// ConsentUpdate Consent to one node's update to a version.
 	// (POST /controller/updates/consent)
 	ConsentUpdate(ctx context.Context, request ConsentUpdateRequestObject) (ConsentUpdateResponseObject, error)
+	// ListUpdateImages The update images the controller's OTA provider has stored (0.19.0). Read-only.
+	// (GET /controller/updates/images)
+	ListUpdateImages(ctx context.Context, request ListUpdateImagesRequestObject) (ListUpdateImagesResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -9089,6 +9236,30 @@ func (sh *strictHandler) ConsentUpdate(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ConsentUpdateResponseObject); ok {
 		if err := validResponse.VisitConsentUpdateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUpdateImages operation middleware
+func (sh *strictHandler) ListUpdateImages(w http.ResponseWriter, r *http.Request) {
+	var request ListUpdateImagesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListUpdateImages(ctx, request.(ListUpdateImagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUpdateImages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUpdateImagesResponseObject); ok {
+		if err := validResponse.VisitListUpdateImagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

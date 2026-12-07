@@ -185,6 +185,11 @@ type MemoryController struct {
 	// inventory (contract 0.13.0): capabilities.onboarding_codes is false
 	// and the three routes answer 501. Set it before the handler serves.
 	NoOnboardingCodes bool
+	// NoUpdateImages stands for a source that serves no stored update
+	// images (contract 0.19.0): capabilities.update_images is false and
+	// GET /controller/updates/images answers 501. Set it before the
+	// handler serves.
+	NoUpdateImages bool
 	// OnboardingMismatch, when set, is what the next SetOnboardingCode
 	// answers (once) instead of storing: a test seam for go-fabric's
 	// identity checks, which the in-memory controller does not run. Set it
@@ -251,7 +256,7 @@ func (m *MemoryController) Fabric() ControllerFabric {
 
 // Capabilities implements [ControllerSource]: a central when BLE is set.
 func (m *MemoryController) Capabilities() ControllerCapabilities {
-	return ControllerCapabilities{BLE: m.BLE, Diagnostics: !m.NoDiagnostics, OnboardingCodes: !m.NoOnboardingCodes}
+	return ControllerCapabilities{BLE: m.BLE, Diagnostics: !m.NoDiagnostics, OnboardingCodes: !m.NoOnboardingCodes, UpdateImages: !m.NoUpdateImages}
 }
 
 // Nodes implements [ControllerSource].
@@ -693,6 +698,20 @@ func (u *memoryUpdates) Queue() []PendingUpdate {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()
 	return slices.Clone(u.queue)
+}
+
+// Images lists the stored images: the light's update, an older one and
+// the sensor's, not in the handler's order (contract 0.19.0).
+func (u *memoryUpdates) Images(context.Context) ([]StoredImage, error) {
+	one := uint32(1)
+	return []StoredImage{
+		{Filename: "fff1.8003.test.5", VendorID: 0xFFF1, ProductID: 0x8003, SoftwareVersion: 5, SoftwareVersionString: "2.4", Mode: "test", Size: 2048},
+		{Filename: "fff1.8001.local.1", VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 1, SoftwareVersionString: "1.0.0", Mode: "local", Size: 1024},
+		{
+			Filename: "fff1.8001.prod.2", VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 2, SoftwareVersionString: "1.1.0",
+			MinApplicable: &one, MaxApplicable: &one, Mode: "prod", Size: 1536000, SpecificationVersion: 0x01040200,
+		},
+	}, nil
 }
 
 // Check finds the light's update and emits check_finished, as go-fabric's

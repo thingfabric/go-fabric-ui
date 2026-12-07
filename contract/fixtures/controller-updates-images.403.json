@@ -1,0 +1,18 @@
+{
+  "route": "GET /controller/updates/images",
+  "request": {
+    "method": "GET",
+    "path": "/controller/updates/images"
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "code": "forbidden",
+      "detail": "this route needs admin rights",
+      "instance": "/api/v1/controller/updates/images",
+      "status": 403,
+      "title": "Admin rights required",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-forbidden"
+    }
+  }
+}
