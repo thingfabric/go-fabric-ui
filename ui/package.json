@@ -65,7 +65,7 @@
     "svelte": "^5.57.0"
   },
   "dependencies": {
-    "@lucide/svelte": "1.83.0",
+    "@lucide/svelte": "1.84.0",
     "clsx": "2.1.1",
     "jsqr": "1.4.0",
     "qrcode": "1.5.4",
