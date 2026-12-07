@@ -5,6 +5,8 @@
 import {
   ApiError,
   deniedCode,
+  type AvailableUpdate,
+  type AvailableUpdateList,
   type BLEDecision,
   type ControllerNodeSummary,
   type ControllerStatus,
@@ -61,6 +63,10 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let credentials = $state<Credential[]>([]);
   let credentialsError = $state<string | null>(null);
   let updates = $state<UpdateQueue | null>(null);
+  // The answer of the last update check (POST /controller/updates/check),
+  // kept here so the Updates page and a node's Updates tab share it and a
+  // tab switch keeps it (brief U13); null before a check.
+  let lastCheck = $state<AvailableUpdateList | null>(null);
   let progress = $state<CommissionProgress>({ ...IDLE });
   // Bumped on every event about a node, so an open node page reloads.
   let revision = $state(0);
@@ -156,6 +162,37 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     }
   }
 
+  /**
+   * Runs the update check of every node and keeps its answer as lastCheck;
+   * a failed check throws and keeps the last answer.
+   */
+  async function checkUpdates(): Promise<AvailableUpdateList> {
+    const res = await client.checkUpdates();
+    lastCheck = res;
+    return res;
+  }
+
+  /**
+   * Consents to an update the last check found, drops it from lastCheck and
+   * reloads the queue; a refused consent throws.
+   */
+  async function consentUpdate(u: AvailableUpdate): Promise<void> {
+    await client.consentUpdate({ node_id_hex: u.node_id_hex, vendor_id: u.vendor_id, product_id: u.product_id, target_software_version: u.software_version });
+    if (lastCheck) lastCheck = { ...lastCheck, updates: lastCheck.updates.filter((a) => a !== u && !(a.node_id_hex === u.node_id_hex && a.software_version === u.software_version)) };
+    await loadUpdates();
+  }
+
+  /**
+   * The node's transfer progress in percent, from its queue entry's
+   * transferred / length; null without a running transfer. The one place
+   * the pages read a node's progress from (brief U13 D4).
+   */
+  function progressOf(nodeIdHex: string): number | null {
+    const e = updates?.queue.find((u) => u.node_id_hex === nodeIdHex && u.transferred !== undefined && !!u.length);
+    if (!e || e.transferred === undefined || !e.length) return null;
+    return Math.min(100, Math.round((e.transferred / e.length) * 100));
+  }
+
   function scheduleReload() {
     if (reload) return;
     reload = setTimeout(() => {
@@ -223,6 +260,14 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // or failed update is worth a toast; every kind reloads the queue.
         if (ev.data.update_kind === "done") deps.toast.success(deps.t("controller.updates.event_done", { version: ev.data.update_version ?? "" }));
         if (ev.data.update_kind === "failed") deps.toast.error(deps.t("controller.updates.event_failed", { error: ev.data.update_error ?? "" }));
+        if (ev.data.update_kind === "done") {
+          // The node runs another version now (brief U13): the node list
+          // carries it, and the update the last check found for the node
+          // is taken.
+          const node = ev.data.node_id_hex;
+          if (lastCheck && node) lastCheck = { ...lastCheck, updates: lastCheck.updates.filter((a) => a.node_id_hex !== node) };
+          void loadNodes();
+        }
         void loadUpdates();
         break;
       case "topology_changed":
@@ -330,6 +375,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get credentials() { return credentials; },
     get credentialsError() { return credentialsError; },
     get updates() { return updates; },
+    /** The answer of the last update check, or null before one (brief U13). */
+    get lastCheck() { return lastCheck; },
     get progress() { return progress; },
     /** Counts the events about nodes; a node page reloads when it moves. */
     get revision() { return revision; },
@@ -345,6 +392,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     loadNodes,
     loadCredentials,
     loadUpdates,
+    checkUpdates,
+    consentUpdate,
+    progressOf,
     applyEvent,
     resetProgress,
     beginCommissioning,

@@ -27,6 +27,9 @@ export { default as ControllerDiagnosticsPage } from "./controller/Diagnostics.s
 // The controller's onboarding inventory (contract 0.13.0). Its codes are
 // secrets: a host shows it only to an administrator.
 export { default as ControllerInventory } from "./controller/OnboardingInventory.svelte";
+// The controller's software updates (contract 0.19.0): every node's
+// version, update and queue entry, and the stored images.
+export { default as ControllerUpdates } from "./controller/Updates.svelte";
 // The daemon's operation, beside both families (wave U5a): log level, log
 // view and version.
 export { default as Operation } from "./operation/Operation.svelte";

@@ -25,6 +25,8 @@ const SMOKES: Smoke[] = [
   { name: "controller network", hash: "#/controller/nodes?tab=network", shows: (p) => p.getByRole("button", { name: "Peer node Light, OK" }) },
   { name: "controller commission", hash: "#/controller/commission", shows: (p) => p.getByRole("button", { name: "Scan QR code" }) },
   { name: "controller settings", hash: "#/controller/settings", shows: (p) => p.getByTestId("controller-info") },
+  // The controller's software updates and stored images (contract 0.19.0).
+  { name: "controller updates", hash: "#/controller/updates", shows: (p) => p.getByTestId("controller-update-images").getByText("Production") },
   // The controller's diagnostics (contract 0.9.0).
   { name: "controller diagnostics", hash: "#/controller/diagnostics", shows: (p) => p.getByTestId("peer-link").first() },
   // The onboarding inventory (contract 0.13.0): the e2e server runs in
@@ -112,6 +114,18 @@ for (const s of SMOKES) {
 // The open pairing window under the policy: its QR code and its countdown
 // ring, whose transition is set through the CSSOM (style:transition), not
 // a style attribute the policy would refuse.
+test("the updates page checks every node and keeps the result", async ({ page }) => {
+  const w = await watch(page);
+  await page.goto("/#/controller/updates");
+  const fleet = page.getByTestId("controller-updates");
+  await expect(fleet.getByText("Not checked").first()).toBeVisible();
+  await page.getByRole("button", { name: "Check all nodes" }).click();
+  await expect(fleet.getByRole("row").filter({ hasText: "Contact Sensor" }).getByText("None")).toBeVisible();
+  await expect(fleet.getByRole("row").filter({ hasText: "Kitchen" }).getByText("1.1.0")).toBeVisible();
+  await w.settled();
+  await w.clean();
+});
+
 test("the pairing window opens with its ring without a policy violation", async ({ page }) => {
   const w = await watch(page);
   await page.goto("/#/node/pair");

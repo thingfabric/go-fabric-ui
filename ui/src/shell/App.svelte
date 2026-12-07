@@ -55,6 +55,7 @@
   import ControllerSettings from "../lib/pages/controller/Settings.svelte";
   import ControllerDiagnostics from "../lib/pages/controller/Diagnostics.svelte";
   import ControllerInventory from "../lib/pages/controller/OnboardingInventory.svelte";
+  import ControllerUpdates from "../lib/pages/controller/Updates.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import NodeCreateDialog from "./NodeCreateDialog.svelte";
   import AdminLogin from "./AdminLogin.svelte";
@@ -124,7 +125,7 @@
   }
 
   const nodePages = { status: NodeStatus, pair: NodePair, fabrics: NodeFabrics, selection: NodeSelection, endpoints: NodeEndpoints, surface: NodeSurface, diagnostics: NodeDiagnostics, topology: NodeTopology };
-  const controllerPages = { nodes: ControllerNodes, commission: ControllerCommission, settings: ControllerSettings, diagnostics: ControllerDiagnostics, inventory: ControllerInventory };
+  const controllerPages = { nodes: ControllerNodes, commission: ControllerCommission, settings: ControllerSettings, diagnostics: ControllerDiagnostics, inventory: ControllerInventory, updates: ControllerUpdates };
 
   // null until probed: whether GET /node/status answered (not 404).
   let nodeServed = $state<boolean | null>(null);
@@ -214,6 +215,9 @@
   });
   const controllerTabs = $derived([
     { key: "nodes", label: t("controller.tab.nodes"), href: ui.routes.controllerNodes },
+    // The nodes' software updates and the stored images (0.19.0); the page
+    // says so itself when the controller runs no OTA provider.
+    { key: "updates", label: t("controller.tab.updates"), href: ui.routes.controllerUpdates },
     // The onboarding inventory (0.13.0), while the host serves it; the
     // page itself says so when its route is opened.
     ...(ui.controller.status?.capabilities.onboarding_codes

@@ -20,6 +20,7 @@ import {
   type MdnsFinding,
   type PairingStep,
   type PendingUpdate,
+  type StoredImage,
   type Problem,
   type SurfaceDecision,
   type SurfaceElement,
@@ -57,8 +58,9 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
     "thread_sleepy_end_device",
   ],
   "controller.inventory.mismatch_": of<NonNullable<Problem["field"]>>({ vendor: true, product: true, discriminator: true }),
-  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true }),
+  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true }),
   "controller.updates.status.": of<PendingUpdate["status"]>({ queued: true, in_progress: true, stalled: true }),
+  "controller.updates.mode.": of<StoredImage["mode"]>({ prod: true, test: true, local: true }),
   "events.priority.": of<EventRecord["priority"]>({ debug: true, info: true, critical: true }),
   "graph.kind.": TOPOLOGY_KINDS,
   "graph.state.": TOPOLOGY_STATES,
@@ -167,7 +169,8 @@ describe("catalogues", () => {
     const icdModes: Record<NonNullable<IcdState["operating_mode"]>, true> = { sit: true, lit: true };
     const updates: Record<PendingUpdate["status"], true> = { queued: true, in_progress: true, stalled: true };
     const credentials: Record<Credential["kind"], true> = { wifi: true, thread: true };
-    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true };
+    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true };
+    const imageModes: Record<StoredImage["mode"], true> = { prod: true, test: true, local: true };
     const phases: Record<PairingStep["phase"], true> = { started: true, succeeded: true, failed: true, skipped: true };
     const keys = [
       ...Object.keys(kinds).map((v) => `node.diag.kind_${v}`),
@@ -177,6 +180,7 @@ describe("catalogues", () => {
       ...Object.keys(modes).map((v) => `controller.acl.mode.${v}`),
       ...Object.keys(icdModes).map((v) => `controller.icd.mode.${v}`),
       ...Object.keys(updates).map((v) => `controller.updates.status.${v}`),
+      ...Object.keys(imageModes).map((v) => `controller.updates.mode.${v}`),
       ...Object.keys(credentials).map((v) => `controller.credential.kind_${v}`),
       ...Object.keys(caps).map((v) => `controller.settings.cap.${v}`),
       ...Object.keys(phases).map((v) => `controller.commission.step.${v}`),

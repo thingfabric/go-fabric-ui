@@ -120,6 +120,9 @@ export type UpdateQueue = S["UpdateQueue"];
 export type UpdateConsentRequest = S["UpdateConsentRequest"];
 export type AvailableUpdate = S["AvailableUpdate"];
 export type AvailableUpdateList = S["AvailableUpdateList"];
+// The OTA provider's stored images (contract 0.19.0).
+export type StoredImage = S["StoredImage"];
+export type StoredImageList = S["StoredImageList"];
 export type ControllerEvent = S["ControllerEvent"];
 // The controller's diagnostics (contract 0.9.0).
 export type ControllerDiagnostics = S["ControllerDiagnostics"];
@@ -369,6 +372,8 @@ export interface FabricClient {
   updates(): Promise<UpdateQueue>;
   consentUpdate(req: UpdateConsentRequest): Promise<void>;
   checkUpdates(): Promise<AvailableUpdateList>;
+  /** The OTA provider's stored images, read-only (admin, 0.19.0). 501 when the host serves none (capabilities.update_images false). */
+  updateImages(): Promise<StoredImageList>;
   /** The controller's network as a graph; refresh re-reads the nodes' diagnostics first (admin). 501 when the host serves no graph. */
   controllerTopology(refresh?: boolean): Promise<TopologyGraph>;
   /** The controller's sessions and peers (0.9.0); 501 when the source serves no diagnostics. */
@@ -713,6 +718,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       updates: () => call("GET", "/controller/updates"),
       consentUpdate: (req) => call("POST", "/controller/updates/consent", { body: req }),
       checkUpdates: () => call("POST", "/controller/updates/check"),
+      updateImages: () => call("GET", "/controller/updates/images"),
       controllerTopology: (refresh) =>
         refresh ? call("GET", "/controller/topology?refresh=true") : call("GET", "/controller/topology"),
       controllerDiagnostics: () => call("GET", "/controller/diagnostics"),
