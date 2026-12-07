@@ -15,7 +15,7 @@ The terms the pages use — the node family and the controller family,
 Topology versus Network, the window kinds — and the Matter terms behind
 them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/reference/glossary/).
 
-> **Status: `v0.18.0`** (contract 0.18.0) of
+> **Status: `v0.19.0`** (contract 0.19.0) of
 > [concept v9](https://github.com/thingfabric/go-fabric/blob/main/docs/concept-v9-fabric-ui.md).
 > Both page families: the node family (status, pairing, fabrics,
 > selection, endpoints, surface, diagnostics, topology) and the controller
@@ -73,6 +73,8 @@ them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/referenc
 >   topology service's snapshot.
 > - `v0.18.2` — the Origin check refuses `?`, `#`, `%` and non-ASCII
 >   (#105).
+> - `v0.19.0` — the controller's Updates tab (#107, #108): the nodes'
+>   versions and updates, the stored images (contract 0.19.0).
 
 ## Two artefacts, one version
 
