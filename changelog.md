@@ -8,9 +8,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 No route, field or status change; contract stays 0.19.0 and the JSON is
-byte-identical. go-fabric is lifted to v0.36.0 — for now the pseudo-version
-`v0.35.1-0.20261208074608-0ec6f5c11afb` of its `main` at 0ec6f5c11,
-replaced by the tag when it is cut — over v0.35.0.
+byte-identical. go-fabric is lifted to v0.36.0, over v0.35.0.
 
 ### Changed
 
