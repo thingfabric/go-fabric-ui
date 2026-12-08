@@ -59,7 +59,7 @@ device type and every field.
 | `Group` | The section under `Schema.Groups`. |
 | `Fields` | The values of the schema's columns. |
 | `Lists` | The values of the list-valued (`Multi`) columns and filters, one entry per value; wins over `Fields` for the same key. Optional. |
-| `Verdict` | go-fabric's `eligibility.Verdict`: state, device type, clusters, reason. An unmappable item cannot be selected. |
+| `Verdict` | go-fabric's `contract.EligibilityVerdict` (`eligibility.Verdict` until go-fabric v0.36.0): state, device type, clusters, reason. An unmappable item cannot be selected. |
 | `Enabled` | Whether the item is exposed. |
 | `Source` | Where the verdict comes from (a rule, an override, a label, a suggestion), in the host's words; the detail drawer shows it. |
 
