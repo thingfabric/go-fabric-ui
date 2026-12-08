@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 
 No route, field or status change; contract stays 0.19.0 and the JSON is
 byte-identical. go-fabric is lifted to v0.36.0 — for now the pseudo-version
-`v0.35.1-0.20261208040459-d09051d7146f` of its `main` at d09051d71,
+`v0.35.1-0.20261208074608-0ec6f5c11afb` of its `main` at 0ec6f5c11,
 replaced by the tag when it is cut — over v0.35.0.
 
 ### Changed
@@ -34,8 +34,11 @@ replaced by the tag when it is cut — over v0.35.0.
   `Discovered`, `StoredImage`, `PendingUpdate`, `UpdateCheckFailure`,
   `AvailableUpdate`, `ControllerEvent.Node`), the node family's event
   payloads (`FabricEvent`, `AttributeChangedEvent`, `SessionEvent`) and
-  `NodeConfigView.VendorID`. Product ids, discriminators, ACL subjects and
-  privileges, statuses and `ClusterElement.ID` (a command, event or
+  `NodeConfigView.VendorID`. `ACLEntry.Privilege` is a
+  `contract.Privilege` (go-fabric #723; the values are unchanged).
+  Product ids, discriminators, ACL subjects, the ACL auth mode (the
+  wire's numbering, which `contract.AuthMode` does not share), statuses
+  and `ClusterElement.ID` (a command, event or
   cluster id) stay plain integers. An untyped constant still fits; a
   variable converts once where it enters (`datatype.NodeID(id)`).
 - **Breaking (Go):** `fabricui.Verdict` is an alias of

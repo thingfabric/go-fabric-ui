@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 
@@ -1010,9 +1011,10 @@ func isNull(raw json.RawMessage) bool {
 // --- ACL ---
 
 var (
-	privilegeNames = map[uint8]api.ACLEntryPrivilege{
-		1: api.ACLEntryPrivilegeView, 2: api.ACLEntryPrivilegeProxyView, 3: api.ACLEntryPrivilegeOperate,
-		4: api.ACLEntryPrivilegeManage, 5: api.ACLEntryPrivilegeAdminister,
+	privilegeNames = map[contract.Privilege]api.ACLEntryPrivilege{
+		contract.PrivilegeView: api.ACLEntryPrivilegeView, contract.PrivilegeProxyView: api.ACLEntryPrivilegeProxyView,
+		contract.PrivilegeOperate: api.ACLEntryPrivilegeOperate, contract.PrivilegeManage: api.ACLEntryPrivilegeManage,
+		contract.PrivilegeAdminister: api.ACLEntryPrivilegeAdminister,
 	}
 	authModeNames = map[uint8]api.ACLEntryAuthMode{1: api.ACLEntryAuthModePase, authModeCASE: api.ACLEntryAuthModeCase, 3: api.ACLEntryAuthModeGroup}
 )
@@ -1033,9 +1035,9 @@ func keyOf[K, V comparable](m map[K]V, v V) (K, bool) {
 // aclJSON is an AccessControlEntryStruct as the read renders it, by field
 // name.
 type aclJSON struct {
-	Privilege uint8    `json:"privilege"`
-	AuthMode  uint8    `json:"authMode"`
-	Subjects  []uint64 `json:"subjects"`
+	Privilege contract.Privilege `json:"privilege"`
+	AuthMode  uint8              `json:"authMode"`
+	Subjects  []uint64           `json:"subjects"`
 	Targets   []struct {
 		Cluster    *datatype.ClusterID      `json:"cluster"`
 		Endpoint   *datatype.EndpointNumber `json:"endpoint"`
