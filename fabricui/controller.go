@@ -1138,12 +1138,18 @@ type ControllerEvent struct {
 	// observe.go:29-59 at v0.18.0); UpdateVersion its target version for
 	// the kinds that carry one, UpdateErr the text of its error (contract
 	// 0.7.0). A ControllerSource emits the update events itself: the
-	// handler publishes none. go-fabric v0.36.0's status and
-	// transfer_progress are no contract kind; the gofabric adapter
-	// forwards neither.
-	UpdateKind    string
-	UpdateVersion *uint32
-	UpdateErr     string
+	// handler publishes none. From contract 0.20.0 the kind may also be
+	// transfer_progress (go-fabric v0.36.0's UpdateTransferProgress, at
+	// most one a second per update): UpdateTransferred and UpdateLength
+	// are the transfer's bytes so far and its length, nil while unknown,
+	// the values a PendingUpdate's Transferred and Length carry; a retry
+	// counts from 0 again. go-fabric's status kind is no contract kind and
+	// the gofabric adapter does not forward it.
+	UpdateKind        string
+	UpdateVersion     *uint32
+	UpdateErr         string
+	UpdateTransferred *uint64
+	UpdateLength      *uint64
 }
 
 // The errors a ControllerSource reports and the routes map to problems.

@@ -312,12 +312,24 @@ func TestUpdateEvent(t *testing.T) {
 			t.Errorf("%v is not streamed", c.in.Kind)
 		}
 	}
-	// The kinds go-fabric v0.36.0 added are not in the contract's
-	// update_kind.
-	for _, k := range []softwareupdate.UpdateEventKind{softwareupdate.UpdateStatus, softwareupdate.UpdateTransferProgress} {
-		if streamedUpdateKind(k) {
-			t.Errorf("%v is streamed", k)
-		}
+	// go-fabric's status kind is not in the contract's update_kind.
+	if streamedUpdateKind(softwareupdate.UpdateStatus) {
+		t.Error("status is streamed")
+	}
+	// transfer_progress (contract 0.20.0) carries the bytes so far and
+	// the length, nil while unknown; the other kinds carry neither.
+	length := uint64(1024)
+	got := updateEvent(&softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateTransferProgress, Peer: peer, Target: target, Transferred: 256, Length: &length})
+	if !streamedUpdateKind(softwareupdate.UpdateTransferProgress) || got.UpdateKind != "transfer_progress" ||
+		got.UpdateTransferred == nil || *got.UpdateTransferred != 256 || got.UpdateLength == nil || *got.UpdateLength != 1024 {
+		t.Errorf("transfer_progress: %+v", got)
+	}
+	got = updateEvent(&softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateTransferProgress, Peer: peer, Target: target})
+	if got.UpdateTransferred == nil || *got.UpdateTransferred != 0 || got.UpdateLength != nil {
+		t.Errorf("transfer_progress without a length: %+v", got)
+	}
+	if got := updateEvent(&softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateApplying, Peer: peer, Target: target}); got.UpdateTransferred != nil || got.UpdateLength != nil {
+		t.Errorf("applying carries bytes: %+v", got)
 	}
 }
 

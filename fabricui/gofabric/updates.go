@@ -127,9 +127,9 @@ func availableOf(found []softwareupdate.PeerUpdate) []fabricui.AvailableUpdate {
 // manager's goroutine and off its locks): each is an update event on the
 // controller stream with its kind, the node, the target version for the
 // kinds that carry one and the error's text. Nothing of a consent, an
-// image or a credential beyond the version reaches the event. The kinds
-// go-fabric v0.36.0 added, status and transfer_progress, are not in the
-// contract's update_kind (0.19.0) and stay off the stream.
+// image or a credential beyond the version reaches the event.
+// transfer_progress (go-fabric v0.36.0, contract 0.20.0) carries the
+// transfer's bytes; status stays off the stream.
 func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
 	unobserve := m.Observe(func(e softwareupdate.UpdateEvent) {
 		if streamedUpdateKind(e.Kind) {
@@ -142,11 +142,11 @@ func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
 }
 
 // streamedUpdateKind reports whether the stream carries an update event
-// of the kind: every kind but softwareupdate.UpdateStatus and
-// softwareupdate.UpdateTransferProgress (go-fabric v0.36.0), which the
-// contract's update_kind does not name.
+// of the kind: every kind but softwareupdate.UpdateStatus (go-fabric
+// v0.36.0), which the contract's update_kind does not name — the queue's
+// progress_status already carries the attempt's status.
 func streamedUpdateKind(k softwareupdate.UpdateEventKind) bool {
-	return k != softwareupdate.UpdateStatus && k != softwareupdate.UpdateTransferProgress
+	return k != softwareupdate.UpdateStatus
 }
 
 // updateEvent is a manager's event as the port's update event. Target
@@ -161,6 +161,14 @@ func updateEvent(e *softwareupdate.UpdateEvent) fabricui.ControllerEvent {
 	}
 	if e.Err != nil {
 		out.UpdateErr = e.Err.Error()
+	}
+	if e.Kind == softwareupdate.UpdateTransferProgress {
+		n := e.Transferred
+		out.UpdateTransferred = &n
+		if e.Length != nil {
+			l := *e.Length
+			out.UpdateLength = &l
+		}
 	}
 	return out
 }

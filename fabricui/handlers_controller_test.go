@@ -697,6 +697,17 @@ func TestUpdates_EventsComeFromTheSource(t *testing.T) {
 	if b := string(mustJSON(e.Data)); b != `{"node_id_hex":"0000000000000011","update_kind":"failed","update_error":"softwareupdate: the update was cancelled"}` {
 		t.Fatalf("failed on the wire %s", b)
 	}
+	// transfer_progress carries its bytes (0.20.0), a zero count too; the
+	// length is absent while unknown.
+	n, l, zero := uint64(256), uint64(1024), uint64(0)
+	e = controllerEvent(ControllerEvent{Type: EventUpdate, Node: 0x11, UpdateKind: "transfer_progress", UpdateTransferred: &n, UpdateLength: &l})
+	if b := string(mustJSON(e.Data)); b != `{"node_id_hex":"0000000000000011","update_kind":"transfer_progress","update_transferred":256,"update_length":1024}` {
+		t.Fatalf("transfer_progress on the wire %s", b)
+	}
+	e = controllerEvent(ControllerEvent{Type: EventUpdate, Node: 0x11, UpdateKind: "transfer_progress", UpdateTransferred: &zero})
+	if b := string(mustJSON(e.Data)); b != `{"node_id_hex":"0000000000000011","update_kind":"transfer_progress","update_transferred":0}` {
+		t.Fatalf("transfer_progress without a length on the wire %s", b)
+	}
 }
 
 // tracingController is the in-memory controller with a trace that grows:
