@@ -886,6 +886,18 @@ removes an image. False: the route answers `501 not_implemented`
 without asking the source. Fixtures `controller-updates-images.200`,
 `.403` and `.501`.
 
+Contract 0.20.0 (issue #108) is additive over 0.19.0, which
+`contract/previous/` holds as release 0.19.0 shipped it; no break is
+accepted. The controller stream's `update` event has the kind
+`transfer_progress` (go-fabric v0.36.0's
+`softwareupdate.UpdateTransferProgress`, go-fabric#714). Its
+`update_transferred` is the bytes the node has transferred, and
+`update_length` the image's length, absent while unknown. They are the
+values the queue entry's `transferred` and `length` carry. The event
+comes at most once a second per update, its last value always before
+`applying`, and a retry counts from 0 again. A client moves the queue
+entry with it and does not reload the queue.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1212,9 +1224,10 @@ anyone can commission the device. The port is
   (0.7.0): the go-fabric adapter observes the controller's update manager
   (`softwareupdate.Manager.Observe`) and emits each event with
   `update_kind` (`available`, `consent_changed`, `check_finished`,
-  `applying`, `done`, `failed`, `queued`, `transfer_started`),
-  `update_version` for the kinds that carry a target and `update_error`
-  for `check_finished` and `failed`; a controller without an update
+  `applying`, `done`, `failed`, `queued`, `transfer_started`, and from
+  0.20.0 `transfer_progress`), `update_version` for the kinds that carry a
+  target, `update_error` for `check_finished` and `failed`, and
+  `update_transferred` and `update_length` for `transfer_progress`; a controller without an update
   manager emits none. `topology_changed` (`{}`) tells a page to reload
   `/controller/topology`. `controller_diagnostic_event` (0.9.0) carries a
   `DiagnosticEvent`, not a `ControllerEvent` (section "Controller

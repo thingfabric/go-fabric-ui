@@ -5,10 +5,24 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
-## [Unreleased]
+## [0.20.0] - 2026-12-08
 
-No route, field or status change; contract stays 0.19.0 and the JSON is
-byte-identical. go-fabric is lifted to v0.36.0, over v0.35.0.
+Contract 0.20.0, additive over 0.19.0: no route or status change. go-fabric
+is lifted to v0.36.0, over v0.35.0.
+
+### Added
+
+- Live transfer progress (issue #108, option (b); go-fabric#714): the
+  controller stream's `update` event has the kind `transfer_progress`
+  with `update_transferred` and `update_length` (absent while unknown).
+  The go-fabric adapter forwards go-fabric's
+  `softwareupdate.UpdateTransferProgress`. It comes at most once a second
+  per update, and the transfer's last value always arrives before
+  `applying`. `ControllerEvent.UpdateTransferred` and `UpdateLength` carry
+  the values. The controller store moves the node's queue entry in place,
+  so the Updates page and a node's Updates tab show the percentage as the
+  transfer runs, with no reload of the queue per event. A retry counts
+  from 0 again.
 
 ### Changed
 
@@ -48,10 +62,10 @@ byte-identical. go-fabric is lifted to v0.36.0, over v0.35.0.
   hooks.Wrap(cfg.HooksFor)`; its own observers register on
   `ctrl.Registry()` beside the hooks. A host's `topology.Service` is built
   with `topology.New(ctrl, topology.Config{…})` without `Changes`.
-- The update manager is go-fabric's `*controller.SoftwareUpdates`; the
-  update kinds go-fabric v0.36.0 added, `status` and `transfer_progress`,
-  are not in the contract's `update_kind` and stay off the controller
-  stream.
+- The update manager is go-fabric's `*controller.SoftwareUpdates`.
+  go-fabric v0.36.0's update kind `status` is not in the contract's
+  `update_kind` and stays off the controller stream: the queue's
+  `progress_status` already carries the attempt's status.
 
 ## [0.19.0] - 2026-12-07
 
