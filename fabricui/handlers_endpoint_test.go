@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/schema"
 )
@@ -55,7 +56,7 @@ func TestNodeEndpoint_DecisionsByKey(t *testing.T) {
 func TestSurfaceKeyOf(t *testing.T) {
 	topo := sampleNode().topo
 	for _, c := range []struct {
-		ep   uint16
+		ep   datatype.EndpointNumber
 		key  string
 		keyd bool
 	}{
@@ -123,7 +124,7 @@ func TestNodeEndpointEvents_Query(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Events) != 1 || got.Events[0].Number != 9 {
 		t.Fatalf("since 8: %s", rec.Body)
 	}
-	ep := uint16(2)
+	ep := datatype.EndpointNumber(2)
 	if want := (node.EventQuery{Endpoint: &ep, MinNumber: 8, Limit: 5}); !reflect.DeepEqual(n.query, want) {
 		t.Fatalf("query %+v, want %+v", n.query, want)
 	}
@@ -138,7 +139,7 @@ func TestNodeEndpointEvents_Query(t *testing.T) {
 func TestNodeObservers_AttributeChanged(t *testing.T) {
 	var got []Event
 	o := NodeObservers(func(e Event) { got = append(got, e) }, false)
-	o.OnAttributeChanged(node.AttributeChange{Endpoint: 2, Cluster: 0x0006, Change: contract.Change{Attributes: []uint32{0x0000, 0x4003}}})
+	o.OnAttributeChanged(node.AttributeChange{Endpoint: 2, Cluster: 0x0006, Change: contract.Change{Attributes: []datatype.AttributeID{0x0000, 0x4003}}})
 	want := []Event{{Type: EventAttributeChanged, Data: AttributeChangedEvent{Endpoint: 2, ClusterHex: "0x0006", Attributes: []string{"0x0000", "0x4003"}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -164,11 +165,11 @@ func TestEventPriorityName(t *testing.T) {
 type treeSource struct {
 	stubSource
 	infos  []node.EndpointInfo
-	served map[uint16]bool
+	served map[datatype.EndpointNumber]bool
 }
 
 func newTreeSource() *treeSource {
-	s := &treeSource{infos: sampleInfos(), served: map[uint16]bool{}}
+	s := &treeSource{infos: sampleInfos(), served: map[datatype.EndpointNumber]bool{}}
 	for i := range s.infos {
 		s.served[s.infos[i].Endpoint] = true
 	}
@@ -178,12 +179,12 @@ func newTreeSource() *treeSource {
 func (s *treeSource) Endpoints() []node.EndpointInfo { return s.infos }
 func (s *treeSource) Topology() node.BridgeTopology  { return sampleNode().topo }
 
-func (s *treeSource) ReadCluster(_ context.Context, ep uint16, cluster uint32) ([]node.AttributeValue, error) {
+func (s *treeSource) ReadCluster(_ context.Context, ep datatype.EndpointNumber, cluster datatype.ClusterID) ([]node.AttributeValue, error) {
 	if !s.served[ep] {
 		return nil, contract.StatusError{Status: statusUnsupportedEndpoint}
 	}
 	return []node.AttributeValue{
-		{Endpoint: ep, Cluster: cluster, Attribute: attrServerList, Value: []uint32{clusterDescriptor}, DataVersion: 3},
+		{Endpoint: ep, Cluster: cluster, Attribute: attrServerList, Value: []datatype.ClusterID{clusterDescriptor}, DataVersion: 3},
 	}, nil
 }
 
@@ -193,20 +194,20 @@ func (s *treeSource) ReadCluster(_ context.Context, ep uint16, cluster uint32) (
 // the full-family PartsList; Reachable from the topology.
 func TestReadEndpointDetail_TreeFromEndpoints(t *testing.T) {
 	src := newTreeSource()
-	agg, sensor := uint16(1), uint16(3)
+	agg, sensor := datatype.EndpointNumber(1), datatype.EndpointNumber(3)
 	for _, c := range []struct {
-		ep        uint16
+		ep        datatype.EndpointNumber
 		name      string
-		parent    *uint16
-		parts     []uint16
+		parent    *datatype.EndpointNumber
+		parts     []datatype.EndpointNumber
 		reachable bool
 		scope     string
 	}{
-		{0, "RootNode", nil, []uint16{1}, true, ""},
-		{1, "Aggregator", nil, []uint16{2, 3}, true, ""},
-		{2, "Kitchen lamp", &agg, []uint16{}, true, "default"},
-		{3, "Hall sensor", &agg, []uint16{4}, false, "default"},
-		{4, "Hall humidity", &sensor, []uint16{}, true, "default"},
+		{0, "RootNode", nil, []datatype.EndpointNumber{1}, true, ""},
+		{1, "Aggregator", nil, []datatype.EndpointNumber{2, 3}, true, ""},
+		{2, "Kitchen lamp", &agg, []datatype.EndpointNumber{}, true, "default"},
+		{3, "Hall sensor", &agg, []datatype.EndpointNumber{4}, false, "default"},
+		{4, "Hall humidity", &sensor, []datatype.EndpointNumber{}, true, "default"},
 	} {
 		d, err := readEndpointDetail(context.Background(), src, c.ep)
 		if err != nil {
@@ -240,11 +241,11 @@ func TestStructuralEndpoints(t *testing.T) {
 		t.Fatalf("structural %+v", got)
 	}
 	root, agg := got[0], got[1]
-	if root.EndpointID != 0 || root.ParentEndpointID != nil || root.Name != "RootNode" || !reflect.DeepEqual(root.Parts, []uint16{1}) ||
+	if root.EndpointID != 0 || root.ParentEndpointID != nil || root.Name != "RootNode" || !reflect.DeepEqual(root.Parts, []datatype.EndpointNumber{1}) ||
 		len(root.DeviceTypes) != 1 || root.DeviceTypes[0].IDHex != "0x0016" || root.DeviceTypes[0].Revision != 5 {
 		t.Errorf("root %+v", root)
 	}
-	if agg.EndpointID != 1 || agg.ParentEndpointID != nil || agg.Name != "Aggregator" || !reflect.DeepEqual(agg.Parts, []uint16{2, 3}) {
+	if agg.EndpointID != 1 || agg.ParentEndpointID != nil || agg.Name != "Aggregator" || !reflect.DeepEqual(agg.Parts, []datatype.EndpointNumber{2, 3}) {
 		t.Errorf("aggregator %+v", agg)
 	}
 }
@@ -256,7 +257,7 @@ func TestServedCluster_FailedAttributes(t *testing.T) {
 	const onOff = 0x0006
 	vals := []node.AttributeValue{
 		{Cluster: onOff, Attribute: 0x0000, Status: 0x86},
-		{Cluster: onOff, Attribute: attrAttributeList, Value: []uint32{0x0000, 0xFFFB, 0xFFFC, 0xFFFD}, DataVersion: 7},
+		{Cluster: onOff, Attribute: attrAttributeList, Value: []datatype.AttributeID{0x0000, 0xFFFB, 0xFFFC, 0xFFFD}, DataVersion: 7},
 		{Cluster: onOff, Attribute: attrFeatureMap, Value: uint32(1), DataVersion: 7},
 		{Cluster: onOff, Attribute: attrClusterRevision, Value: uint16(6), DataVersion: 7},
 		{Cluster: onOff, Attribute: 0x4000, Status: 0x8F},
@@ -265,11 +266,11 @@ func TestServedCluster_FailedAttributes(t *testing.T) {
 	if c.DataVersion == nil || *c.DataVersion != 7 || c.Revision != 6 || c.FeatureMap != 1 {
 		t.Fatalf("cluster %+v", c)
 	}
-	ids := make([]uint32, 0, len(c.Attributes))
+	ids := make([]datatype.AttributeID, 0, len(c.Attributes))
 	for _, a := range c.Attributes {
 		ids = append(ids, a.ID)
 	}
-	if !reflect.DeepEqual(ids, []uint32{0x0000, 0x4000, 0xFFFB, 0xFFFC, 0xFFFD}) {
+	if !reflect.DeepEqual(ids, []datatype.AttributeID{0x0000, 0x4000, 0xFFFB, 0xFFFC, 0xFFFD}) {
 		t.Fatalf("attributes %v", ids)
 	}
 	if a := c.Attributes[0]; a.Status != 0x86 || a.Value != nil || a.Name != "OnOff" {

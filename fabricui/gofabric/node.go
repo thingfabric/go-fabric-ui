@@ -22,6 +22,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec/icdmanagement"
 	"thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -35,25 +36,25 @@ import (
 // packages, which the import rule (internal/arch) keeps this adapter
 // from importing beyond the ones it encodes with.
 const (
-	clusterDescriptor       uint32 = 0x001D
-	attrDeviceTypeList      uint32 = 0x0000
-	attrServerList          uint32 = 0x0001
-	attrTagList             uint32 = 0x0004
-	clusterBridgedBasicInfo uint32 = 0x0039
-	attrReachable           uint32 = 0x0011
-	clusterFixedLabel       uint32 = 0x0040
-	clusterUserLabel        uint32 = 0x0041
-	attrLabelList           uint32 = 0x0000
+	clusterDescriptor       datatype.ClusterID   = 0x001D
+	attrDeviceTypeList      datatype.AttributeID = 0x0000
+	attrServerList          datatype.AttributeID = 0x0001
+	attrTagList             datatype.AttributeID = 0x0004
+	clusterBridgedBasicInfo datatype.ClusterID   = 0x0039
+	attrReachable           datatype.AttributeID = 0x0011
+	clusterFixedLabel       datatype.ClusterID   = 0x0040
+	clusterUserLabel        datatype.ClusterID   = 0x0041
+	attrLabelList           datatype.AttributeID = 0x0000
 )
 
 // node is a commissioned client.Node as a fabricui.ControllerNode.
 type node struct {
 	s  *source
 	n  *client.Node
-	id uint64
+	id datatype.NodeID
 }
 
-func (w *node) ID() uint64 { return w.id }
+func (w *node) ID() datatype.NodeID { return w.id }
 
 func (w *node) Record() fabricui.NodeRecord { return nodeRecord(w.n.Record()) }
 
@@ -80,7 +81,7 @@ func (w *node) Properties() fabricui.NodeProperties {
 		SupportsThread: p.SupportsThread, SupportsWiFi: p.SupportsWifi, SupportsEthernet: p.SupportsEthernet,
 		MainsPowered: p.MainsPowered, BatteryPowered: p.BatteryPowered,
 		IntermittentlyConnected: p.IntermittentlyConnected, LongIdleTimeOperating: p.LongIdleTimeOperating,
-		ThreadSleepyEndDevice: p.ThreadSleepyEndDevice, DeviceTypes: append([]uint32{}, p.DeviceTypes...),
+		ThreadSleepyEndDevice: p.ThreadSleepyEndDevice, DeviceTypes: slices.Clone(p.DeviceTypes),
 	}
 	if p.IdleModeDuration != nil {
 		out.IdleModeDuration = *p.IdleModeDuration
@@ -93,7 +94,7 @@ func (w *node) Properties() fabricui.NodeProperties {
 
 // imageValue decodes an attribute of the image's root endpoint into v through its
 // definition; false when the image lacks it or it does not fit.
-func (w *node) imageValue(cluster, attr uint32, v any) bool {
+func (w *node) imageValue(cluster datatype.ClusterID, attr datatype.AttributeID, v any) bool {
 	e := w.n.Endpoint(0)
 	if e == nil {
 		return false
@@ -104,7 +105,7 @@ func (w *node) imageValue(cluster, attr uint32, v any) bool {
 // endpointValue decodes an attribute of an endpoint of the image into v,
 // rendered by name as Read renders it; false when the image lacks it or
 // it does not fit.
-func endpointValue(e *client.Endpoint, cluster, attr uint32, v any) bool {
+func endpointValue(e *client.Endpoint, cluster datatype.ClusterID, attr datatype.AttributeID, v any) bool {
 	c := e.Cluster(cluster)
 	if c == nil {
 		return false
@@ -158,7 +159,7 @@ func (w *node) Endpoints() []fabricui.NodeEndpoint {
 
 // parentOf is the endpoint whose parts list names ep; nil for the root
 // and a top-level endpoint.
-func parentOf(ep *client.Endpoint) *uint16 {
+func parentOf(ep *client.Endpoint) *datatype.EndpointNumber {
 	if o := ep.Owner(); o != nil && o.Number() != 0 {
 		p := o.Number()
 		return &p
@@ -171,8 +172,8 @@ func parentOf(ep *client.Endpoint) *uint16 {
 // image holds no list.
 func deviceTypes(ep *client.Endpoint) []fabricui.NodeDeviceType {
 	var list []struct {
-		DeviceType uint32 `json:"deviceType"`
-		Revision   uint16 `json:"revision"`
+		DeviceType datatype.DeviceTypeID `json:"deviceType"`
+		Revision   uint16                `json:"revision"`
 	}
 	out := []fabricui.NodeDeviceType{}
 	if endpointValue(ep, clusterDescriptor, attrDeviceTypeList, &list) && len(list) > 0 {
@@ -196,18 +197,14 @@ func deviceTypes(ep *client.Endpoint) []fabricui.NodeDeviceType {
 
 // deviceTypeName is the schema's name of a device type; empty for a
 // manufacturer-specific or unknown one.
-func deviceTypeName(id uint32) string {
-	if dt, ok := schema.DeviceTypeIDOf(id); ok {
-		if name, ok := schema.DeviceTypeName(dt); ok {
-			return name
-		}
-	}
-	return ""
+func deviceTypeName(id datatype.DeviceTypeID) string {
+	name, _ := schema.DeviceTypeName(id)
+	return name
 }
 
 // clusterName is a cluster's name: its definition's, else the schema's;
 // empty for one neither names.
-func clusterName(id uint32, def *spec.Cluster) string {
+func clusterName(id datatype.ClusterID, def *spec.Cluster) string {
 	if def != nil {
 		return def.Name
 	}
@@ -217,7 +214,7 @@ func clusterName(id uint32, def *spec.Cluster) string {
 
 // globalAttributeNames are the global attributes' names (Matter Core
 // §7.13), which no generated definition lists.
-var globalAttributeNames = map[uint32]string{
+var globalAttributeNames = map[datatype.AttributeID]string{
 	spec.AttrGeneratedCommandList: "GeneratedCommandList",
 	spec.AttrAcceptedCommandList:  "AcceptedCommandList",
 	spec.AttrEventList:            "EventList",
@@ -232,14 +229,14 @@ var globalAttributeNames = map[uint32]string{
 // BridgedDeviceBasicInformation Reachable, the parts on the image's tree,
 // the device type conformance (client.Endpoint.Conformance) and every
 // ready cluster without its values.
-func (w *node) EndpointDetail(number uint16) (fabricui.EndpointDetail, error) {
+func (w *node) EndpointDetail(number datatype.EndpointNumber) (fabricui.EndpointDetail, error) {
 	ep := w.n.Endpoint(number)
 	if ep == nil {
 		return fabricui.EndpointDetail{}, fmt.Errorf("%w: %d", fabricui.ErrEndpointNotFound, number)
 	}
 	d := fabricui.EndpointDetail{
 		Number: number, Parent: parentOf(ep), Name: ep.Name(), Reachable: true, DeviceTypes: deviceTypes(ep),
-		Tags: tagsOf(ep), Labels: labelsOf(ep), Parts: []uint16{}, Clusters: []fabricui.ClusterDetail{},
+		Tags: tagsOf(ep), Labels: labelsOf(ep), Parts: []datatype.EndpointNumber{}, Clusters: []fabricui.ClusterDetail{},
 	}
 	endpointValue(ep, clusterBridgedBasicInfo, attrReachable, &d.Reachable)
 	for _, p := range ep.Parts() {
@@ -254,7 +251,7 @@ func (w *node) EndpointDetail(number uint16) (fabricui.EndpointDetail, error) {
 
 // ClusterDetail is one ready cluster of an endpoint of the image with the
 // values the controller holds, rendered by name as Read renders them.
-func (w *node) ClusterDetail(number uint16, cluster uint32) (fabricui.ClusterDetail, error) {
+func (w *node) ClusterDetail(number datatype.EndpointNumber, cluster datatype.ClusterID) (fabricui.ClusterDetail, error) {
 	ep := w.n.Endpoint(number)
 	if ep == nil {
 		return fabricui.ClusterDetail{}, fmt.Errorf("%w: %d", fabricui.ErrEndpointNotFound, number)
@@ -266,7 +263,7 @@ func (w *node) ClusterDetail(number uint16, cluster uint32) (fabricui.ClusterDet
 		if ep.Cluster(clusterDescriptor) == nil {
 			return fabricui.ClusterDetail{}, fmt.Errorf("%w: the Descriptor of endpoint %d", fabricui.ErrNotRead, number)
 		}
-		var servers []uint32
+		var servers []datatype.ClusterID
 		if endpointValue(ep, clusterDescriptor, attrServerList, &servers) && slices.Contains(servers, cluster) {
 			return fabricui.ClusterDetail{}, fmt.Errorf("%w: cluster 0x%04X on endpoint %d", fabricui.ErrNotRead, cluster, number)
 		}
@@ -278,10 +275,10 @@ func (w *node) ClusterDetail(number uint16, cluster uint32) (fabricui.ClusterDet
 // tagsOf is the endpoint's Descriptor TagList; empty without one.
 func tagsOf(ep *client.Endpoint) []fabricui.SemanticTag {
 	var list []struct {
-		MfgCode     *uint16 `json:"mfgCode"`
-		NamespaceID uint8   `json:"namespaceId"`
-		Tag         uint8   `json:"tag"`
-		Label       *string `json:"label"`
+		MfgCode     *datatype.VendorID `json:"mfgCode"`
+		NamespaceID uint8              `json:"namespaceId"`
+		Tag         uint8              `json:"tag"`
+		Label       *string            `json:"label"`
 	}
 	endpointValue(ep, clusterDescriptor, attrTagList, &list)
 	out := make([]fabricui.SemanticTag, 0, len(list))
@@ -302,7 +299,7 @@ func labelsOf(ep *client.Endpoint) []fabricui.EndpointLabel {
 }
 
 // labelList is the LabelList of a FixedLabel or UserLabel cluster.
-func labelList(ep *client.Endpoint, cluster uint32, user bool) []fabricui.EndpointLabel {
+func labelList(ep *client.Endpoint, cluster datatype.ClusterID, user bool) []fabricui.EndpointLabel {
 	var list []struct {
 		Label string `json:"label"`
 		Value string `json:"value"`
@@ -326,7 +323,7 @@ func conformanceOf(r client.ConformanceReport) *fabricui.Conformance {
 		})
 	}
 	for _, id := range r.Unjudged {
-		out.Unjudged = append(out.Unjudged, fabricui.ClusterElement{ID: id, Name: clusterName(id, nil)})
+		out.Unjudged = append(out.Unjudged, fabricui.ClusterElement{ID: uint32(id), Name: clusterName(id, nil)})
 	}
 	return out
 }
@@ -378,14 +375,14 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 		}
 		d.Attributes = append(d.Attributes, a)
 	}
-	var events []uint32
+	var events []datatype.EventID
 	if v, ok := c.Value(spec.AttrEventList); ok {
 		if raw, err := client.DecodeJSON(client.AttributeField(c.ID(), spec.AttrEventList), v, client.NameBased); err == nil {
 			_ = json.Unmarshal(raw, &events)
 		}
 	}
 	for _, id := range events {
-		e := fabricui.ClusterElement{ID: id}
+		e := fabricui.ClusterElement{ID: uint32(id)}
 		if def != nil {
 			if de := def.Event(id); de != nil {
 				e.Name = de.Name
@@ -398,10 +395,10 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 
 // commands names a command list by the definition's commands of the
 // direction.
-func commands(def *spec.Cluster, ids []uint32, dir spec.Direction) []fabricui.ClusterElement {
+func commands(def *spec.Cluster, ids []datatype.CommandID, dir spec.Direction) []fabricui.ClusterElement {
 	out := make([]fabricui.ClusterElement, 0, len(ids))
 	for _, id := range ids {
-		e := fabricui.ClusterElement{ID: id}
+		e := fabricui.ClusterElement{ID: uint32(id)}
 		if def != nil {
 			if dc := def.Command(id, dir); dc != nil {
 				e.Name = dc.Name
@@ -418,7 +415,7 @@ func commands(def *spec.Cluster, ids []uint32, dir spec.Direction) []fabricui.Cl
 // the schema (schema.EventName) and its data rendered by name as Read
 // renders a value (client.DecodeJSON with client.EventField); data that
 // does not render is left out.
-func (w *node) Events(since uint64, limit int) []fabricui.EventRecord {
+func (w *node) Events(since datatype.EventNumber, limit int) []fabricui.EventRecord {
 	hist := w.n.EventHistory(since, limit)
 	out := make([]fabricui.EventRecord, 0, len(hist))
 	for i := range hist {
@@ -478,7 +475,7 @@ func (w *node) Read(ctx context.Context, paths []fabricui.AttributePath, fabricF
 
 // fabricIndex is our fabric's index on the node: the record's, else the
 // node's CurrentFabricIndex — the index a fabric-scoped entry carries.
-func (w *node) fabricIndex(ctx context.Context) (uint8, error) {
+func (w *node) fabricIndex(ctx context.Context) (datatype.FabricIndex, error) {
 	if idx := w.n.Record().FabricIndexOnPeer; idx != 0 {
 		return idx, nil
 	}
@@ -488,7 +485,7 @@ func (w *node) fabricIndex(ctx context.Context) (uint8, error) {
 		return 0, err
 	}
 	for _, v := range values {
-		var idx uint8
+		var idx datatype.FabricIndex
 		if v.Status == 0 && json.Unmarshal(v.Value, &idx) == nil && idx != 0 {
 			return idx, nil
 		}
@@ -498,7 +495,7 @@ func (w *node) fabricIndex(ctx context.Context) (uint8, error) {
 
 // aclList builds the AccessControl ACL from the generated definition's
 // AccessControlEntryStruct, our fabric's index in every entry.
-func aclList(entries []fabricui.ACLEntry, idx uint8) spec.List[accesscontrol.AccessControlEntryStruct] {
+func aclList(entries []fabricui.ACLEntry, idx datatype.FabricIndex) spec.List[accesscontrol.AccessControlEntryStruct] {
 	out := make(spec.List[accesscontrol.AccessControlEntryStruct], 0, len(entries))
 	for _, e := range entries {
 		s := accesscontrol.AccessControlEntryStruct{
@@ -534,7 +531,7 @@ func nullable[T any](v *T) spec.Nullable[T] {
 
 // bindingList builds the Binding list from the generated definition's
 // TargetStruct.
-func bindingList(targets []fabricui.BindingTarget, idx uint8) spec.List[binding.TargetStruct] {
+func bindingList(targets []fabricui.BindingTarget, idx datatype.FabricIndex) spec.List[binding.TargetStruct] {
 	out := make(spec.List[binding.TargetStruct], 0, len(targets))
 	for _, t := range targets {
 		out = append(out, binding.TargetStruct{Node: t.Node, Group: t.Group, Endpoint: t.Endpoint, Cluster: t.Cluster, FabricIndex: idx})
@@ -603,7 +600,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, t
 
 // attributeTimed reports an attribute whose write must be timed by its
 // definition's access ("T").
-func attributeTimed(cluster, attr uint32) bool {
+func attributeTimed(cluster datatype.ClusterID, attr datatype.AttributeID) bool {
 	if def := spec.Lookup(cluster); def != nil {
 		if a := def.Attribute(attr); a != nil {
 			return a.Access.Timed
@@ -612,7 +609,7 @@ func attributeTimed(cluster, attr uint32) bool {
 	return false
 }
 
-func commandTimed(cluster, cmd uint32) bool {
+func commandTimed(cluster datatype.ClusterID, cmd datatype.CommandID) bool {
 	if def := spec.Lookup(cluster); def != nil {
 		if c := def.Command(cmd, spec.Request); c != nil {
 			return c.Access.Timed

@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"thingfabric.dev/go-fabric/clock"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
 )
@@ -30,7 +31,7 @@ type NodeSource interface {
 	Health() (node.HealthSample, bool)
 	LocalAddr() string
 	FabricInfos(ctx context.Context) ([]node.FabricInfo, error)
-	RemoveFabric(ctx context.Context, fabricIndex uint8) error
+	RemoveFabric(ctx context.Context, fabricIndex datatype.FabricIndex) error
 	OpenOwnWindow(ctx context.Context, timeout time.Duration) error
 	CloseWindow(ctx context.Context) error
 	Window() node.WindowSnapshot
@@ -54,8 +55,8 @@ type NodeSource interface {
 	// its own read path, as a controller's read reaches them; Events lists
 	// the events its event log holds (go-fabric node/served.go:53-94 and
 	// :164-184 at 894adbcd). The endpoint detail and its events read them.
-	ReadCluster(ctx context.Context, endpoint uint16, cluster uint32) ([]node.AttributeValue, error)
-	ReadAttribute(ctx context.Context, endpoint uint16, cluster, attribute uint32) (node.AttributeValue, error)
+	ReadCluster(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID) ([]node.AttributeValue, error)
+	ReadAttribute(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID, attribute datatype.AttributeID) (node.AttributeValue, error)
 	Events(q node.EventQuery) []node.Event
 	// Endpoints lists every endpoint the node serves, the root first, with
 	// its parent, its PartsList and DeviceTypeList, its name and scope
@@ -162,7 +163,7 @@ type NodeConfigView struct {
 	// ("[::]:5540").
 	Listen        string
 	Discriminator uint16
-	VendorID      uint16
+	VendorID      datatype.VendorID
 	// VendorName and ProductName are the configured names; empty omits
 	// them.
 	VendorName  string

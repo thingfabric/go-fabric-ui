@@ -40,18 +40,17 @@ func TestEndToEnd_UpdateCheckFailsOneProduct(t *testing.T) {
 		return func(cfg *node.Config) {
 			cfg.ProductDescription.ProductID = pid
 			// The OTA requestor makes it a node the manager updates.
-			cfg.OTA = &node.OTAConfig{Dir: dir}
+			cfg.OTA = &node.OTAConfig{Dir: dir, Applier: testApplier{}}
 		}
 	}
 	s := newCtrlSiteWith(t, ctrlSiteOptions{
-		// The images are local ones: the manager asks the store for
-		// production images only without AllowTestImages
-		// (manager.go:1972-1975 at v0.30.0), and production
-		// drops stored local images (images.go:842-845).
-		ota:       &controller.OTAConfig{Images: images, AllowTestImages: true},
+		// The images are local ones: since go-fabric v0.35.0 the check
+		// offers stored local images only with AllowLocalImages, and
+		// AllowTestImages no longer does (issue 708).
+		ota:       &controller.OTAConfig{Images: images, AllowLocalImages: true},
 		configure: product(0x8101),
 	})
-	plug, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey("plug:2"), Name: "Plug 2"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:2"), Name: "Plug 2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +100,7 @@ func TestEndToEnd_UpdateCheckFailsOneProduct(t *testing.T) {
 	}
 	s.json(http.MethodPost, "/controller/updates/check", "", http.StatusOK, &list)
 	if len(list.Errors) != 1 || list.Errors[0].NodeIDHex != bad || list.Errors[0].Error == "" {
-		t.Fatalf("errors %+v, want the node %s", list.Errors, bad)
+		t.Fatalf("errors %+v, want the node %s; updates %+v good %s", list.Errors, bad, list.Updates, good)
 	}
 	if len(list.Updates) != 1 || list.Updates[0].NodeIDHex != good {
 		t.Fatalf("updates %+v, want the node %s", list.Updates, good)

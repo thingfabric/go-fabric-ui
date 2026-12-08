@@ -7,7 +7,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/controller"
-	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -39,10 +37,9 @@ func hooksOnClosedController(t *testing.T) (*Hooks, *atomic.Int32) {
 // Close stops the pending timers so none fires.
 func TestHooks_TimerAfterCloseDropsTheEvent(t *testing.T) {
 	h, events := hooksOnClosedController(t)
-	hooks := h.For("n1")
-	hooks.Changed()
+	h.updated("n1")
 	h.Close()
-	hooks.Changed() // after Close: not scheduled
+	h.updated("n1") // after Close: not scheduled
 	time.Sleep(20 * time.Millisecond)
 	if n := events.Load(); n != 0 {
 		t.Fatalf("%d events after Close", n)
@@ -57,13 +54,12 @@ func TestHooks_TimerAfterCloseDropsTheEvent(t *testing.T) {
 }
 
 // Without Close, a timer firing on a controller without a registry drops
-// the event; so does every direct hook.
+// the event; so does every direct event.
 func TestHooks_NoRegistryDropsEvents(t *testing.T) {
 	h, events := hooksOnClosedController(t)
-	hooks := h.For("n1")
-	hooks.Changed()
-	hooks.Commissioned()
-	hooks.SubscriptionStatusChanged(true)
+	h.updated("n1")
+	h.added("n1")
+	h.emit("n1", fabricui.ControllerEvent{Type: fabricui.EventSubscription, Active: true})
 	time.Sleep(20 * time.Millisecond)
 	if n := events.Load(); n != 0 {
 		t.Fatalf("%d events without a registry", n)
@@ -76,10 +72,10 @@ func TestHooks_ConcurrentCloseAndUpdates(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
-			hooks := h.For(string(rune('a' + i)))
+			id := string(rune('a' + i))
 			for range 50 {
-				hooks.Changed()
-				hooks.ConnectionStateChanged(0)
+				h.updated(id)
+				h.emit(id, fabricui.ControllerEvent{Type: fabricui.EventConnection, Connection: connectionOf(0)})
 			}
 		})
 	}
@@ -87,29 +83,6 @@ func TestHooks_ConcurrentCloseAndUpdates(t *testing.T) {
 	wg.Wait()
 	time.Sleep(10 * time.Millisecond)
 	h.Close()
-}
-
-// An event the node delivered schedules node_updated, after the host's own
-// Event hook ran: the events tab reloads on it.
-func TestHooks_EventChainsAndSchedulesAnUpdate(t *testing.T) {
-	h := NewHooks()
-	h.delay = time.Hour
-	_ = ControllerOf(&controller.Controller{}, ControllerOptions{Hooks: h})
-	defer h.Close()
-	var hostSaw atomic.Int32
-	hooks := h.Wrap(func(string) client.Hooks {
-		return client.Hooks{Event: func(uint16, uint32, uint32, client.EventData, any) { hostSaw.Add(1) }}
-	})("n1")
-	hooks.Event(1, 0x0039, 0x03, client.EventData{}, nil)
-	h.mu.Lock()
-	pending := h.pending["n1"] != nil
-	h.mu.Unlock()
-	if hostSaw.Load() != 1 || !pending {
-		t.Fatalf("host hook ran %d times, node_updated pending %v", hostSaw.Load(), pending)
-	}
-	if bothEvent(nil, nil) != nil {
-		t.Fatal("two absent hooks chain to one")
-	}
 }
 
 // Decommissioned forgets the node: its id leaves ids and its pending
@@ -122,9 +95,8 @@ func TestHooks_DecommissionedForgetsTheNode(t *testing.T) {
 	h.mu.Lock()
 	h.ids["n1"] = 0x11
 	h.mu.Unlock()
-	hooks := h.For("n1")
-	hooks.Changed()
-	hooks.Decommissioned()
+	h.updated("n1")
+	h.removed("n1")
 	h.mu.Lock()
 	ids, pending := len(h.ids), len(h.pending)
 	h.mu.Unlock()
@@ -191,7 +163,7 @@ func TestHooks_CloseWaitsForARunningTimer(t *testing.T) {
 		<-release
 		done.Store(true)
 	}
-	h.For("n1").Changed()
+	h.updated("n1")
 	<-entered
 	closed := make(chan struct{})
 	go func() { h.Close(); close(closed) }()
@@ -204,48 +176,6 @@ func TestHooks_CloseWaitsForARunningTimer(t *testing.T) {
 	<-closed
 	if !done.Load() {
 		t.Fatal("Close returned before the callback ended")
-	}
-}
-
-// TestHooks_WrapCallsEveryHostHook holds Wrap against go-fabric's Hooks
-// by reflection: every func field of client.Hooks the host sets runs
-// through the chain, so a hook a go-fabric release adds (Deleted, v0.23.0)
-// fails here until chain carries it (UR-P4-adpt-31).
-func TestHooks_WrapCallsEveryHostHook(t *testing.T) {
-	var host client.Hooks
-	hv := reflect.ValueOf(&host).Elem()
-	called := map[string]bool{}
-	for i := range hv.NumField() {
-		f := hv.Field(i)
-		if f.Kind() != reflect.Func {
-			continue
-		}
-		name := hv.Type().Field(i).Name
-		f.Set(reflect.MakeFunc(f.Type(), func([]reflect.Value) []reflect.Value {
-			called[name] = true
-			return nil
-		}))
-	}
-	h, _ := hooksOnClosedController(t)
-	got := reflect.ValueOf(h.Wrap(func(string) client.Hooks { return host })("n"))
-	for i := range got.NumField() {
-		f := got.Field(i)
-		if f.Kind() != reflect.Func {
-			continue
-		}
-		name := got.Type().Field(i).Name
-		if f.IsNil() {
-			t.Errorf("Wrap drops the host's %s hook", name)
-			continue
-		}
-		args := make([]reflect.Value, f.Type().NumIn())
-		for j := range args {
-			args[j] = reflect.Zero(f.Type().In(j))
-		}
-		f.Call(args)
-		if !called[name] {
-			t.Errorf("Wrap's %s does not call the host's", name)
-		}
 	}
 }
 
@@ -312,17 +242,31 @@ func TestHooks_AReaddedLocalIDIsRemovedAgain(t *testing.T) {
 		}
 		return n
 	}
-	hooks := h.For("n1")
+	// The registrations are in place; the node's events are what they
+	// call (Hooks.observe).
+	h.mu.Lock()
+	stops := len(h.stops)
+	h.mu.Unlock()
+	if stops == 0 {
+		t.Fatal("the hooks registered nothing on the registry")
+	}
 	learn()
-	hooks.Decommissioned()
-	hooks.Deleted()
+	h.removed("n1") // Decommissioned
+	h.removed("n1") // Deleted
 	if got := removed(); got != 1 {
 		t.Fatalf("after Decommissioned and Deleted: %d node_removed, want 1", got)
 	}
 	learn()
-	hooks.Commissioned()
-	hooks.Deleted()
+	h.added("n1")   // Commissioned
+	h.removed("n1") // Deleted
 	if got := removed(); got != 2 {
 		t.Fatalf("after the local id was commissioned again and deleted: %d node_removed, want 2", got)
+	}
+	h.Close()
+	h.mu.Lock()
+	stops = len(h.stops)
+	h.mu.Unlock()
+	if stops != 0 {
+		t.Fatalf("%d registrations left after Close", stops)
 	}
 }

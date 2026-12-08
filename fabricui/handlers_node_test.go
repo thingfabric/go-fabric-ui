@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
 )
@@ -294,7 +295,7 @@ func TestRemoveFabric_ValidIndex_Returns204(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{node: n})
 	rec := record(h)
 	runFixture(t, mux, "node-fabric-remove.204")
-	if !slices.Equal(n.removed, []uint8{2}) {
+	if !slices.Equal(n.removed, []datatype.FabricIndex{2}) {
 		t.Fatalf("removed %v, want [2]", n.removed)
 	}
 	if !slices.Equal(rec.types(), []string{EventFabricRemoved}) {
@@ -358,7 +359,7 @@ func TestFactoryReset_RemovesEveryFabricWhenConfirmed(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{node: n})
 	rec := record(h)
 	runFixture(t, mux, "node-maintenance-factory-reset.204")
-	if !slices.Equal(n.removed, []uint8{1, 2}) {
+	if !slices.Equal(n.removed, []datatype.FabricIndex{1, 2}) {
 		t.Fatalf("removed %v, want [1 2]", n.removed)
 	}
 	if !slices.Equal(rec.types(), []string{EventFabricRemoved, EventFabricRemoved}) {
@@ -407,7 +408,7 @@ func TestFactoryReset_PassesOverAFabricGoneMeanwhile(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status %d %s, want 204", rec.Code, rec.Body)
 	}
-	if !slices.Equal(n.removed, []uint8{2}) {
+	if !slices.Equal(n.removed, []datatype.FabricIndex{2}) {
 		t.Fatalf("removed %v, want the later fabric 2", n.removed)
 	}
 	if strings.Contains(log.String(), "factory_reset.partial") {
@@ -546,7 +547,7 @@ func TestFactoryReset_OutlivesTheRequest(t *testing.T) {
 	req.Header.Set(TokenHeader, testToken)
 	req.Header.Set("Content-Type", "application/json")
 	mux.ServeHTTP(httptest.NewRecorder(), req)
-	if !slices.Equal(n.removed, []uint8{1, 2, 3}) {
+	if !slices.Equal(n.removed, []datatype.FabricIndex{1, 2, 3}) {
 		t.Fatalf("removed %v, want every fabric", n.removed)
 	}
 }

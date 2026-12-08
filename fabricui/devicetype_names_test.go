@@ -3,12 +3,16 @@
 
 package fabricui
 
-import "testing"
+import (
+	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
+)
 
 func TestDeviceTypeName(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		id   uint16
+		id   datatype.DeviceTypeID
 		want string
 	}{
 		{"no device type", 0, ""},

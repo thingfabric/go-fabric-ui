@@ -8,7 +8,7 @@ import (
 	"errors"
 	"strings"
 
-	"thingfabric.dev/go-fabric/eligibility"
+	"thingfabric.dev/go-fabric/contract"
 )
 
 // ExposureProvider is the host's side of the selection page: which items it
@@ -97,7 +97,7 @@ type FilterOption struct {
 
 // Verdict is go-fabric's eligibility verdict: whether an item can be
 // exposed, as which device type with which clusters, and why not.
-type Verdict = eligibility.Verdict
+type Verdict = contract.EligibilityVerdict
 
 // Item is one exposable host item.
 type Item struct {

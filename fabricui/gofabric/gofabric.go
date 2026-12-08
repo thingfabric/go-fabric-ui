@@ -15,12 +15,9 @@
 // icdmanagement and operationalcredentials). A host passes it in
 // fabricui.Options.Controller:
 //
-//	hooks := gofabric.NewHooks()
-//	cfg.HooksFor = hooks.Wrap(cfg.HooksFor) // before controller.New
-//	var changes topology.Changes
-//	changes.Install(&cfg) // before controller.New
 //	ctrl, err := controller.New(ctx, cfg)
-//	svc := topology.New(ctrl, topology.Config{Changes: &changes, Clock: cfg.Clock})
+//	svc := topology.New(ctrl, topology.Config{Clock: cfg.Clock})
+//	hooks := gofabric.NewHooks()
 //	src := gofabric.ControllerOf(ctrl, gofabric.ControllerOptions{Hooks: hooks, Credentials: store, Topology: svc})
 //	mux.Handle("/", fabricui.Handler(fabricui.Options{Node: n, Controller: src}))
 //	// … on shutdown: svc.Close() and hooks.Close() (or src.Close()
@@ -47,6 +44,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/commissioner"
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
 	"thingfabric.dev/go-fabric/controller/topology"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/thread"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -63,9 +61,8 @@ type Credentials interface {
 
 // ControllerOptions configure [ControllerOf].
 type ControllerOptions struct {
-	// Hooks deliver the nodes' transitions to the controller stream; the
-	// host wires them into controller.Config.HooksFor before
-	// controller.New. Nil leaves the stream with the handler's own
+	// Hooks deliver the nodes' transitions to the controller stream;
+	// ControllerOf registers them on the controller's registry. Nil leaves the stream with the handler's own
 	// events (commissioning progress) and the update events the source
 	// observes on the controller's update manager; the host then closes
 	// the source itself ([Source.Close]), which Hooks.Close does
@@ -83,9 +80,9 @@ type ControllerOptions struct {
 	Logger *slog.Logger
 	// Topology is the host's network graph of the controller's nodes,
 	// which GET /controller/topology serves and whose changes reach the
-	// stream as topology_changed. It is the host's: its Changes are
-	// installed on controller.Config before controller.New, and the host
-	// closes it on shutdown. Nil serves no graph (the route answers 501).
+	// stream as topology_changed. It is the host's: built with
+	// topology.New after controller.New, and closed by the host on
+	// shutdown. Nil serves no graph (the route answers 501).
 	Topology *topology.Service
 	// OnboardingCodes serves the onboarding inventory (contract 0.13.0):
 	// GET /controller/inventory hands out the onboarding codes
@@ -265,7 +262,7 @@ func (s *source) Nodes() []fabricui.ControllerNode {
 
 // lookup is the commissioned node with the id — go-fabric-server's
 // Server.node (controllerapi/cmd_node.go:24-35 at v0.3.2).
-func (s *source) lookup(id uint64) (*node, bool) {
+func (s *source) lookup(id datatype.NodeID) (*node, bool) {
 	f, reg := s.ctrl.Fabric(), s.ctrl.Registry()
 	if f == nil || reg == nil {
 		return nil, false
@@ -277,7 +274,7 @@ func (s *source) lookup(id uint64) (*node, bool) {
 	return s.nodeOf(n)
 }
 
-func (s *source) Node(id uint64) (fabricui.ControllerNode, bool) {
+func (s *source) Node(id datatype.NodeID) (fabricui.ControllerNode, bool) {
 	n, ok := s.lookup(id)
 	if !ok {
 		return nil, false
@@ -496,9 +493,9 @@ func identifierOf(f fabricui.DiscoverFilter) (discovery.Identifier, error) {
 		if f.Value > 0xFFFF {
 			return discovery.Identifier{}, fmt.Errorf("%w: a vendor id has 16 bits", fabricui.ErrInvalidArgument)
 		}
-		return discovery.ByVendor(uint16(f.Value)), nil
+		return discovery.ByVendor(datatype.VendorID(f.Value)), nil
 	case "device_type":
-		return discovery.ByDeviceType(f.Value), nil
+		return discovery.ByDeviceType(datatype.DeviceTypeID(f.Value)), nil
 	}
 	return discovery.Identifier{}, fmt.Errorf("%w: filter %q", fabricui.ErrInvalidArgument, f.Kind)
 }
@@ -536,7 +533,7 @@ func discoveredOf(d *client.Device) fabricui.Discovered {
 	if d.VP != nil {
 		vendor, product, _ := cutPlus(*d.VP)
 		if v, ok := discovery.ParseTxtDecimal(vendor, 0xFFFF); ok {
-			out.VendorID = uint16(v) //nolint:gosec // ParseTxtDecimal bounds it by 0xFFFF
+			out.VendorID = datatype.VendorID(v) //nolint:gosec // ParseTxtDecimal bounds it by 0xFFFF
 		}
 		if p, ok := discovery.ParseTxtDecimal(product, 0xFFFF); ok {
 			out.ProductID = uint16(p) //nolint:gosec // ParseTxtDecimal bounds it by 0xFFFF
@@ -656,7 +653,7 @@ func (s *source) CommissionDiscovered(ctx context.Context, d fabricui.Discovered
 
 // Decommission removes our fabric from the node — client.Registry.Decommission
 // (go-fabric-server's remove_node, controllerapi/cmd_node.go:81-94 at v0.3.2).
-func (s *source) Decommission(ctx context.Context, id uint64) error {
+func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	n, ok := s.lookup(id)
 	if !ok {
 		return fabricui.ErrNodeNotFound

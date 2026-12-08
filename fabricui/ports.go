@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
 )
@@ -19,7 +20,7 @@ type nodePort interface {
 	health() (healthy bool, note string, ok bool)
 	localAddr() string
 	fabrics(ctx context.Context) ([]node.FabricInfo, error)
-	removeFabric(ctx context.Context, fabricIndex uint8) error
+	removeFabric(ctx context.Context, fabricIndex datatype.FabricIndex) error
 	// window is the commissioning window as the node serves it now.
 	window() node.WindowSnapshot
 	openBasicWindow(ctx context.Context, creds node.WindowCredentials) error
@@ -43,7 +44,7 @@ type nodePort interface {
 	// endpointDetail is one endpoint the node serves with its values
 	// (readEndpointDetail); ErrEndpointNotFound for one it does not serve,
 	// node.ErrNotStarted before the node started.
-	endpointDetail(ctx context.Context, ep uint16) (EndpointDetail, error)
+	endpointDetail(ctx context.Context, ep datatype.EndpointNumber) (EndpointDetail, error)
 	// eventLog are the event log's records q selects, oldest first
 	// (Node.Events).
 	eventLog(q node.EventQuery) []EventRecord
@@ -74,7 +75,7 @@ func (a nodeAdapter) fabrics(ctx context.Context) ([]node.FabricInfo, error) {
 	return a.n.FabricInfos(ctx)
 }
 
-func (a nodeAdapter) removeFabric(ctx context.Context, fabricIndex uint8) error {
+func (a nodeAdapter) removeFabric(ctx context.Context, fabricIndex datatype.FabricIndex) error {
 	return a.n.RemoveFabric(ctx, fabricIndex)
 }
 
@@ -158,7 +159,7 @@ func (a nodeAdapter) diagnosticEvents() []node.DiagnosticEvent { return a.n.Diag
 
 func (a nodeAdapter) surface() surface.Report { return a.n.Surface() }
 
-func (a nodeAdapter) endpointDetail(ctx context.Context, ep uint16) (EndpointDetail, error) {
+func (a nodeAdapter) endpointDetail(ctx context.Context, ep datatype.EndpointNumber) (EndpointDetail, error) {
 	return readEndpointDetail(ctx, a.n, ep)
 }
 

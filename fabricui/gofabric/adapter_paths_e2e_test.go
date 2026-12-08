@@ -60,7 +60,7 @@ func TestEndToEnd_UpdateQueueStatusIsTheContractEnum(t *testing.T) {
 	dir := t.TempDir()
 	s := newCtrlSiteWith(t, ctrlSiteOptions{
 		ota:       &controller.OTAConfig{},
-		configure: func(cfg *node.Config) { cfg.OTA = &node.OTAConfig{Dir: dir} },
+		configure: func(cfg *node.Config) { cfg.OTA = &node.OTAConfig{Dir: dir, Applier: testApplier{}} },
 	})
 	id := commissionSiteDevice(t, s)
 	b := s.src.Nodes()[0].Basic()
@@ -148,14 +148,13 @@ func TestEndToEnd_ICDOperatingModeFollowsTheRegistration(t *testing.T) {
 func newSwitchSite(t *testing.T) *ctrlSite {
 	t.Helper()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
-	sw, err := device.NewOnOffLightSwitch(device.Options{StableKey: device.StringKey("switch:1"), Name: "Switch"})
+	sw, err := device.NewOnOffLightSwitch(t.Context(), device.Options{StableKey: device.StringKey("switch:1"), Name: "Switch"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	dev := site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{sw}})
 	hooks := gofabric.NewHooks()
 	cfg := site.ControllerConfig(fabrictest.ControllerOptions{Label: "e2e"})
-	cfg.HooksFor = hooks.Wrap(cfg.HooksFor)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	var ctrl *controller.Controller

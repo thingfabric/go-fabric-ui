@@ -97,10 +97,23 @@ func imagesOf(ota *controller.OTAConfig) *softwareupdate.Images {
 	return ota.Images
 }
 
+// testApplier is the device's OTA applier, which go-fabric v0.36.0
+// requires of every node.OTAConfig (node.ErrOTAApplierRequired): it
+// declines consent and applies nothing, as the module's own applier did
+// before it was removed. The tests reach the provider's queue, consent
+// and check, never an applied image.
+type testApplier struct{}
+
+func (testApplier) RequestUserConsent(context.Context, uint32, string) (bool, error) {
+	return false, nil
+}
+
+func (testApplier) ApplyUpdate(context.Context, uint32, string) error { return nil }
+
 func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	t.Helper()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
-	plug, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug", Surface: o.surface})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug", Surface: o.surface})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,13 +129,8 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	dev := site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{plug}, Configure: configure, BLE: o.ble})
 	hooks := gofabric.NewHooks()
 	cfg := site.ControllerConfig(fabrictest.ControllerOptions{Label: "e2e", OTA: o.ota})
-	cfg.HooksFor = hooks.Wrap(cfg.HooksFor)
 	cfg.Metrics = o.metrics
 	cfg.KeepOnboardingCodes = o.onboarding
-	// The network graph is the host's service: its changes are installed
-	// before controller.New, the service built after it and closed first.
-	var changes topology.Changes
-	changes.Install(&cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	var ctrl *controller.Controller
@@ -132,7 +140,9 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	svc := topology.New(ctrl, topology.Config{Changes: &changes, Clock: cfg.Clock})
+	// The network graph is the host's service, built after controller.New
+	// (it observes the controller's registry itself) and closed first.
+	svc := topology.New(ctrl, topology.Config{Clock: cfg.Clock})
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -1073,7 +1083,7 @@ func TestEndToEnd_ConsentMismatchIsABadRequest(t *testing.T) {
 	s := newCtrlSiteWith(t, ctrlSiteOptions{
 		ota: &controller.OTAConfig{},
 		// The device's OTA requestor makes it a node the manager updates.
-		configure: func(cfg *node.Config) { cfg.OTA = &node.OTAConfig{Dir: dir} },
+		configure: func(cfg *node.Config) { cfg.OTA = &node.OTAConfig{Dir: dir, Applier: testApplier{}} },
 	})
 	sp, err := s.dev.Node().SetupPayload()
 	if err != nil {

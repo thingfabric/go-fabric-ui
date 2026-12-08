@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/schema"
 )
@@ -24,18 +25,18 @@ import (
 // ClusterRevision (0xFFFD). The import rule keeps the generated cluster
 // definitions that name them out of this package (internal/arch).
 const (
-	clusterDescriptor     uint32 = 0x001D
-	attrServerList        uint32 = 0x0001
-	attrTagList           uint32 = 0x0004
-	clusterFixedLabel     uint32 = 0x0040
-	clusterUserLabel      uint32 = 0x0041
-	attrLabelList         uint32 = 0x0000
-	attrGeneratedCommands uint32 = 0xFFF8
-	attrAcceptedCommands  uint32 = 0xFFF9
-	attrEventList         uint32 = 0xFFFA
-	attrAttributeList     uint32 = 0xFFFB
-	attrFeatureMap        uint32 = 0xFFFC
-	attrClusterRevision   uint32 = 0xFFFD
+	clusterDescriptor     datatype.ClusterID   = 0x001D
+	attrServerList        datatype.AttributeID = 0x0001
+	attrTagList           datatype.AttributeID = 0x0004
+	clusterFixedLabel     datatype.ClusterID   = 0x0040
+	clusterUserLabel      datatype.ClusterID   = 0x0041
+	attrLabelList         datatype.AttributeID = 0x0000
+	attrGeneratedCommands datatype.AttributeID = 0xFFF8
+	attrAcceptedCommands  datatype.AttributeID = 0xFFF9
+	attrEventList         datatype.AttributeID = 0xFFFA
+	attrAttributeList     datatype.AttributeID = 0xFFFB
+	attrFeatureMap        datatype.AttributeID = 0xFFFC
+	attrClusterRevision   datatype.AttributeID = 0xFFFD
 )
 
 // statusUnsupportedEndpoint is the IM status UNSUPPORTED_ENDPOINT (Matter
@@ -56,7 +57,7 @@ const statusUnsupportedEndpoint uint8 = 0x7F
 // endpoint the topology does not list. ErrEndpointNotFound for an
 // endpoint the node does not serve, node.ErrNotStarted before the node
 // started.
-func readEndpointDetail(ctx context.Context, n NodeSource, ep uint16) (EndpointDetail, error) {
+func readEndpointDetail(ctx context.Context, n NodeSource, ep datatype.EndpointNumber) (EndpointDetail, error) {
 	desc, err := n.ReadCluster(ctx, ep, clusterDescriptor)
 	if err != nil {
 		var se contract.StatusError
@@ -84,7 +85,7 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep uint16) (EndpointD
 	if dev := findDevice(n.Topology(), ep); dev != nil {
 		d.Reachable = dev.Reachable
 	}
-	var servers []uint32
+	var servers []datatype.ClusterID
 	valueOf(desc, attrServerList, &servers)
 	slices.Sort(servers)
 	for _, id := range servers {
@@ -112,7 +113,7 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep uint16) (EndpointD
 // node/endpoints.go:19-24 at 82591648), absent for the root and for a
 // top-level endpoint — one whose parent is the root, the Aggregator — as
 // the controller family reads it (gofabric parentOf).
-func treeParent(info *node.EndpointInfo) *uint16 {
+func treeParent(info *node.EndpointInfo) *datatype.EndpointNumber {
 	if !info.HasParent || info.Parent == 0 {
 		return nil
 	}
@@ -124,8 +125,8 @@ func treeParent(info *node.EndpointInfo) *uint16 {
 // tree parent it is — in endpoint order (Node.Endpoints lists the root
 // first, then by number). Not the PartsList, which names every descendant
 // on an endpoint that serves the full-family list.
-func childrenOf(infos []node.EndpointInfo, ep uint16) []uint16 {
-	out := []uint16{}
+func childrenOf(infos []node.EndpointInfo, ep datatype.EndpointNumber) []datatype.EndpointNumber {
+	out := []datatype.EndpointNumber{}
 	for i := range infos {
 		if infos[i].HasParent && infos[i].Parent == ep {
 			out = append(out, infos[i].Endpoint)
@@ -145,7 +146,7 @@ func deviceTypesOf(dts []node.DeviceTypeInfo) []NodeDeviceType {
 
 // findDevice is the bridged device or part at endpoint ep; nil when the
 // topology does not list ep.
-func findDevice(topo node.BridgeTopology, ep uint16) *node.BridgedDevice {
+func findDevice(topo node.BridgeTopology, ep datatype.EndpointNumber) *node.BridgedDevice {
 	var walk func(devs []node.BridgedDevice) *node.BridgedDevice
 	walk = func(devs []node.BridgedDevice) *node.BridgedDevice {
 		for i := range devs {
@@ -173,7 +174,7 @@ func findDevice(topo node.BridgeTopology, ep uint16) *node.BridgedDevice {
 // 82591648) is listed with its status and no value, the AttributeList's or
 // not. Without a value (a read that failed as a whole, or every attribute
 // failed) it is the schema's revision and the cluster's name.
-func servedCluster(id uint32, vals []node.AttributeValue) ClusterDetail {
+func servedCluster(id datatype.ClusterID, vals []node.AttributeValue) ClusterDetail {
 	c := ClusterDetail{
 		ID: id, Features: []ClusterFeature{}, Attributes: []ClusterAttribute{},
 		Accepted: []ClusterElement{}, Generated: []ClusterElement{}, Events: []ClusterElement{},
@@ -195,7 +196,9 @@ func servedCluster(id uint32, vals []node.AttributeValue) ClusterDetail {
 			c.Features = append(c.Features, ClusterFeature{Code: f.Name, Title: f.Title, Bit: f.Bit})
 		}
 	}
-	var attrs, accepted, generated, events []uint32
+	var attrs []datatype.AttributeID
+	var accepted, generated []datatype.CommandID
+	var events []datatype.EventID
 	valueOf(vals, attrAttributeList, &attrs)
 	valueOf(vals, attrAcceptedCommands, &accepted)
 	valueOf(vals, attrGeneratedCommands, &generated)
@@ -226,7 +229,7 @@ func servedCluster(id uint32, vals []node.AttributeValue) ClusterDetail {
 
 // failedAttributes are the attributes of vals whose read failed, in id
 // order, each with its status.
-func failedAttributes(cluster uint32, vals []node.AttributeValue) []ClusterAttribute {
+func failedAttributes(cluster datatype.ClusterID, vals []node.AttributeValue) []ClusterAttribute {
 	out := []ClusterAttribute{}
 	for _, v := range vals {
 		if v.Status != 0 {
@@ -239,12 +242,13 @@ func failedAttributes(cluster uint32, vals []node.AttributeValue) []ClusterAttri
 	return out
 }
 
-// named lists ids with the name lookup gives each.
-func named(cluster uint32, ids []uint32, lookup func(cluster, id uint32) (string, bool)) []ClusterElement {
+// named lists ids with the name lookup gives each; a ClusterElement's id
+// is a command or an event id, so it is the plain uint32.
+func named[T ~uint32](cluster datatype.ClusterID, ids []T, lookup func(datatype.ClusterID, T) (string, bool)) []ClusterElement {
 	out := make([]ClusterElement, 0, len(ids))
 	for _, id := range ids {
 		name, _ := lookup(cluster, id)
-		out = append(out, ClusterElement{ID: id, Name: name})
+		out = append(out, ClusterElement{ID: uint32(id), Name: name})
 	}
 	return out
 }
@@ -252,10 +256,10 @@ func named(cluster uint32, ids []uint32, lookup func(cluster, id uint32) (string
 // tagsOf is the Descriptor's TagList; empty while it serves none.
 func tagsOf(desc []node.AttributeValue) []SemanticTag {
 	var list []struct {
-		MfgCode     *uint16 `json:"mfgCode"`
-		NamespaceID uint8   `json:"namespaceId"`
-		Tag         uint8   `json:"tag"`
-		Label       *string `json:"label"`
+		MfgCode     *datatype.VendorID `json:"mfgCode"`
+		NamespaceID uint8              `json:"namespaceId"`
+		Tag         uint8              `json:"tag"`
+		Label       *string            `json:"label"`
 	}
 	valueOf(desc, attrTagList, &list)
 	out := make([]SemanticTag, 0, len(list))
@@ -285,7 +289,7 @@ func labelsOf(vals []node.AttributeValue, user bool) []EndpointLabel {
 
 // valueOf decodes the attribute attr of vals, rendered by name, into v;
 // v stays as it is when vals lacks it, its read failed or it does not fit.
-func valueOf(vals []node.AttributeValue, attr uint32, v any) {
+func valueOf(vals []node.AttributeValue, attr datatype.AttributeID, v any) {
 	if i := slices.IndexFunc(vals, func(x node.AttributeValue) bool { return x.Attribute == attr && x.Status == 0 }); i >= 0 {
 		jsonOf(vals[i], v)
 	}
@@ -300,16 +304,12 @@ func jsonOf(av node.AttributeValue, v any) bool {
 // operator's label deviceTypeName gives, as the endpoint list and the
 // selection name it (UR-P1-ui-38), else the schema's name; empty for a
 // manufacturer-specific or unknown one.
-func schemaDeviceTypeName(id uint32) string {
-	if id <= 0xFFFF {
-		if label, ok := deviceTypeLabels[uint16(id)]; ok {
-			return label
-		}
+func schemaDeviceTypeName(id datatype.DeviceTypeID) string {
+	if label, ok := deviceTypeLabels[id]; ok {
+		return label
 	}
-	if dt, ok := schema.DeviceTypeIDOf(id); ok {
-		if name, ok := schema.DeviceTypeName(dt); ok {
-			return name
-		}
+	if name, ok := schema.DeviceTypeName(id); ok {
+		return name
 	}
 	return ""
 }

@@ -31,6 +31,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // fuzzFixtures are the requests of contract/fixtures, sorted by file name
@@ -104,10 +106,10 @@ func FuzzParseHex(f *testing.F) {
 		v, err := parseNodeID("id", s)
 		if err != nil {
 			wantBadRequest(t, "parseNodeID", err)
-		} else if back, err := parseHex(hex16(v), 64); err != nil || back != v {
-			t.Fatalf("%q -> %d -> %s -> %d, %v", s, v, hex16(v), back, err)
+		} else if back, err := parseHex(hex64(v), 64); err != nil || back != uint64(v) {
+			t.Fatalf("%q -> %d -> %s -> %d, %v", s, v, hex64(v), back, err)
 		}
-		v32, err := parseHex32("cluster", s)
+		v32, err := parseHex32[datatype.ClusterID]("cluster", s)
 		if err != nil {
 			wantBadRequest(t, "parseHex32", err)
 			return

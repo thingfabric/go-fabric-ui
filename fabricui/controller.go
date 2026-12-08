@@ -11,17 +11,21 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // ControllerSource is what the controller page family reads and drives: a
 // go-fabric controller seen through types of this package, so the port
-// carries no go-fabric type and the module's controller half does not
-// move with go-fabric's facade. The adapter
+// carries no go-fabric type but the Matter identifiers of go-fabric's
+// leaf package datatype, and the module's controller half does not move
+// with go-fabric's facade. The adapter
 // [thingfabric.dev/go-fabric-ui/fabricui/gofabric.ControllerOf] is the
 // one implementation over *controller.Controller; [NewMemoryController] is
 // an in-memory one for tests and demonstrations.
 //
-// 64-bit identifiers are uint64 here and hex strings only on the wire.
+// A Matter identifier is its datatype type here (go-fabric v0.36.0); a
+// 64-bit one is a hex string only on the wire.
 type ControllerSource interface {
 	// Fabric is the controller's fabric.
 	Fabric() ControllerFabric
@@ -32,7 +36,7 @@ type ControllerSource interface {
 	// Nodes are the commissioned nodes, by node id.
 	Nodes() []ControllerNode
 	// Node is the commissioned node with the id; false when there is none.
-	Node(id uint64) (ControllerNode, bool)
+	Node(id datatype.NodeID) (ControllerNode, bool)
 	// Pair commissions the device a QR payload or a manual pairing code
 	// names. The code carries the passcode; it is never logged.
 	Pair(ctx context.Context, code string, opts PairOptions) (ControllerNode, error)
@@ -46,7 +50,7 @@ type ControllerSource interface {
 	CommissionDiscovered(ctx context.Context, d Discovered, passcode uint32, opts PairOptions) (ControllerNode, error)
 	// Decommission removes our fabric from the node and forgets it. The
 	// handler runs it detached from the request, bounded by two minutes.
-	Decommission(ctx context.Context, id uint64) error
+	Decommission(ctx context.Context, id datatype.NodeID) error
 	// SetFabricLabel sets the fabric label; the nodes get it in the
 	// background. An error wrapping [ErrConflict] says the host refuses
 	// the change, a label it pins: 409 conflict (contract 0.15.0).
@@ -100,11 +104,11 @@ type ControllerSource interface {
 	// and never logged. Refusals: [*OnboardingInvalid],
 	// [*OnboardingMismatch], [ErrNodeNotFound], [ErrConflict] (the node
 	// is no longer commissioned); any other error answers 500.
-	SetOnboardingCode(ctx context.Context, id uint64, code string) (OnboardingEntry, error)
+	SetOnboardingCode(ctx context.Context, id datatype.NodeID, code string) (OnboardingEntry, error)
 	// ClearOnboardingCode removes the node's stored code; nil also when
 	// it had none. [ErrNodeNotFound] for an unknown node; any other
 	// error answers 500.
-	ClearOnboardingCode(ctx context.Context, id uint64) error
+	ClearOnboardingCode(ctx context.Context, id datatype.NodeID) error
 }
 
 // ControllerDiagnostics is the controller's diagnostic snapshot as GET
@@ -132,9 +136,9 @@ type SessionOccupancy struct {
 // ControllerSession is one open PASE or CASE session of the controller
 // (the contract's Session with the fields of 0.9.0).
 type ControllerSession struct {
-	ID                      uint16
-	FabricIndex             uint8
-	PeerNodeID, LocalNodeID uint64
+	ID                      datatype.SessionID
+	FabricIndex             datatype.FabricIndex
+	PeerNodeID, LocalNodeID datatype.NodeID
 	PASE                    bool
 	Subscriptions           int
 	LastActivity            time.Time
@@ -150,8 +154,8 @@ type ControllerSession struct {
 // ControllerPeer is one of the controller's peers (the contract's
 // ControllerPeer, go-fabric diag.PeerInfo).
 type ControllerPeer struct {
-	FabricIndex uint8
-	NodeID      uint64
+	FabricIndex datatype.FabricIndex
+	NodeID      datatype.NodeID
 	// Registered: a commissioned node of the controller's registry has
 	// this address.
 	Registered bool
@@ -167,7 +171,7 @@ type ControllerPeer struct {
 	// LastCheckInAt and NextExpectedCheckIn are zero when unknown.
 	LastCheckInAt, NextExpectedCheckIn time.Time
 	SubscriptionActive                 bool
-	SessionIDs                         []uint16
+	SessionIDs                         []datatype.SessionID
 }
 
 // MDNSFinding is one condition that keeps the controller's DNS-SD from
@@ -218,7 +222,7 @@ type NetworkNode struct {
 	Label, State string
 	// NodeID is a commissioned node's operational id; 0 for the
 	// controller and a node it did not commission.
-	NodeID uint64
+	NodeID datatype.NodeID
 	// Role is the Thread routing role or the network kind; RLOC16 the
 	// Thread RLOC16, nil when unknown; SSID and BSSID the Wi-Fi network.
 	Role        string
@@ -251,7 +255,7 @@ type TopologyDetail struct {
 // ControllerNode is one commissioned node.
 type ControllerNode interface {
 	// ID is the node's operational node id on our fabric.
-	ID() uint64
+	ID() datatype.NodeID
 	Record() NodeRecord
 	Properties() NodeProperties
 	// Basic is what the node's BasicInformation says, from the
@@ -269,7 +273,7 @@ type ControllerNode interface {
 	// [ErrClusterNotFound], [ErrNoDevice], [ErrUnknownCredential]) and
 	// [ErrInvalidArgument] (400) are answered as such; any other kind is
 	// 500 with the cause in the log (contract 0.16.0).
-	EndpointDetail(ep uint16) (EndpointDetail, error)
+	EndpointDetail(ep datatype.EndpointNumber) (EndpointDetail, error)
 	// ClusterDetail is one server cluster of an endpoint of the image
 	// with the attribute values the controller holds; nothing is read
 	// from the node. ErrEndpointNotFound or ErrClusterNotFound when the
@@ -277,11 +281,11 @@ type ControllerNode interface {
 	// names the cluster but the controller has not read it yet. The 404
 	// kinds and [ErrInvalidArgument] (400) are answered as such; any other
 	// kind is 500 with the cause in the log (contract 0.16.0).
-	ClusterDetail(ep uint16, cluster uint32) (ClusterDetail, error)
+	ClusterDetail(ep datatype.EndpointNumber, cluster datatype.ClusterID) (ClusterDetail, error)
 	// Events are the events the controller received from the node, those
 	// numbered since or later, oldest first; with limit > 0 only the
 	// newest limit of them. Nothing is read from the node.
-	Events(since uint64, limit int) []EventRecord
+	Events(since datatype.EventNumber, limit int) []EventRecord
 	// Read reads concrete attribute paths; a path the node refuses is an
 	// AttributeValue with its status, not an error.
 	Read(ctx context.Context, paths []AttributePath, fabricFiltered bool) ([]AttributeValue, error)
@@ -325,12 +329,12 @@ type ControllerNode interface {
 
 // ControllerFabric is the controller's fabric.
 type ControllerFabric struct {
-	FabricID           uint64
+	FabricID           datatype.FabricID
 	CompressedFabricID uint64
-	FabricIndex        uint8
+	FabricIndex        datatype.FabricIndex
 	// NodeID is the controller's own operational node id.
-	NodeID   uint64
-	VendorID uint16
+	NodeID   datatype.NodeID
+	VendorID datatype.VendorID
 	Label    string
 }
 
@@ -438,12 +442,13 @@ type OnboardingChecks struct {
 // controller.InventoryEntry). It renders as its node id and whether it
 // has a code, never the code.
 type OnboardingEntry struct {
-	NodeID uint64
+	NodeID datatype.NodeID
 	// Label is the node's NodeLabel; "" when unset or not read yet.
 	Label                                 string
 	VendorName, ProductName, SerialNumber string
 	// VendorID and ProductID are 0 when unknown.
-	VendorID, ProductID uint16
+	VendorID  datatype.VendorID
+	ProductID uint16
 	// HasCode reports a stored code; the fields below are zero without
 	// one.
 	HasCode bool
@@ -486,10 +491,10 @@ const (
 // NodeRecord is a node's commissioning record.
 type NodeRecord struct {
 	// FabricIndex is our fabric's index on the controller.
-	FabricIndex uint8
+	FabricIndex datatype.FabricIndex
 	// FabricIndexOnPeer is the index the node gave our fabric; 0 when
 	// unknown.
-	FabricIndexOnPeer uint8
+	FabricIndexOnPeer datatype.FabricIndex
 	// Addresses are the node's known addresses ("[fe80::1%eth0]:5540").
 	Addresses []string
 	// Hostname is the host the commissionable advertisement's SRV record
@@ -504,9 +509,9 @@ type NodeRecord struct {
 	// Discriminator, VendorID, ProductID and DeviceType are what the node
 	// announced when it was found; nil when unknown.
 	Discriminator *uint16
-	VendorID      *uint16
+	VendorID      *datatype.VendorID
 	ProductID     *uint16
-	DeviceType    *uint32
+	DeviceType    *datatype.DeviceTypeID
 	DeviceName    string
 }
 
@@ -521,13 +526,13 @@ type NodeProperties struct {
 	// SpecificationVersion is the node's BasicInformation
 	// SpecificationVersion; 0 when unknown.
 	SpecificationVersion uint32
-	DeviceTypes          []uint32
+	DeviceTypes          []datatype.DeviceTypeID
 }
 
 // NodeBasic is a node's BasicInformation as the controller's image holds
 // it; empty fields are unknown.
 type NodeBasic struct {
-	VendorID        uint16
+	VendorID        datatype.VendorID
 	VendorName      string
 	ProductID       uint16
 	ProductName     string
@@ -538,10 +543,10 @@ type NodeBasic struct {
 
 // NodeEndpoint is one endpoint of a node's image.
 type NodeEndpoint struct {
-	Number uint16
+	Number datatype.EndpointNumber
 	// Parent is the endpoint whose parts list names this one; nil for the
 	// root and top-level endpoints.
-	Parent *uint16
+	Parent *datatype.EndpointNumber
 	Name   string
 	// Reachable is BridgedDeviceBasicInformation Reachable; nil for an
 	// endpoint that does not serve it.
@@ -552,14 +557,14 @@ type NodeEndpoint struct {
 
 // NodeDeviceType is a device type an endpoint declares.
 type NodeDeviceType struct {
-	ID       uint32
+	ID       datatype.DeviceTypeID
 	Name     string
 	Revision uint16
 }
 
 // NodeCluster is a server cluster of an endpoint.
 type NodeCluster struct {
-	ID       uint32
+	ID       datatype.ClusterID
 	Name     string
 	Revision uint16
 	Features []string
@@ -568,10 +573,10 @@ type NodeCluster struct {
 // EndpointDetail is one endpoint of a node's image with its inventory
 // (contract 0.4.0, EndpointDetail).
 type EndpointDetail struct {
-	Number uint16
+	Number datatype.EndpointNumber
 	// Parent is the endpoint whose parts list names this one; nil for the
 	// root and top-level endpoints.
-	Parent *uint16
+	Parent *datatype.EndpointNumber
 	Name   string
 	// Reachable is BridgedDeviceBasicInformation Reachable where the
 	// endpoint serves it, true elsewhere.
@@ -583,7 +588,7 @@ type EndpointDetail struct {
 	// Labels are the FixedLabel entries, then the UserLabel ones.
 	Labels []EndpointLabel
 	// Parts are the numbers of the endpoint's direct children.
-	Parts []uint16
+	Parts []datatype.EndpointNumber
 	// Scope is the snapshot scope a node-side endpoint was assembled from;
 	// empty on the controller side.
 	Scope string
@@ -598,7 +603,7 @@ type EndpointDetail struct {
 // SemanticTag is one entry of a Descriptor's TagList.
 type SemanticTag struct {
 	// MfgCode is the manufacturer code; nil when null.
-	MfgCode   *uint16
+	MfgCode   *datatype.VendorID
 	Namespace uint8
 	Tag       uint8
 	Label     string
@@ -632,7 +637,7 @@ type Conformance struct {
 type ConformanceViolation struct {
 	DeviceType string
 	// DeviceTypeID is 0 for Base and where the violation names none.
-	DeviceTypeID uint32
+	DeviceTypeID datatype.DeviceTypeID
 	Requirement  string
 	Kind         string
 	Detail       string
@@ -641,7 +646,7 @@ type ConformanceViolation struct {
 // ClusterDetail is one server cluster with its inventory (contract 0.4.0,
 // ClusterDetail).
 type ClusterDetail struct {
-	ID uint32
+	ID datatype.ClusterID
 	// Name is empty for a cluster no definition names.
 	Name       string
 	Revision   uint16
@@ -649,7 +654,7 @@ type ClusterDetail struct {
 	// Features are the features the FeatureMap sets, in bit order.
 	Features []ClusterFeature
 	// DataVersion is nil while unknown.
-	DataVersion *uint32
+	DataVersion *datatype.DataVersion
 	// Attributes are the AttributeList in id order.
 	Attributes []ClusterAttribute
 	Accepted   []ClusterElement
@@ -668,7 +673,7 @@ type ClusterFeature struct {
 
 // ClusterAttribute is one attribute of a ClusterDetail.
 type ClusterAttribute struct {
-	ID   uint32
+	ID   datatype.AttributeID
 	Name string
 	// Value is the value as JSON by field name; nil when left out or
 	// unknown.
@@ -687,13 +692,13 @@ type ClusterElement struct {
 // node served or one the controller received from a node.
 type EventRecord struct {
 	// Number is the node-wide event number.
-	Number uint64
+	Number datatype.EventNumber
 	// Priority is one of "debug", "info" and "critical"
 	// ([EventPriorityName]).
 	Priority string
-	Endpoint uint16
-	Cluster  uint32
-	Event    uint32
+	Endpoint datatype.EndpointNumber
+	Cluster  datatype.ClusterID
+	Event    datatype.EventID
 	// Name is the event's name; empty where the schema names none.
 	Name string
 	// EpochMS is the epoch timestamp in milliseconds; nil when the event
@@ -720,16 +725,16 @@ func EventPriorityName(p uint8) string {
 
 // AttributePath is a concrete attribute path.
 type AttributePath struct {
-	Endpoint  uint16
-	Cluster   uint32
-	Attribute uint32
+	Endpoint  datatype.EndpointNumber
+	Cluster   datatype.ClusterID
+	Attribute datatype.AttributeID
 }
 
 // CommandPath is a concrete command path.
 type CommandPath struct {
-	Endpoint uint16
-	Cluster  uint32
-	Command  uint32
+	Endpoint datatype.EndpointNumber
+	Cluster  datatype.ClusterID
+	Command  datatype.CommandID
 }
 
 // AttributeValue is a read's answer for one path: the value as JSON, or the
@@ -754,7 +759,7 @@ type InvokeResult struct {
 	// HasResponse reports a response command; Command is its id and
 	// Response its fields by name.
 	HasResponse bool
-	Command     uint32
+	Command     datatype.CommandID
 	Response    json.RawMessage
 }
 
@@ -792,11 +797,12 @@ type PingAddress struct {
 // secret: it appears only in the answer of the admin route that opened
 // the window.
 type WindowInfo struct {
-	ManualCode, QRCode  string
-	Passcode            uint32
-	Discriminator       uint16
-	VendorID, ProductID uint16
-	Timeout             time.Duration
+	ManualCode, QRCode string
+	Passcode           uint32
+	Discriminator      uint16
+	VendorID           datatype.VendorID
+	ProductID          uint16
+	Timeout            time.Duration
 }
 
 // ICDState is a node's intermittently-connected-device state.
@@ -821,24 +827,24 @@ type ACLEntry struct {
 	AuthMode    uint8
 	Subjects    []uint64
 	Targets     []ACLTarget
-	FabricIndex uint8
+	FabricIndex datatype.FabricIndex
 }
 
 // ACLTarget narrows an ACL entry; a nil member is any.
 type ACLTarget struct {
-	Cluster    *uint32
-	Endpoint   *uint16
-	DeviceType *uint32
+	Cluster    *datatype.ClusterID
+	Endpoint   *datatype.EndpointNumber
+	DeviceType *datatype.DeviceTypeID
 }
 
 // BindingTarget is one binding of an endpoint: a node and endpoint, or a
 // group; Cluster narrows it.
 type BindingTarget struct {
-	Node        *uint64
-	Group       *uint16
-	Endpoint    *uint16
-	Cluster     *uint32
-	FabricIndex uint8
+	Node        *datatype.NodeID
+	Group       *datatype.GroupID
+	Endpoint    *datatype.EndpointNumber
+	Cluster     *datatype.ClusterID
+	FabricIndex datatype.FabricIndex
 }
 
 // PairOptions are the network and bounds of one commissioning.
@@ -943,9 +949,9 @@ type Discovered struct {
 	// discriminator (UR-P1-adpt-65). A discovery sets it with every
 	// device it lists; a commissioning request when it names one.
 	HasLongDiscriminator bool
-	VendorID             uint16
+	VendorID             datatype.VendorID
 	ProductID            uint16
-	DeviceType           uint32
+	DeviceType           datatype.DeviceTypeID
 	DeviceName           string
 	CommissioningMode    uint8
 	PairingHint          uint32
@@ -1011,7 +1017,7 @@ type SoftwareUpdateSource interface {
 	// ([ErrNodeNotFound] among them) and [ErrInvalidArgument] (400) are
 	// answered as such; any other kind is 500 with the cause in the log
 	// (contract 0.16.0).
-	Consent(ctx context.Context, node uint64, vendorID, productID uint16, version uint32) error
+	Consent(ctx context.Context, node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error
 }
 
 // UpdateImageSource is the optional port of a [SoftwareUpdateSource]
@@ -1030,7 +1036,7 @@ type UpdateImageSource interface {
 type StoredImage struct {
 	// Filename is the image's name in the store.
 	Filename              string
-	VendorID              uint16
+	VendorID              datatype.VendorID
 	ProductID             uint16
 	SoftwareVersion       uint32
 	SoftwareVersionString string
@@ -1048,8 +1054,9 @@ type StoredImage struct {
 
 // PendingUpdate is one entry of the update queue.
 type PendingUpdate struct {
-	NodeID                uint64
-	VendorID, ProductID   uint16
+	NodeID                datatype.NodeID
+	VendorID              datatype.VendorID
+	ProductID             uint16
 	TargetSoftwareVersion uint32
 	// Status is "queued", "in_progress" or "stalled".
 	Status string
@@ -1069,7 +1076,7 @@ type UpdateCheckFailures []UpdateCheckFailure
 
 // UpdateCheckFailure is one node whose update check failed.
 type UpdateCheckFailure struct {
-	NodeID uint64
+	NodeID datatype.NodeID
 	Err    error
 }
 
@@ -1083,8 +1090,9 @@ func (f UpdateCheckFailures) Error() string {
 
 // AvailableUpdate is an update a node can take.
 type AvailableUpdate struct {
-	NodeID                uint64
-	VendorID, ProductID   uint16
+	NodeID                datatype.NodeID
+	VendorID              datatype.VendorID
+	ProductID             uint16
 	SoftwareVersion       uint32
 	SoftwareVersionString string
 }
@@ -1111,7 +1119,7 @@ const (
 // controller-wide one.
 type ControllerEvent struct {
 	Type string
-	Node uint64
+	Node datatype.NodeID
 	// Connection is the new state of a connection event.
 	Connection ConnectionState
 	// Active is the default subscription's state of a subscription event.
@@ -1128,7 +1136,9 @@ type ControllerEvent struct {
 	// observe.go:29-59 at v0.18.0); UpdateVersion its target version for
 	// the kinds that carry one, UpdateErr the text of its error (contract
 	// 0.7.0). A ControllerSource emits the update events itself: the
-	// handler publishes none.
+	// handler publishes none. go-fabric v0.36.0's status and
+	// transfer_progress are no contract kind; the gofabric adapter
+	// forwards neither.
 	UpdateKind    string
 	UpdateVersion *uint32
 	UpdateErr     string

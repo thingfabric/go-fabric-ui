@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
@@ -19,7 +20,7 @@ import (
 // range are format int64 (0.11.0, UR-P4-ctr-30). make test-386 runs this
 // package under GOARCH=386.
 func TestUint32FieldsSurviveA32BitHost(t *testing.T) {
-	dv := uint32(0xDEADBEEF)
+	dv := datatype.DataVersion(0xDEADBEEF)
 	b, err := json.Marshal(clusterDetail(ClusterDetail{ID: 0xFFF1FC00, DataVersion: &dv}))
 	if err != nil {
 		t.Fatal(err)

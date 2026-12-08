@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // errController is the in-memory controller whose every port call that
@@ -20,7 +22,7 @@ type errController struct {
 	err error
 }
 
-func (c errController) Node(id uint64) (ControllerNode, bool) {
+func (c errController) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := c.MemoryController.Node(id)
 	if !ok {
 		return nil, false
@@ -43,8 +45,8 @@ func (c errController) CommissionDiscovered(context.Context, Discovered, uint32,
 func (c errController) Credentials() CredentialStore          { return errCredentials{c.err} }
 func (c errController) SoftwareUpdates() SoftwareUpdateSource { return errUpdates{c.err} }
 
-func (c errController) Decommission(context.Context, uint64) error   { return c.err }
-func (c errController) SetFabricLabel(context.Context, string) error { return c.err }
+func (c errController) Decommission(context.Context, datatype.NodeID) error { return c.err }
+func (c errController) SetFabricLabel(context.Context, string) error        { return c.err }
 func (c errController) NetworkTopology(context.Context, bool) (NetworkTopology, error) {
 	return NetworkTopology{}, c.err
 }
@@ -54,8 +56,10 @@ type errNode struct {
 	err error
 }
 
-func (n errNode) EndpointDetail(uint16) (EndpointDetail, error) { return EndpointDetail{}, n.err }
-func (n errNode) ClusterDetail(uint16, uint32) (ClusterDetail, error) {
+func (n errNode) EndpointDetail(datatype.EndpointNumber) (EndpointDetail, error) {
+	return EndpointDetail{}, n.err
+}
+func (n errNode) ClusterDetail(datatype.EndpointNumber, datatype.ClusterID) (ClusterDetail, error) {
 	return ClusterDetail{}, n.err
 }
 
@@ -136,7 +140,7 @@ type errUpdates struct{ err error }
 
 func (errUpdates) Queue() []PendingUpdate                             { return nil }
 func (u errUpdates) Check(context.Context) ([]AvailableUpdate, error) { return nil, u.err }
-func (u errUpdates) Consent(context.Context, uint64, uint16, uint16, uint32) error {
+func (u errUpdates) Consent(context.Context, datatype.NodeID, datatype.VendorID, uint16, uint32) error {
 	return u.err
 }
 
