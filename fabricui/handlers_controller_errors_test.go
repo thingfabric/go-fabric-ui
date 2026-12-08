@@ -28,6 +28,7 @@ func (f failingController) Node(id datatype.NodeID) (ControllerNode, bool) {
 }
 
 func (f failingController) Decommission(context.Context, datatype.NodeID) error { return ErrNodeFailed }
+
 func (f failingController) SetFabricLabel(context.Context, string) error {
 	return ErrInvalidArgument
 }

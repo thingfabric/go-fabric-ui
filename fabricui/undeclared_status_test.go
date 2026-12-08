@@ -59,6 +59,7 @@ type errNode struct {
 func (n errNode) EndpointDetail(datatype.EndpointNumber) (EndpointDetail, error) {
 	return EndpointDetail{}, n.err
 }
+
 func (n errNode) ClusterDetail(datatype.EndpointNumber, datatype.ClusterID) (ClusterDetail, error) {
 	return ClusterDetail{}, n.err
 }
