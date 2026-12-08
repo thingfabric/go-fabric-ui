@@ -2028,6 +2028,10 @@ type controllerEventData struct {
 	UpdateKind    *string      `json:"update_kind,omitempty"`
 	UpdateVersion *uint32      `json:"update_version,omitempty"`
 	UpdateError   *string      `json:"update_error,omitempty"`
+	// UpdateTransferred and UpdateLength are contract 0.20.0's, on
+	// transfer_progress.
+	UpdateTransferred *uint64 `json:"update_transferred,omitempty"`
+	UpdateLength      *uint64 `json:"update_length,omitempty"`
 	// BLE is contract 0.7.1's.
 	BLE *bleDecision `json:"ble,omitempty"`
 	// CommissioningID is contract 0.10.0's, on every commissioning_progress.
@@ -2096,6 +2100,8 @@ func controllerEvent(e ControllerEvent) Event {
 		d.UpdateKind = optString(e.UpdateKind)
 		d.UpdateVersion = e.UpdateVersion
 		d.UpdateError = optString(e.UpdateErr)
+		d.UpdateTransferred = e.UpdateTransferred
+		d.UpdateLength = e.UpdateLength
 	}
 	return Event{Type: e.Type, Data: d}
 }

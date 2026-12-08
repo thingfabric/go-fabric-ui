@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.18.0
+  version: 0.19.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -2140,6 +2140,26 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /controller/updates/images:
+    get:
+      tags: [controller]
+      operationId: listUpdateImages
+      x-admin: true
+      summary: The update images the controller's OTA provider has stored (0.19.0). Read-only.
+      description: |
+        Every image the controller's image store holds, by vendor, product
+        and version descending. Upload and removal are the host's; no route
+        writes the store. 501 `not_implemented` when the source serves no
+        image list (`capabilities.update_images` false).
+      responses:
+        "200":
+          description: The stored images.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoredImageList" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
   /controller/topology:
     get:
       tags: [controller]
@@ -3179,8 +3199,9 @@ components:
         admin_secret: { type: boolean, description: "As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise." }
     ControllerCapabilities:
       type: object
-      required: [ota, credentials, ble, diagnostics, onboarding_codes]
+      required: [ota, credentials, ble, diagnostics, onboarding_codes, update_images]
       properties:
+        update_images: { type: boolean, description: "The source serves the OTA provider's stored images (0.19.0): `GET /controller/updates/images` answers. False: the route answers 501." }
         onboarding_codes: { type: boolean, description: "The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501." }
         diagnostics: { type: boolean, description: "The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501." }
         ota: { type: boolean, description: The controller runs an OTA provider; the update routes answer. }
@@ -3250,6 +3271,7 @@ components:
         commissioned_at: { type: string, format: date-time }
         auto_subscribe: { type: boolean, description: "The auto-subscribe setting, not the live subscription (`subscription_active`) (0.10.0)." }
         has_onboarding_code: { type: boolean, description: "An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it." }
+        software_version: { type: string, description: "The node's software version as its Basic Information names it (0.19.0); absent when unknown." }
     ControllerNodeList:
       type: object
       required: [nodes]
@@ -3902,6 +3924,30 @@ components:
       properties:
         node_id_hex: { type: string }
         error: { type: string, description: "Why the check failed, as go-fabric names it (no secret)." }
+    StoredImageList:
+      type: object
+      description: The OTA provider's stored images (0.19.0).
+      required: [images]
+      properties:
+        images:
+          type: array
+          description: By vendor, product, then version descending.
+          items: { $ref: "#/components/schemas/StoredImage" }
+    StoredImage:
+      type: object
+      description: "One stored update image (0.19.0, go-fabric `softwareupdate.StoredImage`)."
+      required: [filename, vendor_id, product_id, software_version, software_version_string, mode, size]
+      properties:
+        filename: { type: string, description: The image's name in the store. }
+        vendor_id: { type: integer, minimum: 0, maximum: 65535 }
+        product_id: { type: integer, minimum: 0, maximum: 65535 }
+        software_version: { type: integer, format: int64, minimum: 0, maximum: 4294967295 }
+        software_version_string: { type: string }
+        min_applicable: { type: integer, format: int64, minimum: 0, maximum: 4294967295, description: "The lowest software version the image applies to; absent when the image's header states none." }
+        max_applicable: { type: integer, format: int64, minimum: 0, maximum: 4294967295, description: "The highest software version the image applies to; absent when the image's header states none." }
+        mode: { type: string, enum: [prod, test, local], description: "Where the image came from: the production or test ledger, or the host." }
+        size: { type: integer, format: int64, minimum: 0, description: The image's size in bytes. }
+        specification_version: { type: integer, format: int64, minimum: 0, maximum: 4294967295, description: "The specification version recorded when the image was stored; absent when unknown." }
     ControllerEvent:
       type: object
       description: The payload of every controller stream event.

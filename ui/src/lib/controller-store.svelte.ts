@@ -256,8 +256,26 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         break;
       }
       case "update":
+        // transfer_progress (0.20.0) moves the node's queue entry in place:
+        // at most one a second per update, so no reload of the queue. An
+        // entry the queue does not hold yet comes with the reload of its
+        // transfer_started.
+        if (ev.data.update_kind === "transfer_progress") {
+          const node = ev.data.node_id_hex;
+          const transferred = ev.data.update_transferred;
+          if (updates && node && transferred !== undefined) {
+            updates = {
+              ...updates,
+              queue: updates.queue.map((u) =>
+                u.node_id_hex === node ? { ...u, transferred, length: ev.data.update_length ?? u.length } : u,
+              ),
+            };
+          }
+          break;
+        }
         // The source's update events carry their kind (0.7.0): a finished
-        // or failed update is worth a toast; every kind reloads the queue.
+        // or failed update is worth a toast; every other kind reloads the
+        // queue.
         if (ev.data.update_kind === "done") deps.toast.success(deps.t("controller.updates.event_done", { version: ev.data.update_version ?? "" }));
         if (ev.data.update_kind === "failed") deps.toast.error(deps.t("controller.updates.event_failed", { error: ev.data.update_error ?? "" }));
         if (ev.data.update_kind === "done") {

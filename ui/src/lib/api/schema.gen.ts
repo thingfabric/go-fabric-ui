@@ -3669,10 +3669,10 @@ export interface components {
             /** @description commissioning_progress (0.10.0): the commissioning's id, the request's `commissioning_id` or one the server drew; on every such event. */
             commissioning_id?: string;
             /**
-             * @description update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind).
+             * @description update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying.
              * @enum {string}
              */
-            update_kind?: "available" | "consent_changed" | "check_finished" | "applying" | "done" | "failed" | "queued" | "transfer_started";
+            update_kind?: "available" | "consent_changed" | "check_finished" | "applying" | "done" | "failed" | "queued" | "transfer_started" | "transfer_progress";
             /**
              * Format: int64
              * @description update: the target software version, for the kinds that carry one.
@@ -3680,6 +3680,16 @@ export interface components {
             update_version?: number;
             /** @description update: the error of check_finished and failed (no secret). */
             update_error?: string;
+            /**
+             * Format: int64
+             * @description update transfer_progress (0.20.0): the bytes the node has transferred, as the queue entry's transferred; a retry counts from 0 again.
+             */
+            update_transferred?: number;
+            /**
+             * Format: int64
+             * @description update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown.
+             */
+            update_length?: number;
         };
         /** @description commissioning_progress (0.7.1): whether a commissioning from a code searches over Bluetooth LE and, if not, why — once, before the first step, while the event's phase stays started. no_central: the host has no central; network_only: the request ruled BLE out; code_without_ble: the QR code's discovery capabilities do not name BLE; no_network: the request names no credential, and a device on BLE has no network yet. A commissioning of a discovered device carries none. */
         BLEDecision: {

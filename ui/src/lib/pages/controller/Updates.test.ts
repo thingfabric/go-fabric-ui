@@ -125,6 +125,28 @@ describe("Controller Updates — the nodes", () => {
     expect(await within(row("Kitchen")).findByTestId("updates-row-progress")).toHaveTextContent("25%");
   });
 
+  it("moves the progress live on transfer_progress without reloading the queue (0.20.0)", async () => {
+    const ui = testUI({
+      fixtures: ["controller-nodes.200"],
+      answers: {
+        "GET /controller/updates": {
+          status: 200,
+          body: { available: true, queue: [{ node_id_hex: L, vendor_id: 65521, product_id: 32769, target_software_version: 2, status: "in_progress", transferred: 256, length: 1024 }] },
+        },
+      },
+    });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    expect(await within(row("Kitchen")).findByTestId("updates-row-progress")).toHaveTextContent("25%");
+    const before = calls(ui, "GET", "/controller/updates").length;
+    ui.controller.applyEvent({ type: "update", data: { node_id_hex: L, update_kind: "transfer_progress", update_version: 2, update_transferred: 768, update_length: 1024 } });
+    await waitFor(() => expect(within(row("Kitchen")).getByTestId("updates-row-progress")).toHaveTextContent("75%"));
+    // A retry counts from 0 again; a missing length keeps the entry's.
+    ui.controller.applyEvent({ type: "update", data: { node_id_hex: L, update_kind: "transfer_progress", update_version: 2, update_transferred: 0 } });
+    await waitFor(() => expect(within(row("Kitchen")).getByTestId("updates-row-progress")).toHaveTextContent("0%"));
+    expect(calls(ui, "GET", "/controller/updates")).toHaveLength(before);
+  });
+
   it("reloads the node list on a done update", async () => {
     const ui = testUI({ fixtures: FLEET });
     render(Harness, { ui, page: Updates });
