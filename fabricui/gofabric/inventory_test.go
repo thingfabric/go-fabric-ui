@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -79,11 +80,11 @@ func TestOnboarding_OffByDefault(t *testing.T) {
 func TestSortByNodeID(t *testing.T) {
 	entries := []fabricui.OnboardingEntry{{NodeID: 0x30}, {NodeID: 0x05}, {NodeID: 0xFFFF_FFFF_0000_0001}, {NodeID: 0x11}}
 	sortByNodeID(entries)
-	got := make([]uint64, 0, len(entries))
+	got := make([]datatype.NodeID, 0, len(entries))
 	for _, e := range entries {
 		got = append(got, e.NodeID)
 	}
-	if fmt.Sprint(got) != fmt.Sprint([]uint64{0x05, 0x11, 0x30, 0xFFFF_FFFF_0000_0001}) {
+	if fmt.Sprint(got) != fmt.Sprint([]datatype.NodeID{0x05, 0x11, 0x30, 0xFFFF_FFFF_0000_0001}) {
 		t.Fatalf("order %x", got)
 	}
 }

@@ -10,21 +10,23 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/controller"
+	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-func peerUpdate(id uint64, v uint32) softwareupdate.PeerUpdate {
-	return softwareupdate.PeerUpdate{Peer: softwareupdate.Peer{NodeID: id}, Info: softwareupdate.SoftwareUpdateInfo{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: v}}
+func peerUpdate(id datatype.NodeID, v uint32) softwareupdate.PeerUpdate {
+	return softwareupdate.PeerUpdate{Peer: client.PeerAddress{NodeID: id}, Info: softwareupdate.SoftwareUpdateInfo{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: v}}
 }
 
 // productFailed is go-fabric's error of one product's failed check for
 // the nodes.
-func productFailed(cause error, nodes ...uint64) error {
+func productFailed(cause error, nodes ...datatype.NodeID) error {
 	pe := &softwareupdate.ProductCheckError{VendorID: 0xFFF1, ProductID: 0x8002, SoftwareVersion: 1, Err: cause}
 	for _, id := range nodes {
-		pe.Peers = append(pe.Peers, softwareupdate.Peer{NodeID: id})
+		pe.Peers = append(pe.Peers, client.PeerAddress{NodeID: id})
 	}
 	return pe
 }
@@ -48,7 +50,7 @@ func TestUpdates_CheckNamesTheNodesOfEachFailedProduct(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 	want := []struct {
-		id    uint64
+		id    datatype.NodeID
 		cause error
 	}{{2, download}, {4, download}, {3, checksum}}
 	// Each node carries its own product's cause, not the joined error

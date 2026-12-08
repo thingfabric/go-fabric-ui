@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
 )
@@ -146,9 +147,9 @@ type fakeNode struct {
 	removeErr  error
 	// removeFailAt fails the removal of this fabric index; removeGone
 	// answers it node.ErrFabricNotFound, a fabric removed meanwhile.
-	removeFailAt uint8
-	removeGone   uint8
-	removed      []uint8
+	removeFailAt datatype.FabricIndex
+	removeGone   datatype.FabricIndex
+	removed      []datatype.FabricIndex
 	// afterRemove, when set, runs after each removal: a client that
 	// leaves mid-reset.
 	afterRemove func()
@@ -194,7 +195,7 @@ type fakeNode struct {
 	rep    surface.Report
 
 	// details are the endpoints endpointDetail serves; detailErr fails it.
-	details   map[uint16]EndpointDetail
+	details   map[datatype.EndpointNumber]EndpointDetail
 	detailErr error
 	// logged is what eventLog filters; query is the last query it ran.
 	logged []EventRecord
@@ -357,7 +358,7 @@ func (f *fakeNode) fabrics(context.Context) ([]node.FabricInfo, error) {
 	return append([]node.FabricInfo(nil), f.fabricList...), f.fabricsErr
 }
 
-func (f *fakeNode) removeFabric(ctx context.Context, idx uint8) error {
+func (f *fakeNode) removeFabric(ctx context.Context, idx datatype.FabricIndex) error {
 	// go-fabric's RemoveFabric honours a cancelled context.
 	if err := ctx.Err(); err != nil {
 		return err
@@ -511,7 +512,7 @@ func (f *fakeNode) mdns() mdnsResponse                       { return f.md }
 func (f *fakeNode) diagnosticEvents() []node.DiagnosticEvent { return f.events }
 func (f *fakeNode) surface() surface.Report                  { return f.rep }
 
-func (f *fakeNode) endpointDetail(_ context.Context, ep uint16) (EndpointDetail, error) {
+func (f *fakeNode) endpointDetail(_ context.Context, ep datatype.EndpointNumber) (EndpointDetail, error) {
 	if f.detailErr != nil {
 		return EndpointDetail{}, f.detailErr
 	}
@@ -546,15 +547,15 @@ func (f *fakeNode) eventLog(q node.EventQuery) []EventRecord {
 // endpoint 2 as a node serves it — an OnOff light under the Aggregator,
 // its OnOff values and its BridgedDeviceBasicInformation, a semantic tag
 // and a fixed label.
-func sampleDetails() map[uint16]EndpointDetail {
-	dv := uint32(41)
-	agg := uint16(1)
-	return map[uint16]EndpointDetail{2: {
+func sampleDetails() map[datatype.EndpointNumber]EndpointDetail {
+	dv := datatype.DataVersion(41)
+	agg := datatype.EndpointNumber(1)
+	return map[datatype.EndpointNumber]EndpointDetail{2: {
 		Number: 2, Parent: &agg, Name: "Kitchen lamp", Reachable: true, Scope: "default",
 		DeviceTypes: []NodeDeviceType{{ID: 0x0100, Name: "On/Off Light", Revision: 3}, {ID: 0x0013, Name: "BridgedNode", Revision: 3}},
 		Tags:        []SemanticTag{{Namespace: 7, Tag: 1, Label: "One"}},
 		Labels:      []EndpointLabel{{Label: "room", Value: "Kitchen"}},
-		Parts:       []uint16{},
+		Parts:       []datatype.EndpointNumber{},
 		Clusters: []ClusterDetail{
 			{
 				ID: 0x0006, Name: "OnOff", Revision: 6, FeatureMap: 0x1, DataVersion: &dv,
@@ -592,14 +593,14 @@ func sampleDetails() map[uint16]EndpointDetail {
 // the root and the Aggregator, then the topology's lamp, sensor and the
 // sensor's humidity part, each PartsList the full-family list.
 func sampleInfos() []node.EndpointInfo {
-	dt := func(id uint32, rev uint16) []node.DeviceTypeInfo {
+	dt := func(id datatype.DeviceTypeID, rev uint16) []node.DeviceTypeInfo {
 		return []node.DeviceTypeInfo{{ID: id, Revision: rev}}
 	}
 	return []node.EndpointInfo{
-		{Endpoint: 0, Parts: []uint16{1, 2, 3, 4}, DeviceTypes: dt(0x0016, 5)},
-		{Endpoint: 1, Parent: 0, HasParent: true, Parts: []uint16{2, 3, 4}, DeviceTypes: dt(0x000E, 2)},
+		{Endpoint: 0, Parts: []datatype.EndpointNumber{1, 2, 3, 4}, DeviceTypes: dt(0x0016, 5)},
+		{Endpoint: 1, Parent: 0, HasParent: true, Parts: []datatype.EndpointNumber{2, 3, 4}, DeviceTypes: dt(0x000E, 2)},
 		{Endpoint: 2, Parent: 1, HasParent: true, DeviceTypes: dt(0x0100, 3), Name: "Kitchen lamp", Key: stringKey("lamp-1"), Scope: "default"},
-		{Endpoint: 3, Parent: 1, HasParent: true, Parts: []uint16{4}, DeviceTypes: dt(0x0302, 3), Name: "Hall sensor", Key: stringKey("sensor-2"), Scope: "default"},
+		{Endpoint: 3, Parent: 1, HasParent: true, Parts: []datatype.EndpointNumber{4}, DeviceTypes: dt(0x0302, 3), Name: "Hall sensor", Key: stringKey("sensor-2"), Scope: "default"},
 		{Endpoint: 4, Parent: 3, HasParent: true, DeviceTypes: dt(0x0307, 3), Name: "Hall humidity", Key: stringKey("sensor-2/humidity"), Scope: "default"},
 	}
 }

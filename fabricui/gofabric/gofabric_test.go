@@ -19,6 +19,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/controller/commissioner"
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/diag"
 	"thingfabric.dev/go-fabric/fabrictest"
 
@@ -45,30 +46,11 @@ func TestThreadDatasetName(t *testing.T) {
 	}
 }
 
-// Wrap runs the host's hook, then the stream's; a nil side is left out.
-func TestHooks_WrapChainsTheHostsHooks(t *testing.T) {
+// Unbound hooks drop their events.
+func TestHooks_UnboundResolveNoNode(t *testing.T) {
 	h := NewHooks()
-	var host []string
-	next := func(string) client.Hooks {
-		return client.Hooks{
-			Changed:                   func() { host = append(host, "changed") },
-			SubscriptionStatusChanged: func(bool) { host = append(host, "subscription") },
-			ClusterInstalled:          func(*client.Endpoint, *client.Cluster) { host = append(host, "cluster") },
-		}
-	}
-	got := h.Wrap(next)("n1")
-	got.Changed()
-	got.SubscriptionStatusChanged(true)
-	got.ClusterInstalled(nil, nil)
-	got.ConnectionStateChanged(client.Connected)
-	got.Commissioned()
-	if len(host) != 3 {
-		t.Fatalf("host hooks %v", host)
-	}
-	if h.Wrap(nil)("n1").Commissioned == nil {
-		t.Fatal("Wrap(nil) has no hooks")
-	}
-	// Unbound hooks drop their events.
+	h.updated("n1")
+	h.added("n1")
 	if _, ok := h.nodeID("n1"); ok {
 		t.Fatal("an unbound hook resolved a node")
 	}
@@ -90,7 +72,7 @@ func TestConnectionOf(t *testing.T) {
 // The ACL list carries our fabric's index in every entry and null for an
 // absent member, the wildcard; the routes' ids are the definition's.
 func TestACLList(t *testing.T) {
-	ep := uint16(1)
+	ep := datatype.EndpointNumber(1)
 	list := aclList([]fabricui.ACLEntry{
 		{Privilege: 5, AuthMode: 2, Subjects: []uint64{0x1B669}},
 		{Privilege: 3, AuthMode: 2, Targets: []fabricui.ACLTarget{{Endpoint: &ep}}},
@@ -305,7 +287,7 @@ func TestProgressFor(t *testing.T) {
 // A manager's event is an update event with its kind, node, target
 // version — none for a check of every node — and error text.
 func TestUpdateEvent(t *testing.T) {
-	peer := softwareupdate.Peer{NodeID: 0x11}
+	peer := client.PeerAddress{NodeID: 0x11}
 	target := softwareupdate.Target{VendorID: 0xFFF1, ProductID: 0x8001, TargetSoftwareVersion: 2}
 	for _, c := range []struct {
 		in   softwareupdate.UpdateEvent
@@ -325,6 +307,16 @@ func TestUpdateEvent(t *testing.T) {
 		}
 		if got.Type != fabricui.EventUpdate || got.Node != c.in.Peer.NodeID || got.UpdateKind != c.kind || ver != c.ver || got.UpdateErr != c.err {
 			t.Errorf("%v: %+v", c.in.Kind, got)
+		}
+		if !streamedUpdateKind(c.in.Kind) {
+			t.Errorf("%v is not streamed", c.in.Kind)
+		}
+	}
+	// The kinds go-fabric v0.36.0 added are not in the contract's
+	// update_kind.
+	for _, k := range []softwareupdate.UpdateEventKind{softwareupdate.UpdateStatus, softwareupdate.UpdateTransferProgress} {
+		if streamedUpdateKind(k) {
+			t.Errorf("%v is streamed", k)
 		}
 	}
 }
@@ -348,7 +340,7 @@ func TestDiagnosticsOf(t *testing.T) {
 		Sessions: []diag.SessionInfo{{ID: 7, FabricIndex: 1, PeerNodeID: 0x11, CreatedAt: at, Resumed: true, Transport: "tcp", PeerLost: true}},
 		Peers: []diag.PeerInfo{{
 			FabricIndex: 1, NodeID: 0x11, Registered: true, State: "Reconnecting", TimeOffline: time.Minute,
-			OperationalHost: "h.local", TCPUnsupported: true, DiscoveredNames: []string{"A-B"}, NextExpectedCheckIn: at, SessionIDs: []uint16{7},
+			OperationalHost: "h.local", TCPUnsupported: true, DiscoveredNames: []string{"A-B"}, NextExpectedCheckIn: at, SessionIDs: []datatype.SessionID{7},
 		}},
 	})
 	s, p := got.Sessions[0], got.Peers[0]
@@ -357,7 +349,7 @@ func TestDiagnosticsOf(t *testing.T) {
 		!p.TCPUnsupported || p.DiscoveredNames[0] != "A-B" || !p.NextExpectedCheckIn.Equal(at) || p.SessionIDs[0] != 7 {
 		t.Fatalf("diagnosticsOf = %+v", got)
 	}
-	ev := diagnosticEventOf(&diag.Event{At: at, Kind: "icd", Severity: "warning", Message: "m", Detail: map[string]string{"k": "v"}})
+	ev := diagnosticEventOf(&controller.DiagnosticEvent{At: at, Kind: "icd", Severity: "warning", Message: "m", Detail: map[string]string{"k": "v"}})
 	if ev.Kind != "icd" || ev.Severity != "warning" || ev.Detail["k"] != "v" || !ev.At.Equal(at) {
 		t.Fatalf("diagnosticEventOf = %+v", ev)
 	}

@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // nullSource hands out the memory controller's nodes wrapped in nullNode.
@@ -23,7 +25,7 @@ type nullSource struct {
 	invokes *atomic.Int32
 }
 
-func (s *nullSource) Node(id uint64) (ControllerNode, bool) {
+func (s *nullSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := s.MemoryController.Node(id)
 	if !ok {
 		return nil, false
@@ -131,7 +133,7 @@ type rawSource struct {
 	raw map[AttributePath]json.RawMessage
 }
 
-func (s *rawSource) Node(id uint64) (ControllerNode, bool) {
+func (s *rawSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := s.MemoryController.Node(id)
 	if !ok {
 		return nil, false
@@ -160,14 +162,14 @@ func (n rawNode) Read(ctx context.Context, paths []AttributePath, filtered bool)
 type bindingNode struct {
 	ControllerNode
 	count   int
-	refused map[uint16]uint8
+	refused map[datatype.EndpointNumber]uint8
 	reads   *[]int
 }
 
 func (n bindingNode) Endpoints() []NodeEndpoint {
 	eps := make([]NodeEndpoint, 0, n.count)
 	for i := 1; i <= n.count; i++ {
-		eps = append(eps, NodeEndpoint{Number: uint16(i), Clusters: []NodeCluster{{ID: clusterBinding}}})
+		eps = append(eps, NodeEndpoint{Number: datatype.EndpointNumber(i), Clusters: []NodeCluster{{ID: clusterBinding}}})
 	}
 	return eps
 }
@@ -190,7 +192,7 @@ type bindingSource struct {
 	node bindingNode
 }
 
-func (s *bindingSource) Node(id uint64) (ControllerNode, bool) {
+func (s *bindingSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := s.MemoryController.Node(id)
 	if !ok {
 		return nil, false
@@ -217,7 +219,7 @@ func TestGetNodeBindings_ChunkedAndRefusedCarriesItsStatus(t *testing.T) {
 		}
 	}
 
-	src = &bindingSource{MemoryController: NewMemoryController(), node: bindingNode{count: 2, refused: map[uint16]uint8{2: 0x7E}, reads: &reads}}
+	src = &bindingSource{MemoryController: NewMemoryController(), node: bindingNode{count: 2, refused: map[datatype.EndpointNumber]uint8{2: 0x7E}, reads: &reads}}
 	_, mux = newTestHandler(t, testOptions{noNode: true, controller: src})
 	// A refused endpoint is listed with its status and no bindings
 	// (contract 0.10.0, UR-P1-bound-37).
@@ -249,7 +251,7 @@ func (cancelNode) Read(context.Context, []AttributePath, bool) ([]AttributeValue
 
 type cancelSource struct{ *MemoryController }
 
-func (s cancelSource) Node(id uint64) (ControllerNode, bool) {
+func (s cancelSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := s.MemoryController.Node(id)
 	return cancelNode{n}, ok
 }
@@ -272,7 +274,7 @@ func TestController_AbandonedRequestIsNotLoggedAsError(t *testing.T) {
 // undecodedNode.
 type undecodedSource struct{ *MemoryController }
 
-func (s undecodedSource) Node(id uint64) (ControllerNode, bool) {
+func (s undecodedSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := s.MemoryController.Node(id)
 	if !ok {
 		return nil, false
@@ -327,7 +329,7 @@ type slowDecommission struct {
 	got     error
 }
 
-func (s *slowDecommission) Decommission(ctx context.Context, id uint64) error {
+func (s *slowDecommission) Decommission(ctx context.Context, id datatype.NodeID) error {
 	close(s.started)
 	select {
 	case <-ctx.Done():

@@ -9,23 +9,25 @@ import (
 	"fmt"
 	"strings"
 
+	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-// updates is the controller's softwareupdate.Manager as a
-// fabricui.SoftwareUpdateSource: QueuedUpdates, QueryUpdates over the
+// updates is the controller's update manager (controller.SoftwareUpdates,
+// go-fabric v0.36.0) as a fabricui.SoftwareUpdateSource: QueuedUpdates, QueryUpdates over the
 // ledgers and the stored images, AddUpdateConsent (matter.js
 // SoftwareUpdateManager through go-fabric's controller/softwareupdate).
 type updates struct {
 	s *source
-	m *softwareupdate.Manager
+	m *controller.SoftwareUpdates
 	// query is the manager's QueryUpdates over every node. A test seam.
 	query func(ctx context.Context) ([]softwareupdate.PeerUpdate, error)
 }
 
-func newUpdates(s *source, m *softwareupdate.Manager) *updates {
+func newUpdates(s *source, m *controller.SoftwareUpdates) *updates {
 	return &updates{s: s, m: m, query: func(ctx context.Context) ([]softwareupdate.PeerUpdate, error) {
 		return m.QueryUpdates(ctx, nil, true)
 	}}
@@ -121,17 +123,30 @@ func availableOf(found []softwareupdate.PeerUpdate) []fabricui.AvailableUpdate {
 }
 
 // watchUpdates subscribes the source to the update manager's events
-// (softwareupdate.Manager.Observe, controller/softwareupdate/
-// observe.go:130-139 at v0.18.0: in order, one at a time, on the
+// (controller.SoftwareUpdates.Observe: in order, one at a time, on the
 // manager's goroutine and off its locks): each is an update event on the
 // controller stream with its kind, the node, the target version for the
 // kinds that carry one and the error's text. Nothing of a consent, an
-// image or a credential beyond the version reaches the event.
-func (s *source) watchUpdates(m *softwareupdate.Manager) {
-	unobserve := m.Observe(func(e softwareupdate.UpdateEvent) { s.publish(updateEvent(&e)) })
+// image or a credential beyond the version reaches the event. The kinds
+// go-fabric v0.36.0 added, status and transfer_progress, are not in the
+// contract's update_kind (0.19.0) and stay off the stream.
+func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
+	unobserve := m.Observe(func(e softwareupdate.UpdateEvent) {
+		if streamedUpdateKind(e.Kind) {
+			s.publish(updateEvent(&e))
+		}
+	})
 	s.topoMu.Lock()
 	s.unobserve = unobserve
 	s.topoMu.Unlock()
+}
+
+// streamedUpdateKind reports whether the stream carries an update event
+// of the kind: every kind but softwareupdate.UpdateStatus and
+// softwareupdate.UpdateTransferProgress (go-fabric v0.36.0), which the
+// contract's update_kind does not name.
+func streamedUpdateKind(k softwareupdate.UpdateEventKind) bool {
+	return k != softwareupdate.UpdateStatus && k != softwareupdate.UpdateTransferProgress
 }
 
 // updateEvent is a manager's event as the port's update event. Target
@@ -150,14 +165,14 @@ func updateEvent(e *softwareupdate.UpdateEvent) fabricui.ControllerEvent {
 	return out
 }
 
-// Consent records the consent (softwareupdate.Manager.AddUpdateConsent).
+// Consent records the consent (controller.SoftwareUpdates.AddUpdateConsent).
 // Since go-fabric v0.24.0 the manager keeps no consent to a version at or
 // below the one the node runs, while it knows that version, and answers
 // false, as it does for a consent it keeps for a node not applicable for
 // updates (controller/softwareupdate/manager.go:2345-2354 at v0.24.1); the
 // two are not told apart, so neither is an error here. Errors: see
 // consentError.
-func (u *updates) Consent(ctx context.Context, nodeID uint64, vendorID, productID uint16, version uint32) error {
+func (u *updates) Consent(ctx context.Context, nodeID datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error {
 	n, ok := u.s.lookup(nodeID)
 	if !ok {
 		return fabricui.ErrNodeNotFound

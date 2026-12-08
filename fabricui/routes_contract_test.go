@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // contractOperation is one operation of contract/openapi.yaml.
@@ -214,8 +216,8 @@ func TestEvents_SinceStr(t *testing.T) {
 // the operator's label where there is one, else the schema's name
 // (UR-P1-ui-38).
 func TestDeviceTypeNames_OneNameAcrossTheNodeFamily(t *testing.T) {
-	for _, id := range []uint16{0x0100, 0x0302, 0x0013, 0x000E} {
-		if got, want := schemaDeviceTypeName(uint32(id)), deviceTypeName(id); got != want {
+	for _, id := range []datatype.DeviceTypeID{0x0100, 0x0302, 0x0013, 0x000E} {
+		if got, want := schemaDeviceTypeName(id), deviceTypeName(id); got != want {
 			t.Errorf("0x%04X: detail %q, list %q", id, got, want)
 		}
 	}

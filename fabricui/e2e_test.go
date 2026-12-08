@@ -54,17 +54,17 @@ func newSite(t *testing.T, configured bool) *site {
 func newSiteWith(t *testing.T, configured, erase bool) *site {
 	t.Helper()
 	s := &site{t: t, site: fabrictest.NewSite(t, fabrictest.Options{}), events: make(chan string, 32), seen: map[string]bool{}}
-	plug, err := device.NewOnOffPlugInUnit(device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A bridged node with a part: the part's clusters come from the
 	// topology too (node.BridgedDevice.Clusters), not from what was added.
-	owner, err := device.NewBridgedNode(device.Options{StableKey: device.StringKey("owner:1"), Name: "Owner"})
+	owner, err := device.NewBridgedNode(t.Context(), device.Options{StableKey: device.StringKey("owner:1"), Name: "Owner"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	light, err := device.NewOnOffLight(device.Options{StableKey: device.StringKey("owner:1/light"), Name: "Light"})
+	light, err := device.NewOnOffLight(t.Context(), device.Options{StableKey: device.StringKey("owner:1/light"), Name: "Light"})
 	if err != nil {
 		t.Fatal(err)
 	}

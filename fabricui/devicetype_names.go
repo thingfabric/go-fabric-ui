@@ -6,6 +6,7 @@ package fabricui
 import (
 	"fmt"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/schema"
 )
 
@@ -13,7 +14,7 @@ import (
 // device_type_name that differ from the Matter device type's own name (in
 // the comment). go-fabric v0.16.0 keeps one name, schema.DeviceTypeName, and
 // leaves a host's labels to the host.
-var deviceTypeLabels = map[uint16]string{
+var deviceTypeLabels = map[datatype.DeviceTypeID]string{
 	0x000A: "Door Lock",               // DoorLock
 	0x000F: "Generic Switch",          // GenericSwitch
 	0x0015: "Contact Sensor",          // ContactSensor
@@ -44,14 +45,14 @@ var deviceTypeLabels = map[uint16]string{
 // deviceTypeName is the contract's device_type_name: empty for no device
 // type, the label or the schema's name, and the id in hex for a device type
 // neither knows.
-func deviceTypeName(id uint16) string {
+func deviceTypeName(id datatype.DeviceTypeID) string {
 	if id == 0 {
 		return ""
 	}
 	if label, ok := deviceTypeLabels[id]; ok {
 		return label
 	}
-	if name, ok := schema.DeviceTypeName(schema.DeviceTypeID(id)); ok {
+	if name, ok := schema.DeviceTypeName(id); ok {
 		return name
 	}
 	return fmt.Sprintf("0x%04X", id)

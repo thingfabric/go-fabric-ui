@@ -8,16 +8,18 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // verdictResponse is an item's eligibility on the wire: the state token of
 // contract.EligibilityState.String and the device type's name.
 type verdictResponse struct {
-	State          string   `json:"state"`
-	DeviceType     uint16   `json:"device_type"`
-	DeviceTypeName string   `json:"device_type_name"`
-	Clusters       []uint32 `json:"clusters"`
-	Reason         string   `json:"reason"`
+	State          string                `json:"state"`
+	DeviceType     datatype.DeviceTypeID `json:"device_type"`
+	DeviceTypeName string                `json:"device_type_name"`
+	Clusters       []datatype.ClusterID  `json:"clusters"`
+	Reason         string                `json:"reason"`
 }
 
 // itemResponse is one item of GET /node/exposure and of a preview.
@@ -65,7 +67,7 @@ func itemsOf(items []Item) []itemResponse {
 		if fields == nil {
 			fields = map[string]string{}
 		}
-		clusters := append([]uint32{}, it.Verdict.Clusters...)
+		clusters := append([]datatype.ClusterID{}, it.Verdict.Clusters...)
 		out = append(out, itemResponse{
 			Key: it.Key, Name: it.Name, Group: it.Group, Fields: fields, Lists: listsOf(it.Lists),
 			Verdict: verdictResponse{

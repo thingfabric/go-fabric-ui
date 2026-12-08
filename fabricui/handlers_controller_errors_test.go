@@ -11,13 +11,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // failingController is the in-memory controller whose nodes fail every
 // interaction and that serves no credentials and no OTA provider.
 type failingController struct{ *MemoryController }
 
-func (f failingController) Node(id uint64) (ControllerNode, bool) {
+func (f failingController) Node(id datatype.NodeID) (ControllerNode, bool) {
 	n, ok := f.MemoryController.Node(id)
 	if !ok {
 		return nil, false
@@ -25,7 +27,8 @@ func (f failingController) Node(id uint64) (ControllerNode, bool) {
 	return failingNode{n}, true
 }
 
-func (f failingController) Decommission(context.Context, uint64) error { return ErrNodeFailed }
+func (f failingController) Decommission(context.Context, datatype.NodeID) error { return ErrNodeFailed }
+
 func (f failingController) SetFabricLabel(context.Context, string) error {
 	return ErrInvalidArgument
 }
@@ -59,11 +62,11 @@ func (failingNode) OpenCommissioningWindow(context.Context, time.Duration) (Wind
 
 // The image of a failing node lacks every endpoint and has read no
 // cluster yet.
-func (failingNode) EndpointDetail(ep uint16) (EndpointDetail, error) {
+func (failingNode) EndpointDetail(ep datatype.EndpointNumber) (EndpointDetail, error) {
 	return EndpointDetail{}, ErrEndpointNotFound
 }
 
-func (failingNode) ClusterDetail(uint16, uint32) (ClusterDetail, error) {
+func (failingNode) ClusterDetail(datatype.EndpointNumber, datatype.ClusterID) (ClusterDetail, error) {
 	return ClusterDetail{}, ErrNotRead
 }
 

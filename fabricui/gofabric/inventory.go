@@ -10,6 +10,7 @@ import (
 
 	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -79,7 +80,7 @@ func onboardingEntryOf(e *controller.InventoryEntry) fabricui.OnboardingEntry {
 // SetOnboardingCode implements [fabricui.ControllerSource]:
 // client.Node.SetOnboardingCode, then the node's entry from a fresh
 // inventory.
-func (s *source) SetOnboardingCode(_ context.Context, id uint64, code string) (fabricui.OnboardingEntry, error) {
+func (s *source) SetOnboardingCode(_ context.Context, id datatype.NodeID, code string) (fabricui.OnboardingEntry, error) {
 	if !s.opts.OnboardingCodes {
 		return fabricui.OnboardingEntry{}, fabricui.ErrNotImplemented
 	}
@@ -100,7 +101,7 @@ func (s *source) SetOnboardingCode(_ context.Context, id uint64, code string) (f
 var errStoredNodeGone = errors.New("gofabric: the code is stored, but its node is not in the inventory")
 
 // entryOf is the node's entry of a fresh inventory, after an attach.
-func entryOf(inv []fabricui.OnboardingEntry, id uint64) (fabricui.OnboardingEntry, error) {
+func entryOf(inv []fabricui.OnboardingEntry, id datatype.NodeID) (fabricui.OnboardingEntry, error) {
 	for i := range inv {
 		if inv[i].NodeID == id {
 			return inv[i], nil
@@ -110,7 +111,7 @@ func entryOf(inv []fabricui.OnboardingEntry, id uint64) (fabricui.OnboardingEntr
 }
 
 // ClearOnboardingCode implements [fabricui.ControllerSource].
-func (s *source) ClearOnboardingCode(_ context.Context, id uint64) error {
+func (s *source) ClearOnboardingCode(_ context.Context, id datatype.NodeID) error {
 	if !s.opts.OnboardingCodes {
 		return fabricui.ErrNotImplemented
 	}

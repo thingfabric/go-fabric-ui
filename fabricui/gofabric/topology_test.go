@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/controller/topology"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -92,7 +93,7 @@ func topologyLiteral() topology.Topology {
 // JSON end to end (the handler test holds the port literal to the same
 // fixture).
 func TestNetworkTopologyOf_IsTheFixture(t *testing.T) {
-	got := networkTopologyOf(topologyLiteral(), "Controller", map[uint64]string{0x11: "Light", 0x12: "Sensor", 0x14: "Bridge"})
+	got := networkTopologyOf(topologyLiteral(), "Controller", map[datatype.NodeID]string{0x11: "Light", 0x12: "Sensor", 0x14: "Bridge"})
 	m := fabricui.NewMemoryController()
 	m.Topology = &got
 	rec := httptest.NewRecorder()

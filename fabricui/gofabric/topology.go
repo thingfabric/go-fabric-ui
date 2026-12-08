@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/controller/topology"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -47,7 +48,7 @@ func (s *source) NetworkTopology(ctx context.Context, refresh bool) (fabricui.Ne
 	if f := s.Fabric(); f.Label != "" {
 		root = f.Label
 	}
-	names := map[uint64]string{}
+	names := map[datatype.NodeID]string{}
 	for _, n := range s.Nodes() {
 		if b := n.Basic(); b.NodeLabel != "" {
 			names[n.ID()] = b.NodeLabel
@@ -105,7 +106,7 @@ type topoState struct {
 // node of a kind this adapter does not know by its network with its
 // details, never dropped, and one link edge per connection. root labels the controller, names the commissioned
 // nodes by node id (as the Nodes page names them; the hex id otherwise).
-func networkTopologyOf(t topology.Topology, root string, names map[uint64]string) fabricui.NetworkTopology {
+func networkTopologyOf(t topology.Topology, root string, names map[datatype.NodeID]string) fabricui.NetworkTopology {
 	ids := make(map[string]string, len(t.Nodes))
 	peers := 0
 	for i := range t.Nodes {
@@ -158,11 +159,11 @@ func graphID(n *topology.Node) string {
 	return n.ID
 }
 
-func hex16(v uint64) string { return fmt.Sprintf("%016X", v) }
+func hex16[T ~uint64](v T) string { return fmt.Sprintf("%016X", v) }
 
 // peerOf is a commissioned node: its role is the Thread or Wi-Fi role,
 // else its network (an Ethernet node is a peer with role ethernet).
-func peerOf(n *topology.Node, id string, names map[uint64]string) fabricui.NetworkNode {
+func peerOf(n *topology.Node, id string, names map[datatype.NodeID]string) fabricui.NetworkNode {
 	label := names[n.NodeID]
 	if label == "" {
 		label = "0x" + hex16(n.NodeID)

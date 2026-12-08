@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -86,10 +87,10 @@ type Event struct {
 
 // FabricEvent is the payload of fabric_added and fabric_removed.
 type FabricEvent struct {
-	FabricIndex uint8  `json:"fabric_index"`
-	VendorID    uint16 `json:"vendor_id,omitempty"`
-	VendorName  string `json:"vendor_name,omitempty"`
-	Label       string `json:"label,omitempty"`
+	FabricIndex datatype.FabricIndex `json:"fabric_index"`
+	VendorID    datatype.VendorID    `json:"vendor_id,omitempty"`
+	VendorName  string               `json:"vendor_name,omitempty"`
+	Label       string               `json:"label,omitempty"`
 }
 
 // WindowEvent is the payload of window_opened and window_closed.
@@ -118,9 +119,9 @@ type SurfaceChangedEvent struct {
 // at 894adbcd) — their ids in hex, ascending, never their values: a page
 // refetches what it shows.
 type AttributeChangedEvent struct {
-	Endpoint   uint16   `json:"endpoint"`
-	ClusterHex string   `json:"cluster_hex"`
-	Attributes []string `json:"attributes"`
+	Endpoint   datatype.EndpointNumber `json:"endpoint"`
+	ClusterHex string                  `json:"cluster_hex"`
+	Attributes []string                `json:"attributes"`
 }
 
 // HealthSampleEvent is the payload of health_sample: one verdict of the
@@ -194,18 +195,18 @@ func observeNode(p nodePort, push func(Event)) (unsubscribe func()) {
 // subscriptions_changed: the session as GET /node/sessions lists it, with
 // its subscription count after the change.
 type SessionEvent struct {
-	SessionID        uint16 `json:"session_id"`
-	FabricIndex      uint8  `json:"fabric_index"`
-	PeerNodeID       uint64 `json:"peer_node_id"`
-	PeerNodeIDHex    string `json:"peer_node_id_hex"`
-	LocalNodeID      uint64 `json:"local_node_id"`
-	LocalNodeIDHex   string `json:"local_node_id_hex"`
-	IsPASE           bool   `json:"is_pase"`
-	Subscriptions    int    `json:"subscriptions"`
-	LastActivity     string `json:"last_activity"`
-	LastPeerActivity string `json:"last_peer_activity"`
-	IdleSeconds      int64  `json:"idle_seconds"`
-	PeerIdleSeconds  int64  `json:"peer_idle_seconds"`
+	SessionID        datatype.SessionID   `json:"session_id"`
+	FabricIndex      datatype.FabricIndex `json:"fabric_index"`
+	PeerNodeID       datatype.NodeID      `json:"peer_node_id"`
+	PeerNodeIDHex    string               `json:"peer_node_id_hex"`
+	LocalNodeID      datatype.NodeID      `json:"local_node_id"`
+	LocalNodeIDHex   string               `json:"local_node_id_hex"`
+	IsPASE           bool                 `json:"is_pase"`
+	Subscriptions    int                  `json:"subscriptions"`
+	LastActivity     string               `json:"last_activity"`
+	LastPeerActivity string               `json:"last_peer_activity"`
+	IdleSeconds      int64                `json:"idle_seconds"`
+	PeerIdleSeconds  int64                `json:"peer_idle_seconds"`
 }
 
 // EventSource is where the stream reads events from beside the handler's
@@ -322,7 +323,7 @@ func nodeObservers(push func(Event), last node.WindowSnapshot) node.Observers {
 		OnFabricUpdated: func(f node.FabricInfo) {
 			push(Event{Type: EventFabricUpdated, Data: fabricEvent(f)})
 		},
-		OnCommissioningComplete: func(fabricIndex uint8) {
+		OnCommissioningComplete: func(fabricIndex datatype.FabricIndex) {
 			push(Event{Type: EventCommissioningComplete, Data: FabricEvent{FabricIndex: fabricIndex}})
 		},
 		OnEvent: func(e node.Event) {

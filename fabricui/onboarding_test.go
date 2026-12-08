@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // onboardingHandler is a handler over a fresh in-memory controller in host
@@ -290,7 +292,7 @@ type failingOnboarding struct {
 	badField                   bool
 }
 
-func (f *failingOnboarding) SetOnboardingCode(ctx context.Context, id uint64, code string) (OnboardingEntry, error) {
+func (f *failingOnboarding) SetOnboardingCode(ctx context.Context, id datatype.NodeID, code string) (OnboardingEntry, error) {
 	switch {
 	case f.fail:
 		return OnboardingEntry{}, errors.New("store write failed: disk full")
@@ -302,7 +304,7 @@ func (f *failingOnboarding) SetOnboardingCode(ctx context.Context, id uint64, co
 	return f.MemoryController.SetOnboardingCode(ctx, id, code)
 }
 
-func (f *failingOnboarding) ClearOnboardingCode(ctx context.Context, id uint64) error {
+func (f *failingOnboarding) ClearOnboardingCode(ctx context.Context, id datatype.NodeID) error {
 	if f.conflict {
 		return fmt.Errorf("%w: busy", ErrConflict)
 	}
@@ -349,7 +351,7 @@ func TestOnboarding_ClosedErrorMapping(t *testing.T) {
 
 type conflictOnPut struct{ *MemoryController }
 
-func (*conflictOnPut) SetOnboardingCode(context.Context, uint64, string) (OnboardingEntry, error) {
+func (*conflictOnPut) SetOnboardingCode(context.Context, datatype.NodeID, string) (OnboardingEntry, error) {
 	return OnboardingEntry{}, ErrConflict
 }
 

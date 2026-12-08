@@ -4,6 +4,7 @@
 package gofabric
 
 import (
+	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/diag"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -99,10 +100,10 @@ func (s *source) DiagnosticEvents() []fabricui.DiagnosticEvent {
 // fn inline on the goroutine that recorded the event; the handler's fn
 // only queues it.
 func (s *source) OnDiagnosticEvent(fn func(fabricui.DiagnosticEvent)) (unsubscribe func()) {
-	return s.ctrl.OnDiagnosticEvent(func(e diag.Event) { fn(diagnosticEventOf(&e)) })
+	return s.ctrl.OnDiagnosticEvent(func(e controller.DiagnosticEvent) { fn(diagnosticEventOf(&e)) })
 }
 
-func diagnosticEventOf(e *diag.Event) fabricui.DiagnosticEvent {
+func diagnosticEventOf(e *controller.DiagnosticEvent) fabricui.DiagnosticEvent {
 	return fabricui.DiagnosticEvent{
 		At: e.At, Kind: string(e.Kind), Severity: string(e.Severity), Message: e.Message, Detail: e.Detail,
 	}

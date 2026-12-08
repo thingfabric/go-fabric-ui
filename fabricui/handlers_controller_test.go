@@ -270,7 +270,7 @@ func TestController_HexIDs(t *testing.T) {
 			t.Errorf("parseHex(%q) = %#x, %v; want %#x, ok %v", c.in, got, err, c.want, c.ok)
 		}
 	}
-	if hex16(0x1B669) != "000000000001B669" || hexID(6) != "0x0006" || hexID(0xFFF1FC01) != "0xFFF1FC01" {
+	if hex64(uint64(0x1B669)) != "000000000001B669" || hexID(uint32(6)) != "0x0006" || hexID(uint32(0xFFF1FC01)) != "0xFFF1FC01" {
 		t.Fatal("hex formatting")
 	}
 }

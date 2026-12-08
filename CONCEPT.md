@@ -15,7 +15,7 @@ in go-fabric (German working paper). In short:
   generated client). One version for both, one tag releases both.
 - **Host-specific only through `ExposureProvider`** (`Schema`, `List`,
   `Preview`, `Apply`): the selection page renders the host's columns and
-  verdicts (`eligibility.Verdict`) and shows where each verdict comes from.
+  verdicts (`contract.EligibilityVerdict`) and shows where each verdict comes from.
 - **Contract first.** `contract/openapi.yaml` with sections `node` and
   `controller`; routes `/api/v1/node/…` and `/api/v1/controller/…`; golden
   fixtures under `contract/fixtures/` read by the Go and the TypeScript

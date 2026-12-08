@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // MemoryCredentials is an in-memory [CredentialStore]: a host without a
@@ -199,12 +201,12 @@ type MemoryController struct {
 
 	mu sync.Mutex
 	// codes are the kept onboarding codes, by node id.
-	codes   map[uint64]memoryCode
+	codes   map[datatype.NodeID]memoryCode
 	fabric  ControllerFabric
-	nodes   map[uint64]*memoryNode
+	nodes   map[datatype.NodeID]*memoryNode
 	creds   *MemoryCredentials
 	updates *memoryUpdates
-	next    uint64
+	next    datatype.NodeID
 	subs    *Events
 	// paired is whether the commissionable device was commissioned.
 	paired bool
@@ -223,8 +225,8 @@ func NewMemoryController() *MemoryController {
 			FabricID: 0x0000000000000001, CompressedFabricID: 0x87E1B004E235A130, FabricIndex: 1,
 			NodeID: 0x000000000001B669, VendorID: 0xFFF1, Label: "fabric-ui",
 		},
-		nodes: map[uint64]*memoryNode{},
-		codes: map[uint64]memoryCode{},
+		nodes: map[datatype.NodeID]*memoryNode{},
+		codes: map[datatype.NodeID]memoryCode{},
 		creds: NewMemoryCredentials(nil),
 		next:  0x13,
 		subs:  NewEvents(),
@@ -271,7 +273,7 @@ func (m *MemoryController) Nodes() []ControllerNode {
 }
 
 // Node implements [ControllerSource].
-func (m *MemoryController) Node(id uint64) (ControllerNode, bool) {
+func (m *MemoryController) Node(id datatype.NodeID) (ControllerNode, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n, ok := m.nodes[id]
@@ -427,7 +429,7 @@ func (m *MemoryController) Discover(_ context.Context, f DiscoverFilter, _ time.
 			return []Discovered{}, nil
 		}
 	case "device_type":
-		if f.Value != d.DeviceType {
+		if f.Value != uint32(d.DeviceType) {
 			return []Discovered{}, nil
 		}
 	default:
@@ -452,7 +454,7 @@ func (m *MemoryController) CommissionDiscovered(_ context.Context, d Discovered,
 }
 
 // Decommission implements [ControllerSource].
-func (m *MemoryController) Decommission(_ context.Context, id uint64) error {
+func (m *MemoryController) Decommission(_ context.Context, id datatype.NodeID) error {
 	m.mu.Lock()
 	if _, ok := m.nodes[id]; !ok {
 		m.mu.Unlock()
@@ -490,7 +492,7 @@ func (m *MemoryController) OnboardingInventory() []OnboardingEntry {
 }
 
 // entryLocked is the node's inventory entry; m.mu is held.
-func (m *MemoryController) entryLocked(id uint64) OnboardingEntry {
+func (m *MemoryController) entryLocked(id datatype.NodeID) OnboardingEntry {
 	b := m.nodes[id].Basic()
 	e := OnboardingEntry{
 		NodeID: id, Label: b.NodeLabel, VendorName: b.VendorName, ProductName: b.ProductName,
@@ -510,7 +512,7 @@ func (m *MemoryController) entryLocked(id uint64) OnboardingEntry {
 // else invalid. A QR code passes all three identity checks, a manual
 // code the discriminator's, a 21-digit one also vendor and product.
 // OnboardingMismatch, when set, is answered once instead.
-func (m *MemoryController) SetOnboardingCode(_ context.Context, id uint64, code string) (OnboardingEntry, error) {
+func (m *MemoryController) SetOnboardingCode(_ context.Context, id datatype.NodeID, code string) (OnboardingEntry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.nodes[id]; !ok {
@@ -548,7 +550,7 @@ func (m *MemoryController) SetOnboardingCode(_ context.Context, id uint64, code 
 }
 
 // ClearOnboardingCode implements [ControllerSource].
-func (m *MemoryController) ClearOnboardingCode(_ context.Context, id uint64) error {
+func (m *MemoryController) ClearOnboardingCode(_ context.Context, id datatype.NodeID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.nodes[id]; !ok {
@@ -618,11 +620,11 @@ func (m *MemoryController) Diagnostics() (ControllerDiagnostics, bool) {
 			p.LastCheckInAt, p.NextExpectedCheckIn = icd.LastCheckIn, icd.NextCheckIn
 		}
 		if p.State == ConnectionConnected {
-			id := uint16(0x100 + i) //nolint:gosec // a handful of nodes
+			id := datatype.SessionID(0x100 + i) //nolint:gosec // a handful of nodes
 			rec := n.Record()
 			p.OperationalAddress, p.OperationalHost, p.Reachable = rec.Addresses[0], rec.OperationalHost, true
 			p.DiscoveredNames = []string{fmt.Sprintf("%016X-%016X", compressed, n.id)}
-			p.SessionIDs = []uint16{id}
+			p.SessionIDs = []datatype.SessionID{id}
 			out.Sessions = append(out.Sessions, ControllerSession{
 				ID: id, FabricIndex: fabric, PeerNodeID: n.id, LocalNodeID: local,
 				LastPeerActivity: memoryTime.Add(-30 * time.Second), PeerIdle: 30 * time.Second,
@@ -726,7 +728,7 @@ func (u *memoryUpdates) Check(context.Context) ([]AvailableUpdate, error) {
 // UpdateConsentChanged). A known node whose vendor or product differs is
 // an invalid argument, as the adapter answers go-fabric's
 // softwareupdate.ErrMismatch.
-func (u *memoryUpdates) Consent(_ context.Context, node uint64, vendorID, productID uint16, version uint32) error {
+func (u *memoryUpdates) Consent(_ context.Context, node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error {
 	if n, ok := u.m.Node(node); ok {
 		if b := n.Basic(); b.VendorID != vendorID || b.ProductID != productID {
 			return fmt.Errorf("%w: node %016X is vendor %#04x, product %#04x", ErrInvalidArgument, node, b.VendorID, b.ProductID)
@@ -737,7 +739,7 @@ func (u *memoryUpdates) Consent(_ context.Context, node uint64, vendorID, produc
 	return nil
 }
 
-func (u *memoryUpdates) consent(node uint64, vendorID, productID uint16, version uint32) {
+func (u *memoryUpdates) consent(node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()
 	for i, p := range u.queue {
@@ -760,8 +762,8 @@ type memorySpec struct {
 	icd       *ICDState
 	// tags, conformance and inventory are what EndpointDetail and
 	// ClusterDetail serve beyond endpoints and values.
-	tags        map[uint16][]SemanticTag
-	conformance map[uint16]Conformance
+	tags        map[datatype.EndpointNumber][]SemanticTag
+	conformance map[datatype.EndpointNumber]Conformance
 	inventory   map[memoryClusterKey]memoryCluster
 	// events are what Events serves, oldest first.
 	events []EventRecord
@@ -771,18 +773,18 @@ type memorySpec struct {
 
 // memoryClusterKey is one cluster of one endpoint.
 type memoryClusterKey struct {
-	endpoint uint16
-	cluster  uint32
+	endpoint datatype.EndpointNumber
+	cluster  datatype.ClusterID
 }
 
 // memoryCluster is a cluster's inventory beyond its values.
 type memoryCluster struct {
 	featureMap  uint32
 	features    []ClusterFeature
-	dataVersion uint32
+	dataVersion datatype.DataVersion
 	// names are the attribute names; an id named here is listed even
 	// without a value.
-	names     map[uint32]string
+	names     map[datatype.AttributeID]string
 	accepted  []ClusterElement
 	generated []ClusterElement
 }
@@ -790,14 +792,14 @@ type memoryCluster struct {
 // memoryNode is one node of the in-memory controller.
 type memoryNode struct {
 	m    *MemoryController
-	id   uint64
+	id   datatype.NodeID
 	mu   sync.Mutex
 	spec memorySpec
 	// disabled and subscribed are the node's management state.
 	disabled, subscribed bool
 }
 
-func newMemoryNode(m *MemoryController, id uint64, s memorySpec) *memoryNode {
+func newMemoryNode(m *MemoryController, id datatype.NodeID, s memorySpec) *memoryNode {
 	s.record.FabricIndex = 1
 	// Every node holds our fabric and the controller's Administer entry.
 	s.values[AttributePath{0, clusterOperationalCredentials, attributeCurrentFabricIndex}] = json.RawMessage(`1`)
@@ -818,7 +820,7 @@ func memoryLight() memorySpec {
 			DiscoveredAt:    memoryTime.Add(-time.Hour), CommissionedAt: memoryTime.Add(-time.Hour),
 		},
 		silent: map[string]bool{"192.168.1.11:5540": true},
-		props:  NodeProperties{SupportsWiFi: true, MainsPowered: true, SpecificationVersion: 0x01060100, DeviceTypes: []uint32{0x0016, 0x0100}},
+		props:  NodeProperties{SupportsWiFi: true, MainsPowered: true, SpecificationVersion: 0x01060100, DeviceTypes: []datatype.DeviceTypeID{0x0016, 0x0100}},
 		endpoints: []NodeEndpoint{
 			{Number: 0, DeviceTypes: []NodeDeviceType{{ID: 0x0016, Name: "RootNode", Revision: 4}}, Clusters: []NodeCluster{
 				{ID: 0x001D, Name: "Descriptor", Revision: 3},
@@ -843,15 +845,15 @@ func memoryLight() memorySpec {
 		},
 		conn: ConnectionConnected,
 		// Endpoint 1: CommonNumber (7) tag 1, "One".
-		tags: map[uint16][]SemanticTag{1: {{Namespace: 7, Tag: 1, Label: "One"}}},
-		conformance: map[uint16]Conformance{
-			0: {Status: ConformanceIncomplete, Unjudged: []ClusterElement{{ID: clusterAccessControl, Name: "AccessControl"}}},
+		tags: map[datatype.EndpointNumber][]SemanticTag{1: {{Namespace: 7, Tag: 1, Label: "One"}}},
+		conformance: map[datatype.EndpointNumber]Conformance{
+			0: {Status: ConformanceIncomplete, Unjudged: []ClusterElement{{ID: uint32(clusterAccessControl), Name: "AccessControl"}}},
 			1: {Status: ConformanceClean},
 		},
 		inventory: map[memoryClusterKey]memoryCluster{
 			{1, 0x0006}: {
 				featureMap: 0x1, features: []ClusterFeature{{Code: "LT", Title: "Lighting", Bit: 0}}, dataVersion: 7,
-				names:    map[uint32]string{0x0000: "OnOff", 0x4000: "GlobalSceneControl", 0xFFFC: "FeatureMap"},
+				names:    map[datatype.AttributeID]string{0x0000: "OnOff", 0x4000: "GlobalSceneControl", 0xFFFC: "FeatureMap"},
 				accepted: []ClusterElement{{0x00, "Off"}, {0x01, "On"}, {0x02, "Toggle"}},
 			},
 		},
@@ -875,7 +877,7 @@ func memorySensor() memorySpec {
 		},
 		props: NodeProperties{
 			SupportsThread: true, BatteryPowered: true, IntermittentlyConnected: true, LongIdleTimeOperating: true,
-			ThreadSleepyEndDevice: true, IdleModeDuration: time.Hour, SpecificationVersion: 0x01040000, DeviceTypes: []uint32{0x0016, 0x0015},
+			ThreadSleepyEndDevice: true, IdleModeDuration: time.Hour, SpecificationVersion: 0x01040000, DeviceTypes: []datatype.DeviceTypeID{0x0016, 0x0015},
 		},
 		endpoints: []NodeEndpoint{
 			{Number: 0, DeviceTypes: []NodeDeviceType{{ID: 0x0016, Name: "RootNode", Revision: 4}}, Clusters: []NodeCluster{
@@ -902,9 +904,9 @@ func memoryPlug() memorySpec {
 		record: NodeRecord{
 			FabricIndexOnPeer: 1, Addresses: []string{"[fd00::12]:5540"}, Hostname: "plug-1.local.",
 			DiscoveredAt: memoryTime, CommissionedAt: memoryTime, Discriminator: ptr(uint16(memoryLongDisc)),
-			VendorID: ptr(uint16(0xFFF1)), ProductID: ptr(uint16(0x8002)), DeviceType: ptr(uint32(0x010A)), DeviceName: "Plug",
+			VendorID: ptr(datatype.VendorID(0xFFF1)), ProductID: ptr(uint16(0x8002)), DeviceType: ptr(datatype.DeviceTypeID(0x010A)), DeviceName: "Plug",
 		},
-		props: NodeProperties{SupportsEthernet: true, MainsPowered: true, DeviceTypes: []uint32{0x0016, 0x010A}},
+		props: NodeProperties{SupportsEthernet: true, MainsPowered: true, DeviceTypes: []datatype.DeviceTypeID{0x0016, 0x010A}},
 		endpoints: []NodeEndpoint{
 			{Number: 0, DeviceTypes: []NodeDeviceType{{ID: 0x0016, Name: "RootNode", Revision: 4}}},
 			{Number: 1, DeviceTypes: []NodeDeviceType{{ID: 0x010A, Name: "OnOffPlugInUnit", Revision: 4}}, Clusters: []NodeCluster{{ID: 0x0006, Name: "OnOff", Revision: 6}}},
@@ -914,7 +916,7 @@ func memoryPlug() memorySpec {
 	}
 }
 
-func (n *memoryNode) ID() uint64 { return n.id }
+func (n *memoryNode) ID() datatype.NodeID { return n.id }
 
 func (n *memoryNode) Record() NodeRecord {
 	n.mu.Lock()
@@ -989,7 +991,7 @@ func cloneEndpoint(e NodeEndpoint) NodeEndpoint {
 }
 
 // endpoint is the spec's endpoint number ep; the caller holds mu.
-func (n *memoryNode) endpoint(ep uint16) (NodeEndpoint, error) {
+func (n *memoryNode) endpoint(ep datatype.EndpointNumber) (NodeEndpoint, error) {
 	for _, e := range n.spec.endpoints {
 		if e.Number == ep {
 			return e, nil
@@ -998,7 +1000,7 @@ func (n *memoryNode) endpoint(ep uint16) (NodeEndpoint, error) {
 	return NodeEndpoint{}, fmt.Errorf("%w: %d", ErrEndpointNotFound, ep)
 }
 
-func (n *memoryNode) EndpointDetail(ep uint16) (EndpointDetail, error) {
+func (n *memoryNode) EndpointDetail(ep datatype.EndpointNumber) (EndpointDetail, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	e, err := n.endpoint(ep)
@@ -1007,7 +1009,7 @@ func (n *memoryNode) EndpointDetail(ep uint16) (EndpointDetail, error) {
 	}
 	d := EndpointDetail{
 		Number: e.Number, Parent: e.Parent, Name: e.Name, Reachable: e.Reachable == nil || *e.Reachable,
-		DeviceTypes: slices.Clone(e.DeviceTypes), Tags: slices.Clone(n.spec.tags[ep]), Labels: []EndpointLabel{}, Parts: []uint16{},
+		DeviceTypes: slices.Clone(e.DeviceTypes), Tags: slices.Clone(n.spec.tags[ep]), Labels: []EndpointLabel{}, Parts: []datatype.EndpointNumber{},
 	}
 	if d.Name == "" && len(e.DeviceTypes) > 0 {
 		d.Name = e.DeviceTypes[0].Name
@@ -1030,7 +1032,7 @@ func (n *memoryNode) EndpointDetail(ep uint16) (EndpointDetail, error) {
 	return d, nil
 }
 
-func (n *memoryNode) ClusterDetail(ep uint16, cluster uint32) (ClusterDetail, error) {
+func (n *memoryNode) ClusterDetail(ep datatype.EndpointNumber, cluster datatype.ClusterID) (ClusterDetail, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	e, err := n.endpoint(ep)
@@ -1047,7 +1049,7 @@ func (n *memoryNode) ClusterDetail(ep uint16, cluster uint32) (ClusterDetail, er
 
 // Events are the node's events numbered since or later, oldest first; with
 // limit > 0 the newest limit of them.
-func (n *memoryNode) Events(since uint64, limit int) []EventRecord {
+func (n *memoryNode) Events(since datatype.EventNumber, limit int) []EventRecord {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	out := []EventRecord{}
@@ -1064,7 +1066,7 @@ func (n *memoryNode) Events(since uint64, limit int) []EventRecord {
 
 // cluster is one cluster's detail, with its values when values is set;
 // the caller holds mu.
-func (n *memoryNode) cluster(ep uint16, c NodeCluster, values bool) ClusterDetail {
+func (n *memoryNode) cluster(ep datatype.EndpointNumber, c NodeCluster, values bool) ClusterDetail {
 	inv := n.spec.inventory[memoryClusterKey{ep, c.ID}]
 	d := ClusterDetail{
 		ID: c.ID, Name: c.Name, Revision: c.Revision, FeatureMap: inv.featureMap, Features: slices.Clone(inv.features),
@@ -1194,7 +1196,7 @@ func (n *memoryNode) Invoke(_ context.Context, p CommandPath, payload json.RawMe
 	switch {
 	case p.Endpoint == 0 && p.Cluster == clusterOperationalCredentials && p.Command == commandRemoveFabric:
 		var req struct {
-			FabricIndex uint8 `json:"fabricIndex"`
+			FabricIndex datatype.FabricIndex `json:"fabricIndex"`
 		}
 		if err := json.Unmarshal(payload, &req); err != nil {
 			return InvokeResult{}, fmt.Errorf("%w: RemoveFabric: %w", ErrInvalidArgument, err)
@@ -1206,7 +1208,7 @@ func (n *memoryNode) Invoke(_ context.Context, p CommandPath, payload json.RawMe
 		kept := fabrics[:0]
 		status := 0x0B // NOCResponse InvalidFabricIndex
 		for _, f := range fabrics {
-			if idx, _ := f["fabricIndex"].(float64); uint8(idx) == req.FabricIndex {
+			if idx, _ := f["fabricIndex"].(float64); datatype.FabricIndex(idx) == req.FabricIndex {
 				status = 0
 				continue
 			}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/controller/client"
+	"thingfabric.dev/go-fabric/datatype"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -22,7 +23,7 @@ import (
 // other administrators a conflict (409), a cancellation stays itself,
 // anything else is the node's failure (502) (UR-P3-test-30).
 func TestNodeError_MapsTheKinds(t *testing.T) {
-	multiAdmin := &client.ICDMultiAdminError{AdminVendorIDs: []uint16{0xFFF1, 0xFFF2}}
+	multiAdmin := &client.ICDMultiAdminError{AdminVendorIDs: []datatype.VendorID{0xFFF1, 0xFFF2}}
 	for _, c := range []struct {
 		name string
 		in   error

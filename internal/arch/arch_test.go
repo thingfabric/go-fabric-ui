@@ -40,6 +40,9 @@ var facade = map[string]bool{
 	// schema.DeviceTypeName is the one device type name go-fabric keeps; the
 	// package holds generated data and no node machinery.
 	goFabric + "/schema": true,
+	// datatype holds the typed Matter identifiers every facade signature
+	// names (go-fabric v0.36.0); it imports nothing.
+	goFabric + "/datatype": true,
 }
 
 // adapterDir is the controller adapter; adapter is what it may import

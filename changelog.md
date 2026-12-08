@@ -5,6 +5,54 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [Unreleased]
+
+No route, field or status change; contract stays 0.19.0 and the JSON is
+byte-identical. go-fabric is lifted to v0.36.0, over v0.35.0.
+
+### Changed
+
+- **Breaking (Go):** every Matter identifier of the Go API is its
+  go-fabric `datatype` type (go-fabric v0.36.0, "Typed identifiers"):
+  endpoint (`EndpointNumber`), cluster, attribute, command and event id
+  (`ClusterID`, `AttributeID`, `CommandID`, `EventID`), fabric index and
+  fabric id, node id, vendor id, device type id (now 32 bits), group id,
+  event number, data version and session id. It holds for
+  `fabricui.NodeSource` and `NodeSwitch` (`RemoveFabric`, `ReadCluster`,
+  `ReadAttribute`), the controller port (`ControllerSource.Node`,
+  `Decommission`, `SetOnboardingCode`, `ClearOnboardingCode`;
+  `ControllerNode.ID`, `EndpointDetail`, `ClusterDetail`, `Events`;
+  `SoftwareUpdateSource.Consent`) and its value types (`ControllerFabric`,
+  `ControllerSession`, `ControllerPeer`, `NetworkNode`, `OnboardingEntry`,
+  `NodeRecord`, `NodeProperties`, `NodeBasic`, `NodeEndpoint`,
+  `NodeDeviceType`, `NodeCluster`, `EndpointDetail`, `SemanticTag.MfgCode`,
+  `ConformanceViolation`, `ClusterDetail`, `ClusterAttribute`,
+  `EventRecord`, `AttributePath`, `CommandPath`, `InvokeResult.Command`,
+  `WindowInfo`, `ACLEntry.FabricIndex`, `ACLTarget`, `BindingTarget`,
+  `Discovered`, `StoredImage`, `PendingUpdate`, `UpdateCheckFailure`,
+  `AvailableUpdate`, `ControllerEvent.Node`), the node family's event
+  payloads (`FabricEvent`, `AttributeChangedEvent`, `SessionEvent`) and
+  `NodeConfigView.VendorID`. `ACLEntry.Privilege` is a
+  `contract.Privilege` (go-fabric #723; the values are unchanged).
+  Product ids, discriminators, ACL subjects, the ACL auth mode (the
+  wire's numbering, which `contract.AuthMode` does not share), statuses
+  and `ClusterElement.ID` (a command, event or
+  cluster id) stay plain integers. An untyped constant still fits; a
+  variable converts once where it enters (`datatype.NodeID(id)`).
+- **Breaking (Go):** `fabricui.Verdict` is an alias of
+  `contract.EligibilityVerdict` (go-fabric removed `eligibility.Verdict`).
+- **Breaking (Go):** `gofabric.Hooks` registers itself on the
+  controller's registry in `ControllerOf` (go-fabric v0.36.0 removed
+  `client.Hooks` and `controller.Config.HooksFor`); `Hooks.For` and
+  `Hooks.Wrap` are removed. A host drops `cfg.HooksFor =
+  hooks.Wrap(cfg.HooksFor)`; its own observers register on
+  `ctrl.Registry()` beside the hooks. A host's `topology.Service` is built
+  with `topology.New(ctrl, topology.Config{…})` without `Changes`.
+- The update manager is go-fabric's `*controller.SoftwareUpdates`; the
+  update kinds go-fabric v0.36.0 added, `status` and `transfer_progress`,
+  are not in the contract's `update_kind` and stay off the controller
+  stream.
+
 ## [0.19.0] - 2026-12-07
 
 Contract 0.19.0, additive over 0.18.0. go-fabric stays v0.34.0.

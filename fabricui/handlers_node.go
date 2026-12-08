@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -100,16 +101,16 @@ type statusResponse struct {
 // nodeConfig is Status.config (contract 0.6.0): a [NodeConfigView] on
 // the wire.
 type nodeConfig struct {
-	Source        string `json:"source"`
-	SourceNote    string `json:"source_note,omitempty"`
-	Label         string `json:"label,omitempty"`
-	Listen        string `json:"listen"`
-	Discriminator uint16 `json:"discriminator"`
-	VendorID      uint16 `json:"vendor_id"`
-	VendorName    string `json:"vendor_name,omitempty"`
-	ProductID     uint16 `json:"product_id"`
-	ProductName   string `json:"product_name,omitempty"`
-	Store         string `json:"store,omitempty"`
+	Source        string            `json:"source"`
+	SourceNote    string            `json:"source_note,omitempty"`
+	Label         string            `json:"label,omitempty"`
+	Listen        string            `json:"listen"`
+	Discriminator uint16            `json:"discriminator"`
+	VendorID      datatype.VendorID `json:"vendor_id"`
+	VendorName    string            `json:"vendor_name,omitempty"`
+	ProductID     uint16            `json:"product_id"`
+	ProductName   string            `json:"product_name,omitempty"`
+	Store         string            `json:"store,omitempty"`
 }
 
 // surfaceSummary is the head of the node's surface.Report and the counts
@@ -286,16 +287,16 @@ func remainingSeconds(win node.WindowSnapshot, now time.Time) *int {
 // a JSON number carries 53 bits, so the 64-bit ids travel exactly as
 // 16-digit uppercase hex, and the numeric fields are informational only.
 type fabricResponse struct {
-	FabricIndex   uint8  `json:"fabric_index"`
-	FabricID      uint64 `json:"fabric_id"`
-	FabricIDHex   string `json:"fabric_id_hex"`
-	NodeID        uint64 `json:"node_id"`
-	NodeIDHex     string `json:"node_id_hex"`
-	VendorID      uint16 `json:"vendor_id"`
-	VendorName    string `json:"vendor_name"`
-	Label         string `json:"label,omitempty"`
-	CompressedID  string `json:"compressed_id"`
-	RootPublicKey string `json:"root_public_key"`
+	FabricIndex   datatype.FabricIndex `json:"fabric_index"`
+	FabricID      datatype.FabricID    `json:"fabric_id"`
+	FabricIDHex   string               `json:"fabric_id_hex"`
+	NodeID        datatype.NodeID      `json:"node_id"`
+	NodeIDHex     string               `json:"node_id_hex"`
+	VendorID      datatype.VendorID    `json:"vendor_id"`
+	VendorName    string               `json:"vendor_name"`
+	Label         string               `json:"label,omitempty"`
+	CompressedID  string               `json:"compressed_id"`
+	RootPublicKey string               `json:"root_public_key"`
 }
 
 type fabricList struct {
@@ -341,7 +342,8 @@ func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
 		nodeUnready(w, r)
 		return
 	}
-	idx, err := strconv.ParseUint(r.PathValue("index"), 10, 8)
+	v, err := strconv.ParseUint(r.PathValue("index"), 10, 8)
+	idx := datatype.FabricIndex(v)
 	if err != nil || idx == 0 || idx == 255 {
 		writeProblem(w, r, http.StatusBadRequest, codeBadRequest, "Invalid fabric index", "fabric_index must be 1..254")
 		return
@@ -351,11 +353,11 @@ func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, "Failed to list fabrics", err)
 		return
 	}
-	if !slices.ContainsFunc(infos, func(f node.FabricInfo) bool { return uint64(f.FabricIndex) == idx }) {
+	if !slices.ContainsFunc(infos, func(f node.FabricInfo) bool { return f.FabricIndex == idx }) {
 		writeProblem(w, r, http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", idx))
 		return
 	}
-	if err := h.node.removeFabric(r.Context(), uint8(idx)); err != nil {
+	if err := h.node.removeFabric(r.Context(), idx); err != nil {
 		if errors.Is(err, node.ErrFabricNotFound) {
 			// Removed meanwhile, by another admin or the controller itself
 			// (UR-P1-err-33).
@@ -431,7 +433,7 @@ func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 	// controllers (UR-P1-err-08).
 	ctx, cancel := detached(r.Context())
 	defer cancel()
-	removed := make([]uint8, 0, len(infos))
+	removed := make([]datatype.FabricIndex, 0, len(infos))
 	for _, f := range infos {
 		err := h.node.removeFabric(ctx, f.FabricIndex)
 		if errors.Is(err, node.ErrFabricNotFound) {
@@ -501,7 +503,7 @@ func (h *handler) eraseNode(w http.ResponseWriter, r *http.Request) {
 
 // hex64 is a 64-bit id as the 16-digit uppercase hex controllers and
 // chip-tool print.
-func hex64(v uint64) string { return fmt.Sprintf("%016X", v) }
+func hex64[T ~uint64](v T) string { return fmt.Sprintf("%016X", v) }
 
 // eventWindow is the since and limit of an event route (contract
 // EventSince, EventLimit): since absent is 0, limit absent is
@@ -511,12 +513,12 @@ const (
 	maxEventLimit     = 1000
 )
 
-func eventWindow(sinceQ, limitQ *int) (since uint64, limit int, err error) {
+func eventWindow(sinceQ, limitQ *int) (since datatype.EventNumber, limit int, err error) {
 	if sinceQ != nil {
 		if *sinceQ < 0 {
 			return 0, 0, badRequest("since: %d is not an event number", *sinceQ)
 		}
-		since = uint64(*sinceQ)
+		since = datatype.EventNumber(*sinceQ)
 	}
 	limit = defaultEventLimit
 	if limitQ != nil {
@@ -534,7 +536,7 @@ func eventRecords(in []EventRecord) api.EventRecordList {
 	for i := range in {
 		e := &in[i]
 		r := api.EventRecord{
-			Number: int64(e.Number), NumberStr: ptr(strconv.FormatUint(e.Number, 10)), Priority: api.EventRecordPriority(e.Priority), Endpoint: int(e.Endpoint), //nolint:gosec // an event number fits int64
+			Number: int64(e.Number), NumberStr: ptr(strconv.FormatUint(uint64(e.Number), 10)), Priority: api.EventRecordPriority(e.Priority), Endpoint: int(e.Endpoint), //nolint:gosec // an event number fits int64
 			ClusterHex: hexID(e.Cluster), EventHex: hexID(e.Event), Name: optString(e.Name),
 		}
 		if e.EpochMS != nil {
@@ -562,12 +564,12 @@ func queryInt(r *http.Request, name string) (*int, error) {
 }
 
 // pathEndpoint is the {ep} path value as an endpoint number.
-func pathEndpoint(r *http.Request) (uint16, error) {
+func pathEndpoint(r *http.Request) (datatype.EndpointNumber, error) {
 	v, err := strconv.ParseUint(r.PathValue("ep"), 10, 16)
 	if err != nil || v == endpointWildcard {
 		return 0, badRequest("ep: %q is not an endpoint number (0 to 65534)", r.PathValue("ep"))
 	}
-	return uint16(v), nil
+	return datatype.EndpointNumber(v), nil
 }
 
 // writeAPIError answers a node route's error: an apiProblem as it says,
@@ -619,7 +621,7 @@ func (h *handler) nodeEndpoint(w http.ResponseWriter, r *http.Request) {
 
 // surfaceKeyOf is the key endpoint ep has in the node's surface report;
 // ok false for an endpoint the report keys by no name of the topology.
-func surfaceKeyOf(topo node.BridgeTopology, ep uint16) (key string, ok bool) {
+func surfaceKeyOf(topo node.BridgeTopology, ep datatype.EndpointNumber) (key string, ok bool) {
 	switch ep {
 	case 0:
 		return "", true
@@ -709,7 +711,7 @@ func queryString(r *http.Request, name string) *string {
 
 // eventSince is since, or since_str when present (contract 0.10.0,
 // EventSinceStr): the event number in decimal, exact beyond 2^53.
-func eventSince(since uint64, sinceStr *string) (uint64, error) {
+func eventSince(since datatype.EventNumber, sinceStr *string) (datatype.EventNumber, error) {
 	if sinceStr == nil {
 		return since, nil
 	}
@@ -721,7 +723,7 @@ func eventSince(since uint64, sinceStr *string) (uint64, error) {
 	if err != nil {
 		return 0, badRequest("since_str: %q is not an event number", s)
 	}
-	return v, nil
+	return datatype.EventNumber(v), nil
 }
 
 // detachedTimeout bounds work that outlives its request (detached).

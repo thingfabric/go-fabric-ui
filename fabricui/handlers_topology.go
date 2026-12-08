@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
 )
@@ -48,19 +49,19 @@ type topologyDetail struct {
 // topologyNode is one node of GET /node/topology (the contract's
 // TopologyNode): the typed fields only for the kinds they belong to.
 type topologyNode struct {
-	ID            string           `json:"id"`
-	Kind          string           `json:"kind"`
-	Label         string           `json:"label"`
-	State         string           `json:"state"`
-	Ref           *topologyRef     `json:"ref,omitempty"`
-	Details       []topologyDetail `json:"details"`
-	Endpoint      *uint16          `json:"endpoint,omitempty"`
-	FabricIndex   *uint8           `json:"fabric_index,omitempty"`
-	SessionID     *uint16          `json:"session_id,omitempty"`
-	NodeIDHex     string           `json:"node_id_hex,omitempty"`
-	Reachable     *bool            `json:"reachable,omitempty"`
-	IsPASE        *bool            `json:"is_pase,omitempty"`
-	Subscriptions *int             `json:"subscriptions,omitempty"`
+	ID            string                   `json:"id"`
+	Kind          string                   `json:"kind"`
+	Label         string                   `json:"label"`
+	State         string                   `json:"state"`
+	Ref           *topologyRef             `json:"ref,omitempty"`
+	Details       []topologyDetail         `json:"details"`
+	Endpoint      *datatype.EndpointNumber `json:"endpoint,omitempty"`
+	FabricIndex   *datatype.FabricIndex    `json:"fabric_index,omitempty"`
+	SessionID     *datatype.SessionID      `json:"session_id,omitempty"`
+	NodeIDHex     string                   `json:"node_id_hex,omitempty"`
+	Reachable     *bool                    `json:"reachable,omitempty"`
+	IsPASE        *bool                    `json:"is_pase,omitempty"`
+	Subscriptions *int                     `json:"subscriptions,omitempty"`
 }
 
 // topologyEdge is one edge of the graph (the contract's TopologyEdge).
@@ -161,7 +162,7 @@ func buildNodeGraph(topo node.BridgeTopology, fabrics []node.FabricInfo, diag no
 	}
 	walk(aggID, topo.Devices, topoKindDevice)
 
-	listed := make(map[uint8]bool, len(fabrics))
+	listed := make(map[datatype.FabricIndex]bool, len(fabrics))
 	for i := range fabrics {
 		f := &fabrics[i]
 		listed[f.FabricIndex] = true
@@ -210,9 +211,9 @@ func countDevices(devs []node.BridgedDevice) int {
 	return n
 }
 
-func endpointNodeID(ep uint16) string { return "ep:" + strconv.Itoa(int(ep)) }
-func fabricNodeID(idx uint8) string   { return "fabric:" + strconv.Itoa(int(idx)) }
-func sessionNodeID(id uint16) string  { return "session:" + strconv.Itoa(int(id)) }
+func endpointNodeID(ep datatype.EndpointNumber) string { return "ep:" + strconv.Itoa(int(ep)) }
+func fabricNodeID(idx datatype.FabricIndex) string     { return "fabric:" + strconv.Itoa(int(idx)) }
+func sessionNodeID(id datatype.SessionID) string       { return "session:" + strconv.Itoa(int(id)) }
 
 // deviceNode is a bridged device or a part: named by the host (its
 // NodeLabel), reachable as a controller reads it, with its device type and

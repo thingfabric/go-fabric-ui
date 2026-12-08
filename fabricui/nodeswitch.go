@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/clock"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
 )
@@ -107,7 +108,7 @@ func (s *NodeSwitch) FabricInfos(ctx context.Context) ([]node.FabricInfo, error)
 }
 
 // RemoveFabric implements [NodeSource] on the current target.
-func (s *NodeSwitch) RemoveFabric(ctx context.Context, fabricIndex uint8) error {
+func (s *NodeSwitch) RemoveFabric(ctx context.Context, fabricIndex datatype.FabricIndex) error {
 	return s.Current().RemoveFabric(ctx, fabricIndex)
 }
 
@@ -165,12 +166,12 @@ func (s *NodeSwitch) DiagnosticEvents() []node.DiagnosticEvent { return s.Curren
 func (s *NodeSwitch) Surface() surface.Report { return s.Current().Surface() }
 
 // ReadCluster implements [NodeSource] on the current target.
-func (s *NodeSwitch) ReadCluster(ctx context.Context, endpoint uint16, cluster uint32) ([]node.AttributeValue, error) {
+func (s *NodeSwitch) ReadCluster(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID) ([]node.AttributeValue, error) {
 	return s.Current().ReadCluster(ctx, endpoint, cluster)
 }
 
 // ReadAttribute implements [NodeSource] on the current target.
-func (s *NodeSwitch) ReadAttribute(ctx context.Context, endpoint uint16, cluster, attribute uint32) (node.AttributeValue, error) {
+func (s *NodeSwitch) ReadAttribute(ctx context.Context, endpoint datatype.EndpointNumber, cluster datatype.ClusterID, attribute datatype.AttributeID) (node.AttributeValue, error) {
 	return s.Current().ReadAttribute(ctx, endpoint, cluster, attribute)
 }
 

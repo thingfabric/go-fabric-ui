@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 )
 
 // memoryProvider is the in-memory [ExposureProvider] docs/provider.md
@@ -44,7 +45,7 @@ func newMemoryProvider() *memoryProvider {
 			{
 				Key: "lamp-1", Name: "Kitchen lamp", Group: "Kitchen",
 				Fields:  map[string]string{"room": "Kitchen", "kind": "light", "labels": "Evening, Ceiling"},
-				Verdict: Verdict{State: contract.EligibilityMappable, DeviceType: 0x0100, Clusters: []uint32{0x0006, 0x0008}},
+				Verdict: Verdict{State: contract.EligibilityMappable, DeviceType: 0x0100, Clusters: []datatype.ClusterID{0x0006, 0x0008}},
 				Enabled: false, Source: "rule",
 			},
 			{
@@ -54,7 +55,7 @@ func newMemoryProvider() *memoryProvider {
 				Fields: map[string]string{"room": "Hall", "kind": "sensor", "labels": "Evening, Living, dining"},
 				Lists:  map[string][]string{"labels": {"Evening", "Living, dining"}},
 				Verdict: Verdict{
-					State: contract.EligibilityPartial, DeviceType: 0x0302, Clusters: []uint32{0x0402},
+					State: contract.EligibilityPartial, DeviceType: 0x0302, Clusters: []datatype.ClusterID{0x0402},
 					Reason: "the battery level is not mapped",
 				},
 				Enabled: true, Source: "override",

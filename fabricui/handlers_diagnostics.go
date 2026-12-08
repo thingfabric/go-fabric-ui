@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
 
@@ -20,18 +21,18 @@ import (
 // b40b289a): the node ids exactly as hex strings (the numeric twins are
 // informational), the idle ages in seconds.
 type sessionResponse struct {
-	SessionID        uint16 `json:"session_id"`
-	FabricIndex      uint8  `json:"fabric_index"`
-	PeerNodeID       uint64 `json:"peer_node_id"`
-	PeerNodeIDHex    string `json:"peer_node_id_hex"`
-	LocalNodeID      uint64 `json:"local_node_id"`
-	LocalNodeIDHex   string `json:"local_node_id_hex"`
-	IsPASE           bool   `json:"is_pase"`
-	Subscriptions    int    `json:"subscriptions"`
-	LastActivity     string `json:"last_activity"`
-	LastPeerActivity string `json:"last_peer_activity"`
-	IdleSeconds      int64  `json:"idle_seconds"`
-	PeerIdleSeconds  int64  `json:"peer_idle_seconds"`
+	SessionID        datatype.SessionID   `json:"session_id"`
+	FabricIndex      datatype.FabricIndex `json:"fabric_index"`
+	PeerNodeID       datatype.NodeID      `json:"peer_node_id"`
+	PeerNodeIDHex    string               `json:"peer_node_id_hex"`
+	LocalNodeID      datatype.NodeID      `json:"local_node_id"`
+	LocalNodeIDHex   string               `json:"local_node_id_hex"`
+	IsPASE           bool                 `json:"is_pase"`
+	Subscriptions    int                  `json:"subscriptions"`
+	LastActivity     string               `json:"last_activity"`
+	LastPeerActivity string               `json:"last_peer_activity"`
+	IdleSeconds      int64                `json:"idle_seconds"`
+	PeerIdleSeconds  int64                `json:"peer_idle_seconds"`
 }
 
 // sessionOf is one session as GET /node/sessions and the stream's session
@@ -183,9 +184,9 @@ func (h *handler) reannounce(w http.ResponseWriter, r *http.Request) {
 // from go-fabric's generated schema (node.ClusterInfo); name and revision
 // are absent for a cluster the schema does not know.
 type clusterResponse struct {
-	ID       uint32 `json:"id"`
-	Name     string `json:"name,omitempty"`
-	Revision uint16 `json:"revision,omitempty"`
+	ID       datatype.ClusterID `json:"id"`
+	Name     string             `json:"name,omitempty"`
+	Revision uint16             `json:"revision,omitempty"`
 }
 
 // endpointResponse is one bridged endpoint of GET /node/endpoints. Mirrors
@@ -193,10 +194,10 @@ type clusterResponse struct {
 // the host's name for the endpoint is name, and its identity travels as
 // the opaque source map ({"key": the stable key}).
 type endpointResponse struct {
-	EndpointID       uint16 `json:"endpoint_id"`
-	ParentEndpointID uint16 `json:"parent_endpoint_id"`
-	DeviceType       uint16 `json:"device_type"`
-	DeviceTypeName   string `json:"device_type_name"`
+	EndpointID       datatype.EndpointNumber `json:"endpoint_id"`
+	ParentEndpointID datatype.EndpointNumber `json:"parent_endpoint_id"`
+	DeviceType       datatype.DeviceTypeID   `json:"device_type"`
+	DeviceTypeName   string                  `json:"device_type_name"`
 	// DeviceTypeRevision is the revision the endpoint's Descriptor serves
 	// for its device type; absent for a type the schema does not know.
 	DeviceTypeRevision uint16            `json:"device_type_revision,omitempty"`
@@ -214,11 +215,11 @@ type endpointList struct {
 // structuralEndpoint is one endpoint of the node's endpoint tree no
 // bridged device declares (the contract's StructuralEndpoint).
 type structuralEndpoint struct {
-	EndpointID       uint16                   `json:"endpoint_id"`
-	ParentEndpointID *uint16                  `json:"parent_endpoint_id,omitempty"`
-	Name             string                   `json:"name"`
-	DeviceTypes      []api.EndpointDeviceType `json:"device_types"`
-	Parts            []uint16                 `json:"parts"`
+	EndpointID       datatype.EndpointNumber   `json:"endpoint_id"`
+	ParentEndpointID *datatype.EndpointNumber  `json:"parent_endpoint_id,omitempty"`
+	Name             string                    `json:"name"`
+	DeviceTypes      []api.EndpointDeviceType  `json:"device_types"`
+	Parts            []datatype.EndpointNumber `json:"parts"`
 }
 
 // endpoints serves GET /node/endpoints: what a controller sees, without
@@ -266,8 +267,8 @@ func structuralEndpoints(infos []node.EndpointInfo, bridged []endpointResponse) 
 // that holds them; a top-level device's parent is the Aggregator.
 func flattenTopology(topo node.BridgeTopology) []endpointResponse {
 	out := []endpointResponse{}
-	var walk func(parent uint16, devs []node.BridgedDevice)
-	walk = func(parent uint16, devs []node.BridgedDevice) {
+	var walk func(parent datatype.EndpointNumber, devs []node.BridgedDevice)
+	walk = func(parent datatype.EndpointNumber, devs []node.BridgedDevice) {
 		for i := range devs {
 			d := &devs[i]
 			ep := endpointResponse{
@@ -307,19 +308,19 @@ func clustersOf(infos []node.ClusterInfo) []clusterResponse {
 // ecosystemResponse is one fabric classified by its controller's vendor
 // (loom matter.go:509-515).
 type ecosystemResponse struct {
-	Ecosystem   string `json:"ecosystem"`
-	VendorID    uint16 `json:"vendor_id"`
-	FabricIndex uint8  `json:"fabric_index"`
-	Label       string `json:"label,omitempty"`
+	Ecosystem   string               `json:"ecosystem"`
+	VendorID    datatype.VendorID    `json:"vendor_id"`
+	FabricIndex datatype.FabricIndex `json:"fabric_index"`
+	Label       string               `json:"label,omitempty"`
 }
 
 // compatFinding warns about one ecosystem and device type (loom
 // matter.go:517-523).
 type compatFinding struct {
-	Ecosystem  string `json:"ecosystem"`
-	Code       string `json:"code"`
-	Message    string `json:"message"`
-	DeviceType uint16 `json:"device_type,omitempty"`
+	Ecosystem  string                `json:"ecosystem"`
+	Code       string                `json:"code"`
+	Message    string                `json:"message"`
+	DeviceType datatype.DeviceTypeID `json:"device_type,omitempty"`
 }
 
 type compatibilityResponse struct {
@@ -338,7 +339,7 @@ func (h *handler) compatibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := compatibilityResponse{Ecosystems: []ecosystemResponse{}, Findings: []compatFinding{}}
-	var vendorIDs []uint16
+	var vendorIDs []datatype.VendorID
 	if infos, err := h.node.fabrics(r.Context()); err == nil {
 		for _, f := range infos {
 			vendorIDs = append(vendorIDs, f.VendorID)
@@ -355,7 +356,7 @@ func (h *handler) compatibility(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, "Failed to list fabrics", err)
 		return
 	}
-	deviceTypes := map[uint16]int{}
+	deviceTypes := map[datatype.DeviceTypeID]int{}
 	for _, ep := range flattenTopology(h.node.topology()) {
 		deviceTypes[ep.DeviceType]++
 		out.EndpointCount++

@@ -24,6 +24,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"thingfabric.dev/go-fabric/contract"
+	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
@@ -37,14 +39,14 @@ import (
 // not import (internal/arch); the end-to-end test reads and writes them on
 // a go-fabric device.
 const (
-	clusterAccessControl          uint32 = 0x001F
-	attributeACL                  uint32 = 0x0000
-	clusterBinding                uint32 = 0x001E
-	attributeBinding              uint32 = 0x0000
-	clusterOperationalCredentials uint32 = 0x003E
-	attributeFabrics              uint32 = 0x0001
-	attributeCurrentFabricIndex   uint32 = 0x0005
-	commandRemoveFabric           uint32 = 0x000A
+	clusterAccessControl          datatype.ClusterID   = 0x001F
+	attributeACL                  datatype.AttributeID = 0x0000
+	clusterBinding                datatype.ClusterID   = 0x001E
+	attributeBinding              datatype.AttributeID = 0x0000
+	clusterOperationalCredentials datatype.ClusterID   = 0x003E
+	attributeFabrics              datatype.AttributeID = 0x0001
+	attributeCurrentFabricIndex   datatype.AttributeID = 0x0005
+	commandRemoveFabric           datatype.CommandID   = 0x000A
 )
 
 // maxLongDiscriminator is the largest 12-bit long discriminator.
@@ -276,12 +278,9 @@ func notRead(err error) error {
 
 // --- identifiers ---
 
-// hex16 is a 64-bit id as the contract carries it.
-func hex16(v uint64) string { return fmt.Sprintf("%016X", v) }
-
 // hexID is a cluster, attribute, command or device type id as the
 // contract carries it.
-func hexID(v uint32) string { return fmt.Sprintf("0x%04X", v) }
+func hexID[T ~uint32](v T) string { return fmt.Sprintf("0x%04X", v) }
 
 func parseHex(s string, bits int) (uint64, error) {
 	t := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(s), "0x"), "0X")
@@ -295,15 +294,19 @@ func parseHex(s string, bits int) (uint64, error) {
 	return v, nil
 }
 
-func parseHex32(field, s string) (uint32, error) {
+// parseHex32 is a cluster, attribute, command or device type id in hex,
+// as the type T the caller names.
+func parseHex32[T ~uint32](field, s string) (T, error) {
 	v, err := parseHex(s, 32)
 	if err != nil {
 		return 0, badRequest("%s: %v", field, err)
 	}
-	return uint32(v), nil //nolint:gosec // parsed with bitSize 32
+	return T(v), nil //nolint:gosec // parsed with bitSize 32
 }
 
-func parseNodeID(field, s string) (uint64, error) {
+// parseHex64 is a 64-bit id in hex: a node id, or an ACL subject, which is
+// no Matter identifier type.
+func parseHex64(field, s string) (uint64, error) {
 	v, err := parseHex(s, 64)
 	if err != nil {
 		return 0, badRequest("%s: %v", field, err)
@@ -311,11 +314,16 @@ func parseNodeID(field, s string) (uint64, error) {
 	return v, nil
 }
 
-func endpointOf(field string, v int) (uint16, error) {
+func parseNodeID(field, s string) (datatype.NodeID, error) {
+	v, err := parseHex64(field, s)
+	return datatype.NodeID(v), err
+}
+
+func endpointOf(field string, v int) (datatype.EndpointNumber, error) {
 	if v < 0 || v > 0xFFFF || (field == "ep" && v == endpointWildcard) {
 		return 0, badRequest("%s: %d is not an endpoint number", field, v)
 	}
-	return uint16(v), nil
+	return datatype.EndpointNumber(v), nil
 }
 
 // timedOf is a request's timed_ms.
@@ -336,7 +344,7 @@ func (s *controllerServer) node(id string) (ControllerNode, error) {
 	}
 	n, ok := s.src.Node(nid)
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex16(nid))
+		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex64(nid))
 	}
 	return n, nil
 }
@@ -411,10 +419,10 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 	f := s.src.Fabric()
 	st := api.GetControllerStatus200JSONResponse{
 		Enabled:               true,
-		FabricIDHex:           hex16(f.FabricID),
-		CompressedFabricIDHex: hex16(f.CompressedFabricID),
+		FabricIDHex:           hex64(f.FabricID),
+		CompressedFabricIDHex: hex64(f.CompressedFabricID),
 		FabricIndex:           int(f.FabricIndex),
-		NodeIDHex:             hex16(f.NodeID),
+		NodeIDHex:             hex64(f.NodeID),
 		VendorID:              int(f.VendorID),
 		VendorName:            eligibility.VendorName(f.VendorID),
 		Label:                 f.Label,
@@ -452,9 +460,9 @@ func (s *controllerServer) ListControllerNodes(context.Context, api.ListControll
 	out := api.ListControllerNodes200JSONResponse{Nodes: []api.ControllerNodeSummary{}}
 	// has_onboarding_code (0.13.0): existence only, from the inventory,
 	// and only while it is served.
-	var codes map[uint64]bool
+	var codes map[datatype.NodeID]bool
 	if s.onboardingServed() {
-		codes = map[uint64]bool{}
+		codes = map[datatype.NodeID]bool{}
 		inv := s.src.OnboardingInventory()
 		for i := range inv {
 			codes[inv[i].NodeID] = inv[i].HasCode
@@ -479,7 +487,7 @@ func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
 	}
 	return api.ControllerNodeSummary{
 		AutoSubscribe:      auto,
-		NodeIDHex:          hex16(n.ID()),
+		NodeIDHex:          hex64(n.ID()),
 		VendorID:           nonZero(b.VendorID),
 		VendorName:         optString(b.VendorName),
 		ProductID:          nonZero(b.ProductID),
@@ -667,7 +675,7 @@ func (s *controllerServer) GetNodeCluster(_ context.Context, req api.GetNodeClus
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := parseHex32("cluster_hex", req.ClusterHex)
+	cluster, err := parseHex32[datatype.ClusterID]("cluster_hex", req.ClusterHex)
 	if err != nil {
 		return nil, err
 	}
@@ -843,11 +851,11 @@ func attributePathOf(field string, endpoint int, cluster, attribute string) (Att
 	if err != nil {
 		return AttributePath{}, err
 	}
-	c, err := parseHex32(field+".cluster_hex", cluster)
+	c, err := parseHex32[datatype.ClusterID](field+".cluster_hex", cluster)
 	if err != nil {
 		return AttributePath{}, err
 	}
-	a, err := parseHex32(field+".attribute_hex", attribute)
+	a, err := parseHex32[datatype.AttributeID](field+".attribute_hex", attribute)
 	if err != nil {
 		return AttributePath{}, err
 	}
@@ -936,11 +944,11 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 	if err != nil {
 		return nil, err
 	}
-	c, err := parseHex32("cluster_hex", b.ClusterHex)
+	c, err := parseHex32[datatype.ClusterID]("cluster_hex", b.ClusterHex)
 	if err != nil {
 		return nil, err
 	}
-	cmd, err := parseHex32("command_hex", b.CommandHex)
+	cmd, err := parseHex32[datatype.CommandID]("command_hex", b.CommandHex)
 	if err != nil {
 		return nil, err
 	}
@@ -1003,9 +1011,10 @@ func isNull(raw json.RawMessage) bool {
 // --- ACL ---
 
 var (
-	privilegeNames = map[uint8]api.ACLEntryPrivilege{
-		1: api.ACLEntryPrivilegeView, 2: api.ACLEntryPrivilegeProxyView, 3: api.ACLEntryPrivilegeOperate,
-		4: api.ACLEntryPrivilegeManage, 5: api.ACLEntryPrivilegeAdminister,
+	privilegeNames = map[contract.Privilege]api.ACLEntryPrivilege{
+		contract.PrivilegeView: api.ACLEntryPrivilegeView, contract.PrivilegeProxyView: api.ACLEntryPrivilegeProxyView,
+		contract.PrivilegeOperate: api.ACLEntryPrivilegeOperate, contract.PrivilegeManage: api.ACLEntryPrivilegeManage,
+		contract.PrivilegeAdminister: api.ACLEntryPrivilegeAdminister,
 	}
 	authModeNames = map[uint8]api.ACLEntryAuthMode{1: api.ACLEntryAuthModePase, authModeCASE: api.ACLEntryAuthModeCase, 3: api.ACLEntryAuthModeGroup}
 )
@@ -1026,15 +1035,15 @@ func keyOf[K, V comparable](m map[K]V, v V) (K, bool) {
 // aclJSON is an AccessControlEntryStruct as the read renders it, by field
 // name.
 type aclJSON struct {
-	Privilege uint8    `json:"privilege"`
-	AuthMode  uint8    `json:"authMode"`
-	Subjects  []uint64 `json:"subjects"`
+	Privilege contract.Privilege `json:"privilege"`
+	AuthMode  uint8              `json:"authMode"`
+	Subjects  []uint64           `json:"subjects"`
 	Targets   []struct {
-		Cluster    *uint32 `json:"cluster"`
-		Endpoint   *uint16 `json:"endpoint"`
-		DeviceType *uint32 `json:"deviceType"`
+		Cluster    *datatype.ClusterID      `json:"cluster"`
+		Endpoint   *datatype.EndpointNumber `json:"endpoint"`
+		DeviceType *datatype.DeviceTypeID   `json:"deviceType"`
 	} `json:"targets"`
-	FabricIndex uint8 `json:"fabricIndex"`
+	FabricIndex datatype.FabricIndex `json:"fabricIndex"`
 }
 
 func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLRequestObject) (api.GetNodeACLResponseObject, error) {
@@ -1065,7 +1074,7 @@ func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLReq
 			SubjectsHex: []string{}, Targets: []api.ACLTarget{}, FabricIndex: nonZero(e.FabricIndex),
 		}
 		for _, sub := range e.Subjects {
-			a.SubjectsHex = append(a.SubjectsHex, hex16(sub))
+			a.SubjectsHex = append(a.SubjectsHex, hex64(sub))
 		}
 		for _, t := range e.Targets {
 			var at api.ACLTarget
@@ -1111,11 +1120,11 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		}
 		entry := ACLEntry{Privilege: priv, AuthMode: mode}
 		for j, sh := range e.SubjectsHex {
-			sub, err := parseNodeID(fmt.Sprintf("entries[%d].subjects_hex[%d]", i, j), sh)
+			sub, err := parseHex64(fmt.Sprintf("entries[%d].subjects_hex[%d]", i, j), sh)
 			if err != nil {
 				return nil, err
 			}
-			if mode != authModeCASE || sub != n.ID() {
+			if mode != authModeCASE || sub != uint64(n.ID()) {
 				entry.Subjects = append(entry.Subjects, sub)
 			}
 		}
@@ -1125,7 +1134,7 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		for j, t := range e.Targets {
 			var at ACLTarget
 			if t.ClusterHex != nil {
-				c, err := parseHex32(fmt.Sprintf("entries[%d].targets[%d].cluster_hex", i, j), *t.ClusterHex)
+				c, err := parseHex32[datatype.ClusterID](fmt.Sprintf("entries[%d].targets[%d].cluster_hex", i, j), *t.ClusterHex)
 				if err != nil {
 					return nil, err
 				}
@@ -1139,7 +1148,7 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 				at.Endpoint = &ep
 			}
 			if t.DeviceTypeHex != nil {
-				d, err := parseHex32(fmt.Sprintf("entries[%d].targets[%d].device_type_hex", i, j), *t.DeviceTypeHex)
+				d, err := parseHex32[datatype.DeviceTypeID](fmt.Sprintf("entries[%d].targets[%d].device_type_hex", i, j), *t.DeviceTypeHex)
 				if err != nil {
 					return nil, err
 				}
@@ -1160,11 +1169,11 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 
 // bindingJSON is a Binding TargetStruct as the read renders it.
 type bindingJSON struct {
-	Node        *uint64 `json:"node"`
-	Group       *uint16 `json:"group"`
-	Endpoint    *uint16 `json:"endpoint"`
-	Cluster     *uint32 `json:"cluster"`
-	FabricIndex uint8   `json:"fabricIndex"`
+	Node        *datatype.NodeID         `json:"node"`
+	Group       *datatype.GroupID        `json:"group"`
+	Endpoint    *datatype.EndpointNumber `json:"endpoint"`
+	Cluster     *datatype.ClusterID      `json:"cluster"`
+	FabricIndex datatype.FabricIndex     `json:"fabricIndex"`
 }
 
 func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeBindingsRequestObject) (api.GetNodeBindingsResponseObject, error) {
@@ -1213,7 +1222,7 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 		for _, t := range targets {
 			var b api.BindingTarget
 			if t.Node != nil {
-				b.NodeIDHex = ptr(hex16(*t.Node))
+				b.NodeIDHex = ptr(hex64(*t.Node))
 			}
 			b.Group = optUint(t.Group)
 			b.Endpoint = optUint(t.Endpoint)
@@ -1254,7 +1263,7 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 			if *b.Group < 1 || *b.Group > 0xFFFF {
 				return nil, badRequest("bindings[%d].group: %d is not a group id", i, *b.Group)
 			}
-			g := uint16(*b.Group)
+			g := datatype.GroupID(*b.Group)
 			t.Group = &g
 		}
 		if b.Endpoint != nil {
@@ -1265,7 +1274,7 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 			t.Endpoint = &e
 		}
 		if b.ClusterHex != nil {
-			c, err := parseHex32(fmt.Sprintf("bindings[%d].cluster_hex", i), *b.ClusterHex)
+			c, err := parseHex32[datatype.ClusterID](fmt.Sprintf("bindings[%d].cluster_hex", i), *b.ClusterHex)
 			if err != nil {
 				return nil, err
 			}
@@ -1349,19 +1358,19 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 
 // fabricJSON is a FabricDescriptorStruct as the read renders it.
 type fabricJSON struct {
-	VendorID    uint16 `json:"vendorId"`
-	FabricID    uint64 `json:"fabricId"`
-	NodeID      uint64 `json:"nodeId"`
-	Label       string `json:"label"`
-	FabricIndex uint8  `json:"fabricIndex"`
+	VendorID    datatype.VendorID    `json:"vendorId"`
+	FabricID    datatype.FabricID    `json:"fabricId"`
+	NodeID      datatype.NodeID      `json:"nodeId"`
+	Label       string               `json:"label"`
+	FabricIndex datatype.FabricIndex `json:"fabricIndex"`
 }
 
-func (s *controllerServer) ownIndex(ctx context.Context, n ControllerNode) (uint8, error) {
+func (s *controllerServer) ownIndex(ctx context.Context, n ControllerNode) (datatype.FabricIndex, error) {
 	raw, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeCurrentFabricIndex}, true)
 	if err != nil {
 		return 0, err
 	}
-	var idx uint8
+	var idx datatype.FabricIndex
 	if err := json.Unmarshal(raw, &idx); err != nil {
 		return 0, fmt.Errorf("%w: CurrentFabricIndex: %w", ErrNodeFailed, err)
 	}
@@ -1392,7 +1401,7 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 	out := api.ListNodeFabrics200JSONResponse{Fabrics: []api.NodeFabric{}}
 	for _, f := range fabrics {
 		out.Fabrics = append(out.Fabrics, api.NodeFabric{
-			FabricIndex: int(f.FabricIndex), FabricIDHex: hex16(f.FabricID), NodeIDHex: hex16(f.NodeID),
+			FabricIndex: int(f.FabricIndex), FabricIDHex: hex64(f.FabricID), NodeIDHex: hex64(f.NodeID),
 			VendorID: int(f.VendorID), VendorName: eligibility.VendorName(f.VendorID), Label: f.Label,
 			Own: f.FabricIndex == own,
 		})
@@ -1567,7 +1576,7 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 		progress(controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))})
 		return nil, err
 	}
-	progress(controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex16(n.ID()))})
+	progress(controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID()))})
 	return api.CommissionNode200JSONResponse(nodeDetail(n)), nil
 }
 
@@ -1755,7 +1764,7 @@ func (s *controllerServer) ListUpdates(context.Context, api.ListUpdatesRequestOb
 	}
 	for _, p := range u.Queue() {
 		e := api.PendingUpdate{
-			NodeIDHex: hex16(p.NodeID), VendorID: int(p.VendorID), ProductID: int(p.ProductID),
+			NodeIDHex: hex64(p.NodeID), VendorID: int(p.VendorID), ProductID: int(p.ProductID),
 			TargetSoftwareVersion: int64(p.TargetSoftwareVersion), Status: api.PendingUpdateStatus(p.Status),
 			ProgressStatus: optString(p.ProgressStatus), ProgressAt: optTime(p.ProgressAt),
 		}
@@ -1795,10 +1804,10 @@ func (s *controllerServer) ConsentUpdate(ctx context.Context, req api.ConsentUpd
 		return nil, badRequest("vendor_id, product_id or target_software_version out of range")
 	}
 	if _, ok := s.src.Node(id); !ok {
-		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex16(id))
+		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex64(id))
 	}
 	// The update event is the source's (ControllerEvent.UpdateKind).
-	if err := u.Consent(ctx, id, uint16(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)); err != nil { //nolint:gosec // bounded above
+	if err := u.Consent(ctx, id, datatype.VendorID(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)); err != nil { //nolint:gosec // bounded above
 		return nil, declared(err, kinds400, kinds404)
 	}
 	return api.ConsentUpdate204Response{}, nil
@@ -1822,13 +1831,13 @@ func (s *controllerServer) CheckUpdates(ctx context.Context, _ api.CheckUpdatesR
 	if len(failures) > 0 {
 		errs := make([]api.UpdateCheckError, 0, len(failures))
 		for _, f := range failures {
-			errs = append(errs, api.UpdateCheckError{NodeIDHex: hex16(f.NodeID), Error: f.Err.Error()})
+			errs = append(errs, api.UpdateCheckError{NodeIDHex: hex64(f.NodeID), Error: f.Err.Error()})
 		}
 		out.Errors = &errs
 	}
 	for _, a := range list {
 		out.Updates = append(out.Updates, api.AvailableUpdate{
-			NodeIDHex: hex16(a.NodeID), VendorID: int(a.VendorID), ProductID: int(a.ProductID),
+			NodeIDHex: hex64(a.NodeID), VendorID: int(a.VendorID), ProductID: int(a.ProductID),
 			SoftwareVersion: int64(a.SoftwareVersion), SoftwareVersionString: a.SoftwareVersionString,
 		})
 	}
@@ -1918,8 +1927,8 @@ func networkGraph(topo NetworkTopology) api.TopologyGraph {
 			Details: make([]api.TopologyDetail, 0, len(n.Details)),
 		}
 		if n.NodeID != 0 {
-			out.NodeIDHex = ptr(hex16(n.NodeID))
-			out.Ref = &api.TopologyRef{Page: "controller_node", ID: hex16(n.NodeID)}
+			out.NodeIDHex = ptr(hex64(n.NodeID))
+			out.Ref = &api.TopologyRef{Page: "controller_node", ID: hex64(n.NodeID)}
 		}
 		if n.RLOC16 != nil {
 			out.Rloc16 = ptr(int(*n.RLOC16))
@@ -2068,7 +2077,7 @@ func pairingStepOf(s PairingStep) *pairingStep {
 func controllerEvent(e ControllerEvent) Event {
 	d := controllerEventData{}
 	if e.Node != 0 {
-		d.NodeIDHex = ptr(hex16(e.Node))
+		d.NodeIDHex = ptr(hex64(e.Node))
 	}
 	switch e.Type {
 	case EventConnection:
@@ -2141,10 +2150,10 @@ func controllerSessionOf(c *ControllerSession) api.Session {
 	out := api.Session{
 		SessionID:        int(c.ID),
 		FabricIndex:      int(c.FabricIndex),
-		PeerNodeID:       c.PeerNodeID,
-		PeerNodeIDHex:    hex16(c.PeerNodeID),
-		LocalNodeID:      c.LocalNodeID,
-		LocalNodeIDHex:   hex16(c.LocalNodeID),
+		PeerNodeID:       uint64(c.PeerNodeID),
+		PeerNodeIDHex:    hex64(c.PeerNodeID),
+		LocalNodeID:      uint64(c.LocalNodeID),
+		LocalNodeIDHex:   hex64(c.LocalNodeID),
 		IsPase:           c.PASE,
 		Subscriptions:    c.Subscriptions,
 		LastActivity:     wireTime(c.LastActivity),
@@ -2164,7 +2173,7 @@ func controllerSessionOf(c *ControllerSession) api.Session {
 // controllerPeerOf is one peer as the contract's ControllerPeer.
 func controllerPeerOf(p *ControllerPeer) api.ControllerPeer {
 	out := api.ControllerPeer{
-		NodeIDHex:           hex16(p.NodeID),
+		NodeIDHex:           hex64(p.NodeID),
 		FabricIndex:         int(p.FabricIndex),
 		Registered:          p.Registered,
 		LoadError:           optString(p.LoadError),
@@ -2312,7 +2321,7 @@ func declared(err error, kinds ...[]error) error {
 // ErrConflict 409 where conflict is declared, ErrNotImplemented 501,
 // everything else 500. A refusal's text is never logged; nor does any
 // carry the code (the source's contract).
-func onboardingError(err error, id uint64, conflict bool) error {
+func onboardingError(err error, id datatype.NodeID, conflict bool) error {
 	if inv, ok := errors.AsType[*OnboardingInvalid](err); ok {
 		return &apiProblem{http.StatusBadRequest, codeOnboardingInvalid, "Not an onboarding code", inv.Reason}
 	}
@@ -2326,7 +2335,7 @@ func onboardingError(err error, id uint64, conflict bool) error {
 	}
 	switch {
 	case errors.Is(err, ErrNodeNotFound):
-		return &apiProblem{http.StatusNotFound, codeNotFound, "No such node", ErrNodeNotFound.Error() + ": " + hex16(id)}
+		return &apiProblem{http.StatusNotFound, codeNotFound, "No such node", ErrNodeNotFound.Error() + ": " + hex64(id)}
 	case conflict && errors.Is(err, ErrConflict):
 		return &apiProblem{http.StatusConflict, codeConflict, "Refused by the node", "the node is no longer commissioned"}
 	case errors.Is(err, ErrNotImplemented):
@@ -2339,7 +2348,7 @@ func onboardingError(err error, id uint64, conflict bool) error {
 // the adapter that reveals a code: where the response is filled.
 func onboardingEntryOf(e *OnboardingEntry) api.OnboardingInventoryEntry {
 	out := api.OnboardingInventoryEntry{
-		NodeIDHex:    hex16(e.NodeID),
+		NodeIDHex:    hex64(e.NodeID),
 		NodeLabel:    optString(e.Label),
 		VendorID:     nonZero(e.VendorID),
 		VendorName:   optString(e.VendorName),

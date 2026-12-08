@@ -201,7 +201,7 @@ func FuzzEventSince(f *testing.F) {
 			}
 			return
 		}
-		if strconv.FormatUint(v, 10) != s {
+		if strconv.FormatUint(uint64(v), 10) != s {
 			t.Fatalf("%q read as %d", s, v)
 		}
 	})
