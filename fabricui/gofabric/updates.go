@@ -45,7 +45,8 @@ func newUpdates(s *source, m *controller.SoftwareUpdates) *updates {
 func (u *updates) Available() []fabricui.FoundUpdate {
 	found := u.available()
 	out := make([]fabricui.FoundUpdate, 0, len(found))
-	for _, f := range found {
+	for i := range found {
+		f := &found[i]
 		out = append(out, fabricui.FoundUpdate{
 			AvailableUpdate: fabricui.AvailableUpdate{
 				NodeID: f.Peer.NodeID, VendorID: f.Info.VendorID, ProductID: f.Info.ProductID,
