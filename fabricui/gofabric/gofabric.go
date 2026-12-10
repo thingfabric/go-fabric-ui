@@ -676,7 +676,7 @@ const labelPushTimeout = 2 * time.Minute
 // connected nodes in the background (client.Registry.SetFabricLabel), as
 // go-fabric-server's set_default_fabric_label answers before the push
 // (controllerapi/cmd_server.go:217-286 at v0.3.2).
-func (s *source) SetFabricLabel(_ context.Context, label string) error {
+func (s *source) SetFabricLabel(ctx context.Context, label string) error {
 	f := s.ctrl.Fabric()
 	if f == nil {
 		// The controller's state, not a node's failure: 500 (UR-P4-test-33).
@@ -687,7 +687,7 @@ func (s *source) SetFabricLabel(_ context.Context, label string) error {
 	// (client.Registry.SetFabricLabel sets it on the fabrics), so the
 	// worker pushes this label, never the fabric's label as it read it.
 	s.labelMu.Lock()
-	if err := f.SetLabel(label); err != nil {
+	if err := f.SetLabel(ctx, label); err != nil {
 		s.labelMu.Unlock()
 		if errors.Is(err, commissioner.ErrLabel) {
 			return fmt.Errorf("%w: %w", fabricui.ErrInvalidArgument, err)
