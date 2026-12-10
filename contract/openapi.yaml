@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.20.0
+  version: 0.21.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -2091,11 +2091,19 @@ paths:
     get:
       tags: [controller]
       operationId: listUpdates
-      summary: The software update queue.
+      summary: The software update queue and the updates the controller found.
       x-admin: true
+      description: |
+        The queue, and from 0.21.0 `available_updates`: the update the
+        controller's checks found per node, kept by the controller across a
+        restart (go-fabric v0.37.0 `SoftwareUpdates.AvailableUpdates`). An
+        update leaves the list when the node runs its version or a higher
+        one, when a later successful check finds none, when the node's
+        queued update completes and when the node is removed; the stream's
+        `update` event with `update_kind` `withdrawn` reports the first two.
       responses:
         "200":
-          description: The queue; `available` is false when the controller runs no OTA provider.
+          description: The queue and the found updates; `available` is false when the controller runs no OTA provider.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/UpdateQueue" }
@@ -3882,12 +3890,16 @@ components:
         length: { type: integer, format: int64 }
     UpdateQueue:
       type: object
-      required: [available, queue]
+      required: [available, queue, available_updates]
       properties:
         available: { type: boolean }
         queue:
           type: array
           items: { $ref: "#/components/schemas/PendingUpdate" }
+        available_updates:
+          type: array
+          description: "The update the controller's checks found per node (0.21.0), by node id; empty without an OTA provider."
+          items: { $ref: "#/components/schemas/FoundUpdate" }
     UpdateConsentRequest:
       type: object
       additionalProperties: false
@@ -3906,6 +3918,20 @@ components:
         product_id: { type: integer }
         software_version: { type: integer, format: int64 }
         software_version_string: { type: string }
+    FoundUpdate:
+      type: object
+      description: "An update a check found for a node, as the controller keeps it (0.21.0, go-fabric `softwareupdate.AvailableUpdate`)."
+      required: [node_id_hex, vendor_id, product_id, software_version, software_version_string, node_software_version, checked_at]
+      properties:
+        node_id_hex: { type: string }
+        vendor_id: { type: integer, minimum: 0, maximum: 65535 }
+        product_id: { type: integer, minimum: 0, maximum: 65535 }
+        software_version: { type: integer, format: int64, minimum: 0, maximum: 4294967295, description: The found update's version. }
+        software_version_string: { type: string }
+        node_software_version: { type: integer, format: int64, minimum: 0, maximum: 4294967295, description: The version the node ran when a check last found the update. }
+        checked_at: { type: string, format: date-time, description: When a check last found the update. }
+        check_failed_at: { type: string, format: date-time, description: "When a later check of the node's product failed; absent while none did." }
+        check_error: { type: string, description: "Why that check failed, as go-fabric names it (no secret); absent while none did." }
     AvailableUpdateList:
       type: object
       required: [updates]
@@ -3962,9 +3988,9 @@ components:
         commissioning_id: { type: string, description: "commissioning_progress (0.10.0): the commissioning's id, the request's `commissioning_id` or one the server drew; on every such event." }
         update_kind:
           type: string
-          enum: [available, consent_changed, check_finished, applying, done, failed, queued, transfer_started, transfer_progress]
-          description: "update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying."
-        update_version: { type: integer, format: int64, description: "update: the target software version, for the kinds that carry one." }
+          enum: [available, consent_changed, check_finished, applying, done, failed, queued, transfer_started, transfer_progress, withdrawn]
+          description: "update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying. withdrawn (0.21.0): an update `available_updates` listed for the node is no longer available — the node runs its version or a higher one, or another vendor or product, or a successful check found none; update_version is the withdrawn version."
+        update_version: { type: integer, format: int64, description: "update: the target software version, for the kinds that carry one; for withdrawn (0.21.0) the withdrawn update's version." }
         update_error: { type: string, description: "update: the error of check_finished and failed (no secret)." }
         update_transferred: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the bytes the node has transferred, as the queue entry's transferred; a retry counts from 0 again." }
         update_length: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown." }

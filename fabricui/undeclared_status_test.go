@@ -140,6 +140,7 @@ func (c errCredentials) Remove(context.Context, CredentialKind, string) error  {
 type errUpdates struct{ err error }
 
 func (errUpdates) Queue() []PendingUpdate                             { return nil }
+func (errUpdates) Available() []FoundUpdate                           { return nil }
 func (u errUpdates) Check(context.Context) ([]AvailableUpdate, error) { return nil, u.err }
 func (u errUpdates) Consent(context.Context, datatype.NodeID, datatype.VendorID, uint16, uint32) error {
 	return u.err

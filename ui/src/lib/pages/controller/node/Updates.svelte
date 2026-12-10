@@ -5,6 +5,7 @@
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
   import type { AvailableUpdate } from "../../../api/client";
+  import { formatDate } from "../../../kit/dates";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -13,12 +14,12 @@
   let { nodeId }: { nodeId: string } = $props();
   const { t, toast, controller } = useFabricUI();
 
-  // The last check is the controller store's, shared with the Updates
-  // page (brief U13): this node's updates and why its check failed, or
-  // null; another node's failure does not fail it (decision 70, contract
-  // 0.11.0).
-  const available = $derived((controller.lastCheck?.updates ?? []).filter((u) => u.node_id_hex === nodeId));
-  const checkError = $derived(controller.lastCheck?.errors?.find((e) => e.node_id_hex === nodeId)?.error ?? null);
+  // The update the controller found and keeps for this node (contract
+  // 0.21.0, issue #115), shared with the Updates page through the store,
+  // and why its check failed, or null; another node's failure does not
+  // fail it (decision 70, contract 0.11.0).
+  const found = $derived(controller.foundFor(nodeId));
+  const checkError = $derived(controller.checkErrorFor(nodeId) ?? null);
   let busy = $state(false);
 
   // Whether a read of the queue finished: before it, and after one that
@@ -35,7 +36,7 @@
     busy = true;
     try {
       const res = await controller.checkUpdates();
-      const mine = res.updates.some((u) => u.node_id_hex === nodeId);
+      const mine = res.updates.some((u) => u.node_id_hex === nodeId) || controller.foundFor(nodeId) !== undefined;
       const failed = res.errors?.some((e) => e.node_id_hex === nodeId) ?? false;
       if (!mine && !failed) toast.info(t("controller.updates.none_available"));
     } catch (err) {
@@ -80,10 +81,16 @@
     {/if}
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <Button variant="outline" disabled={busy} onclick={() => void check()}>{t("controller.updates.check")}</Button>
-      {#each available as u, i (i)}
-        <Button disabled={busy} onclick={() => void consent(u)}>{t("controller.updates.consent", { version: u.software_version_string || String(u.software_version) })}</Button>
-      {/each}
+      {#if found}
+        <Button disabled={busy} onclick={() => void consent(found)}>{t("controller.updates.consent", { version: found.software_version_string || String(found.software_version) })}</Button>
+      {/if}
     </div>
+    {#if found}
+      <p class="mt-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="updates-found">
+        {t("controller.updates.found", { version: found.software_version_string || String(found.software_version) })}
+        {t("controller.updates.found_at", { date: formatDate(t, found.checked_at), version: found.node_software_version })}
+      </p>
+    {/if}
     {#if checkError !== null}
       <p class="mt-2 text-sm text-[var(--fui-error-text)]" role="alert" data-testid="updates-check-error">{t("controller.updates.check_failed", { error: checkError })}</p>
     {/if}

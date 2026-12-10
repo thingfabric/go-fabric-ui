@@ -204,6 +204,31 @@ describe("controller store", () => {
     expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(3);
   });
 
+  it("keeps the found updates server-side: a check reloads them, withdrawn reloads them, the check's errors stay until the node's next event (0.21.0)", async () => {
+    const S = "0000000000000012";
+    const ui = testUI({
+      fixtures: ["controller-updates.200"],
+      answers: { "POST /controller/updates/check": { status: 200, body: { updates: [], errors: [{ node_id_hex: "0000000000000013", error: "no answer" }] } } },
+    });
+    await ui.controller.loadUpdates();
+    expect(ui.controller.foundFor(S)?.software_version).toBe(5);
+    // The controller's failure beside the found update.
+    expect(ui.controller.checkErrorFor(S)).toBe("the ledger did not answer");
+    expect(ui.controller.foundFor("0000000000000013")).toBeUndefined();
+    await ui.controller.checkUpdates();
+    // The check reloads the server's state and keeps its own errors.
+    expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(2);
+    expect(ui.controller.checkErrorFor("0000000000000013")).toBe("no answer");
+    ui.answer("GET /controller/updates", { status: 200, body: { available: true, queue: [], available_updates: [] } });
+    ui.controller.applyEvent({ type: "update", data: { node_id_hex: S, update_kind: "withdrawn", update_version: 5 } });
+    ui.controller.applyEvent({ type: "update", data: { node_id_hex: "0000000000000013", update_kind: "available", update_version: 3 } });
+    await vi.runOnlyPendingTimersAsync();
+    await vi.waitFor(() => expect(ui.controller.foundFor(S)).toBeUndefined());
+    expect(ui.controller.checkErrorFor(S)).toBeUndefined();
+    expect(ui.controller.checkErrorFor("0000000000000013")).toBeUndefined();
+    expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(4);
+  });
+
   it("starts a new step list with each commissioning", () => {
     const ui = testUI();
     const step = { number: 2, sub: 2, name: "PASE", phase: "started" as const };

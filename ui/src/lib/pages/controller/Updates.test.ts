@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 // The controller's Updates page (brief U13, contract 0.19.0) on the
 // controller-nodes, -updates, -updates-check and -updates-images
-// fixtures: one row per node with its version and queue entry, "Check
-// all" and its per-node errors, the consent while no entry is queued, the
-// last check kept across a remount, the reload of the node list on a
-// done update, the stored images while the capability says so, and the
+// fixtures: one row per node with its version, its queue entry and the
+// update the controller found and keeps (contract 0.21.0, issue #115),
+// "Check all" reloading that state, the per-node errors, the consent while
+// no entry is queued, the found updates on a remount without a check, the
+// withdrawn event, the reload of the node list on a done update, the stored images while the capability says so, and the
 // notices without admin rights and without an OTA provider.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -18,7 +19,9 @@ afterEach(cleanup);
 const L = "0000000000000011";
 const S = "0000000000000012";
 const FLEET = ["controller-nodes.200", "controller-updates.200"];
-const EMPTY_QUEUE = { "GET /controller/updates": { status: 200, body: { available: true, queue: [] } } };
+const EMPTY_QUEUE = { "GET /controller/updates": { status: 200, body: { available: true, queue: [], available_updates: [] } } };
+// The light's update as the controller keeps it (0.21.0).
+const FOUND_L = { node_id_hex: L, vendor_id: 65521, product_id: 32769, software_version: 2, software_version_string: "1.1.0", node_software_version: 1, checked_at: "2026-10-20T08:00:00Z" };
 const row = (name: string) => screen.getByText(name).closest("tr")!;
 const calls = (ui: ReturnType<typeof testUI>, method: string, path: string) => ui.sent.filter((x) => x.method === method && x.path === `/api/v1${path}`);
 
@@ -28,7 +31,7 @@ function statusWith(caps: Partial<ControllerStatus["capabilities"]>) {
 }
 
 describe("Controller Updates — the nodes", () => {
-  it("lists every node with its version and its queue entry, unchecked", async () => {
+  it("lists every node with its version, its queue entry and the update the controller found (0.21.0)", async () => {
     const ui = testUI({ fixtures: FLEET });
     render(Harness, { ui, page: Updates });
     expect(await screen.findByText("Kitchen")).toBeInTheDocument();
@@ -36,45 +39,66 @@ describe("Controller Updates — the nodes", () => {
     expect(within(row("Kitchen")).getByText("1.0.0")).toBeInTheDocument();
     expect(within(row("Contact Sensor")).getByText("2.3")).toBeInTheDocument();
     expect(within(row("Kitchen")).getByText("0x" + L)).toBeInTheDocument();
-    expect(screen.getAllByText("controller.updates.not_checked")).toHaveLength(2);
+    // The found updates are the server's, shown without a check.
+    expect(within(row("Kitchen")).getByTestId("updates-row-found")).toHaveTextContent("1.1.0");
+    expect(within(row("Kitchen")).getByText(/^controller\.updates\.found_at:.*"version":1/)).toBeInTheDocument();
+    expect(within(row("Contact Sensor")).getByTestId("updates-row-found")).toHaveTextContent("2.4");
+    // The sensor's product's later check failed: the controller keeps it beside the update.
+    expect(within(row("Contact Sensor")).getByTestId("updates-row-error").textContent).toContain("the ledger did not answer");
+    // The consent where no entry is queued.
+    expect(within(row("Kitchen")).queryByText(/^controller\.updates\.consent/)).toBeNull();
+    expect(within(row("Contact Sensor")).getByText(/^controller\.updates\.consent/)).toBeInTheDocument();
+    expect(calls(ui, "POST", "/controller/updates/check")).toHaveLength(0);
+  });
+
+  it("says None for a node the controller keeps no update for", async () => {
+    const ui = testUI({ fixtures: FLEET, answers: EMPTY_QUEUE });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Kitchen");
+    await waitFor(() => expect(screen.getAllByText("controller.updates.no_update")).toHaveLength(2));
     expect(screen.queryByText(/^controller\.updates\.consent/)).toBeNull();
   });
 
-  it("checks all nodes and offers the consent only where no entry is queued", async () => {
-    // The light's update is found; its entry is queued in the fixture.
-    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200"] });
+  it("checks all nodes, then shows the server's state the check moved", async () => {
+    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200"], answers: EMPTY_QUEUE });
     render(Harness, { ui, page: Updates });
     await screen.findByText("Kitchen");
-    await waitFor(() => expect(within(row("Kitchen")).getByText("controller.updates.status.queued")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText("controller.updates.no_update")).toHaveLength(2));
+    const before = calls(ui, "GET", "/controller/updates").length;
+    ui.answer("GET /controller/updates", { status: 200, body: { available: true, queue: [], available_updates: [FOUND_L] } });
     await fireEvent.click(screen.getByText("controller.updates.check_all"));
-    await waitFor(() => expect(within(row("Kitchen")).getByText("1.1.0")).toBeInTheDocument());
+    await waitFor(() => expect(within(row("Kitchen")).getByTestId("updates-row-found")).toHaveTextContent("1.1.0"));
+    expect(calls(ui, "GET", "/controller/updates").length).toBe(before + 1);
     expect(within(row("Contact Sensor")).getByText("controller.updates.no_update")).toBeInTheDocument();
-    expect(screen.queryByText(/^controller\.updates\.consent/)).toBeNull();
+    expect(within(row("Kitchen")).getByText(/^controller\.updates\.consent/)).toBeInTheDocument();
     expect(ui.toastSpy.info).not.toHaveBeenCalled();
   });
 
   it("consents to a found update, then reloads the queue", async () => {
-    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200", "controller-updates-consent.204"], answers: EMPTY_QUEUE });
+    const ui = testUI({ fixtures: [...FLEET, "controller-updates-consent.204"], answers: { "GET /controller/updates": { status: 200, body: { available: true, queue: [], available_updates: [FOUND_L] } } } });
     render(Harness, { ui, page: Updates });
     await screen.findByText("Kitchen");
-    await fireEvent.click(screen.getByText("controller.updates.check_all"));
     const button = await within(row("Kitchen")).findByText(/^controller\.updates\.consent/);
     const before = calls(ui, "GET", "/controller/updates").length;
+    ui.answer("GET /controller/updates", {
+      status: 200,
+      body: { available: true, queue: [{ node_id_hex: L, vendor_id: 65521, product_id: 32769, target_software_version: 2, status: "queued" }], available_updates: [FOUND_L] },
+    });
     await fireEvent.click(button);
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.updates.consented"));
     const sent = calls(ui, "POST", "/controller/updates/consent");
     expect(sent).toHaveLength(1);
     expect(sent[0].body).toEqual({ node_id_hex: L, vendor_id: 65521, product_id: 32769, target_software_version: 2 });
     expect(calls(ui, "GET", "/controller/updates").length).toBe(before + 1);
-    // The consented update leaves the last check.
+    // The update is queued now: no second consent.
     await waitFor(() => expect(within(row("Kitchen")).queryByText(/^controller\.updates\.consent/)).toBeNull());
   });
 
-  it("shows a node's check error in its row; the others keep their result", async () => {
+  it("shows the check's error for a node without a found update; the others keep theirs", async () => {
     const ui = testUI({
       fixtures: FLEET,
       answers: {
-        ...EMPTY_QUEUE,
+        "GET /controller/updates": { status: 200, body: { available: true, queue: [], available_updates: [FOUND_L] } },
         "POST /controller/updates/check": {
           status: 200,
           body: { updates: [{ node_id_hex: L, vendor_id: 65521, product_id: 32769, software_version: 2, software_version_string: "1.1.0" }], errors: [{ node_id_hex: S, error: "no answer" }] },
@@ -91,23 +115,34 @@ describe("Controller Updates — the nodes", () => {
   });
 
   it("says so in a toast when no node has an update", async () => {
-    const ui = testUI({ fixtures: FLEET, answers: { "POST /controller/updates/check": { status: 200, body: { updates: [] } } } });
+    const ui = testUI({ fixtures: FLEET, answers: { ...EMPTY_QUEUE, "POST /controller/updates/check": { status: 200, body: { updates: [] } } } });
     render(Harness, { ui, page: Updates });
     await screen.findByText("Kitchen");
     await fireEvent.click(screen.getByText("controller.updates.check_all"));
     await waitFor(() => expect(ui.toastSpy.info).toHaveBeenCalledWith("controller.updates.none_available"));
   });
 
-  it("keeps the last check when the page is opened again", async () => {
-    const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200"], answers: EMPTY_QUEUE });
+  it("shows the server's found updates when the page is opened again, without a check", async () => {
+    const ui = testUI({ fixtures: FLEET });
     render(Harness, { ui, page: Updates });
-    await screen.findByText("Kitchen");
-    await fireEvent.click(screen.getByText("controller.updates.check_all"));
-    await within(row("Kitchen")).findByText(/^controller\.updates\.consent/);
+    await within(await screen.findByText("Kitchen").then((e) => e.closest("tr")!)).findByTestId("updates-row-found");
     cleanup();
     render(Harness, { ui, page: Updates });
-    expect(await within(await screen.findByText("Kitchen").then((e) => e.closest("tr")!)).findByText(/^controller\.updates\.consent/)).toBeInTheDocument();
-    expect(calls(ui, "POST", "/controller/updates/check")).toHaveLength(1);
+    expect(await within(await screen.findByText("Contact Sensor").then((e) => e.closest("tr")!)).findByText(/^controller\.updates\.consent/)).toBeInTheDocument();
+    expect(calls(ui, "GET", "/controller/updates")).toHaveLength(2);
+    expect(calls(ui, "POST", "/controller/updates/check")).toHaveLength(0);
+  });
+
+  it("drops a withdrawn update on the event (0.21.0)", async () => {
+    const ui = testUI({ fixtures: FLEET });
+    render(Harness, { ui, page: Updates });
+    await screen.findByText("Contact Sensor");
+    await within(row("Contact Sensor")).findByTestId("updates-row-found");
+    ui.answer("GET /controller/updates", { status: 200, body: { available: true, queue: [], available_updates: [FOUND_L] } });
+    ui.controller.applyEvent({ type: "update", data: { node_id_hex: S, update_kind: "withdrawn", update_version: 5 } });
+    await waitFor(() => expect(within(row("Contact Sensor")).getByText("controller.updates.no_update")).toBeInTheDocument());
+    expect(within(row("Contact Sensor")).queryByTestId("updates-row-error")).toBeNull();
+    expect(within(row("Kitchen")).getByTestId("updates-row-found")).toHaveTextContent("1.1.0");
   });
 
   it("shows the transfer's progress from the queue", async () => {

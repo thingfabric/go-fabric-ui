@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
+	"time"
 
 	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/client"
@@ -145,5 +147,36 @@ func TestCapabilities_UpdateImagesNeedStoreAndManager(t *testing.T) {
 	u := &updates{s: &source{}}
 	if list, err := u.Images(context.Background()); err != nil || len(list) != 0 {
 		t.Fatalf("Images without a store: %v, %v; want none", list, err)
+	}
+}
+
+// Available is the manager's AvailableUpdates as the port's FoundUpdate
+// (go-fabric v0.37.0, contract 0.21.0): the update, the version the node
+// ran, when it was found and the later failed check, field for field.
+func TestUpdates_AvailableMapsTheManagersList(t *testing.T) {
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	u := &updates{available: func() []controller.OTAAvailableUpdate {
+		return []controller.OTAAvailableUpdate{
+			{
+				Peer:                client.PeerAddress{NodeID: 7},
+				Info:                softwareupdate.SoftwareUpdateInfo{VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 3, SoftwareVersionString: "3.0"},
+				NodeSoftwareVersion: 2, CheckedAt: at, CheckFailedAt: at.Add(time.Hour), CheckError: "ledger down", LedgerOnly: true,
+			},
+			{Peer: client.PeerAddress{NodeID: 8}, Info: softwareupdate.SoftwareUpdateInfo{VendorID: 0xFFF1, ProductID: 0x8002, SoftwareVersion: 9}, CheckedAt: at},
+		}
+	}}
+	got := u.Available()
+	want := []fabricui.FoundUpdate{
+		{
+			AvailableUpdate:     fabricui.AvailableUpdate{NodeID: 7, VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 3, SoftwareVersionString: "3.0"},
+			NodeSoftwareVersion: 2, CheckedAt: at, CheckFailedAt: at.Add(time.Hour), CheckError: "ledger down",
+		},
+		{AvailableUpdate: fabricui.AvailableUpdate{NodeID: 8, VendorID: 0xFFF1, ProductID: 0x8002, SoftwareVersion: 9}, CheckedAt: at},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Available:\n got %+v\nwant %+v", got, want)
+	}
+	if got := (&updates{available: func() []controller.OTAAvailableUpdate { return nil }}).Available(); got == nil || len(got) != 0 {
+		t.Errorf("none: %#v", got)
 	}
 }

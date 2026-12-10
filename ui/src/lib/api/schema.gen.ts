@@ -1894,7 +1894,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The software update queue. */
+        /**
+         * The software update queue and the updates the controller found.
+         * @description The queue, and from 0.21.0 `available_updates`: the update the
+         *     controller's checks found per node, kept by the controller across a
+         *     restart (go-fabric v0.37.0 `SoftwareUpdates.AvailableUpdates`). An
+         *     update leaves the list when the node runs its version or a higher
+         *     one, when a later successful check finds none, when the node's
+         *     queued update completes and when the node is removed; the stream's
+         *     `update` event with `update_kind` `withdrawn` reports the first two.
+         */
         get: operations["listUpdates"];
         put?: never;
         post?: never;
@@ -3583,6 +3592,8 @@ export interface components {
         UpdateQueue: {
             available: boolean;
             queue: components["schemas"]["PendingUpdate"][];
+            /** @description The update the controller's checks found per node (0.21.0), by node id; empty without an OTA provider. */
+            available_updates: components["schemas"]["FoundUpdate"][];
         };
         UpdateConsentRequest: {
             node_id_hex: string;
@@ -3598,6 +3609,35 @@ export interface components {
             /** Format: int64 */
             software_version: number;
             software_version_string: string;
+        };
+        /** @description An update a check found for a node, as the controller keeps it (0.21.0, go-fabric `softwareupdate.AvailableUpdate`). */
+        FoundUpdate: {
+            node_id_hex: string;
+            vendor_id: number;
+            product_id: number;
+            /**
+             * Format: int64
+             * @description The found update's version.
+             */
+            software_version: number;
+            software_version_string: string;
+            /**
+             * Format: int64
+             * @description The version the node ran when a check last found the update.
+             */
+            node_software_version: number;
+            /**
+             * Format: date-time
+             * @description When a check last found the update.
+             */
+            checked_at: string;
+            /**
+             * Format: date-time
+             * @description When a later check of the node's product failed; absent while none did.
+             */
+            check_failed_at?: string;
+            /** @description Why that check failed, as go-fabric names it (no secret); absent while none did. */
+            check_error?: string;
         };
         AvailableUpdateList: {
             updates: components["schemas"]["AvailableUpdate"][];
@@ -3669,13 +3709,13 @@ export interface components {
             /** @description commissioning_progress (0.10.0): the commissioning's id, the request's `commissioning_id` or one the server drew; on every such event. */
             commissioning_id?: string;
             /**
-             * @description update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying.
+             * @description update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying. withdrawn (0.21.0): an update `available_updates` listed for the node is no longer available — the node runs its version or a higher one, or another vendor or product, or a successful check found none; update_version is the withdrawn version.
              * @enum {string}
              */
-            update_kind?: "available" | "consent_changed" | "check_finished" | "applying" | "done" | "failed" | "queued" | "transfer_started" | "transfer_progress";
+            update_kind?: "available" | "consent_changed" | "check_finished" | "applying" | "done" | "failed" | "queued" | "transfer_started" | "transfer_progress" | "withdrawn";
             /**
              * Format: int64
-             * @description update: the target software version, for the kinds that carry one.
+             * @description update: the target software version, for the kinds that carry one; for withdrawn (0.21.0) the withdrawn update's version.
              */
             update_version?: number;
             /** @description update: the error of check_finished and failed (no secret). */
@@ -6371,7 +6411,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The queue; `available` is false when the controller runs no OTA provider. */
+            /** @description The queue and the found updates; `available` is false when the controller runs no OTA provider. */
             200: {
                 headers: {
                     [name: string]: unknown;

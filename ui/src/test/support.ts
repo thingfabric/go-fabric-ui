@@ -59,6 +59,8 @@ export type TestUI = FabricUI & {
   toastSpy: { info: ReturnType<typeof vi.fn>; success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   confirmSpy: ReturnType<typeof vi.fn>;
   sent: Sent[];
+  /** Replaces the answer by "METHOD /path" from now on: the server's state moved. */
+  answer: (key: string, res: { status: number; body?: unknown }) => void;
 };
 
 /**
@@ -82,10 +84,11 @@ export function testUI(
   } = {},
 ): TestUI {
   const ff = fixtureFetch(opts.fixtures ?? []);
-  for (const [key, res] of Object.entries(opts.answers ?? {})) {
+  const answer = (key: string, res: { status: number; body?: unknown }) => {
     const [method, p] = key.split(" ");
     ff.routes.set(`${method} /api/v1${p}`, { route: key, request: { method, path: p }, response: res });
-  }
+  };
+  for (const [key, res] of Object.entries(opts.answers ?? {})) answer(key, res);
   const client = opts.client ?? createClient("/api/v1", ff.fetch);
   client.setToken("test-token");
   const toastSpy = { info: vi.fn(), success: vi.fn(), error: vi.fn() };
@@ -99,7 +102,7 @@ export function testUI(
     subscribeController: () => () => {},
     subscribeLog: opts.subscribeLog ?? (() => () => {}),
   });
-  return Object.assign(ui, { toastSpy, confirmSpy, sent: ff.sent });
+  return Object.assign(ui, { toastSpy, confirmSpy, sent: ff.sent, answer });
 }
 
 /**

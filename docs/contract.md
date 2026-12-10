@@ -898,6 +898,28 @@ comes at most once a second per update, its last value always before
 `applying`, and a retry counts from 0 again. A client moves the queue
 entry with it and does not reload the queue.
 
+Contract 0.21.0 (issue #115) is additive over 0.20.0, which
+`contract/previous/` holds as release 0.20.0 shipped it; no break is
+accepted. `GET /controller/updates` answers `available_updates`
+(`FoundUpdate`): the update the controller's checks found per node, by
+node id — its vendor, product, `software_version` and
+`software_version_string`, the `node_software_version` the node ran when
+it was found, `checked_at`, and `check_failed_at` and `check_error` for a
+later failed check of the node's product (absent while none failed). The
+controller keeps the list across a restart (go-fabric v0.37.0's
+`SoftwareUpdates.AvailableUpdates`, go-fabric#733); a client shows it on
+open and keeps no check answer of its own. `POST /controller/updates/check`
+stays the trigger: its answer is unchanged, and a client reads
+`GET /controller/updates` after it. The stream's `update` event has the
+kind `withdrawn`, with the withdrawn version in `update_version`: the node
+runs that version or a higher one, or another vendor or product, or a
+successful check found none. A client reloads the queue on it, as on
+every kind but `transfer_progress`. The fixture
+`controller-updates.200` carries two found updates, one with a failed
+later check. The rename of a node needs no route: the pages write
+BasicInformation.NodeLabel (endpoint 0, cluster `0x0028`, attribute
+`0x0005`) through `PUT /controller/nodes/{id}/attributes`.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1224,9 +1246,9 @@ anyone can commission the device. The port is
   (0.7.0): the go-fabric adapter observes the controller's update manager
   (`softwareupdate.Manager.Observe`) and emits each event with
   `update_kind` (`available`, `consent_changed`, `check_finished`,
-  `applying`, `done`, `failed`, `queued`, `transfer_started`, and from
-  0.20.0 `transfer_progress`), `update_version` for the kinds that carry a
-  target, `update_error` for `check_finished` and `failed`, and
+  `applying`, `done`, `failed`, `queued`, `transfer_started`, from
+  0.20.0 `transfer_progress` and from 0.21.0 `withdrawn`),
+  `update_version` for the kinds that carry a target, `update_error` for `check_finished` and `failed`, and
   `update_transferred` and `update_length` for `transfer_progress`; a controller without an update
   manager emits none. `topology_changed` (`{}`) tells a page to reload
   `/controller/topology`. `controller_diagnostic_event` (0.9.0) carries a

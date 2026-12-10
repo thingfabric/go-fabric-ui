@@ -82,3 +82,31 @@ func TestCheckUpdates_AWholeFailureIs500(t *testing.T) {
 		t.Errorf("whole failure: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// GET /controller/updates carries the updates the controller keeps from
+// its checks (contract 0.21.0): by node whatever the source's order, with
+// the version the node ran, when it was found, and the later failed check
+// of its product only where there is one.
+func TestListUpdates_AvailableUpdates(t *testing.T) {
+	_, mux := newTestHandler(t, testOptions{noNode: true, controller: NewMemoryController()})
+	rec := do(t, mux, http.MethodGet, "/controller/updates", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var got api.UpdateQueue
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.AvailableUpdates) != 2 {
+		t.Fatalf("available_updates: %+v", got.AvailableUpdates)
+	}
+	light, sensor := got.AvailableUpdates[0], got.AvailableUpdates[1]
+	if light.NodeIDHex != "0000000000000011" || light.SoftwareVersion != 2 || light.SoftwareVersionString != "1.1.0" ||
+		light.NodeSoftwareVersion != 1 || !light.CheckedAt.Equal(memoryTime) || light.CheckFailedAt != nil || light.CheckError != nil {
+		t.Errorf("light: %+v", light)
+	}
+	if sensor.NodeIDHex != "0000000000000012" || sensor.SoftwareVersion != 5 || sensor.CheckFailedAt == nil || !sensor.CheckFailedAt.Equal(memoryTime) ||
+		sensor.CheckError == nil || *sensor.CheckError != "the ledger did not answer" {
+		t.Errorf("sensor: %+v", sensor)
+	}
+}

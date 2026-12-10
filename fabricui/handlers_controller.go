@@ -1758,9 +1758,27 @@ func (s *controllerServer) SetFabricLabel(ctx context.Context, req api.SetFabric
 
 func (s *controllerServer) ListUpdates(context.Context, api.ListUpdatesRequestObject) (api.ListUpdatesResponseObject, error) {
 	u := s.src.SoftwareUpdates()
-	out := api.ListUpdates200JSONResponse{Available: u != nil, Queue: []api.PendingUpdate{}}
+	out := api.ListUpdates200JSONResponse{Available: u != nil, Queue: []api.PendingUpdate{}, AvailableUpdates: []api.FoundUpdate{}}
 	if u == nil {
 		return out, nil
+	}
+	// The updates the controller found and keeps (contract 0.21.0), by
+	// node, then version, so the answer does not depend on the source's
+	// order.
+	found := u.Available()
+	slices.SortFunc(found, func(a, b FoundUpdate) int {
+		if c := cmp.Compare(a.NodeID, b.NodeID); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.SoftwareVersion, b.SoftwareVersion)
+	})
+	for _, f := range found {
+		out.AvailableUpdates = append(out.AvailableUpdates, api.FoundUpdate{
+			NodeIDHex: hex64(f.NodeID), VendorID: int(f.VendorID), ProductID: int(f.ProductID),
+			SoftwareVersion: int64(f.SoftwareVersion), SoftwareVersionString: f.SoftwareVersionString,
+			NodeSoftwareVersion: int64(f.NodeSoftwareVersion), CheckedAt: f.CheckedAt.UTC(),
+			CheckFailedAt: optTime(f.CheckFailedAt), CheckError: optString(f.CheckError),
+		})
 	}
 	for _, p := range u.Queue() {
 		e := api.PendingUpdate{

@@ -1009,6 +1009,11 @@ type Credential struct {
 type SoftwareUpdateSource interface {
 	// Queue is the update queue.
 	Queue() []PendingUpdate
+	// Available lists the update the controller's checks found per node,
+	// as the controller keeps it (contract 0.21.0,
+	// UpdateQueue.available_updates), in any order; the handler sorts it
+	// by node. A source that keeps none returns none.
+	Available() []FoundUpdate
 	// Check asks every node for an available update. When the check
 	// failed for some nodes it returns the updates of the others with an
 	// [UpdateCheckFailures] naming the nodes that failed (contract
@@ -1097,6 +1102,23 @@ type AvailableUpdate struct {
 	ProductID             uint16
 	SoftwareVersion       uint32
 	SoftwareVersionString string
+}
+
+// FoundUpdate is an update a check found for a node, as the controller
+// keeps it until the node runs it, a later check finds none or the node
+// leaves (go-fabric v0.37.0 softwareupdate.AvailableUpdate).
+type FoundUpdate struct {
+	AvailableUpdate
+	// NodeSoftwareVersion is the version the node ran when a check last
+	// found the update.
+	NodeSoftwareVersion uint32
+	// CheckedAt is when a check last found the update.
+	CheckedAt time.Time
+	// CheckFailedAt and CheckError are the last check of the node's
+	// product that failed after CheckedAt; zero and empty while none did.
+	// CheckError names no secret.
+	CheckFailedAt time.Time
+	CheckError    string
 }
 
 // Controller event types the controller stream carries.

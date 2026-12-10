@@ -15,7 +15,7 @@ The terms the pages use — the node family and the controller family,
 Topology versus Network, the window kinds — and the Matter terms behind
 them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/reference/glossary/).
 
-> **Status: `v0.20.0`** (contract 0.20.0) of
+> **Status: `v0.21.0`** (contract 0.21.0) of
 > [concept v9](https://github.com/thingfabric/go-fabric/blob/main/docs/concept-v9-fabric-ui.md).
 > Both page families: the node family (status, pairing, fabrics,
 > selection, endpoints, surface, diagnostics, topology) and the controller
@@ -77,6 +77,10 @@ them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/referenc
 >   versions and updates, the stored images (contract 0.19.0).
 > - `v0.20.0` — go-fabric v0.36.0 (typed identifiers in the Go API) and
 >   the transfer's live progress (#108, contract 0.20.0).
+> - `v0.21.0` — go-fabric v0.37.0; the found updates kept server-side and
+>   the `withdrawn` event (#115), a node renamed through its NodeLabel
+>   (#115), the fabric label under the request's context (#116; contract
+>   0.21.0).
 
 ## Two artefacts, one version
 

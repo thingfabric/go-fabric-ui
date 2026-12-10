@@ -299,6 +299,8 @@ func TestUpdateEvent(t *testing.T) {
 		{softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateCheckFinished, Err: errors.New("ledger down")}, "check_finished", 0, "ledger down"},
 		{softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateFailed, Peer: peer, Target: target, Err: softwareupdate.ErrUpdateCancelled}, "failed", 2, softwareupdate.ErrUpdateCancelled.Error()},
 		{softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateTransferStarted, Peer: peer, Target: target}, "transfer_started", 2, ""},
+		// go-fabric v0.37.0 (contract 0.21.0): the withdrawn update's version.
+		{softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateWithdrawn, Peer: peer, Target: target}, "withdrawn", 2, ""},
 	} {
 		got := updateEvent(&c.in)
 		var ver uint32

@@ -5,6 +5,54 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.21.0] - 2026-12-10
+
+Contract 0.21.0, additive over 0.20.0: no route or status change.
+go-fabric is lifted to v0.37.0, over v0.36.0; the Go toolchain to 1.27.5.
+
+### Added
+
+- Found updates kept server-side (issue #115, go-fabric#733):
+  `GET /controller/updates` answers `available_updates` (`FoundUpdate`),
+  the update the controller's checks found per node — its version and
+  version string, the version the node ran when it was found,
+  `checked_at`, and `check_failed_at` and `check_error` for a later failed
+  check of the node's product. go-fabric v0.37.0 keeps the list in the
+  controller's database, so it outlives leaving the page, a reload and a
+  restart. The go-fabric adapter reads
+  `controller.SoftwareUpdates.AvailableUpdates`. The stream's `update`
+  event has the kind `withdrawn` (go-fabric's
+  `softwareupdate.UpdateWithdrawn`): the node runs the update's version or
+  a higher one, or a successful check found none. The Updates page and a
+  node's Updates tab show the server's state on open; "Check all" and
+  "Check for updates" stay the trigger, and read the state again after
+  the check.
+- Rename a controller node (issue #115): "Rename" on the node's page and
+  in the nodes list opens a dialog with the current label. It writes the
+  trimmed label, at most 32 bytes of UTF-8, as BasicInformation.NodeLabel
+  (endpoint 0, cluster `0x0028`, attribute `0x0005`) through the attribute
+  write. A status other than success stays in the dialog as an error. The
+  label is the name every controller reads for the node. The behaviour
+  follows matterjs-server's dashboard (`util/node-label.ts`,
+  `components/dialogs/node-label-dialog/` at `0bd06f2`).
+
+### Changed
+
+- **Breaking (Go):** `fabricui.SoftwareUpdateSource` has the method
+  `Available() []FoundUpdate`, and `fabricui.FoundUpdate` is new. A host
+  with its own update source returns what its controller keeps, or `nil`.
+  The go-fabric adapter and `MemoryController` implement it.
+- **Breaking (UI):** the controller store's `lastCheck` is removed. The
+  found updates are `updates.available_updates`, read through
+  `foundFor(node)`; `checkErrorFor(node)` gives the failure the controller
+  keeps beside a found update, else the failure from this page's last
+  check (`checkErrors`). `checkUpdates()` reloads the queue after the
+  check.
+- go-fabric v0.37.0 (from v0.36.0). The fabric label is set under the
+  request's context: `(*commissioner.Fabric).SetLabel(ctx, label)` (issue
+  #116). No other break of v0.37.0 reaches this module.
+- Go 1.27.5 in `go.mod`, `tools/go.mod` and the workflows.
+
 ## [0.20.0] - 2026-12-08
 
 Contract 0.20.0, additive over 0.19.0: no route or status change. go-fabric
