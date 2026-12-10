@@ -114,15 +114,33 @@ for (const s of SMOKES) {
 // The open pairing window under the policy: its QR code and its countdown
 // ring, whose transition is set through the CSSOM (style:transition), not
 // a style attribute the policy would refuse.
-test("the updates page checks every node and keeps the result", async ({ page }) => {
+// The found updates are the server's (contract 0.21.0, issue #115): shown
+// on open, kept through a check and a reload of the page.
+test("the updates page shows the server's found updates, checks every node and keeps the result", async ({ page }) => {
   const w = await watch(page);
   await page.goto("/#/controller/updates");
   const fleet = page.getByTestId("controller-updates");
-  await expect(fleet.getByText("Not checked").first()).toBeVisible();
+  const kitchen = fleet.getByRole("row").filter({ hasText: "Kitchen" });
+  const sensor = fleet.getByRole("row").filter({ hasText: "Contact Sensor" });
+  await expect(kitchen.getByTestId("updates-row-found")).toHaveText("1.1.0");
+  await expect(sensor.getByTestId("updates-row-found")).toHaveText("2.4");
+  await expect(sensor.getByTestId("updates-row-error")).toContainText("the ledger did not answer");
   await page.getByRole("button", { name: "Check all nodes" }).click();
-  await expect(fleet.getByRole("row").filter({ hasText: "Contact Sensor" }).getByText("None")).toBeVisible();
-  await expect(fleet.getByRole("row").filter({ hasText: "Kitchen" }).getByText("1.1.0")).toBeVisible();
   await w.settled();
+  await page.reload();
+  await expect(kitchen.getByTestId("updates-row-found")).toHaveText("1.1.0");
+  await w.settled();
+  await w.clean();
+});
+
+// The rename dialog (issue #115) opens with the node's label under the policy.
+test("the rename dialog opens with the node's label", async ({ page }) => {
+  const w = await watch(page);
+  await page.goto("/#/controller/node/0000000000000011");
+  await page.getByTestId("node-rename").click();
+  await expect(page.getByTestId("rename-label")).toHaveValue("Kitchen");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("rename-dialog")).toHaveCount(0);
   await w.clean();
 });
 
