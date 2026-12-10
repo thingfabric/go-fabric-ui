@@ -108,3 +108,26 @@ describe("UR-P4-ui-292: a node row opens the node through the host's routes", ()
     await waitFor(() => expect(location.hash).toBe("#/controller/node/0000000000000011"));
   });
 });
+
+describe("Controller Nodes — rename (issue #115)", () => {
+  it("opens the dialog from a row without opening the node, writes the label and reloads the list", async () => {
+    const follow = vi.fn();
+    const ui = testUI({ fixtures: ["controller-nodes.200", "controller-node-attribute-write.200"] });
+    render(Harness, { ui, page: Nodes, pageProps: { follow } });
+    await screen.findByText("Kitchen");
+    const row = screen.getByText("Kitchen").closest("tr")!;
+    await fireEvent.click(within(row).getByTestId("node-rename"));
+    expect(follow).not.toHaveBeenCalled();
+    const input = (await screen.findByTestId("rename-label")) as HTMLInputElement;
+    expect(input.value).toBe("Kitchen");
+    await fireEvent.input(input, { target: { value: "Hall" } });
+    const before = ui.sent.filter((s) => s.method === "GET" && s.path.endsWith("/controller/nodes")).length;
+    await fireEvent.click(screen.getByTestId("rename-save"));
+    await waitFor(() => expect(screen.queryByTestId("rename-dialog")).toBeNull());
+    const writes = ui.sent.filter((s) => s.method === "PUT");
+    expect(writes).toHaveLength(1);
+    expect(writes[0].path).toBe("/api/v1/controller/nodes/0000000000000011/attributes");
+    expect(writes[0].body).toEqual({ endpoint: 0, cluster_hex: "0x0028", attribute_hex: "0x0005", value: "Hall" });
+    expect(ui.sent.filter((s) => s.method === "GET" && s.path.endsWith("/controller/nodes")).length).toBe(before + 1);
+  });
+});

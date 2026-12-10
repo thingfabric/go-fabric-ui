@@ -182,6 +182,15 @@ describe("Controller Node", () => {
     await waitFor(() => expect(card).toHaveTextContent("controller.updates.status.queued"));
   });
 
+  it("shows the update the controller keeps for the node on open, without a check (0.21.0)", async () => {
+    const ui = renderNode(S, "updates", ["controller-updates.200"]);
+    expect(await screen.findByTestId("updates-found")).toHaveTextContent('controller.updates.found:{"version":"2.4"}');
+    expect(screen.getByText('controller.updates.consent:{"version":"2.4"}')).toBeInTheDocument();
+    // The failed check the controller keeps beside it.
+    expect(screen.getByTestId("updates-check-error")).toHaveTextContent("the ledger did not answer");
+    expect(ui.sent.filter((x) => x.method === "POST")).toHaveLength(0);
+  });
+
   // The inventory answers endpoint 1 and OnOff from the fixtures, the root
   // endpoint from the same fixture renumbered.
   function renderInventory(extra: Parameters<typeof testUI>[0] = {}) {
@@ -450,7 +459,8 @@ describe("Controller Node — the updates tab (UR-P1-ui-167)", () => {
   });
 
   it("shows this node's failed check where its updates would be (decision 70)", async () => {
-    const ui = renderNode(L, "updates", ["controller-updates.200"], { answers: checked(S, L) });
+    // The controller keeps no update for this node.
+    const ui = renderNode(L, "updates", ["controller-updates.200"], { answers: { ...checked(S, L), "GET /controller/updates": { status: 200, body: { available: true, queue: [], available_updates: [] } } } });
     await screen.findByTestId("node-updates");
     await fireEvent.click(screen.getByText("controller.updates.check"));
     expect(await screen.findByTestId("updates-check-error")).toHaveTextContent('controller.updates.check_failed:{"error":"download failed"}');
@@ -526,5 +536,56 @@ describe("UR-P4-ui-294: the controller's fabric removal has a busy state (as UR-
     expect(btn.closest("button")).toBeDisabled();
     release();
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("Controller Node — rename (issue #115)", () => {
+  const writes = (ui: ReturnType<typeof testUI>) => ui.sent.filter((x) => x.method === "PUT" && x.path.endsWith("/attributes"));
+
+  it("writes the trimmed label as BasicInformation.NodeLabel and shows it", async () => {
+    const ui = renderNode(L, "overview", ["controller-node-attribute-write.200"]);
+    await screen.findByTestId("node-title");
+    await fireEvent.click(screen.getByTestId("node-rename"));
+    const input = (await screen.findByTestId("rename-label")) as HTMLInputElement;
+    expect(input.value).toBe("Kitchen");
+    await fireEvent.input(input, { target: { value: "  Hall  " } });
+    await fireEvent.click(screen.getByTestId("rename-save"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.rename.saved"));
+    expect(writes(ui)).toHaveLength(1);
+    expect(writes(ui)[0].body).toEqual({ endpoint: 0, cluster_hex: "0x0028", attribute_hex: "0x0005", value: "Hall" });
+    await waitFor(() => expect(screen.queryByTestId("rename-dialog")).toBeNull());
+    expect(screen.getByTestId("node-title")).toHaveTextContent("Hall");
+  });
+
+  it("keeps the dialog open with the device's status when the write is refused", async () => {
+    const ui = renderNode(L, "overview", [], { answers: { [`PUT /controller/nodes/${L}/attributes`]: { status: 200, body: { status: 0x87 } } } });
+    await screen.findByTestId("node-title");
+    await fireEvent.click(screen.getByTestId("node-rename"));
+    await fireEvent.click(await screen.findByTestId("rename-save"));
+    const refusal = await screen.findByTestId("rename-refusal");
+    expect(refusal).toHaveTextContent("CONSTRAINT_ERROR (0x87)");
+    expect(screen.getByTestId("rename-dialog")).toBeInTheDocument();
+    expect(ui.toastSpy.success).not.toHaveBeenCalled();
+  });
+
+  it("refuses a label longer than 32 bytes of UTF-8 before writing", async () => {
+    const ui = renderNode(L, "overview", ["controller-node-attribute-write.200"]);
+    await screen.findByTestId("node-title");
+    await fireEvent.click(screen.getByTestId("node-rename"));
+    const input = await screen.findByTestId("rename-label");
+    // 17 two-byte characters: 17 characters, 34 bytes.
+    await fireEvent.input(input, { target: { value: "ä".repeat(17) } });
+    expect(await screen.findByTestId("rename-too-long")).toBeInTheDocument();
+    expect(screen.getByTestId("rename-save")).toBeDisabled();
+    expect(writes(ui)).toHaveLength(0);
+  });
+
+  it("closes on cancel without writing", async () => {
+    const ui = renderNode(L, "overview", ["controller-node-attribute-write.200"]);
+    await screen.findByTestId("node-title");
+    await fireEvent.click(screen.getByTestId("node-rename"));
+    await fireEvent.click(await screen.findByText("common.cancel"));
+    await waitFor(() => expect(screen.queryByTestId("rename-dialog")).toBeNull());
+    expect(writes(ui)).toHaveLength(0);
   });
 });

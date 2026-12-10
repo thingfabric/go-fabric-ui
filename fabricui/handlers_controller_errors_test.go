@@ -158,7 +158,7 @@ func TestController_FailuresMapToProblems(t *testing.T) {
 		}
 	}
 	rec := do(t, mux, http.MethodGet, "/controller/updates", "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":false`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":false`) || !strings.Contains(rec.Body.String(), `"available_updates":[]`) {
 		t.Fatalf("updates %d %s", rec.Code, rec.Body)
 	}
 }

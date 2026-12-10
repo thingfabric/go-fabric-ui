@@ -17,20 +17,46 @@ import (
 )
 
 // updates is the controller's update manager (controller.SoftwareUpdates,
-// go-fabric v0.36.0) as a fabricui.SoftwareUpdateSource: QueuedUpdates, QueryUpdates over the
-// ledgers and the stored images, AddUpdateConsent (matter.js
-// SoftwareUpdateManager through go-fabric's controller/softwareupdate).
+// go-fabric v0.37.0) as a fabricui.SoftwareUpdateSource: QueuedUpdates,
+// AvailableUpdates, QueryUpdates over the ledgers and the stored images,
+// AddUpdateConsent (matter.js SoftwareUpdateManager through go-fabric's
+// controller/softwareupdate).
 type updates struct {
 	s *source
 	m *controller.SoftwareUpdates
 	// query is the manager's QueryUpdates over every node. A test seam.
 	query func(ctx context.Context) ([]softwareupdate.PeerUpdate, error)
+	// available is the manager's AvailableUpdates. A test seam.
+	available func() []controller.OTAAvailableUpdate
 }
 
 func newUpdates(s *source, m *controller.SoftwareUpdates) *updates {
 	return &updates{s: s, m: m, query: func(ctx context.Context) ([]softwareupdate.PeerUpdate, error) {
 		return m.QueryUpdates(ctx, nil, true)
-	}}
+	}, available: m.AvailableUpdates}
+}
+
+// Available is the update the manager found per node and keeps across a
+// restart (controller.SoftwareUpdates.AvailableUpdates, go-fabric v0.37.0,
+// go-fabric#733): the update's vendor, product and version, the version
+// the node ran when it was found, when, and the last failed check of the
+// node's product after it (contract 0.21.0). LedgerOnly, the manager's
+// own bookkeeping of the check's scope, stays here.
+func (u *updates) Available() []fabricui.FoundUpdate {
+	found := u.available()
+	out := make([]fabricui.FoundUpdate, 0, len(found))
+	for i := range found {
+		f := &found[i]
+		out = append(out, fabricui.FoundUpdate{
+			AvailableUpdate: fabricui.AvailableUpdate{
+				NodeID: f.Peer.NodeID, VendorID: f.Info.VendorID, ProductID: f.Info.ProductID,
+				SoftwareVersion: f.Info.SoftwareVersion, SoftwareVersionString: f.Info.SoftwareVersionString,
+			},
+			NodeSoftwareVersion: f.NodeSoftwareVersion, CheckedAt: f.CheckedAt,
+			CheckFailedAt: f.CheckFailedAt, CheckError: f.CheckError,
+		})
+	}
+	return out
 }
 
 func (u *updates) Queue() []fabricui.PendingUpdate {
@@ -129,7 +155,8 @@ func availableOf(found []softwareupdate.PeerUpdate) []fabricui.AvailableUpdate {
 // kinds that carry one and the error's text. Nothing of a consent, an
 // image or a credential beyond the version reaches the event.
 // transfer_progress (go-fabric v0.36.0, contract 0.20.0) carries the
-// transfer's bytes; status stays off the stream.
+// transfer's bytes; withdrawn (go-fabric v0.37.0, contract 0.21.0) the
+// withdrawn update's version; status stays off the stream.
 func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
 	unobserve := m.Observe(func(e softwareupdate.UpdateEvent) {
 		if streamedUpdateKind(e.Kind) {
@@ -143,15 +170,16 @@ func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
 
 // streamedUpdateKind reports whether the stream carries an update event
 // of the kind: every kind but softwareupdate.UpdateStatus (go-fabric
-// v0.36.0), which the contract's update_kind does not name — the queue's
+// v0.36.0; UpdateWithdrawn of v0.37.0 is streamed), which the contract's update_kind does not name — the queue's
 // progress_status already carries the attempt's status.
 func streamedUpdateKind(k softwareupdate.UpdateEventKind) bool {
 	return k != softwareupdate.UpdateStatus
 }
 
 // updateEvent is a manager's event as the port's update event. Target
-// is the found version of UpdateAvailable, the consent's of
-// UpdateConsentChanged and the queued entry's otherwise; a check of
+// is the found version of UpdateAvailable, the withdrawn one of
+// UpdateWithdrawn, the consent's of UpdateConsentChanged and the queued
+// entry's otherwise; a check of
 // every node carries none (observe.go:99-103).
 func updateEvent(e *softwareupdate.UpdateEvent) fabricui.ControllerEvent {
 	out := fabricui.ControllerEvent{Type: fabricui.EventUpdate, Node: e.Peer.NodeID, UpdateKind: e.Kind.String()}

@@ -242,6 +242,19 @@ func NewMemoryController() *MemoryController {
 		NodeID: light.id, VendorID: 0xFFF1, ProductID: 0x8001, TargetSoftwareVersion: 2,
 		Status: "queued", ProgressStatus: "WaitForConsent",
 	}}
+	// The updates the controller keeps from its checks (contract 0.21.0):
+	// the light's, and the sensor's, whose product's later check failed.
+	m.updates.found = []FoundUpdate{
+		{
+			AvailableUpdate:     AvailableUpdate{NodeID: sensor.id, VendorID: 0xFFF1, ProductID: 0x8003, SoftwareVersion: 5, SoftwareVersionString: "2.4"},
+			NodeSoftwareVersion: 4, CheckedAt: memoryTime.Add(-time.Hour),
+			CheckFailedAt: memoryTime, CheckError: "the ledger did not answer",
+		},
+		{
+			AvailableUpdate:     AvailableUpdate{NodeID: light.id, VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 2, SoftwareVersionString: "1.1.0"},
+			NodeSoftwareVersion: 1, CheckedAt: memoryTime,
+		},
+	}
 	return m
 }
 
@@ -694,6 +707,15 @@ func (m *MemoryController) OnDiagnosticEvent(func(DiagnosticEvent)) (unsubscribe
 type memoryUpdates struct {
 	m     *MemoryController
 	queue []PendingUpdate
+	// found is what the controller keeps from its checks (Available).
+	found []FoundUpdate
+}
+
+// Available lists the updates found, not in the handler's order.
+func (u *memoryUpdates) Available() []FoundUpdate {
+	u.m.mu.Lock()
+	defer u.m.mu.Unlock()
+	return slices.Clone(u.found)
 }
 
 func (u *memoryUpdates) Queue() []PendingUpdate {

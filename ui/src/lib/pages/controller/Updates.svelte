@@ -5,13 +5,16 @@
      "Check all" is POST /controller/updates/check. Below, while the source
      serves them (capabilities.update_images, contract 0.19.0), the images
      the OTA provider has stored — read-only, the host uploads and removes
-     them. The last check lives in the controller store, so a tab switch
-     keeps it. -->
+     them. The found updates are the server's (contract 0.21.0,
+     UpdateQueue.available_updates): they survive a tab switch, a reload
+     and a restart of the server, and the stream's update events reload
+     them (issue #115). -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import { ApiError, type AvailableUpdate, type ControllerNodeSummary, type StoredImage } from "../../api/client";
+  import { formatDate } from "../../kit/dates";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -70,8 +73,8 @@
     }
   });
 
-  const availableOf = (id: string): AvailableUpdate | undefined => controller.lastCheck?.updates.find((u) => u.node_id_hex === id);
-  const checkErrorOf = (id: string): string | undefined => controller.lastCheck?.errors?.find((e) => e.node_id_hex === id)?.error;
+  const availableOf = (id: string) => controller.foundFor(id);
+  const checkErrorOf = (id: string): string | undefined => controller.checkErrorFor(id);
   const queued = (id: string) => controller.updates?.queue.find((u) => u.node_id_hex === id);
   const versionText = (s: string | undefined, n: number) => s || String(n);
 
@@ -167,13 +170,17 @@
             {:else if col.key === "available"}
               {@const a = availableOf(id)}
               {@const failed = checkErrorOf(id)}
-              {#if failed !== undefined}
-                <span class="text-sm text-[var(--fui-error-text)]" role="alert" data-testid="updates-row-error">{t("controller.updates.check_failed", { error: failed })}</span>
-              {:else if a}
-                <span class="font-mono text-xs">{versionText(a.software_version_string, a.software_version)}</span>
-              {:else}
-                <span class="text-xs text-[var(--ha-secondary-text-color)]">{controller.lastCheck ? t("controller.updates.no_update") : t("controller.updates.not_checked")}</span>
-              {/if}
+              <span class="inline-flex flex-col gap-0.5">
+                {#if a}
+                  <span class="font-mono text-xs" data-testid="updates-row-found">{versionText(a.software_version_string, a.software_version)}</span>
+                  <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.updates.found_at", { date: formatDate(t, a.checked_at), version: a.node_software_version })}</span>
+                {:else if failed === undefined}
+                  <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.updates.no_update")}</span>
+                {/if}
+                {#if failed !== undefined}
+                  <span class="text-sm text-[var(--fui-error-text)]" role="alert" data-testid="updates-row-error">{t("controller.updates.check_failed", { error: failed })}</span>
+                {/if}
+              </span>
             {:else if col.key === "queue"}
               {@const q = queued(id)}
               {#if q}

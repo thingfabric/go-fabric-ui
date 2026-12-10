@@ -1,6 +1,6 @@
 module thingfabric.dev/go-fabric-ui/tools
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/dprotaso/go-yit v0.0.0-20220510233725-9ba8df137936 // indirect

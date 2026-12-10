@@ -1,7 +1,8 @@
 <!-- The commissioned nodes, in two tabs. The list: a table with filters by
      connection, vendor and ICD, and the actions an administrator takes on
-     a node — interview, open a window for another administrator (on the
-     node's page), disable or enable, decommission; a row opens the node's
+     a node — rename (its NodeLabel, issue #115), interview, open a window
+     for another administrator (on the node's page), disable or enable,
+     decommission; a row opens the node's
      page. The network: the controller's network graph (Network.svelte,
      brief U3b), linked as #/controller/nodes?tab=network. -->
 <script lang="ts">
@@ -21,6 +22,7 @@
   import Tabs from "../../kit/Tabs.svelte";
   import { connectionLabel, connectionVariant, nodeName, vendorLabel } from "./format";
   import Network from "./Network.svelte";
+  import RenameNode from "./RenameNode.svelte";
 
   type Props = { tab?: string; follow?: (href: string) => void };
   let { tab = "list", follow }: Props = $props();
@@ -50,6 +52,8 @@
   // The nodes whose call runs: each node's buttons stay disabled until its
   // own call is done, whatever runs on other nodes.
   let busy = $state<Set<string>>(new Set());
+  // The node the rename dialog is open for.
+  let renaming = $state<ControllerNodeSummary | null>(null);
 
   const vendors = $derived([...new Set(controller.nodes.map((n) => vendorLabel(n.vendor_name, n.vendor_id)).filter(Boolean))].sort());
 
@@ -134,6 +138,18 @@
       <Select class="w-auto" ariaLabel={t("controller.nodes.filter_icd")} value={icd} onValueChange={(v) => (icd = v as typeof icd)} options={icdOptions} />
       <a href={routes.controllerCommission} class="ml-auto text-sm font-medium text-[var(--fui-primary-text)] hover:underline">{t("controller.nodes.commission")}</a>
     </div>
+    {#if renaming}
+      {#key renaming.node_id_hex}
+        <RenameNode
+          node={renaming}
+          onDone={() => {
+            renaming = null;
+            void controller.loadNodes();
+          }}
+          onCancel={() => (renaming = null)}
+        />
+      {/key}
+    {/if}
     {#if controller.nodesLoading && controller.nodes.length === 0}
       <LoadingState message={t("common.loading")} />
     {:else if controller.nodesError}
@@ -171,6 +187,9 @@
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{n.addresses.join(", ")}</span>
             {:else if col.key === "action"}
               <span class="inline-flex flex-wrap justify-end gap-1">
+                <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
+                  {t("controller.rename.action")}
+                </Button>
                 <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.interviewNode(n.node_id_hex), "controller.nodes.interviewed")}>
                   {t("controller.nodes.interview")}
                 </Button>

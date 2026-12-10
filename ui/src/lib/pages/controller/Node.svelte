@@ -1,7 +1,8 @@
 <!-- One node: its record and properties, endpoints, the inventory from
      the controller's image, the events it delivered, a targeted attribute reader, ACL, bindings, a commissioning window for another
      administrator, ICD, the fabrics on it and its pending updates — one
-     tab each. The page reloads the node when the stream names it. -->
+     tab each. The page reloads the node when the stream names it.
+     "Rename" writes the node's NodeLabel (issue #115, RenameNode). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { untrack } from "svelte";
@@ -11,7 +12,9 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import Tabs from "../../kit/Tabs.svelte";
+  import Button from "../../kit/Button.svelte";
   import { nodeName } from "./format";
+  import RenameNode from "./RenameNode.svelte";
   import Overview from "./node/Overview.svelte";
   import Endpoints from "./node/Endpoints.svelte";
   import Inventory from "./node/Inventory.svelte";
@@ -45,6 +48,17 @@
   let error = $state<string | null>(null);
   // The endpoint the endpoints tab opened the inventory at.
   let focus = $state<number | undefined>(undefined);
+  // The rename dialog is open.
+  let renaming = $state(false);
+
+  // The label is written: the page shows it at once and reads the node
+  // and the list again, which the subscription's report confirms.
+  function renamed(label: string) {
+    renaming = false;
+    if (detail) detail = { ...detail, node: { ...detail.node, node_label: label } };
+    void load();
+    void controller.loadNodes();
+  }
 
   // A newer load wins: an older answer (a stream reload, a retry, the
   // previous node's) that arrives last is dropped.
@@ -74,6 +88,7 @@
         detail = null;
         error = null;
         focus = undefined;
+        renaming = false;
       }
       void load();
     });
@@ -99,7 +114,15 @@
   {:else if !detail}
     <LoadingState message={t("common.loading")} />
   {:else}
-    <h2 class="text-lg font-medium text-[var(--ha-primary-text-color)]" data-testid="node-title">{nodeName(detail.node)}</h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="text-lg font-medium text-[var(--ha-primary-text-color)]" data-testid="node-title">{nodeName(detail.node)}</h2>
+      {#if !renaming}
+        <Button size="sm" variant="ghost" onclick={() => (renaming = true)} data-testid="node-rename">{t("controller.rename.action")}</Button>
+      {/if}
+    </div>
+    {#if renaming}
+      <RenameNode node={detail.node} onDone={renamed} onCancel={() => (renaming = false)} />
+    {/if}
     <Tabs {items} {active} onSelect={(k) => (chosen = isTab(k) ? k : "overview")} ariaLabel={t("controller.node.tabs")} />
     <!-- Keyed by the node as well: a tab never outlives the node it loaded. -->
     {#key nodeId}

@@ -120,6 +120,9 @@ export type UpdateQueue = S["UpdateQueue"];
 export type UpdateConsentRequest = S["UpdateConsentRequest"];
 export type AvailableUpdate = S["AvailableUpdate"];
 export type AvailableUpdateList = S["AvailableUpdateList"];
+export type UpdateCheckError = S["UpdateCheckError"];
+// An update the controller found and keeps per node (contract 0.21.0).
+export type FoundUpdate = S["FoundUpdate"];
 // The OTA provider's stored images (contract 0.19.0).
 export type StoredImage = S["StoredImage"];
 export type StoredImageList = S["StoredImageList"];

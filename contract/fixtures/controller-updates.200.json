@@ -11,6 +11,28 @@
     "status": 200,
     "body": {
       "available": true,
+      "available_updates": [
+        {
+          "checked_at": "2026-10-20T08:00:00Z",
+          "node_id_hex": "0000000000000011",
+          "node_software_version": 1,
+          "product_id": 32769,
+          "software_version": 2,
+          "software_version_string": "1.1.0",
+          "vendor_id": 65521
+        },
+        {
+          "check_error": "the ledger did not answer",
+          "check_failed_at": "2026-10-20T08:00:00Z",
+          "checked_at": "2026-10-20T07:00:00Z",
+          "node_id_hex": "0000000000000012",
+          "node_software_version": 4,
+          "product_id": 32771,
+          "software_version": 5,
+          "software_version_string": "2.4",
+          "vendor_id": 65521
+        }
+      ],
       "queue": [
         {
           "node_id_hex": "0000000000000011",

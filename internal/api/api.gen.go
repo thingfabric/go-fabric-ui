@@ -1371,6 +1371,28 @@ type FabricLabelRequest struct {
 	Label string `json:"label"`
 }
 
+// FoundUpdate An update a check found for a node, as the controller keeps it (0.21.0, go-fabric `softwareupdate.AvailableUpdate`).
+type FoundUpdate struct {
+	// CheckError Why that check failed, as go-fabric names it (no secret); absent while none did.
+	CheckError *string `json:"check_error,omitempty"`
+
+	// CheckFailedAt When a later check of the node's product failed; absent while none did.
+	CheckFailedAt *time.Time `json:"check_failed_at,omitempty"`
+
+	// CheckedAt When a check last found the update.
+	CheckedAt time.Time `json:"checked_at"`
+	NodeIDHex string    `json:"node_id_hex"`
+
+	// NodeSoftwareVersion The version the node ran when a check last found the update.
+	NodeSoftwareVersion int64 `json:"node_software_version"`
+	ProductID           int   `json:"product_id"`
+
+	// SoftwareVersion The found update's version.
+	SoftwareVersion       int64  `json:"software_version"`
+	SoftwareVersionString string `json:"software_version_string"`
+	VendorID              int    `json:"vendor_id"`
+}
+
 // IcdRegisterRequest defines model for IcdRegisterRequest.
 type IcdRegisterRequest struct {
 	// AllowMultiAdmin Register although other administrators' vendors may not support LIT.
@@ -1956,8 +1978,11 @@ type UpdateConsentRequest struct {
 
 // UpdateQueue defines model for UpdateQueue.
 type UpdateQueue struct {
-	Available bool            `json:"available"`
-	Queue     []PendingUpdate `json:"queue"`
+	Available bool `json:"available"`
+
+	// AvailableUpdates The update the controller's checks found per node (0.21.0), by node id; empty without an OTA provider.
+	AvailableUpdates []FoundUpdate   `json:"available_updates"`
+	Queue            []PendingUpdate `json:"queue"`
 }
 
 // WriteRequest defines model for WriteRequest.
@@ -2208,7 +2233,7 @@ type ServerInterface interface {
 	// GetControllerTopology The controller's network as a graph — its nodes and the links between them.
 	// (GET /controller/topology)
 	GetControllerTopology(w http.ResponseWriter, r *http.Request, params GetControllerTopologyParams)
-	// ListUpdates The software update queue.
+	// ListUpdates The software update queue and the updates the controller found.
 	// (GET /controller/updates)
 	ListUpdates(w http.ResponseWriter, r *http.Request)
 	// CheckUpdates Ask every node for an available update.
@@ -7988,7 +8013,7 @@ type StrictServerInterface interface {
 	// GetControllerTopology The controller's network as a graph — its nodes and the links between them.
 	// (GET /controller/topology)
 	GetControllerTopology(ctx context.Context, request GetControllerTopologyRequestObject) (GetControllerTopologyResponseObject, error)
-	// ListUpdates The software update queue.
+	// ListUpdates The software update queue and the updates the controller found.
 	// (GET /controller/updates)
 	ListUpdates(ctx context.Context, request ListUpdatesRequestObject) (ListUpdatesResponseObject, error)
 	// CheckUpdates Ask every node for an available update.

@@ -7,6 +7,8 @@ import {
   deniedCode,
   type AvailableUpdate,
   type AvailableUpdateList,
+  type FoundUpdate,
+  type UpdateCheckError,
   type BLEDecision,
   type ControllerNodeSummary,
   type ControllerStatus,
@@ -62,11 +64,15 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let nodesError = $state<string | null>(null);
   let credentials = $state<Credential[]>([]);
   let credentialsError = $state<string | null>(null);
+  // The queue and, from contract 0.21.0, the updates the controller found
+  // and keeps per node (available_updates): the server's state, which
+  // outlives the page, a reload and a restart (issue #115).
   let updates = $state<UpdateQueue | null>(null);
-  // The answer of the last update check (POST /controller/updates/check),
-  // kept here so the Updates page and a node's Updates tab share it and a
-  // tab switch keeps it (brief U13); null before a check.
-  let lastCheck = $state<AvailableUpdateList | null>(null);
+  // The nodes whose check failed in the check this page ran last, from
+  // its answer's errors: the controller keeps a failed check only for a
+  // node with a found update (FoundUpdate.check_error), so a node without
+  // one shows the failure until the next check or a reload.
+  let checkErrors = $state<UpdateCheckError[]>([]);
   let progress = $state<CommissionProgress>({ ...IDLE });
   // Bumped on every event about a node, so an open node page reloads.
   let revision = $state(0);
@@ -163,22 +169,34 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   /**
-   * Runs the update check of every node and keeps its answer as lastCheck;
-   * a failed check throws and keeps the last answer.
+   * Runs the update check of every node (the "check now" trigger) and
+   * reloads the server's state, which the check moved; the answer's errors
+   * are kept as checkErrors. A failed check throws and keeps both.
    */
   async function checkUpdates(): Promise<AvailableUpdateList> {
     const res = await client.checkUpdates();
-    lastCheck = res;
+    checkErrors = res.errors ?? [];
+    await loadUpdates();
     return res;
   }
 
+  /** The update the controller found and keeps for the node, or undefined (0.21.0). */
+  function foundFor(nodeIdHex: string): FoundUpdate | undefined {
+    return updates?.available_updates?.find((u) => u.node_id_hex === nodeIdHex);
+  }
+
   /**
-   * Consents to an update the last check found, drops it from lastCheck and
-   * reloads the queue; a refused consent throws.
+   * Why the node's last update check failed, or undefined: the failure the
+   * controller keeps beside a found update, else the one of the check this
+   * page ran last.
    */
+  function checkErrorFor(nodeIdHex: string): string | undefined {
+    return foundFor(nodeIdHex)?.check_error ?? checkErrors.find((e) => e.node_id_hex === nodeIdHex)?.error;
+  }
+
+  /** Consents to a found update and reloads the queue; a refused consent throws. */
   async function consentUpdate(u: AvailableUpdate): Promise<void> {
     await client.consentUpdate({ node_id_hex: u.node_id_hex, vendor_id: u.vendor_id, product_id: u.product_id, target_software_version: u.software_version });
-    if (lastCheck) lastCheck = { ...lastCheck, updates: lastCheck.updates.filter((a) => a !== u && !(a.node_id_hex === u.node_id_hex && a.software_version === u.software_version)) };
     await loadUpdates();
   }
 
@@ -278,13 +296,14 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // queue.
         if (ev.data.update_kind === "done") deps.toast.success(deps.t("controller.updates.event_done", { version: ev.data.update_version ?? "" }));
         if (ev.data.update_kind === "failed") deps.toast.error(deps.t("controller.updates.event_failed", { error: ev.data.update_error ?? "" }));
-        if (ev.data.update_kind === "done") {
-          // The node runs another version now (brief U13): the node list
-          // carries it, and the update the last check found for the node
-          // is taken.
+        // The node runs another version now (brief U13): the node list
+        // carries it. The reload of the queue below drops the update the
+        // controller no longer keeps — a done one, and a withdrawn one
+        // (0.21.0) — and a check's failure the node no longer has.
+        if (ev.data.update_kind === "done") void loadNodes();
+        if (ev.data.node_id_hex && (ev.data.update_kind === "available" || ev.data.update_kind === "withdrawn" || ev.data.update_kind === "done")) {
           const node = ev.data.node_id_hex;
-          if (lastCheck && node) lastCheck = { ...lastCheck, updates: lastCheck.updates.filter((a) => a.node_id_hex !== node) };
-          void loadNodes();
+          checkErrors = checkErrors.filter((e) => e.node_id_hex !== node);
         }
         void loadUpdates();
         break;
@@ -392,9 +411,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get nodesError() { return nodesError; },
     get credentials() { return credentials; },
     get credentialsError() { return credentialsError; },
+    /** The queue and the updates the controller found and keeps (available_updates, 0.21.0); null before the first read. */
     get updates() { return updates; },
-    /** The answer of the last update check, or null before one (brief U13). */
-    get lastCheck() { return lastCheck; },
+    /** The nodes whose check failed in the check this page ran last (0.21.0; the controller keeps a failure only beside a found update). */
+    get checkErrors() { return checkErrors; },
+    foundFor,
+    checkErrorFor,
     get progress() { return progress; },
     /** Counts the events about nodes; a node page reloads when it moves. */
     get revision() { return revision; },
