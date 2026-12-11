@@ -19,6 +19,7 @@ import (
 	"thingfabric.dev/go-fabric/cluster/spec/accesscontrol"
 	"thingfabric.dev/go-fabric/cluster/spec/basicinformation"
 	"thingfabric.dev/go-fabric/cluster/spec/binding"
+	"thingfabric.dev/go-fabric/cluster/spec/bridgeddevicebasicinformation"
 	"thingfabric.dev/go-fabric/cluster/spec/icdmanagement"
 	"thingfabric.dev/go-fabric/cluster/spec/operationalcredentials"
 	"thingfabric.dev/go-fabric/controller/client"
@@ -30,21 +31,18 @@ import (
 
 // The Matter 1.6.1 ids of the attributes the inventory reads from the
 // image: Descriptor (0x001D) DeviceTypeList (0x0000), ServerList
-// (0x0001) and TagList (0x0004); BridgedDeviceBasicInformation (0x0039)
-// Reachable (0x0011); FixedLabel (0x0040) and UserLabel (0x0041)
-// LabelList (0x0000) — the ids of go-fabric's generated cluster/spec
-// packages, which the import rule (internal/arch) keeps this adapter
-// from importing beyond the ones it encodes with.
+// (0x0001) and TagList (0x0004); FixedLabel (0x0040) and UserLabel
+// (0x0041) LabelList (0x0000) — the ids of go-fabric's generated
+// cluster/spec packages, which the import rule (internal/arch) keeps this
+// adapter from importing beyond the ones it encodes or reads by name with.
 const (
-	clusterDescriptor       datatype.ClusterID   = 0x001D
-	attrDeviceTypeList      datatype.AttributeID = 0x0000
-	attrServerList          datatype.AttributeID = 0x0001
-	attrTagList             datatype.AttributeID = 0x0004
-	clusterBridgedBasicInfo datatype.ClusterID   = 0x0039
-	attrReachable           datatype.AttributeID = 0x0011
-	clusterFixedLabel       datatype.ClusterID   = 0x0040
-	clusterUserLabel        datatype.ClusterID   = 0x0041
-	attrLabelList           datatype.AttributeID = 0x0000
+	clusterDescriptor  datatype.ClusterID   = 0x001D
+	attrDeviceTypeList datatype.AttributeID = 0x0000
+	attrServerList     datatype.AttributeID = 0x0001
+	attrTagList        datatype.AttributeID = 0x0004
+	clusterFixedLabel  datatype.ClusterID   = 0x0040
+	clusterUserLabel   datatype.ClusterID   = 0x0041
+	attrLabelList      datatype.AttributeID = 0x0000
 )
 
 // node is a commissioned client.Node as a fabricui.ControllerNode.
@@ -146,15 +144,29 @@ func (w *node) Endpoints() []fabricui.NodeEndpoint {
 	for _, ep := range eps {
 		e := fabricui.NodeEndpoint{Number: ep.Number(), Name: ep.Name(), Parent: parentOf(ep), DeviceTypes: deviceTypes(ep), Clusters: []fabricui.NodeCluster{}}
 		var reachable bool
-		if endpointValue(ep, clusterBridgedBasicInfo, attrReachable, &reachable) {
+		if endpointValue(ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &reachable) {
 			e.Reachable = &reachable
 		}
+		e.Bridged = bridgedOf(ep)
 		for _, c := range ep.Clusters() {
 			e.Clusters = append(e.Clusters, fabricui.NodeCluster{ID: c.ID(), Name: c.Name(), Revision: c.Revision(), Features: append([]string{}, c.Features()...)})
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// bridgedOf is the endpoint's BridgedDeviceBasicInformation SerialNumber,
+// NodeLabel, ProductName and UniqueID as the image holds them; empty for
+// an endpoint that does not serve the cluster.
+func bridgedOf(ep *client.Endpoint) fabricui.BridgedIdentity {
+	var b fabricui.BridgedIdentity
+	const bb = bridgeddevicebasicinformation.ClusterID
+	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrSerialNumber, &b.SerialNumber)
+	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrNodeLabel, &b.NodeLabel)
+	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrProductName, &b.ProductName)
+	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrUniqueId, &b.UniqueID)
+	return b
 }
 
 // parentOf is the endpoint whose parts list names ep; nil for the root
@@ -226,7 +238,7 @@ var globalAttributeNames = map[datatype.AttributeID]string{
 // EndpointDetail is one endpoint of the image with its inventory, read
 // from the controller's cache only (owner decision U4 0.1): the
 // Descriptor's DeviceTypeList and TagList, FixedLabel and UserLabel,
-// BridgedDeviceBasicInformation Reachable, the parts on the image's tree,
+// BridgedDeviceBasicInformation Reachable and identity, the parts on the image's tree,
 // the device type conformance (client.Endpoint.Conformance) and every
 // ready cluster without its values.
 func (w *node) EndpointDetail(number datatype.EndpointNumber) (fabricui.EndpointDetail, error) {
@@ -238,7 +250,8 @@ func (w *node) EndpointDetail(number datatype.EndpointNumber) (fabricui.Endpoint
 		Number: number, Parent: parentOf(ep), Name: ep.Name(), Reachable: true, DeviceTypes: deviceTypes(ep),
 		Tags: tagsOf(ep), Labels: labelsOf(ep), Parts: []datatype.EndpointNumber{}, Clusters: []fabricui.ClusterDetail{},
 	}
-	endpointValue(ep, clusterBridgedBasicInfo, attrReachable, &d.Reachable)
+	endpointValue(ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &d.Reachable)
+	d.Bridged = bridgedOf(ep)
 	for _, p := range ep.Parts() {
 		d.Parts = append(d.Parts, p.Number())
 	}

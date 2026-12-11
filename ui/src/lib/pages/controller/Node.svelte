@@ -27,7 +27,7 @@
   import Fabrics from "./node/Fabrics.svelte";
   import Updates from "./node/Updates.svelte";
 
-  let { nodeId, tab = "overview" }: { nodeId: string; tab?: string } = $props();
+  let { nodeId, tab = "overview", endpoint }: { nodeId: string; tab?: string; endpoint?: number } = $props();
 
   const { t, client, controller, routes } = useFabricUI();
 
@@ -47,7 +47,15 @@
   let detail = $state<ControllerNodeDetail | null>(null);
   let error = $state<string | null>(null);
   // The endpoint the endpoints tab opened the inventory at.
-  let focus = $state<number | undefined>(undefined);
+  // The route's endpoint (?endpoint=, a match in the nodes list) is the
+  // first one.
+  let focus = $state<number | undefined>(untrack(() => endpoint));
+  $effect(() => {
+    const e = endpoint;
+    untrack(() => {
+      if (e !== undefined) focus = e;
+    });
+  });
   // The rename dialog is open.
   let renaming = $state(false);
 

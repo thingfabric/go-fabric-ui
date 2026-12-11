@@ -23,6 +23,7 @@
   import { eventNumberText, mergeEvents, sinceAfter } from "../../kit/events";
   import LoadingState from "../../kit/LoadingState.svelte";
   import TagChips from "../../kit/TagChips.svelte";
+  import BridgedIdentity from "../../kit/BridgedIdentity.svelte";
   import { hexId } from "./surface";
 
   let { endpoint }: { endpoint: number } = $props();
@@ -191,6 +192,7 @@
           </span>
         {/if}
       </div>
+      <BridgedIdentity class="mt-2" identity={d} />
       <TagChips class="mt-2" tags={d.tags} empty={t("node.endpoint.no_tags")} />
       {#if d.labels.length > 0}
         <ul class="mt-2 flex flex-wrap gap-1" data-testid="endpoint-labels">

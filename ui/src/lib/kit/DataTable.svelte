@@ -31,6 +31,8 @@
     onRowClick,
     groupBy,
     groupHeader,
+    searchText,
+    query = $bindable(""),
   }: {
     rows: Row[];
     columns: DataColumn<Row>[];
@@ -50,6 +52,10 @@
     /** Splits the rows into sections, after search and sort, in first-row order. */
     groupBy?: (row: Row) => string;
     groupHeader?: Snippet<[string, Row[]]>;
+    /** Text the search matches beyond the columns' values. */
+    searchText?: (row: Row) => string;
+    /** The search box's text; bindable, so the page can show what matched. */
+    query?: string;
   } = $props();
 
   const t = useT();
@@ -80,7 +86,6 @@
   const init0 = initialState();
   let sortKey = $state(init0.sortKey);
   let sortAsc = $state(init0.sortAsc);
-  let query = $state("");
 
   $effect(() => {
     if (!persistKey) return;
@@ -138,11 +143,12 @@
     let list = rows;
     if (search && query.trim()) {
       const match = makeTextMatcher(query);
-      list = list.filter((r) =>
-        columns.some((c) => {
-          const v = c.get?.(r);
-          return v != null && match(String(v));
-        }),
+      list = list.filter(
+        (r) =>
+          columns.some((c) => {
+            const v = c.get?.(r);
+            return v != null && match(String(v));
+          }) || (searchText !== undefined && match(searchText(r))),
       );
     }
     const col = sortKey ? columns.find((c) => c.key === sortKey) : undefined;

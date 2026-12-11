@@ -13,7 +13,7 @@
       "findings": [
         {
           "code": "no_operational_names",
-          "message": "None of the 2 commissioned nodes has an operational record in the DNS-SD cache; the controller's browse gets no answer on this network.",
+          "message": "None of the 3 commissioned nodes has an operational record in the DNS-SD cache; the controller's browse gets no answer on this network.",
           "severity": "warning"
         }
       ]

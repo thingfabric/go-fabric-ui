@@ -23,6 +23,8 @@ describe("Controller Node", () => {
     expect(await screen.findByTestId("node-title")).toHaveTextContent("Kitchen");
     const card = screen.getByTestId("node-overview");
     expect(card).toHaveTextContent("0x0000000000000011");
+    // The decimal form beside it (#120).
+    expect(screen.getByTestId("node-id-decimal")).toHaveTextContent("(17)");
     expect(card).toHaveTextContent("controller.connection.connected");
     expect(screen.getByText("controller.overview.flag.supports_wifi")).toBeInTheDocument();
   });

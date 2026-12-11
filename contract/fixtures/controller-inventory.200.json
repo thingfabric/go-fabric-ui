@@ -53,6 +53,16 @@
           "stored_at": "2026-10-20T08:00:00Z",
           "vendor_id": 65521,
           "vendor_name": "Test Vendor"
+        },
+        {
+          "has_code": false,
+          "node_id_hex": "0000000000000020",
+          "node_label": "Hallway Bridge",
+          "product_id": 32772,
+          "product_name": "Bridge",
+          "serial_number": "B-0001",
+          "vendor_id": 65521,
+          "vendor_name": "Test Vendor"
         }
       ]
     }

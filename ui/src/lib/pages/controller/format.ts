@@ -4,18 +4,33 @@ import type { ConnectionState, ControllerNodeSummary } from "../../api/client";
 import type { Translate } from "../../i18n";
 
 /** A node's name: its label, else its product, else its id. */
-export function nodeName(n: Pick<ControllerNodeSummary, "node_label" | "product_name" | "node_id_hex">): string {
+export function nodeName(
+  n: Pick<ControllerNodeSummary, "node_label" | "product_name" | "node_id_hex">,
+): string {
   return n.node_label || n.product_name || `0x${n.node_id_hex}`;
 }
 
+/**
+ * A node id in decimal, from its hex form: through BigInt, since a node id
+ * is 64-bit and a JS number does not carry it. Empty for a malformed id.
+ */
+export function nodeIdDecimal(hex: string): string {
+  if (!/^[0-9a-f]{1,16}$/i.test(hex)) return "";
+  return BigInt("0x" + hex).toString(10);
+}
+
 /** The vendor of a node or a device: the name the server sends, else the id. */
-export function vendorLabel(name: string | undefined, id: number | undefined): string {
+export function vendorLabel(
+  name: string | undefined,
+  id: number | undefined,
+): string {
   if (name) return name;
   if (id === undefined) return "";
   return `0x${id.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
-export type BadgeVariant = "default" | "success" | "warning" | "danger" | "muted";
+export type BadgeVariant =
+  "default" | "success" | "warning" | "danger" | "muted";
 
 /** The badge colour of a connection state. */
 export function connectionVariant(s: ConnectionState): BadgeVariant {

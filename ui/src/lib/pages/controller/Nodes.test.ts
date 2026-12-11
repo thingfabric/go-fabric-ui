@@ -17,6 +17,32 @@ describe("Controller Nodes", () => {
     expect(screen.getAllByText("controller.nodes.icd").length).toBe(1);
   });
 
+  it("shows the node id in decimal and finds a node by it (#120)", async () => {
+    render(Harness, { ui: testUI({ fixtures: ["controller-nodes.200"] }), page: Nodes });
+    await screen.findByText("Kitchen");
+    const bridge = screen.getByText("Hallway Bridge").closest("tr")!;
+    expect(within(bridge).getByTestId("node-id-decimal")).toHaveTextContent("(32)");
+    await fireEvent.input(screen.getByPlaceholderText("common.search"), { target: { value: "32" } });
+    await waitFor(() => expect(screen.queryByText("Kitchen")).toBeNull());
+    expect(screen.getByText("Hallway Bridge")).toBeInTheDocument();
+  });
+
+  it("finds a bridge by a bridged device's serial number and names its endpoint (#120)", async () => {
+    render(Harness, { ui: testUI({ fixtures: ["controller-nodes.200"] }), page: Nodes });
+    await screen.findByText("Kitchen");
+    expect(screen.queryByTestId("bridged-match-2")).toBeNull();
+    await fireEvent.input(screen.getByPlaceholderText("common.search"), { target: { value: "bd-2002" } });
+    await waitFor(() => expect(screen.queryByText("Kitchen")).toBeNull());
+    const match = screen.getByTestId("bridged-match-2");
+    expect(match).toHaveAttribute("href", "#/controller/node/0000000000000020?tab=inventory&endpoint=2");
+    expect(match).toHaveTextContent('controller.nodes.bridged_match:{"number":2} · BD-2002 · Desk Lamp');
+    expect(screen.queryByTestId("bridged-match-3")).toBeNull();
+    // A label finds it too.
+    await fireEvent.input(screen.getByPlaceholderText("common.search"), { target: { value: "porch" } });
+    await waitFor(() => expect(screen.getByTestId("bridged-match-3")).toBeInTheDocument());
+    expect(screen.queryByTestId("bridged-match-2")).toBeNull();
+  });
+
   it("filters by connection", async () => {
     render(Harness, { ui: testUI({ fixtures: ["controller-nodes.200"] }), page: Nodes });
     await screen.findByText("Kitchen");
@@ -63,8 +89,7 @@ describe("Controller Nodes", () => {
     const ui = testUI({ fixtures: ["controller-nodes.200", "controller-node-interview.204"] });
     render(Harness, { ui, page: Nodes });
     await screen.findByText("Kitchen");
-    const buttons = screen.getAllByText("controller.nodes.interview");
-    await fireEvent.click(buttons[1]);
+    await fireEvent.click(within(screen.getByText("Kitchen").closest("tr")!).getByText("controller.nodes.interview"));
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.nodes.interviewed"));
   });
 });

@@ -1,5 +1,6 @@
 <!-- A node's endpoints as a tree: parts under their parent, each with the
-     device types of its DeviceTypeList, Reachable where it is bridged, its
+     device types of its DeviceTypeList, Reachable and the bridged device's
+     identity where it is bridged, its
      server clusters and a link into the inventory tab. -->
 <script lang="ts">
   import { useFabricUI } from "../../../context";
@@ -7,6 +8,7 @@
   import Badge from "../../../kit/Badge.svelte";
   import Card from "../../../kit/Card.svelte";
   import EmptyState from "../../../kit/EmptyState.svelte";
+  import BridgedIdentity from "../../../kit/BridgedIdentity.svelte";
 
   let { detail, onInventory }: { detail: ControllerNodeDetail; onInventory?: (endpoint: number) => void } = $props();
   const { t } = useFabricUI();
@@ -61,6 +63,7 @@
             >
           {/if}
         </div>
+        <BridgedIdentity class="mt-2" identity={ep} />
         {#if ep.clusters.length > 0}
           <ul class="mt-2 flex flex-wrap gap-1">
             {#each ep.clusters as c, i (i)}

@@ -8,7 +8,7 @@
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
-  import { connectionLabel, connectionVariant, vendorLabel } from "../format";
+  import { connectionLabel, connectionVariant, nodeIdDecimal, vendorLabel } from "../format";
   import { formatDate } from "../../../kit/dates";
 
   let { detail }: { detail: ControllerNodeDetail } = $props();
@@ -67,7 +67,7 @@
   <Card class="p-4" data-testid="node-overview">
     <h3 class="mb-2 font-medium text-[var(--ha-primary-text-color)]">{t("controller.overview.node")}</h3>
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-      <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.node_id")}</dt><dd class="font-mono">0x{n.node_id_hex}</dd>
+      <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.node_id")}</dt><dd class="font-mono">0x{n.node_id_hex} <span class="text-[var(--ha-secondary-text-color)]" title={t("controller.overview.node_id_decimal")} data-testid="node-id-decimal">({nodeIdDecimal(n.node_id_hex)})</span></dd>
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.vendor")}</dt><dd>{vendorLabel(n.vendor_name, n.vendor_id)}</dd>
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.product")}</dt><dd>{n.product_name ?? ""}</dd>
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.software")}</dt><dd>{p.software_version ?? ""}</dd>

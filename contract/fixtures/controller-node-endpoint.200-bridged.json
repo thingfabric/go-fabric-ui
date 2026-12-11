@@ -1,0 +1,101 @@
+{
+  "route": "GET /controller/nodes/{id}/endpoints/{ep}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/nodes/0000000000000020/endpoints/2",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "clusters": [
+        {
+          "accepted": [],
+          "attributes": [],
+          "events": [],
+          "feature_map_hex": "0x00000000",
+          "features": [],
+          "generated": [],
+          "id": 29,
+          "id_hex": "0x001D",
+          "name": "Descriptor",
+          "revision": 3
+        },
+        {
+          "accepted": [],
+          "attributes": [
+            {
+              "id": 5,
+              "id_hex": "0x0005"
+            },
+            {
+              "id": 15,
+              "id_hex": "0x000F"
+            },
+            {
+              "id": 17,
+              "id_hex": "0x0011"
+            }
+          ],
+          "events": [],
+          "feature_map_hex": "0x00000000",
+          "features": [],
+          "generated": [],
+          "id": 57,
+          "id_hex": "0x0039",
+          "name": "BridgedDeviceBasicInformation",
+          "revision": 5
+        },
+        {
+          "accepted": [],
+          "attributes": [
+            {
+              "id": 0,
+              "id_hex": "0x0000"
+            }
+          ],
+          "events": [],
+          "feature_map_hex": "0x00000000",
+          "features": [],
+          "generated": [],
+          "id": 6,
+          "id_hex": "0x0006",
+          "name": "OnOff",
+          "revision": 6
+        }
+      ],
+      "conformance": {
+        "status": "unknown",
+        "unjudged": [],
+        "violations": []
+      },
+      "device_types": [
+        {
+          "id": 19,
+          "id_hex": "0x0013",
+          "name": "BridgedNode",
+          "revision": 3
+        },
+        {
+          "id": 256,
+          "id_hex": "0x0100",
+          "name": "OnOffLight",
+          "revision": 3
+        }
+      ],
+      "endpoint_id": 2,
+      "labels": [],
+      "name": "BridgedNode",
+      "node_label": "Desk Lamp",
+      "parent_endpoint_id": 1,
+      "parts": [],
+      "product_name": "Lamp",
+      "reachable": true,
+      "serial_number": "BD-2002",
+      "tags": [],
+      "unique_id": "lamp-2002"
+    }
+  }
+}

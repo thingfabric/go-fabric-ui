@@ -16,6 +16,7 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
   import TagChips from "../../../kit/TagChips.svelte";
+  import BridgedIdentity from "../../../kit/BridgedIdentity.svelte";
 
   let { nodeId, detail, focus }: { nodeId: string; detail: ControllerNodeDetail; focus?: number } = $props();
   const { t, client } = useFabricUI();
@@ -122,6 +123,7 @@
           <LoadingState class="mt-2" label={t("common.loading")} />
         {:else}
           {@const ep = loaded.value}
+          <BridgedIdentity class="mt-2" identity={ep} />
           <TagChips class="mt-2" tags={ep.tags} />
           {#if ep.labels.length > 0}
             <ul class="mt-2 flex flex-wrap gap-1">

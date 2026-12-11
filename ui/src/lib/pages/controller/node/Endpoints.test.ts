@@ -2,7 +2,7 @@
 // The controller's Endpoints tab against a node that repeats an id in its
 // Descriptor lists (UR-P2-ui-90).
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, render, screen, within } from "@testing-library/svelte";
 import NodeHarness from "../../../../test/NodeHarness.svelte";
 import { body, testUI, uncaught } from "../../../../test/support";
 import type { ControllerNodeDetail } from "../../../api/client";
@@ -61,5 +61,22 @@ describe("Endpoints tab — a tree the node's parts do not close (UR-P4-ui-306)"
     expect(u.errors).toEqual([]);
     expect(screen.getAllByTestId("endpoint-1")).toHaveLength(2);
     expect(screen.getByTestId("endpoint-9")).toBeInTheDocument();
+  });
+});
+
+describe("Endpoints tab — a bridged device's identity (#120)", () => {
+  it("shows the serial number, label, product and unique id where the endpoint serves them, nothing elsewhere", async () => {
+    const detail = body<ControllerNodeDetail>("controller-node.200-bridge");
+    const ui = testUI({ answers: { [`GET /controller/nodes/${L}`]: { status: 200, body: detail } } });
+    render(NodeHarness, { ui, nodeId: L, tab: "endpoints" });
+    const ep2 = await screen.findByTestId("endpoint-2");
+    expect(within(ep2).getByTestId("bridged-serial")).toHaveTextContent("BD-2002");
+    expect(within(ep2).getByTestId("bridged-label")).toHaveTextContent("Desk Lamp");
+    expect(within(ep2).getByTestId("bridged-product")).toHaveTextContent("Lamp");
+    expect(within(ep2).getByTestId("bridged-unique-id")).toHaveTextContent("lamp-2002");
+    const ep3 = screen.getByTestId("endpoint-3");
+    expect(within(ep3).queryByTestId("bridged-serial")).toBeNull();
+    expect(within(ep3).getByTestId("bridged-label")).toHaveTextContent("Porch Light");
+    expect(within(screen.getByTestId("endpoint-1")).queryByTestId("bridged-identity")).toBeNull();
   });
 });

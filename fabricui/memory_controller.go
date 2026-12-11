@@ -237,7 +237,8 @@ func NewMemoryController() *MemoryController {
 	m.creds.MarkDefault(CredentialThread, "mesh")
 	light := newMemoryNode(m, 0x11, memoryLight())
 	sensor := newMemoryNode(m, 0x12, memorySensor())
-	m.nodes[light.id], m.nodes[sensor.id] = light, sensor
+	bridge := newMemoryNode(m, 0x20, memoryBridge())
+	m.nodes[light.id], m.nodes[sensor.id], m.nodes[bridge.id] = light, sensor, bridge
 	m.updates.queue = []PendingUpdate{{
 		NodeID: light.id, VendorID: 0xFFF1, ProductID: 0x8001, TargetSoftwareVersion: 2,
 		Status: "queued", ProgressStatus: "WaitForConsent",
@@ -401,6 +402,9 @@ func (m *MemoryController) commission(o PairOptions, report func(PairingStep, st
 		return nil, &e
 	}
 	m.paired = true
+	for m.nodes[m.next] != nil {
+		m.next++
+	}
 	n := newMemoryNode(m, m.next, memoryPlug())
 	m.next++
 	m.nodes[n.id] = n
@@ -920,6 +924,56 @@ func memorySensor() memorySpec {
 	}
 }
 
+// memoryBridge is a bridge (contract 0.22.0): an Aggregator on endpoint 1
+// with two bridged devices — endpoint 2 with a serial number, a label, a
+// product name and a unique id, endpoint 3 unreachable with a label only.
+func memoryBridge() memorySpec {
+	bridged := []NodeCluster{
+		{ID: 0x001D, Name: "Descriptor", Revision: 3},
+		{ID: 0x0039, Name: "BridgedDeviceBasicInformation", Revision: 5},
+		{ID: 0x0006, Name: "OnOff", Revision: 6},
+	}
+	return memorySpec{
+		basic: NodeBasic{VendorID: 0xFFF1, VendorName: "Test Vendor", ProductID: 0x8004, ProductName: "Bridge", NodeLabel: "Hallway Bridge", SerialNumber: "B-0001", SoftwareVersion: "3.1"},
+		record: NodeRecord{
+			FabricIndexOnPeer: 1, Addresses: []string{"[fd00::13]:5540"}, Hostname: "bridge-1.local.",
+			DiscoveredAt: memoryTime.Add(-3 * time.Hour), CommissionedAt: memoryTime.Add(-3 * time.Hour),
+		},
+		props: NodeProperties{SupportsEthernet: true, MainsPowered: true, SpecificationVersion: 0x01040000, DeviceTypes: []datatype.DeviceTypeID{0x0016, 0x000E, 0x0013, 0x0100}},
+		endpoints: []NodeEndpoint{
+			{Number: 0, DeviceTypes: []NodeDeviceType{{ID: 0x0016, Name: "RootNode", Revision: 4}}, Clusters: []NodeCluster{
+				{ID: 0x001D, Name: "Descriptor", Revision: 3},
+				{ID: 0x0028, Name: "BasicInformation", Revision: 5},
+			}},
+			{Number: 1, DeviceTypes: []NodeDeviceType{{ID: 0x000E, Name: "Aggregator", Revision: 2}}, Clusters: []NodeCluster{
+				{ID: 0x001D, Name: "Descriptor", Revision: 3},
+			}},
+			{
+				Number: 2, Parent: ptr(datatype.EndpointNumber(1)), Reachable: ptr(true),
+				Bridged:     BridgedIdentity{SerialNumber: "BD-2002", NodeLabel: "Desk Lamp", ProductName: "Lamp", UniqueID: "lamp-2002"},
+				DeviceTypes: []NodeDeviceType{{ID: 0x0013, Name: "BridgedNode", Revision: 3}, {ID: 0x0100, Name: "OnOffLight", Revision: 3}},
+				Clusters:    slices.Clone(bridged),
+			},
+			{
+				Number: 3, Parent: ptr(datatype.EndpointNumber(1)), Reachable: ptr(false),
+				Bridged:     BridgedIdentity{NodeLabel: "Porch Light"},
+				DeviceTypes: []NodeDeviceType{{ID: 0x0013, Name: "BridgedNode", Revision: 3}, {ID: 0x0100, Name: "OnOffLight", Revision: 3}},
+				Clusters:    slices.Clone(bridged),
+			},
+		},
+		values: map[AttributePath]json.RawMessage{
+			{2, 0x0039, 0x0005}: json.RawMessage(`"Desk Lamp"`),
+			{2, 0x0039, 0x000F}: json.RawMessage(`"BD-2002"`),
+			{2, 0x0039, 0x0011}: json.RawMessage(`true`),
+			{2, 0x0006, 0x0000}: json.RawMessage(`false`),
+			{3, 0x0039, 0x0005}: json.RawMessage(`"Porch Light"`),
+			{3, 0x0039, 0x0011}: json.RawMessage(`false`),
+			{3, 0x0006, 0x0000}: json.RawMessage(`false`),
+		},
+		conn: ConnectionConnected,
+	}
+}
+
 func memoryPlug() memorySpec {
 	return memorySpec{
 		basic: NodeBasic{VendorID: 0xFFF1, VendorName: "Test Vendor", ProductID: 0x8002, ProductName: "Plug"},
@@ -987,8 +1041,8 @@ func (n *memoryNode) Endpoints() []NodeEndpoint {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	out := make([]NodeEndpoint, 0, len(n.spec.endpoints))
-	for _, e := range n.spec.endpoints {
-		out = append(out, cloneEndpoint(e))
+	for i := range n.spec.endpoints {
+		out = append(out, cloneEndpoint(n.spec.endpoints[i]))
 	}
 	return out
 }
@@ -1014,9 +1068,9 @@ func cloneEndpoint(e NodeEndpoint) NodeEndpoint {
 
 // endpoint is the spec's endpoint number ep; the caller holds mu.
 func (n *memoryNode) endpoint(ep datatype.EndpointNumber) (NodeEndpoint, error) {
-	for _, e := range n.spec.endpoints {
-		if e.Number == ep {
-			return e, nil
+	for i := range n.spec.endpoints {
+		if n.spec.endpoints[i].Number == ep {
+			return n.spec.endpoints[i], nil
 		}
 	}
 	return NodeEndpoint{}, fmt.Errorf("%w: %d", ErrEndpointNotFound, ep)
@@ -1030,7 +1084,7 @@ func (n *memoryNode) EndpointDetail(ep datatype.EndpointNumber) (EndpointDetail,
 		return EndpointDetail{}, err
 	}
 	d := EndpointDetail{
-		Number: e.Number, Parent: e.Parent, Name: e.Name, Reachable: e.Reachable == nil || *e.Reachable,
+		Number: e.Number, Parent: e.Parent, Name: e.Name, Reachable: e.Reachable == nil || *e.Reachable, Bridged: e.Bridged,
 		DeviceTypes: slices.Clone(e.DeviceTypes), Tags: slices.Clone(n.spec.tags[ep]), Labels: []EndpointLabel{}, Parts: []datatype.EndpointNumber{},
 	}
 	if d.Name == "" && len(e.DeviceTypes) > 0 {
@@ -1038,7 +1092,8 @@ func (n *memoryNode) EndpointDetail(ep datatype.EndpointNumber) (EndpointDetail,
 	}
 	// The direct children: the root's are the top-level endpoints, any
 	// other endpoint's those it is the parent of.
-	for _, o := range n.spec.endpoints {
+	for i := range n.spec.endpoints {
+		o := &n.spec.endpoints[i]
 		if o.Number != 0 && o.Number != ep && ((ep == 0 && o.Parent == nil) || (o.Parent != nil && *o.Parent == ep)) {
 			d.Parts = append(d.Parts, o.Number)
 		}

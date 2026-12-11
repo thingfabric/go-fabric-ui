@@ -20,7 +20,8 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
   import Tabs from "../../kit/Tabs.svelte";
-  import { connectionLabel, connectionVariant, nodeName, vendorLabel } from "./format";
+  import { connectionLabel, connectionVariant, nodeIdDecimal, nodeName, vendorLabel } from "./format";
+  import { makeTextMatcher } from "../../kit/utils";
   import Network from "./Network.svelte";
   import RenameNode from "./RenameNode.svelte";
 
@@ -56,6 +57,17 @@
   let renaming = $state<ControllerNodeSummary | null>(null);
 
   const vendors = $derived([...new Set(controller.nodes.map((n) => vendorLabel(n.vendor_name, n.vendor_id)).filter(Boolean))].sort());
+
+  // The search box's text: a match in a bridged device names its endpoint
+  // under the node (contract 0.22.0).
+  let query = $state("");
+  const bridgedText = (n: ControllerNodeSummary) =>
+    [n.serial_number, ...(n.bridged_devices ?? []).flatMap((b) => [b.serial_number, b.node_label])].filter(Boolean).join(" ");
+  const bridgedMatches = (n: ControllerNodeSummary) => {
+    if (!query.trim() || !n.bridged_devices) return [];
+    const match = makeTextMatcher(query);
+    return n.bridged_devices.filter((b) => [b.serial_number, b.node_label].some((v) => v !== undefined && match(v)));
+  };
 
   const rows = $derived(
     controller.nodes.filter(
@@ -116,7 +128,7 @@
   const columns: DataColumn<ControllerNodeSummary>[] = $derived([
     { key: "name", label: t("controller.nodes.col_name"), sortable: true, title: true, get: (n) => nodeName(n) },
     { key: "vendor", label: t("controller.nodes.col_vendor"), sortable: true, get: (n) => vendorLabel(n.vendor_name, n.vendor_id) },
-    { key: "node_id", label: t("controller.nodes.col_node_id"), sortable: true, get: (n) => n.node_id_hex },
+    { key: "node_id", label: t("controller.nodes.col_node_id"), sortable: true, get: (n) => `${n.node_id_hex} ${nodeIdDecimal(n.node_id_hex)}` },
     { key: "connection", label: t("controller.nodes.col_connection"), sortable: true, get: (n) => n.connection },
     { key: "addresses", label: t("controller.nodes.col_addresses"), get: (n) => n.addresses.join(" ") },
     { key: "action", label: "", align: "right", cellClass: "reflow-actions" },
@@ -162,6 +174,8 @@
           rowKey={(n) => n.node_id_hex}
           persistKey="controller-nodes"
           search
+          bind:query
+          searchText={bridgedText}
           searchPlaceholder={t("common.search")}
           emptyMessage={t("controller.nodes.empty")}
           initialSort={{ key: "name", asc: true }}
@@ -174,10 +188,19 @@
                 {#if n.icd}<Badge variant="muted">{t("controller.nodes.icd")}</Badge>{/if}
                 {#if n.disabled}<Badge variant="warning">{t("controller.nodes.disabled")}</Badge>{/if}
               </span>
+              {#each bridgedMatches(n) as b, i (i)}
+                <a
+                  class="block text-xs text-[var(--fui-primary-text)] hover:underline"
+                  href={`${routes.controllerNode}${n.node_id_hex}?tab=inventory&endpoint=${b.endpoint}`}
+                  data-testid={`bridged-match-${b.endpoint}`}
+                >
+                  {t("controller.nodes.bridged_match", { number: b.endpoint })}{b.serial_number ? ` · ${b.serial_number}` : ""}{b.node_label ? ` · ${b.node_label}` : ""}
+                </a>
+              {/each}
             {:else if col.key === "vendor"}
               <span class="text-[var(--ha-secondary-text-color)]">{vendorLabel(n.vendor_name, n.vendor_id)}</span>
             {:else if col.key === "node_id"}
-              <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">0x{n.node_id_hex}</span>
+              <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">0x{n.node_id_hex} <span data-testid="node-id-decimal">({nodeIdDecimal(n.node_id_hex)})</span></span>
             {:else if col.key === "connection"}
               <span class="inline-flex flex-wrap items-center gap-1">
                 <Badge variant={connectionVariant(n.connection)}>{connectionLabel(t, n.connection)}</Badge>

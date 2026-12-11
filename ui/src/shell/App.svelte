@@ -428,7 +428,7 @@
       <div class="mt-4">
         {#if route.nodeId}
           {#key route.nodeId}
-            <ControllerNode nodeId={route.nodeId} tab={route.tab} />
+            <ControllerNode nodeId={route.nodeId} tab={route.tab} endpoint={route.endpoint} />
           {/key}
         {:else if controllerPage === "nodes"}
           <ControllerNodes tab={route.tab} />

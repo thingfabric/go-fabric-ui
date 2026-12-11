@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.21.0
+  version: 0.22.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -3280,6 +3280,19 @@ components:
         auto_subscribe: { type: boolean, description: "The auto-subscribe setting, not the live subscription (`subscription_active`) (0.10.0)." }
         has_onboarding_code: { type: boolean, description: "An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it." }
         software_version: { type: string, description: "The node's software version as its Basic Information names it (0.19.0); absent when unknown." }
+        serial_number: { type: string, description: "The node's serial number as its Basic Information names it (0.22.0); absent when unknown." }
+        bridged_devices:
+          type: array
+          description: "The endpoints that serve BridgedDeviceBasicInformation, in endpoint order, for the node list's search (0.22.0); absent when the node has none and on the node detail, whose `endpoints` carry the same."
+          items: { $ref: "#/components/schemas/BridgedDeviceSummary" }
+    BridgedDeviceSummary:
+      type: object
+      description: "A bridged device of a node, as the node list carries it (0.22.0)."
+      required: [endpoint]
+      properties:
+        endpoint: { type: integer }
+        serial_number: { type: string, description: BridgedDeviceBasicInformation SerialNumber of the endpoint; absent when empty. }
+        node_label: { type: string, description: BridgedDeviceBasicInformation NodeLabel of the endpoint; absent when empty. }
     ControllerNodeList:
       type: object
       required: [nodes]
@@ -3391,6 +3404,10 @@ components:
         parent: { type: integer, description: The endpoint whose parts list names this one; absent for the root and top-level endpoints. }
         name: { type: string }
         reachable: { type: boolean, description: "BridgedDeviceBasicInformation Reachable, where the endpoint serves it (0.4.0)." }
+        serial_number: { type: string, description: "BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        node_label: { type: string, description: "BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        product_name: { type: string, description: "BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        unique_id: { type: string, description: "BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
         device_types:
           type: array
           items: { $ref: "#/components/schemas/NodeDeviceType" }
@@ -3412,6 +3429,10 @@ components:
         parent_endpoint_id: { type: integer, description: The endpoint whose parts list names this one; absent for the root and top-level endpoints. }
         name: { type: string, description: "The device type's name as the controller names the endpoint." }
         reachable: { type: boolean, description: BridgedDeviceBasicInformation Reachable where the endpoint serves it; true elsewhere. }
+        serial_number: { type: string, description: "BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        node_label: { type: string, description: "BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        product_name: { type: string, description: "BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
+        unique_id: { type: string, description: "BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty." }
         device_types:
           type: array
           description: The Descriptor's DeviceTypeList in its order.
