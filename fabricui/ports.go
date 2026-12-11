@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -56,7 +57,7 @@ type nodePort interface {
 	// Node.AttestationError, BootReason, SessionParameters and
 	// TriggerReannounce (contract 0.7.0).
 	attestationError() error
-	bootReason() uint8
+	bootReason() gendiagdef.BootReasonEnum
 	sessionParameters() node.SessionParameters
 	reannounce(ctx context.Context)
 }
@@ -173,7 +174,7 @@ func (a nodeAdapter) onDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscri
 
 func (a nodeAdapter) attestationError() error { return a.n.AttestationError() }
 
-func (a nodeAdapter) bootReason() uint8 { return a.n.BootReason() }
+func (a nodeAdapter) bootReason() gendiagdef.BootReasonEnum { return a.n.BootReason() }
 
 func (a nodeAdapter) sessionParameters() node.SessionParameters { return a.n.SessionParameters() }
 

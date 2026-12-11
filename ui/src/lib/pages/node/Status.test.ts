@@ -123,7 +123,7 @@ describe("Status", () => {
 
   it("names the pin or the profiles as the level's origin and says when nothing is selected; zero counts get no chip", async () => {
     const s = body<StatusT>("node-status.200");
-    s.surface = { ...s.surface!, level_origin: "pin", profiles: [], extensions: [], withheld_count: 0, warning_count: 0, changed_count: 0 };
+    s.surface = { ...s.surface!, level_origin: { kind: "pin" }, profiles: [], extensions: [], withheld_count: 0, warning_count: 0, changed_count: 0 };
     render(Harness, { ui: testUI({ answers: { "GET /node/status": { status: 200, body: s } } }), page: Status });
     const row = await screen.findByTestId("node-surface");
     expect(row).toHaveTextContent('node.status.surface_level:{"level":"1.5.1","origin":"node.status.level_origin_pin"}');
@@ -133,7 +133,7 @@ describe("Status", () => {
       expect(row).not.toHaveTextContent(`node.status.${key}`);
     }
     cleanup();
-    s.surface = { ...s.surface!, level_origin: "profile apple-home, home-assistant" };
+    s.surface = { ...s.surface!, level_origin: { kind: "profile", profiles: ["apple-home", "home-assistant"] } };
     render(Harness, { ui: testUI({ answers: { "GET /node/status": { status: 200, body: s } } }), page: Status });
     expect(await screen.findByTestId("node-surface")).toHaveTextContent('node.status.surface_level:{"level":"1.5.1","origin":"apple-home, home-assistant"}');
   });

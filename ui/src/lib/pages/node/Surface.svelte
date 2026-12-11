@@ -9,7 +9,7 @@
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
-  import type { Endpoint, SurfaceCluster, SurfaceDecision, SurfaceEndpoint, SurfaceReport } from "../../api/client";
+  import type { Endpoint, SurfaceCluster, SurfaceDecision, SurfaceElementChange, SurfaceEndpoint, SurfaceReport } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -19,7 +19,7 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
-  import { hexId, levelOrigin, shortDigest } from "./surface";
+  import { hexId, levelOrigin, noReason, reasonText, shortDigest, stateText } from "./surface";
   import { formatDate } from "../../kit/dates";
 
   const { t, client, node } = useFabricUI();
@@ -87,7 +87,7 @@
     { value: "", label: t("node.surface.filter_endpoint_all") },
     ...[...new Set((report?.decisions ?? []).map((d) => d.endpoint))].sort().map((k) => ({ value: `=${k}`, label: endpointLabel(k) })),
   ]);
-  const isSilent = (d: SurfaceDecision) => d.verdict === "keep" && d.reason === "";
+  const isSilent = (d: SurfaceDecision) => d.verdict === "keep" && noReason(d.reason);
   const decisions = $derived(
     (report?.decisions ?? []).filter(
       (d) =>
@@ -119,10 +119,10 @@
     { key: "element", label: t("node.surface.col_element"), align: "left", get: (d) => element(d) },
     { key: "policy", label: t("node.surface.col_policy"), align: "left", get: (d) => d.policy },
     { key: "verdict", label: t("node.surface.col_verdict"), align: "left", get: (d) => d.verdict },
-    { key: "reason", label: t("node.surface.col_reason"), align: "left", get: (d) => d.reason },
+    { key: "reason", label: t("node.surface.col_reason"), align: "left", get: (d) => reasonText(t, d.reason) },
   ]);
 
-  const changeKind = (before: string, after: string) => (before === "" ? "added" : after === "" ? "removed" : "changed");
+  const changeKind = (ch: SurfaceElementChange) => (!ch.before.present ? "added" : !ch.after.present ? "removed" : "changed");
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
@@ -285,9 +285,9 @@
                 <ul class="mt-2 space-y-1 text-xs">
                   {#each c.changes as ch, j (j)}
                     <li class="flex flex-wrap items-center gap-2" data-testid="surface-change-item">
-                      <Badge variant="muted">{t(`node.surface.change_${changeKind(ch.before, ch.after)}`)}</Badge>
+                      <Badge variant="muted">{t(`node.surface.change_${changeKind(ch)}`)}</Badge>
                       <span class="text-[var(--ha-primary-text-color)]">{element(ch)}</span>
-                      <span class="text-[var(--ha-secondary-text-color)]">{ch.before || "–"} → {ch.after || "–"}</span>
+                      <span class="text-[var(--ha-secondary-text-color)]">{stateText(t, ch.kind, ch.before) || "–"} → {stateText(t, ch.kind, ch.after) || "–"}</span>
                     </li>
                   {/each}
                 </ul>

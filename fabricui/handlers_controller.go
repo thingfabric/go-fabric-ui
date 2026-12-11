@@ -24,7 +24,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 
@@ -1040,16 +1039,16 @@ func isNull(raw json.RawMessage) bool {
 // --- ACL ---
 
 var (
-	privilegeNames = map[contract.Privilege]api.ACLEntryPrivilege{
-		contract.PrivilegeView: api.ACLEntryPrivilegeView, contract.PrivilegeProxyView: api.ACLEntryPrivilegeProxyView,
-		contract.PrivilegeOperate: api.ACLEntryPrivilegeOperate, contract.PrivilegeManage: api.ACLEntryPrivilegeManage,
-		contract.PrivilegeAdminister: api.ACLEntryPrivilegeAdminister,
+	privilegeNames = map[datatype.Privilege]api.ACLEntryPrivilege{
+		datatype.PrivilegeView: api.ACLEntryPrivilegeView, datatype.PrivilegeProxyView: api.ACLEntryPrivilegeProxyView,
+		datatype.PrivilegeOperate: api.ACLEntryPrivilegeOperate, datatype.PrivilegeManage: api.ACLEntryPrivilegeManage,
+		datatype.PrivilegeAdminister: api.ACLEntryPrivilegeAdminister,
 	}
-	authModeNames = map[uint8]api.ACLEntryAuthMode{1: api.ACLEntryAuthModePase, authModeCASE: api.ACLEntryAuthModeCase, 3: api.ACLEntryAuthModeGroup}
+	authModeNames = map[datatype.AuthMode]api.ACLEntryAuthMode{
+		datatype.AuthModePASE: api.ACLEntryAuthModePase, datatype.AuthModeCASE: api.ACLEntryAuthModeCase,
+		datatype.AuthModeGroup: api.ACLEntryAuthModeGroup,
+	}
 )
-
-// authModeCASE is AccessControlEntryAuthModeEnum's CASE.
-const authModeCASE uint8 = 2
 
 func keyOf[K, V comparable](m map[K]V, v V) (K, bool) {
 	for k, x := range m {
@@ -1064,8 +1063,8 @@ func keyOf[K, V comparable](m map[K]V, v V) (K, bool) {
 // aclJSON is an AccessControlEntryStruct as the read renders it, by field
 // name.
 type aclJSON struct {
-	Privilege contract.Privilege `json:"privilege"`
-	AuthMode  uint8              `json:"authMode"`
+	Privilege datatype.Privilege `json:"privilege"`
+	AuthMode  datatype.AuthMode  `json:"authMode"`
 	Subjects  []uint64           `json:"subjects"`
 	Targets   []struct {
 		Cluster    *datatype.ClusterID      `json:"cluster"`
@@ -1153,7 +1152,7 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 			if err != nil {
 				return nil, err
 			}
-			if mode != authModeCASE || sub != uint64(n.ID()) {
+			if mode != datatype.AuthModeCASE || sub != uint64(n.ID()) {
 				entry.Subjects = append(entry.Subjects, sub)
 			}
 		}

@@ -29,6 +29,7 @@ import { TOPOLOGY_KINDS, TOPOLOGY_STATES, TOPOLOGY_STRENGTHS } from "../kit/grap
 import { IM_STATUS } from "../kit/im-status";
 import { LEVELS } from "../pages/operation/log";
 import { ECOSYSTEM_HINTS } from "../pages/node/ecosystems";
+import { REASON_CODES, STATE_WORDS } from "../pages/node/surface";
 
 /** The values of a Record over a contract type: a value the contract adds fails the type check. */
 const of = <K extends string>(r: Record<K, true>): string[] => Object.keys(r);
@@ -75,6 +76,8 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   // Surface.svelte: the cluster lists' column labels, changeKind's answers.
   "node.surface.": ["col_attributes", "col_accepted", "col_generated", "col_events"],
   "node.surface.change_": ["added", "removed", "changed"],
+  "node.surface.reason.": REASON_CODES,
+  "node.surface.state.": STATE_WORDS,
   "node.surface.kind.": of<SurfaceElement["kind"]>({ "device-type": true, cluster: true, feature: true, attribute: true, command: true, event: true }),
   "node.surface.verdict.": of<SurfaceDecision["verdict"]>({ keep: true, warn: true, remove: true, refuse: true }),
   "node.tab.": ["status", "pair", "fabrics", "selection", "endpoints", "surface", "diagnostics", "topology"],

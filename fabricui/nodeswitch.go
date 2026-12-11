@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/clock"
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -195,7 +196,7 @@ func (s *NodeSwitch) OnDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscri
 func (s *NodeSwitch) AttestationError() error { return s.Current().AttestationError() }
 
 // BootReason implements [NodeSource] on the current target.
-func (s *NodeSwitch) BootReason() uint8 { return s.Current().BootReason() }
+func (s *NodeSwitch) BootReason() gendiagdef.BootReasonEnum { return s.Current().BootReason() }
 
 // SessionParameters implements [NodeSource] on the current target.
 func (s *NodeSwitch) SessionParameters() node.SessionParameters {

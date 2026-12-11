@@ -158,7 +158,7 @@
           "mandatory": true,
           "origin": "device-type",
           "policy": "level",
-          "reason": "",
+          "reason": {},
           "reference": "",
           "verdict": "keep"
         },
@@ -170,7 +170,10 @@
           "mandatory": false,
           "origin": "host-declared",
           "policy": "profile:apple-home",
-          "reason": "warning (Reported) profile apple-home: not reproduced in isolation (owner report)",
+          "reason": {
+            "code": "profile-warn",
+            "detail": "warning (Reported) profile apple-home: not reproduced in isolation (owner report)"
+          },
           "reference": "",
           "verdict": "warn"
         },
@@ -182,7 +185,11 @@
           "mandatory": true,
           "origin": "device-type",
           "policy": "profile:home-assistant",
-          "reason": "kept: mandatory at pin (removed by profile home-assistant: synthetic (test))",
+          "reason": {
+            "code": "mandatory-at-pin",
+            "detail": "home-assistant: synthetic (test)",
+            "overruled": "profile-remove"
+          },
           "reference": "",
           "verdict": "keep"
         }

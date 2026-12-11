@@ -117,14 +117,23 @@ type nodeConfig struct {
 // a reader needs to know whether to look further. Profiles and Extensions
 // are lists, empty rather than null.
 type surfaceSummary struct {
-	Level         string   `json:"level"`
-	LevelOrigin   string   `json:"level_origin"`
-	Profiles      []string `json:"profiles"`
-	Extensions    []string `json:"extensions"`
-	Assembled     bool     `json:"assembled"`
-	WithheldCount int      `json:"withheld_count"`
-	WarningCount  int      `json:"warning_count"`
-	ChangedCount  int      `json:"changed_count"`
+	Level         string             `json:"level"`
+	LevelOrigin   surfaceLevelOrigin `json:"level_origin"`
+	Profiles      []string           `json:"profiles"`
+	Extensions    []string           `json:"extensions"`
+	Assembled     bool               `json:"assembled"`
+	WithheldCount int                `json:"withheld_count"`
+	WarningCount  int                `json:"warning_count"`
+	ChangedCount  int                `json:"changed_count"`
+}
+
+// surfaceLevelOrigin is a surface.LevelOrigin in the form the surface
+// report's JSON gives it (go-fabric surface/profile.go wireLevelOrigin):
+// {"kind", "profiles"}, the profiles left out unless the kind is
+// "profile", so the status and GET /node/surface carry one shape.
+type surfaceLevelOrigin struct {
+	Kind     surface.LevelOriginKind `json:"kind"`
+	Profiles []string                `json:"profiles,omitempty"`
 }
 
 // summariseSurface reads the summary from a report. A profile warning is
@@ -136,7 +145,7 @@ type surfaceSummary struct {
 func summariseSurface(r *surface.Report) *surfaceSummary {
 	out := &surfaceSummary{
 		Level:         string(r.Level),
-		LevelOrigin:   r.LevelOrigin,
+		LevelOrigin:   surfaceLevelOrigin{Kind: r.LevelOrigin.Kind, Profiles: r.LevelOrigin.Profiles},
 		Profiles:      append([]string{}, r.Profiles...),
 		Extensions:    append([]string{}, r.Extensions...),
 		Assembled:     r.Assembled,
@@ -225,7 +234,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			res.AttestationError = err.Error()
 		}
 	}
-	boot := h.node.bootReason()
+	boot := uint8(h.node.bootReason())
 	res.BootReason = &boot
 	res.ListenAddr = h.node.localAddr()
 	res.Listening = res.ListenAddr != ""

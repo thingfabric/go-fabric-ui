@@ -588,6 +588,87 @@ func (e SurfaceDecisionVerdict) Valid() bool {
 	}
 }
 
+// Defines values for SurfaceReasonCode.
+const (
+	SurfaceReasonCodeAbsentAtLevel       SurfaceReasonCode = "absent-at-level"
+	SurfaceReasonCodeCustom              SurfaceReasonCode = "custom"
+	SurfaceReasonCodeExtensionNotEnabled SurfaceReasonCode = "extension-not-enabled"
+	SurfaceReasonCodeFeatureSetInvalid   SurfaceReasonCode = "feature-set-invalid"
+	SurfaceReasonCodeMandatoryAtPin      SurfaceReasonCode = "mandatory-at-pin"
+	SurfaceReasonCodeProfileRemove       SurfaceReasonCode = "profile-remove"
+	SurfaceReasonCodeProfileWarn         SurfaceReasonCode = "profile-warn"
+	SurfaceReasonCodeServerInternal      SurfaceReasonCode = "server-internal"
+	SurfaceReasonCodeSurfaceChangeSignal SurfaceReasonCode = "surface-change-signal"
+	SurfaceReasonCodeWithheld            SurfaceReasonCode = "withheld"
+)
+
+// Valid indicates whether the value is a known member of the SurfaceReasonCode enum.
+func (e SurfaceReasonCode) Valid() bool {
+	switch e {
+	case SurfaceReasonCodeAbsentAtLevel:
+		return true
+	case SurfaceReasonCodeCustom:
+		return true
+	case SurfaceReasonCodeExtensionNotEnabled:
+		return true
+	case SurfaceReasonCodeFeatureSetInvalid:
+		return true
+	case SurfaceReasonCodeMandatoryAtPin:
+		return true
+	case SurfaceReasonCodeProfileRemove:
+		return true
+	case SurfaceReasonCodeProfileWarn:
+		return true
+	case SurfaceReasonCodeServerInternal:
+		return true
+	case SurfaceReasonCodeSurfaceChangeSignal:
+		return true
+	case SurfaceReasonCodeWithheld:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SurfaceReasonOverruled.
+const (
+	SurfaceReasonOverruledAbsentAtLevel       SurfaceReasonOverruled = "absent-at-level"
+	SurfaceReasonOverruledCustom              SurfaceReasonOverruled = "custom"
+	SurfaceReasonOverruledExtensionNotEnabled SurfaceReasonOverruled = "extension-not-enabled"
+	SurfaceReasonOverruledFeatureSetInvalid   SurfaceReasonOverruled = "feature-set-invalid"
+	SurfaceReasonOverruledProfileRemove       SurfaceReasonOverruled = "profile-remove"
+	SurfaceReasonOverruledProfileWarn         SurfaceReasonOverruled = "profile-warn"
+	SurfaceReasonOverruledServerInternal      SurfaceReasonOverruled = "server-internal"
+	SurfaceReasonOverruledSurfaceChangeSignal SurfaceReasonOverruled = "surface-change-signal"
+	SurfaceReasonOverruledWithheld            SurfaceReasonOverruled = "withheld"
+)
+
+// Valid indicates whether the value is a known member of the SurfaceReasonOverruled enum.
+func (e SurfaceReasonOverruled) Valid() bool {
+	switch e {
+	case SurfaceReasonOverruledAbsentAtLevel:
+		return true
+	case SurfaceReasonOverruledCustom:
+		return true
+	case SurfaceReasonOverruledExtensionNotEnabled:
+		return true
+	case SurfaceReasonOverruledFeatureSetInvalid:
+		return true
+	case SurfaceReasonOverruledProfileRemove:
+		return true
+	case SurfaceReasonOverruledProfileWarn:
+		return true
+	case SurfaceReasonOverruledServerInternal:
+		return true
+	case SurfaceReasonOverruledSurfaceChangeSignal:
+		return true
+	case SurfaceReasonOverruledWithheld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TopologyEdgeKind.
 const (
 	TopologyEdgeKindContains TopologyEdgeKind = "contains"
@@ -1866,8 +1947,8 @@ type SurfaceDecision struct {
 	// Policy The policy's name: "level", "reference", "profile:<name>" or a host's own.
 	Policy string `json:"policy"`
 
-	// Reason Empty for a silent keep.
-	Reason    string                 `json:"reason"`
+	// Reason Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text.
+	Reason    SurfaceReason          `json:"reason"`
 	Reference string                 `json:"reference"`
 	Verdict   SurfaceDecisionVerdict `json:"verdict"`
 }
@@ -1880,6 +1961,24 @@ type SurfaceDecisionOrigin string
 
 // SurfaceDecisionVerdict defines model for SurfaceDecision.Verdict.
 type SurfaceDecisionVerdict string
+
+// SurfaceReason Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text.
+type SurfaceReason struct {
+	// Code Absent for no reason.
+	Code *SurfaceReasonCode `json:"code,omitempty"`
+
+	// Detail What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin").
+	Detail *string `json:"detail,omitempty"`
+
+	// Overruled For "mandatory-at-pin" only: the code of the removing policy's reason, whose detail is `detail`.
+	Overruled *SurfaceReasonOverruled `json:"overruled,omitempty"`
+}
+
+// SurfaceReasonCode Absent for no reason.
+type SurfaceReasonCode string
+
+// SurfaceReasonOverruled For "mandatory-at-pin" only: the code of the removing policy's reason, whose detail is `detail`.
+type SurfaceReasonOverruled string
 
 // TermsAcknowledgement The Terms and Conditions acknowledgement the commissioning sends with GeneralCommissioning's SetTCAcknowledgements (0.7.0; go-fabric commissioner.Options.TermsAndConditions, chip-tool's --tc-acknowledgements-version and --tc-acknowledgements). A device that requires terms fails the commissioning without one, or with one below its version, with 409 terms_required (0.8.0; before 0.8.0 a 502 at CommissioningComplete); absent sends none.
 type TermsAcknowledgement struct {

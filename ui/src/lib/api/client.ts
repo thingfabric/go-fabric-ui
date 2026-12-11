@@ -57,6 +57,9 @@ export type SurfaceDecision = S["SurfaceDecision"];
 export type SurfaceElement = S["SurfaceElement"];
 export type SurfaceChange = S["SurfaceChange"];
 export type SurfaceElementChange = S["SurfaceElementChange"];
+export type SurfaceLevelOrigin = S["SurfaceLevelOrigin"];
+export type SurfaceReason = S["SurfaceReason"];
+export type SurfaceState = S["SurfaceState"];
 
 // The controller family (contract 0.2.0).
 export type ControllerStatus = S["ControllerStatus"];

@@ -184,9 +184,8 @@ func TestCommissionError_ConfigurationIsTheHosts(t *testing.T) {
 }
 
 // A closed controller answers every commissioning path with go-fabric's
-// ErrConfiguration (controller/controller.go:1324-1327 and
-// controller/code.go:131-134 at v0.30.0), which reaches the handler
-// without a port kind: the code path, the discovered path with a cached
+// ErrClosed (review finding #152, v0.38.0; ErrConfiguration before),
+// which reaches the handler without a port kind: the code path, the discovered path with a cached
 // device and its re-discovery branch (UR-P4-err-404).
 func TestSource_ClosedControllerIsNoRequestFault(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
@@ -221,7 +220,7 @@ func TestSource_ClosedControllerIsNoRequestFault(t *testing.T) {
 		}},
 	} {
 		err := c.run()
-		if !errors.Is(err, controller.ErrConfiguration) || errors.Is(err, fabricui.ErrInvalidArgument) || errors.Is(err, fabricui.ErrNodeFailed) {
+		if !errors.Is(err, controller.ErrClosed) || errors.Is(err, fabricui.ErrInvalidArgument) || errors.Is(err, fabricui.ErrNodeFailed) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}

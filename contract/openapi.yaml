@@ -28,7 +28,13 @@ info:
     where the host sets `Options.ReplaceOwnWindow`. Contract 0.18.0 is
     additive: `admin_secret` on both statuses, token mode with the host's
     admin secret (`Options.AdminSecret`), and with it 429
-    `too_many_attempts` (`TooManyAttempts`).
+    `too_many_attempts` (`TooManyAttempts`). The contract after 0.22.0
+    (go-fabric v0.38.0, issue #119) makes three breaks on purpose, listed
+    in `x-accepted-breaks`: go-fabric's surface report has no text form
+    any more, so `level_origin` (in `SurfaceReport` and in the status's
+    `surface`) is a `SurfaceLevelOrigin`, a decision's `reason` a
+    `SurfaceReason` and an element change's `before` and `after` a
+    `SurfaceState`; the text is the page's to render.
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter
@@ -72,6 +78,12 @@ info:
     `GET /controller/status` with its identity members empty or 0, and the
     node stream with `nodes_changed`, `window_opened` and `window_closed`
     only.
+  x-accepted-breaks:
+    - "schema Status: field surface: field level_origin: type changed from string to #/components/schemas/SurfaceLevelOrigin"
+    - "schema SurfaceReport: field level_origin: type changed from string to #/components/schemas/SurfaceLevelOrigin"
+    - "schema SurfaceDecision: field reason: type changed from string to #/components/schemas/SurfaceReason"
+    - "schema SurfaceElementChange: field after: type changed from string to #/components/schemas/SurfaceState"
+    - "schema SurfaceElementChange: field before: type changed from string to #/components/schemas/SurfaceState"
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -2477,7 +2489,7 @@ components:
           required: [level, level_origin, profiles, extensions, assembled, withheld_count, warning_count, changed_count]
           properties:
             level: { type: string, description: "The specification level the surface is composed at (go-fabric surface.Report.Level), e.g. \"1.6.1\"." }
-            level_origin: { type: string, description: "\"explicit\", \"profile <name>[, <name>…]\" or \"pin\" (surface.Report.LevelOrigin)." }
+            level_origin: { $ref: "#/components/schemas/SurfaceLevelOrigin" }
             profiles: { type: array, items: { type: string }, description: "The selected controller profiles, sorted." }
             extensions: { type: array, items: { type: string }, description: "The enabled ahead-of-matter.js register IDs without the retired ones, sorted." }
             assembled: { type: boolean, description: "The report reads the assembled topology (after the first assembly)." }
@@ -3089,13 +3101,36 @@ components:
         effective: { $ref: "#/components/schemas/SurfaceEffective" }
         extensions: { type: array, items: { type: string }, description: 'The enabled ahead-of-matter.js register IDs without the retired ones, sorted.' }
         level: { type: string, description: 'The specification level the surface is composed at.' }
-        level_origin: { type: string, description: '"explicit", "profile <name>[, <name>…]" or "pin".' }
+        level_origin: { $ref: "#/components/schemas/SurfaceLevelOrigin" }
         policies: { type: string, description: 'The digest of the policies, 64 hex digits.' }
         profiles: { type: array, items: { type: string }, description: 'The selected controller profiles, sorted.' }
         withheld:
           type: array
           description: The elements the level policy withheld an endpoint for.
           items: { $ref: "#/components/schemas/SurfaceElement" }
+    SurfaceLevelOrigin:
+      type: object
+      description: Where the report's level comes from (go-fabric surface.LevelOrigin, surface/profile.go wireLevelOrigin).
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [pin, explicit, profile], description: '"pin": neither an explicit level nor a selected profile sets it; "explicit": the policies'' level; "profile": the selected profiles in `profiles`.' }
+        profiles: { type: array, items: { type: string }, description: 'The selected profiles that set the level, sorted; present only for the kind "profile".' }
+    SurfaceReason:
+      type: object
+      description: Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text.
+      properties:
+        code: { type: string, enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn, mandatory-at-pin], description: 'Absent for no reason.' }
+        detail: { type: string, description: 'What the code names: a host policy''s own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason''s detail ("mandatory-at-pin").' }
+        overruled: { type: string, enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn], description: 'For "mandatory-at-pin" only: the code of the removing policy''s reason, whose detail is `detail`.' }
+    SurfaceState:
+      type: object
+      description: How one side of an element change has the element (go-fabric surface.State, surface/change.go wireState).
+      required: [present]
+      properties:
+        present: { type: boolean, description: 'The element is there; false on the side where it is new or gone.' }
+        revisions: { type: array, items: { type: integer }, description: 'A device type''s entries'' revisions in DeviceTypeList order, or a cluster''s ClusterRevision; absent otherwise.' }
+        positions: { type: array, items: { type: integer }, description: 'The positions in DeviceTypeList of a device type''s entries when only their order moved; absent otherwise.' }
+        list: { type: string, enum: [accepted, generated], description: 'The command list a command change is about; absent for another kind.' }
     SurfaceEffective:
       type: object
       description: go-fabric surface.Surface (surface/surface.go wireSurface).
@@ -3161,7 +3196,7 @@ components:
         mandatory: { type: boolean }
         origin: { type: string, enum: [cluster-mandatory, device-type, host-declared, kit-default] }
         policy: { type: string, description: 'The policy''s name: "level", "reference", "profile:<name>" or a host''s own.' }
-        reason: { type: string, description: 'Empty for a silent keep.' }
+        reason: { $ref: "#/components/schemas/SurfaceReason" }
         reference: { type: string }
         verdict: { type: string, enum: [keep, warn, remove, refuse] }
     SurfaceChange:
@@ -3182,8 +3217,8 @@ components:
       description: One element-level difference (surface.Change).
       required: [after, before, cluster, endpoint, id, kind]
       properties:
-        after: { type: string, description: 'The element''s state after ("revision 6", "set", "served", "accepted", "generated"); "" when it is gone.' }
-        before: { type: string, description: 'The state before; "" when it is new.' }
+        after: { $ref: "#/components/schemas/SurfaceState" }
+        before: { $ref: "#/components/schemas/SurfaceState" }
         cluster: { type: string }
         endpoint: { type: string }
         id: { type: string }

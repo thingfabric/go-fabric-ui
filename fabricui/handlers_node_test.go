@@ -124,9 +124,9 @@ func TestStatus_SurfaceOfTheZeroPolicies(t *testing.T) {
 	n.rep = surface.Policies{}.Report()
 	n.rep.Decisions = []surface.Decision{
 		{Policy: "profile:alexa", Verdict: surface.Keep},
-		{Policy: "profile:alexa", Verdict: surface.Keep, Reason: "warning (Reported) profile alexa: kept"},
-		{Policy: "profile:alexa", Verdict: surface.Refuse, Reason: "warning (Reported) refused"},
-		{Policy: "custom", Verdict: surface.Warn, Reason: "flagged"},
+		{Policy: "profile:alexa", Verdict: surface.Keep, Reason: surface.Reason{Code: surface.ReasonProfileWarn, Detail: "warning (Reported) profile alexa: kept"}},
+		{Policy: "profile:alexa", Verdict: surface.Refuse, Reason: surface.Reason{Code: surface.ReasonProfileWarn, Detail: "warning (Reported) refused"}},
+		{Policy: "custom", Verdict: surface.Warn, Reason: surface.Reason{Code: surface.ReasonCustom, Detail: "flagged"}},
 	}
 	_, mux := newTestHandler(t, testOptions{node: n, admin: func(*http.Request) bool { return true }})
 	rec := do(t, mux, http.MethodGet, "/node/status", "")
@@ -137,7 +137,7 @@ func TestStatus_SurfaceOfTheZeroPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"level": `"` + string(surface.PinLevel()) + `"`, "level_origin": `"pin"`,
+		"level": `"` + string(surface.PinLevel()) + `"`, "level_origin": `{"kind":"pin"}`,
 		"profiles": "[]", "extensions": "[]", "assembled": "false",
 		"withheld_count": "0", "warning_count": "1", "changed_count": "0",
 	}

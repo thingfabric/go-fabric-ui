@@ -1383,8 +1383,8 @@ func TestCommissionDiscovered_ACommissionedNodeAgainIsNoSuccess(t *testing.T) {
 // A closed controller is the host's state, not the request's fault: the
 // commissioning answers 500 and the stream's progress fails with the
 // plain "failed", not invalid_argument (UR-P4-err-404; go-fabric's
-// ErrConfiguration for a closed controller, controller/controller.go:
-// 1324-1327 at v0.30.0).
+// controller.ErrClosed for a closed controller since v0.38.0, review
+// finding #152).
 func TestEndToEnd_ClosedControllerCommissionIs500(t *testing.T) {
 	s := newCtrlSite(t)
 	progress := s.controllerStream(fabricui.EventCommissioningProgress)

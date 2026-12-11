@@ -274,7 +274,10 @@ func (w wrapped) OnDiagnosticEvent(fn func(node.DiagnosticEvent)) func() { retur
 0.7.0 adds four methods of the facade the same way: `AttestationError`
 (the status's `attestation_error`), `BootReason` (`boot_reason`),
 `SessionParameters` (the sessions' `parameters`) and `TriggerReannounce`
-(`POST /node/mdns/reannounce`). `*node.Node` has them; a wrapper does not
+(`POST /node/mdns/reannounce`). Since go-fabric v0.38.0 `BootReason`
+returns the generated `BootReasonEnum` of
+`thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics` (imported
+as `gendiagdef` below); the status still carries it as a number. `*node.Node` has them; a wrapper does not
 compile until it forwards them. The port follows the facade in one shape
 on purpose: an optional interface would let a wrapper that forgets a
 method lose a page field without a word. A host that wraps its node only
@@ -284,7 +287,7 @@ no forwarder: the switch is this repository's, and its build fails when
 
 ```go
 func (w wrapped) AttestationError() error                   { return w.n.AttestationError() }
-func (w wrapped) BootReason() uint8                         { return w.n.BootReason() }
+func (w wrapped) BootReason() gendiagdef.BootReasonEnum     { return w.n.BootReason() }
 func (w wrapped) SessionParameters() node.SessionParameters { return w.n.SessionParameters() }
 func (w wrapped) TriggerReannounce(ctx context.Context)     { w.n.TriggerReannounce(ctx) }
 ```

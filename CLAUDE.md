@@ -43,7 +43,8 @@ responses are recorded from the handlers with
   same fixtures under `contract/fixtures/`. A route is never removed in a
   minor version.
 - **Go imports only go-fabric's facade** (`node`, `eligibility`,
-  `contract`, `clock`, `surface`, `schema`), never a package below it
+  `contract`, `clock`, `surface`, `schema`, `datatype`, and
+  `cluster/spec/generaldiagnostics` for the type of `Node.BootReason`), never a package below it
   (`bridge`, `secure`, `im`, …). A
   facade gap is reported to go-fabric (wave CK), not worked around through
   a seam. The one wider place is `fabricui/gofabric`, the controller

@@ -634,7 +634,9 @@ func commandTimed(cluster datatype.ClusterID, cmd datatype.CommandID) bool {
 // Invoke invokes one command with its fields by name (client.EncodeJSON
 // by the command's definition) — go-fabric-server's device_command
 // (controllerapi/cmd_interact.go:344-400 at v0.3.2); the node's status is
-// the answer, the response rendered by name.
+// the answer, the response rendered by name. The fields travel as a
+// spec.CustomRequest, which names its cluster and command (go-fabric
+// cluster/spec/codec.go CustomRequest); nil fields are the empty structure.
 func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.RawMessage, timed time.Duration) (fabricui.InvokeResult, error) {
 	field := client.CommandField(p.Cluster, p.Command)
 	var fields client.Encodable
@@ -646,7 +648,8 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 		fields = e
 	}
 	opts := client.InvokeOptions{Timed: timed > 0 || commandTimed(p.Cluster, p.Command), TimedTimeout: timed}
-	res, err := w.n.Invoke(ctx, client.CommandAt(p.Endpoint, p.Cluster, p.Command), fields, opts)
+	req := spec.CustomRequest{Cluster: p.Cluster, Command: p.Command, Fields: fields}
+	res, err := w.n.Invoke(ctx, p.Endpoint, req, opts)
 	if se, ok := errors.AsType[*client.StatusError](err); ok {
 		return fabricui.InvokeResult{Status: uint8(se.Status), ClusterStatus: se.ClusterStatus}, nil
 	}

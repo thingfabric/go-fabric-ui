@@ -65,7 +65,10 @@ describe("Surface", () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent("node.surface.verdict.warn");
     expect(rows[1]).toHaveTextContent("node.surface.verdict.remove");
-    expect(rows[2]).toHaveTextContent(/kept: mandatory at pin/);
+    // The reason renders from its code: the mandatory keep names the profile removal it overruled.
+    expect(rows[2]).toHaveTextContent(
+      'node.surface.reason.mandatory-at-pin:{"overruled":"node.surface.reason.profile-remove:{\\"detail\\":\\"home-assistant: synthetic (test)\\"}"}',
+    );
     expect(within(card).queryByText("level")).toBeNull();
   });
 
@@ -99,7 +102,8 @@ describe("Surface", () => {
     const items = within(change).getAllByTestId("surface-change-item");
     expect(items).toHaveLength(2);
     expect(items[0]).toHaveTextContent("node.surface.change_changed");
-    expect(items[0]).toHaveTextContent("revision 5 → revision 6");
+    expect(items[0]).toHaveTextContent('node.surface.state.revision:{"n":5} → node.surface.state.revision:{"n":6}');
+    expect(items[1]).toHaveTextContent("– → node.surface.state.served");
     expect(items[1]).toHaveTextContent("node.surface.change_added");
   });
 
@@ -110,7 +114,7 @@ describe("Surface", () => {
           status: 200,
           body: {
             assembled: false, changed: [], decisions: [], effective: { endpoints: [], root: { clusters: [], deviceTypes: [], key: "" } },
-            extensions: [], level: "1.6.1", level_origin: "pin", policies: "00", profiles: [], withheld: [],
+            extensions: [], level: "1.6.1", level_origin: { kind: "pin" }, policies: "00", profiles: [], withheld: [],
           },
         },
       },

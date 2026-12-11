@@ -5,6 +5,48 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [Unreleased]
+
+go-fabric is lifted to its v0.38.0 state (untagged; review wave C,
+charges 1–4 and C-E3), over v0.37.0. The contract breaks the surface
+report's wire form on purpose (five entries in `info.x-accepted-breaks`
+against 0.21.0).
+
+### Changed
+
+- **Breaking (contract):** the surface report is structured, as go-fabric
+  v0.38.0 writes it (issue #119, go-fabric review finding #127). In
+  `GET /node/surface`, `GET /nodes/{node}/surface`, the decisions of
+  `GET /node/endpoints/{ep}` and the status's `surface`: `level_origin` is
+  a `SurfaceLevelOrigin` (`{kind, profiles}`, kind `pin`, `explicit` or
+  `profile`), a decision's `reason` a `SurfaceReason` (`{code, detail,
+  overruled}`, `{}` for a silent keep), an element change's `before` and
+  `after` a `SurfaceState` (`{present, revisions, positions, list}`).
+  Migration for a client: read `level_origin.kind` instead of the text,
+  test a silent keep with an empty `reason` object instead of `""`, and
+  render reasons and change sides from their codes; the pages do so
+  through the new catalogue keys `node.surface.reason.*` and
+  `node.surface.state.*`.
+- **Breaking (Go):** `ACLEntry.Privilege` is a `datatype.Privilege` and
+  `ACLEntry.AuthMode` a `datatype.AuthMode` (issue #119, go-fabric
+  finding #33; `contract.Privilege` is gone). The numbers are the wire's
+  as before. Migration: `contract.PrivilegeView` … →
+  `datatype.PrivilegeView` …; an `AuthMode` literal `2` →
+  `datatype.AuthModeCASE`.
+- **Breaking (Go):** `NodeSource.BootReason()` returns
+  `gendiagdef.BootReasonEnum` (`thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics`),
+  as go-fabric's `node.Node.BootReason` does (issue #122, finding #28);
+  `NodeSwitch.BootReason` follows. A host that passes `*node.Node`
+  changes nothing; a wrapper forwards the new type. The status's
+  `boot_reason` stays a number. The import guard admits that package.
+- The go-fabric adapter invokes a command through
+  `client.Node.Invoke(ctx, ep, spec.CustomRequest{…}, opts)`
+  (issue #122, findings #48, #104; `client.CommandAt` is gone). No
+  behaviour change.
+- A closed controller answers go-fabric's `controller.ErrClosed`, no
+  longer `ErrConfiguration` (go-fabric finding #152); the adapter maps it
+  as before, to 500 without a port kind (issue #119).
+
 ## [0.22.0] - 2026-12-11
 
 Contract 0.22.0, additive over 0.21.0: no route or status change.

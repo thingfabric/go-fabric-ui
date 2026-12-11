@@ -24,7 +24,7 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import TagChips from "../../kit/TagChips.svelte";
   import BridgedIdentity from "../../kit/BridgedIdentity.svelte";
-  import { hexId } from "./surface";
+  import { hexId, noReason, reasonText } from "./surface";
 
   let { endpoint }: { endpoint: number } = $props();
   const { t, client, node, routes } = useFabricUI();
@@ -135,7 +135,7 @@
 
   // The decisions as the surface page shows them: by default without the
   // silent rows, a keep without a reason.
-  const isSilent = (d: SurfaceDecision) => d.verdict === "keep" && d.reason === "";
+  const isSilent = (d: SurfaceDecision) => d.verdict === "keep" && noReason(d.reason);
   const decisions = $derived((detail?.decisions ?? []).filter((d) => allDecisions || !isSilent(d)));
   const silentCount = $derived((detail?.decisions ?? []).filter(isSilent).length);
   const verdictVariant = (v: string): "muted" | "warning" | "danger" => (v === "refuse" ? "danger" : v === "warn" || v === "remove" ? "warning" : "muted");
@@ -242,7 +242,7 @@
               {#if dec.mandatory}<Badge variant="muted">{t("node.surface.mandatory")}</Badge>{/if}
               <span>{element(dec)}</span>
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{dec.policy}</span>
-              {#if dec.reason}<span class="text-xs text-[var(--ha-secondary-text-color)]">{dec.reason}</span>{/if}
+              {#if !noReason(dec.reason)}<span class="text-xs text-[var(--ha-secondary-text-color)]">{reasonText(t, dec.reason)}</span>{/if}
             </li>
           {/each}
         </ul>

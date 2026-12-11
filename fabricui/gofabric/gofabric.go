@@ -445,12 +445,12 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // (commissioner.TermsRequiredError, controller/commissioner/
 // errors.go:158-176 at v0.19.1).
 //
-// controller.ErrConfiguration is the host's state, not the request's
-// fault and no node's answer, so it keeps no port kind and answers 500
-// with the cause in the log (UR-P4-err-404). What can arrive at v0.30.0:
-// a closed controller on both paths (pair's c.open(),
-// controller/controller.go:1324-1327, and Discover's on the re-discovery,
-// controller/code.go:131-134) and, on the code path, the host's Pair
+// controller.ErrConfiguration and controller.ErrClosed are the host's
+// state, not the request's fault and no node's answer, so they keep no
+// port kind and answer 500 with the cause in the log (UR-P4-err-404).
+// A closed controller answers ErrClosed on both paths since go-fabric
+// v0.38.0 (review finding #152), no longer ErrConfiguration; what
+// ErrConfiguration still carries is, on the code path, the host's Pair
 // template — its Address beside a used BLE (controller.go:1214) or one
 // without IP or port (DeviceAt, :1417). PairDiscovered's own refusals
 // (:1269-1280) do not arrive: CommissionDiscovered clears BLE and
@@ -465,7 +465,7 @@ func commissionError(err error) error {
 	switch {
 	case errors.Is(err, controller.ErrPairingCode):
 		return fmt.Errorf("%w: %w", fabricui.ErrInvalidArgument, err)
-	case errors.Is(err, controller.ErrConfiguration):
+	case errors.Is(err, controller.ErrConfiguration), errors.Is(err, controller.ErrClosed):
 		return err
 	case errors.Is(err, controller.ErrNoDevice):
 		return fabricui.ErrNoDevice

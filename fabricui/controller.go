@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 )
 
@@ -838,10 +837,10 @@ type ICDState struct {
 // mode. Targets empty is the whole node.
 type ACLEntry struct {
 	// Privilege is the privilege the entry grants, numbered as on the wire.
-	Privilege contract.Privilege
+	Privilege datatype.Privilege
 	// AuthMode is the wire's AccessControlEntryAuthModeEnum: 1 PASE,
-	// 2 CASE, 3 group (not contract.AuthMode, which numbers differently).
-	AuthMode    uint8
+	// 2 CASE, 3 group.
+	AuthMode    datatype.AuthMode
 	Subjects    []uint64
 	Targets     []ACLTarget
 	FabricIndex datatype.FabricIndex

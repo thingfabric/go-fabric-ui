@@ -43,6 +43,10 @@ var facade = map[string]bool{
 	// datatype holds the typed Matter identifiers every facade signature
 	// names (go-fabric v0.36.0); it imports nothing.
 	goFabric + "/datatype": true,
+	// generaldiagnostics' BootReasonEnum is the type of
+	// node.Node.BootReason's result (go-fabric v0.38.0, review finding
+	// #28): a generated definition package, no node machinery.
+	goFabric + "/cluster/spec/generaldiagnostics": true,
 }
 
 // adapterDir is the controller adapter; adapter is what it may import
