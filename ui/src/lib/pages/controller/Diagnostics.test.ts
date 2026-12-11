@@ -25,13 +25,13 @@ describe("Controller Diagnostics", () => {
     const ui = testUI({ fixtures: FIXTURES });
     render(Harness, { ui, page: Diagnostics });
     const finding = await screen.findByTestId("finding");
-    expect(finding).toHaveTextContent("None of the 2 commissioned nodes");
+    expect(finding).toHaveTextContent("None of the 3 commissioned nodes");
     const links = screen.getAllByTestId("peer-link");
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#/controller/node/0000000000000011", "#/controller/node/0000000000000012"]);
-    expect(screen.getByText("controller.connection.connected")).toBeInTheDocument();
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["#/controller/node/0000000000000011", "#/controller/node/0000000000000012", "#/controller/node/0000000000000020"]);
+    expect(screen.getAllByText("controller.connection.connected")).toHaveLength(2);
     expect(screen.getByText("controller.connection.waiting_for_discovery")).toBeInTheDocument();
-    expect(screen.getByText("UDP")).toBeInTheDocument();
-    expect(screen.getByText("controller.diag.resumed")).toBeInTheDocument();
+    expect(screen.getAllByText("UDP")).toHaveLength(2);
+    expect(screen.getAllByText("controller.diag.resumed")).toHaveLength(2);
     // capacity 0: the controller tracks no occupancy, so no line.
     expect(screen.queryByTestId("occupancy")).toBeNull();
     const events = screen.getAllByTestId("event");

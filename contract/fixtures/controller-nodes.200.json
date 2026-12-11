@@ -25,6 +25,7 @@
           "node_label": "Kitchen",
           "product_id": 32769,
           "product_name": "Light",
+          "serial_number": "L-0001",
           "software_version": "1.0.0",
           "subscription_active": true,
           "vendor_id": 65521,
@@ -44,6 +45,36 @@
           "product_name": "Contact Sensor",
           "software_version": "2.3",
           "subscription_active": false,
+          "vendor_id": 65521,
+          "vendor_name": "Test Vendor"
+        },
+        {
+          "addresses": [
+            "[fd00::13]:5540"
+          ],
+          "auto_subscribe": true,
+          "bridged_devices": [
+            {
+              "endpoint": 2,
+              "node_label": "Desk Lamp",
+              "serial_number": "BD-2002"
+            },
+            {
+              "endpoint": 3,
+              "node_label": "Porch Light"
+            }
+          ],
+          "commissioned_at": "2026-10-20T05:00:00Z",
+          "connection": "connected",
+          "disabled": false,
+          "icd": false,
+          "node_id_hex": "0000000000000020",
+          "node_label": "Hallway Bridge",
+          "product_id": 32772,
+          "product_name": "Bridge",
+          "serial_number": "B-0001",
+          "software_version": "3.1",
+          "subscription_active": true,
           "vendor_id": 65521,
           "vendor_name": "Test Vendor"
         }

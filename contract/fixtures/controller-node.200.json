@@ -103,6 +103,7 @@
         "node_label": "Kitchen",
         "product_id": 32769,
         "product_name": "Light",
+        "serial_number": "L-0001",
         "software_version": "1.0.0",
         "subscription_active": true,
         "vendor_id": 65521,

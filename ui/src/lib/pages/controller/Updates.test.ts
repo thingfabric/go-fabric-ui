@@ -55,7 +55,7 @@ describe("Controller Updates — the nodes", () => {
     const ui = testUI({ fixtures: FLEET, answers: EMPTY_QUEUE });
     render(Harness, { ui, page: Updates });
     await screen.findByText("Kitchen");
-    await waitFor(() => expect(screen.getAllByText("controller.updates.no_update")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("controller.updates.no_update")).toHaveLength(3));
     expect(screen.queryByText(/^controller\.updates\.consent/)).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe("Controller Updates — the nodes", () => {
     const ui = testUI({ fixtures: [...FLEET, "controller-updates-check.200"], answers: EMPTY_QUEUE });
     render(Harness, { ui, page: Updates });
     await screen.findByText("Kitchen");
-    await waitFor(() => expect(screen.getAllByText("controller.updates.no_update")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("controller.updates.no_update")).toHaveLength(3));
     const before = calls(ui, "GET", "/controller/updates").length;
     ui.answer("GET /controller/updates", { status: 200, body: { available: true, queue: [], available_updates: [FOUND_L] } });
     await fireEvent.click(screen.getByText("controller.updates.check_all"));

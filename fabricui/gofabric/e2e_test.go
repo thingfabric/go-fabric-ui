@@ -703,6 +703,8 @@ func find(evs []eventRecord, cluster, event string) *eventRecord {
 // endpointDetail is the part of an EndpointDetail the test reads.
 type endpointDetail struct {
 	Name        string `json:"name"`
+	NodeLabel   string `json:"node_label"`
+	UniqueID    string `json:"unique_id"`
 	Parent      *int   `json:"parent_endpoint_id"`
 	Parts       []int  `json:"parts"`
 	Scope       string `json:"scope"`

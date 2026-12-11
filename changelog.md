@@ -5,6 +5,42 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). The Go module and the npm package
 `@thingfabric/fabric-ui` (before 0.14.0 `@sukramj/fabric-ui`) share one version.
 
+## [0.22.0] - 2026-12-11
+
+Contract 0.22.0, additive over 0.21.0: no route or status change.
+
+### Added
+
+- A node's identity as other controllers show it (issue #120). The node
+  id in decimal beside its hex form, on a node's overview and in the
+  nodes list, whose search finds a node by it; the page derives it from
+  `node_id_hex` with `BigInt`, so no 64-bit id passes through a JS number.
+- A bridged device's identity per endpoint (issue #120): `NodeEndpoint`
+  and `EndpointDetail` carry `serial_number`, `node_label`, `product_name`
+  and `unique_id` from the endpoint's BridgedDeviceBasicInformation
+  (`0x0039`), absent where it does not serve the cluster or the value is
+  empty. The controller family reads them from its image, the node family
+  from the values it serves. The Endpoints and Inventory tabs and the
+  node family's endpoint page show them.
+- `ControllerNodeSummary` carries `serial_number` (root
+  BasicInformation), and in `GET /controller/nodes` `bridged_devices`
+  (`BridgedDeviceSummary`: `endpoint`, `serial_number`, `node_label`), one
+  per endpoint that serves BridgedDeviceBasicInformation. The nodes list
+  searches them: a bridged device's serial number or label finds its
+  bridge, and the row names the endpoint and links to it in the Inventory
+  tab (`#/controller/node/<id>?tab=inventory&endpoint=<n>`).
+- `MemoryController` holds a bridge (node `0x20`): an Aggregator with two
+  bridged devices, one with all four fields, one unreachable with a label
+  only.
+
+### Changed
+
+- The go-fabric adapter reads BridgedDeviceBasicInformation through the
+  generated `cluster/spec/bridgeddevicebasicinformation` package, which
+  the import rule (`internal/arch`) now allows; the adapter's hand-written
+  Reachable ids are gone. The node family keeps hand-written ids for the
+  four attributes, since its package imports only go-fabric's facade.
+
 ## [0.21.0] - 2026-12-10
 
 Contract 0.21.0, additive over 0.20.0: no route or status change.

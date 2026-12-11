@@ -920,6 +920,26 @@ later check. The rename of a node needs no route: the pages write
 BasicInformation.NodeLabel (endpoint 0, cluster `0x0028`, attribute
 `0x0005`) through `PUT /controller/nodes/{id}/attributes`.
 
+Contract 0.22.0 (issue #120) is additive over 0.21.0, which
+`contract/previous/` holds as release 0.21.0 shipped it; no break is
+accepted. `NodeEndpoint` and `EndpointDetail` carry `serial_number`,
+`node_label`, `product_name` and `unique_id`: the endpoint's
+BridgedDeviceBasicInformation SerialNumber, NodeLabel, ProductName and
+UniqueID, each absent where the endpoint does not serve the cluster or
+the value is empty. Both families fill them on `EndpointDetail`.
+`ControllerNodeSummary` carries `serial_number`, the root
+BasicInformation SerialNumber, wherever it appears, and `bridged_devices`
+only in `GET /controller/nodes`: a `BridgedDeviceSummary` (`endpoint`,
+`serial_number`, `node_label`) per endpoint that serves
+BridgedDeviceBasicInformation, in endpoint order, absent when there is
+none; the node detail leaves it out, since its `endpoints` carry the
+same. A client searches them to find a bridge by a bridged device's
+serial number or label. The node id stays hex only (`node_id_hex`); a
+client that shows it in decimal derives that with a 64-bit integer type.
+The fixtures `controller-node.200-bridge` and
+`controller-node-endpoint.200-bridged` cover a bridge's endpoints with
+and without the cluster.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every

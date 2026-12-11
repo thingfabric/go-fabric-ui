@@ -49,6 +49,23 @@
           "subscription_active": false,
           "tcp_unsupported": false,
           "time_offline_ms": 900000
+        },
+        {
+          "discovered_names": [
+            "87E1B004E235A130-0000000000000020"
+          ],
+          "fabric_index": 1,
+          "node_id_hex": "0000000000000020",
+          "operational_address": "[fd00::13]:5540",
+          "reachable": true,
+          "registered": true,
+          "session_ids": [
+            258
+          ],
+          "state": "connected",
+          "subscription_active": true,
+          "tcp_unsupported": false,
+          "time_offline_ms": 0
         }
       ],
       "sessions": [
@@ -67,6 +84,24 @@
           "peer_node_id_hex": "0000000000000011",
           "resumed": true,
           "session_id": 256,
+          "subscriptions": 0,
+          "transport": "udp"
+        },
+        {
+          "created_at": "2026-10-20T07:50:00Z",
+          "fabric_index": 1,
+          "idle_seconds": 0,
+          "is_pase": false,
+          "last_activity": "0001-01-01T00:00:00Z",
+          "last_peer_activity": "2026-10-20T07:59:30Z",
+          "local_node_id": 112233,
+          "local_node_id_hex": "000000000001B669",
+          "peer_idle_seconds": 30,
+          "peer_lost": false,
+          "peer_node_id": 32,
+          "peer_node_id_hex": "0000000000000020",
+          "resumed": true,
+          "session_id": 258,
           "subscriptions": 0,
           "transport": "udp"
         }

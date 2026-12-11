@@ -19,7 +19,9 @@ import (
 
 // The Matter 1.6.1 ids the node's endpoint detail reads: Descriptor
 // (0x001D) ServerList (0x0001) and TagList (0x0004); FixedLabel (0x0040) and UserLabel
-// (0x0041) LabelList (0x0000); the global attributes (Matter Core §7.13)
+// (0x0041) LabelList (0x0000); BridgedDeviceBasicInformation (0x0039)
+// ProductName (0x0003), NodeLabel (0x0005), SerialNumber (0x000F) and
+// UniqueID (0x0012); the global attributes (Matter Core §7.13)
 // GeneratedCommandList (0xFFF8), AcceptedCommandList (0xFFF9), EventList
 // (0xFFFA), AttributeList (0xFFFB), FeatureMap (0xFFFC) and
 // ClusterRevision (0xFFFD). The import rule keeps the generated cluster
@@ -31,6 +33,11 @@ const (
 	clusterFixedLabel     datatype.ClusterID   = 0x0040
 	clusterUserLabel      datatype.ClusterID   = 0x0041
 	attrLabelList         datatype.AttributeID = 0x0000
+	clusterBridgedBasic   datatype.ClusterID   = 0x0039
+	attrBridgedProduct    datatype.AttributeID = 0x0003
+	attrBridgedNodeLabel  datatype.AttributeID = 0x0005
+	attrBridgedSerial     datatype.AttributeID = 0x000F
+	attrBridgedUniqueID   datatype.AttributeID = 0x0012
 	attrGeneratedCommands datatype.AttributeID = 0xFFF8
 	attrAcceptedCommands  datatype.AttributeID = 0xFFF9
 	attrEventList         datatype.AttributeID = 0xFFFA
@@ -47,7 +54,7 @@ const statusUnsupportedEndpoint uint8 = 0x7F
 
 // readEndpointDetail builds an endpoint's detail from what the node
 // serves: the Descriptor's TagList and ServerList and every server
-// cluster's values through Node.ReadCluster (go-fabric
+// cluster's values through Node.ReadCluster, with BridgedDeviceBasicInformation's identity from its values (go-fabric
 // node/served.go:20-40 and :70-94 at 82591648), a failed attribute with
 // its status; FixedLabel and UserLabel from their values; the place in the
 // tree, the DeviceTypeList, the name and the scope from the endpoint's
@@ -101,6 +108,11 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep datatype.EndpointN
 			d.Labels = append(d.Labels, labelsOf(vals, false)...)
 		case clusterUserLabel:
 			d.Labels = append(d.Labels, labelsOf(vals, true)...)
+		case clusterBridgedBasic:
+			valueOf(vals, attrBridgedSerial, &d.Bridged.SerialNumber)
+			valueOf(vals, attrBridgedNodeLabel, &d.Bridged.NodeLabel)
+			valueOf(vals, attrBridgedProduct, &d.Bridged.ProductName)
+			valueOf(vals, attrBridgedUniqueID, &d.Bridged.UniqueID)
 		}
 	}
 	// FixedLabel sorts before UserLabel, so the labels are in the

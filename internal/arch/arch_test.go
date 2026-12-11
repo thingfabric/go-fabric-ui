@@ -52,20 +52,21 @@ var facade = map[string]bool{
 const adapterDir = "fabricui/gofabric"
 
 var adapter = map[string]bool{
-	goFabric + "/controller":                          true,
-	goFabric + "/controller/client":                   true,
-	goFabric + "/controller/commissioner":             true,
-	goFabric + "/controller/softwareupdate":           true,
-	goFabric + "/controller/topology":                 true,
-	goFabric + "/diag":                                true,
-	goFabric + "/client/discovery":                    true,
-	goFabric + "/thread":                              true,
-	goFabric + "/cluster/spec":                        true,
-	goFabric + "/cluster/spec/accesscontrol":          true,
-	goFabric + "/cluster/spec/basicinformation":       true,
-	goFabric + "/cluster/spec/binding":                true,
-	goFabric + "/cluster/spec/icdmanagement":          true,
-	goFabric + "/cluster/spec/operationalcredentials": true,
+	goFabric + "/controller":                                 true,
+	goFabric + "/controller/client":                          true,
+	goFabric + "/controller/commissioner":                    true,
+	goFabric + "/controller/softwareupdate":                  true,
+	goFabric + "/controller/topology":                        true,
+	goFabric + "/diag":                                       true,
+	goFabric + "/client/discovery":                           true,
+	goFabric + "/thread":                                     true,
+	goFabric + "/cluster/spec":                               true,
+	goFabric + "/cluster/spec/accesscontrol":                 true,
+	goFabric + "/cluster/spec/basicinformation":              true,
+	goFabric + "/cluster/spec/binding":                       true,
+	goFabric + "/cluster/spec/bridgeddevicebasicinformation": true,
+	goFabric + "/cluster/spec/icdmanagement":                 true,
+	goFabric + "/cluster/spec/operationalcredentials":        true,
 }
 
 // generatedDir holds the generated handlers; generated is the runtime

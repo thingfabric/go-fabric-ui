@@ -3049,6 +3049,18 @@ export interface components {
             has_onboarding_code?: boolean;
             /** @description The node's software version as its Basic Information names it (0.19.0); absent when unknown. */
             software_version?: string;
+            /** @description The node's serial number as its Basic Information names it (0.22.0); absent when unknown. */
+            serial_number?: string;
+            /** @description The endpoints that serve BridgedDeviceBasicInformation, in endpoint order, for the node list's search (0.22.0); absent when the node has none and on the node detail, whose `endpoints` carry the same. */
+            bridged_devices?: components["schemas"]["BridgedDeviceSummary"][];
+        };
+        /** @description A bridged device of a node, as the node list carries it (0.22.0). */
+        BridgedDeviceSummary: {
+            endpoint: number;
+            /** @description BridgedDeviceBasicInformation SerialNumber of the endpoint; absent when empty. */
+            serial_number?: string;
+            /** @description BridgedDeviceBasicInformation NodeLabel of the endpoint; absent when empty. */
+            node_label?: string;
         };
         ControllerNodeList: {
             nodes: components["schemas"]["ControllerNodeSummary"][];
@@ -3160,6 +3172,14 @@ export interface components {
             name?: string;
             /** @description BridgedDeviceBasicInformation Reachable, where the endpoint serves it (0.4.0). */
             reachable?: boolean;
+            /** @description BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            serial_number?: string;
+            /** @description BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            node_label?: string;
+            /** @description BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            product_name?: string;
+            /** @description BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            unique_id?: string;
             device_types: components["schemas"]["NodeDeviceType"][];
             clusters: components["schemas"]["NodeCluster"][];
         };
@@ -3179,6 +3199,14 @@ export interface components {
             name: string;
             /** @description BridgedDeviceBasicInformation Reachable where the endpoint serves it; true elsewhere. */
             reachable: boolean;
+            /** @description BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            serial_number?: string;
+            /** @description BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            node_label?: string;
+            /** @description BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            product_name?: string;
+            /** @description BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty. */
+            unique_id?: string;
             /** @description The Descriptor's DeviceTypeList in its order. */
             device_types: components["schemas"]["EndpointDeviceType"][];
             /** @description The snapshot scope a node-side endpoint was assembled from; absent on the controller side. */

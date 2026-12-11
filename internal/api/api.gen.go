@@ -908,6 +908,17 @@ type BindingTarget struct {
 	NodeIDHex *string `json:"node_id_hex,omitempty"`
 }
 
+// BridgedDeviceSummary A bridged device of a node, as the node list carries it (0.22.0).
+type BridgedDeviceSummary struct {
+	Endpoint int `json:"endpoint"`
+
+	// NodeLabel BridgedDeviceBasicInformation NodeLabel of the endpoint; absent when empty.
+	NodeLabel *string `json:"node_label,omitempty"`
+
+	// SerialNumber BridgedDeviceBasicInformation SerialNumber of the endpoint; absent when empty.
+	SerialNumber *string `json:"serial_number,omitempty"`
+}
+
 // ClusterAttribute defines model for ClusterAttribute.
 type ClusterAttribute struct {
 	ID    int64   `json:"id"`
@@ -1078,10 +1089,13 @@ type ControllerNodeSummary struct {
 	Addresses []string `json:"addresses"`
 
 	// AutoSubscribe The auto-subscribe setting, not the live subscription (`subscription_active`) (0.10.0).
-	AutoSubscribe  *bool           `json:"auto_subscribe,omitempty"`
-	CommissionedAt *time.Time      `json:"commissioned_at,omitempty"`
-	Connection     ConnectionState `json:"connection"`
-	Disabled       bool            `json:"disabled"`
+	AutoSubscribe *bool `json:"auto_subscribe,omitempty"`
+
+	// BridgedDevices The endpoints that serve BridgedDeviceBasicInformation, in endpoint order, for the node list's search (0.22.0); absent when the node has none and on the node detail, whose `endpoints` carry the same.
+	BridgedDevices *[]BridgedDeviceSummary `json:"bridged_devices,omitempty"`
+	CommissionedAt *time.Time              `json:"commissioned_at,omitempty"`
+	Connection     ConnectionState         `json:"connection"`
+	Disabled       bool                    `json:"disabled"`
 
 	// HasOnboardingCode An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it.
 	HasOnboardingCode *bool `json:"has_onboarding_code,omitempty"`
@@ -1092,6 +1106,9 @@ type ControllerNodeSummary struct {
 	NodeLabel   *string `json:"node_label,omitempty"`
 	ProductID   *int    `json:"product_id,omitempty"`
 	ProductName *string `json:"product_name,omitempty"`
+
+	// SerialNumber The node's serial number as its Basic Information names it (0.22.0); absent when unknown.
+	SerialNumber *string `json:"serial_number,omitempty"`
 
 	// SoftwareVersion The node's software version as its Basic Information names it (0.19.0); absent when unknown.
 	SoftwareVersion    *string `json:"software_version,omitempty"`
@@ -1297,11 +1314,17 @@ type EndpointDetail struct {
 	// Name The device type's name as the controller names the endpoint.
 	Name string `json:"name"`
 
+	// NodeLabel BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	NodeLabel *string `json:"node_label,omitempty"`
+
 	// ParentEndpointID The endpoint whose parts list names this one; absent for the root and top-level endpoints.
 	ParentEndpointID *int `json:"parent_endpoint_id,omitempty"`
 
 	// Parts The endpoint numbers of its direct children — the endpoints whose parent it is, not every descendant its PartsList names.
 	Parts []int `json:"parts"`
+
+	// ProductName BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	ProductName *string `json:"product_name,omitempty"`
 
 	// Reachable BridgedDeviceBasicInformation Reachable where the endpoint serves it; true elsewhere.
 	Reachable bool `json:"reachable"`
@@ -1309,8 +1332,14 @@ type EndpointDetail struct {
 	// Scope The snapshot scope a node-side endpoint was assembled from; absent on the controller side.
 	Scope *string `json:"scope,omitempty"`
 
+	// SerialNumber BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	SerialNumber *string `json:"serial_number,omitempty"`
+
 	// Tags The Descriptor's TagList; empty when the endpoint serves none.
 	Tags []SemanticTag `json:"tags"`
+
+	// UniqueID BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	UniqueID *string `json:"unique_id,omitempty"`
 }
 
 // EndpointDeviceType defines model for EndpointDeviceType.
@@ -1484,11 +1513,23 @@ type NodeEndpoint struct {
 	Endpoint    int              `json:"endpoint"`
 	Name        *string          `json:"name,omitempty"`
 
+	// NodeLabel BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	NodeLabel *string `json:"node_label,omitempty"`
+
 	// Parent The endpoint whose parts list names this one; absent for the root and top-level endpoints.
 	Parent *int `json:"parent,omitempty"`
 
+	// ProductName BridgedDeviceBasicInformation ProductName, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	ProductName *string `json:"product_name,omitempty"`
+
 	// Reachable BridgedDeviceBasicInformation Reachable, where the endpoint serves it (0.4.0).
 	Reachable *bool `json:"reachable,omitempty"`
+
+	// SerialNumber BridgedDeviceBasicInformation SerialNumber, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	SerialNumber *string `json:"serial_number,omitempty"`
+
+	// UniqueID BridgedDeviceBasicInformation UniqueID, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
+	UniqueID *string `json:"unique_id,omitempty"`
 }
 
 // NodeFabric defines model for NodeFabric.

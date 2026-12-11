@@ -37,5 +37,8 @@ describe("routeOf", () => {
     expect(routeOf("#/controller/nodes?tab=network")).toEqual({ family: "controller", page: "nodes", tab: "network" });
     expect(routeOf("#/controller/node/11?tab=acl")).toEqual({ family: "controller", page: "node", nodeId: "0000000000000011", tab: "acl" });
     expect(routeOf("#/controller/node/not-hex")).toEqual({ family: "controller", page: "node" });
+    // The endpoint a match in the nodes list opens the inventory at (#120).
+    expect(routeOf("#/controller/node/20?tab=inventory&endpoint=2")).toEqual({ family: "controller", page: "node", nodeId: "0000000000000020", tab: "inventory", endpoint: 2 });
+    expect(routeOf("#/controller/node/20?tab=inventory&endpoint=x")).toEqual({ family: "controller", page: "node", nodeId: "0000000000000020", tab: "inventory" });
   });
 });

@@ -1,0 +1,199 @@
+{
+  "route": "GET /controller/nodes/{id}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/nodes/0000000000000020",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "endpoints": [
+        {
+          "clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 40,
+              "id_hex": "0x0028",
+              "name": "BasicInformation",
+              "revision": 5
+            }
+          ],
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0
+        },
+        {
+          "clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            }
+          ],
+          "device_types": [
+            {
+              "id": 14,
+              "id_hex": "0x000E",
+              "name": "Aggregator",
+              "revision": 2
+            }
+          ],
+          "endpoint": 1
+        },
+        {
+          "clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 57,
+              "id_hex": "0x0039",
+              "name": "BridgedDeviceBasicInformation",
+              "revision": 5
+            },
+            {
+              "features": [],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            }
+          ],
+          "device_types": [
+            {
+              "id": 19,
+              "id_hex": "0x0013",
+              "name": "BridgedNode",
+              "revision": 3
+            },
+            {
+              "id": 256,
+              "id_hex": "0x0100",
+              "name": "OnOffLight",
+              "revision": 3
+            }
+          ],
+          "endpoint": 2,
+          "node_label": "Desk Lamp",
+          "parent": 1,
+          "product_name": "Lamp",
+          "reachable": true,
+          "serial_number": "BD-2002",
+          "unique_id": "lamp-2002"
+        },
+        {
+          "clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 57,
+              "id_hex": "0x0039",
+              "name": "BridgedDeviceBasicInformation",
+              "revision": 5
+            },
+            {
+              "features": [],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            }
+          ],
+          "device_types": [
+            {
+              "id": 19,
+              "id_hex": "0x0013",
+              "name": "BridgedNode",
+              "revision": 3
+            },
+            {
+              "id": 256,
+              "id_hex": "0x0100",
+              "name": "OnOffLight",
+              "revision": 3
+            }
+          ],
+          "endpoint": 3,
+          "node_label": "Porch Light",
+          "parent": 1,
+          "reachable": false
+        }
+      ],
+      "node": {
+        "addresses": [
+          "[fd00::13]:5540"
+        ],
+        "auto_subscribe": true,
+        "commissioned_at": "2026-10-20T05:00:00Z",
+        "connection": "connected",
+        "disabled": false,
+        "icd": false,
+        "node_id_hex": "0000000000000020",
+        "node_label": "Hallway Bridge",
+        "product_id": 32772,
+        "product_name": "Bridge",
+        "serial_number": "B-0001",
+        "software_version": "3.1",
+        "subscription_active": true,
+        "vendor_id": 65521,
+        "vendor_name": "Test Vendor"
+      },
+      "properties": {
+        "battery_powered": false,
+        "device_types": [
+          22,
+          14,
+          19,
+          256
+        ],
+        "intermittently_connected": false,
+        "mains_powered": true,
+        "serial_number": "B-0001",
+        "software_version": "3.1",
+        "specification_version": 17039360,
+        "supports_ethernet": true,
+        "supports_thread": false,
+        "supports_wifi": false
+      },
+      "record": {
+        "addresses": [
+          "[fd00::13]:5540"
+        ],
+        "commissioned_at": "2026-10-20T05:00:00Z",
+        "discovered_at": "2026-10-20T05:00:00Z",
+        "fabric_index": 1,
+        "fabric_index_on_peer": 1,
+        "hostname": "bridge-1.local."
+      }
+    }
+  }
+}

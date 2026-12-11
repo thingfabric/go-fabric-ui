@@ -551,9 +551,21 @@ type NodeEndpoint struct {
 	Name   string
 	// Reachable is BridgedDeviceBasicInformation Reachable; nil for an
 	// endpoint that does not serve it.
-	Reachable   *bool
+	Reachable *bool
+	// Bridged is the endpoint's BridgedDeviceBasicInformation identity;
+	// empty for an endpoint that does not serve it.
+	Bridged     BridgedIdentity
 	DeviceTypes []NodeDeviceType
 	Clusters    []NodeCluster
+}
+
+// BridgedIdentity is what a bridged device's BridgedDeviceBasicInformation
+// names it by (contract 0.22.0); empty fields are unknown or absent.
+type BridgedIdentity struct {
+	SerialNumber string
+	NodeLabel    string
+	ProductName  string
+	UniqueID     string
 }
 
 // NodeDeviceType is a device type an endpoint declares.
@@ -582,6 +594,9 @@ type EndpointDetail struct {
 	// Reachable is BridgedDeviceBasicInformation Reachable where the
 	// endpoint serves it, true elsewhere.
 	Reachable bool
+	// Bridged is the endpoint's BridgedDeviceBasicInformation identity;
+	// empty for an endpoint that does not serve it.
+	Bridged BridgedIdentity
 	// DeviceTypes is the Descriptor's DeviceTypeList in its order.
 	DeviceTypes []NodeDeviceType
 	// Tags is the Descriptor's TagList.

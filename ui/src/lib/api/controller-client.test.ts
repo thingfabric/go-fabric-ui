@@ -9,6 +9,8 @@ type Call = (c: FabricClient, body: unknown) => Promise<unknown>;
 
 const L = "0000000000000011";
 const S = "0000000000000012";
+// The bridge (contract 0.22.0).
+const B = "0000000000000020";
 const b = (x: unknown) => x as any;
 
 const cases: [string, Call][] = [
@@ -18,9 +20,11 @@ const cases: [string, Call][] = [
   ["controller-nodes.200", (c) => c.controllerNodes()],
   ["controller-node.200", (c) => c.controllerNode(L)],
   ["controller-node.200-icd", (c) => c.controllerNode(S)],
+  ["controller-node.200-bridge", (c) => c.controllerNode(B)],
   ["controller-node.400", (c) => c.controllerNode("xyz")],
   ["controller-node.404", (c) => c.controllerNode("00000000000000AA")],
   ["controller-node-endpoint.200", (c) => c.controllerEndpointDetail(L, 1)],
+  ["controller-node-endpoint.200-bridged", (c) => c.controllerEndpointDetail(B, 2)],
   ["controller-node-endpoint.404", (c) => c.controllerEndpointDetail(L, 9)],
   ["controller-node-cluster.200", (c) => c.controllerClusterDetail(L, 1, "0x0006")],
   ["controller-node-cluster.404", (c) => c.controllerClusterDetail(L, 1, "0x0008")],

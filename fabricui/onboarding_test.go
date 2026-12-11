@@ -106,7 +106,7 @@ func TestOnboarding_InventoryLifecycle(t *testing.T) {
 	for _, e := range inv.Entries {
 		ids = append(ids, e.NodeIDHex)
 	}
-	if fmt.Sprint(ids) != "[0000000000000011 0000000000000012 0000000000000013]" {
+	if fmt.Sprint(ids) != "[0000000000000011 0000000000000012 0000000000000013 0000000000000020]" {
 		t.Fatalf("order %v", ids)
 	}
 	if e := inv.Entries[2]; !e.HasCode || e.QRCode == nil || e.ManualCode == nil || e.Source != "paired" {
@@ -127,7 +127,7 @@ func TestOnboarding_InventoryLifecycle(t *testing.T) {
 		t.Fatalf("decommission %d %s", rec.Code, rec.Body)
 	}
 	get()
-	if len(inv.Entries) != 2 || inv.Entries[1].HasCode {
+	if len(inv.Entries) != 3 || inv.Entries[1].HasCode {
 		t.Fatalf("after clear and decommission %+v", inv.Entries)
 	}
 	// The decommission dropped the node's code in the port (U12-R-05),
@@ -183,7 +183,7 @@ func TestOnboarding_CodeMaxLength(t *testing.T) {
 func TestOnboarding_NodesHaveTheFlagOnlyWhenServed(t *testing.T) {
 	mux, m := onboardingHandler(t)
 	withInventory(t, m)
-	if body := do(t, mux, http.MethodGet, "/controller/nodes", "").Body.String(); strings.Count(body, `"has_onboarding_code":true`) != 2 || strings.Count(body, `"has_onboarding_code":false`) != 1 {
+	if body := do(t, mux, http.MethodGet, "/controller/nodes", "").Body.String(); strings.Count(body, `"has_onboarding_code":true`) != 2 || strings.Count(body, `"has_onboarding_code":false`) != 2 {
 		t.Fatalf("nodes %s", body)
 	}
 	m.NoOnboardingCodes = true

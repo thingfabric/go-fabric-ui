@@ -470,6 +470,7 @@ func (s *controllerServer) ListControllerNodes(context.Context, api.ListControll
 	}
 	for _, n := range s.src.Nodes() {
 		sum := nodeSummary(n)
+		sum.BridgedDevices = bridgedDevices(n.Endpoints())
 		if codes != nil {
 			sum.HasOnboardingCode = ptr(codes[n.ID()])
 		}
@@ -500,7 +501,27 @@ func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
 		Addresses:          nonNil(rec.Addresses),
 		CommissionedAt:     optTime(rec.CommissionedAt),
 		SoftwareVersion:    optString(b.SoftwareVersion),
+		SerialNumber:       optString(b.SerialNumber),
 	}
+}
+
+// bridgedDevices is the node list's bridged_devices (0.22.0): the
+// endpoints that serve BridgedDeviceBasicInformation — Reachable is
+// mandatory there — in endpoint order; nil when none does.
+func bridgedDevices(eps []NodeEndpoint) *[]api.BridgedDeviceSummary {
+	var out []api.BridgedDeviceSummary
+	for i := range eps {
+		b := eps[i].Bridged
+		if eps[i].Reachable == nil && b == (BridgedIdentity{}) {
+			continue
+		}
+		out = append(out, api.BridgedDeviceSummary{Endpoint: int(eps[i].Number), SerialNumber: optString(b.SerialNumber), NodeLabel: optString(b.NodeLabel)})
+	}
+	if out == nil {
+		return nil
+	}
+	slices.SortFunc(out, func(a, b api.BridgedDeviceSummary) int { return a.Endpoint - b.Endpoint })
+	return &out
 }
 
 func nonNil[T any](s []T) []T {
@@ -554,8 +575,14 @@ func nodeDetail(n ControllerNode) api.ControllerNodeDetail {
 	for _, t := range p.DeviceTypes {
 		d.Properties.DeviceTypes = append(d.Properties.DeviceTypes, int64(t))
 	}
-	for _, ep := range n.Endpoints() {
-		e := api.NodeEndpoint{Endpoint: int(ep.Number), Name: optString(ep.Name), Reachable: ep.Reachable, DeviceTypes: []api.NodeDeviceType{}, Clusters: []api.NodeCluster{}}
+	eps := n.Endpoints()
+	for i := range eps {
+		ep := &eps[i]
+		e := api.NodeEndpoint{
+			Endpoint: int(ep.Number), Name: optString(ep.Name), Reachable: ep.Reachable, DeviceTypes: []api.NodeDeviceType{}, Clusters: []api.NodeCluster{},
+			SerialNumber: optString(ep.Bridged.SerialNumber), NodeLabel: optString(ep.Bridged.NodeLabel),
+			ProductName: optString(ep.Bridged.ProductName), UniqueID: optString(ep.Bridged.UniqueID),
+		}
 		if ep.Parent != nil {
 			e.Parent = ptr(int(*ep.Parent))
 		}
@@ -582,6 +609,8 @@ func (s *controllerServer) GetControllerNode(_ context.Context, req api.GetContr
 func endpointDetail(d EndpointDetail) api.EndpointDetail {
 	out := api.EndpointDetail{
 		EndpointID: int(d.Number), Name: d.Name, Reachable: d.Reachable,
+		SerialNumber: optString(d.Bridged.SerialNumber), NodeLabel: optString(d.Bridged.NodeLabel),
+		ProductName: optString(d.Bridged.ProductName), UniqueID: optString(d.Bridged.UniqueID),
 		DeviceTypes: []api.EndpointDeviceType{}, Tags: []api.SemanticTag{}, Labels: []api.EndpointLabel{},
 		Parts: []int{}, Clusters: []api.ClusterDetail{},
 	}
@@ -1182,7 +1211,9 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 		return nil, err
 	}
 	var paths []AttributePath
-	for _, ep := range n.Endpoints() {
+	eps := n.Endpoints()
+	for i := range eps {
+		ep := &eps[i]
 		for _, c := range ep.Clusters {
 			if c.ID == clusterBinding {
 				paths = append(paths, AttributePath{Endpoint: ep.Number, Cluster: clusterBinding, Attribute: attributeBinding})
