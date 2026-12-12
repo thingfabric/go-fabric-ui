@@ -384,6 +384,7 @@ const (
 	ProblemCodeNodeError              ProblemCode = "node_error"
 	ProblemCodeNodeIsDefault          ProblemCode = "node_is_default"
 	ProblemCodeNodeLimit              ProblemCode = "node_limit"
+	ProblemCodeNodePending            ProblemCode = "node_pending"
 	ProblemCodeNotFound               ProblemCode = "not_found"
 	ProblemCodeNotImplemented         ProblemCode = "not_implemented"
 	ProblemCodeOnboardingCodeInvalid  ProblemCode = "onboarding_code_invalid"
@@ -419,6 +420,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeNodeIsDefault:
 		return true
 	case ProblemCodeNodeLimit:
+		return true
+	case ProblemCodeNodePending:
 		return true
 	case ProblemCodeNotFound:
 		return true

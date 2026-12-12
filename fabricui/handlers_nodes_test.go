@@ -144,7 +144,7 @@ func TestNodeEntries(t *testing.T) {
 	mux := http.NewServeMux()
 	h.register(mux)
 	rec := do(t, mux, http.MethodGet, "/nodes", "")
-	if want := `{"nodes":[{"key":"default","label":"default","enabled":true,"managed":false,"exposure":false},{"key":"b","label":"B","kind":"device","enabled":false,"managed":false,"exposure":false},{"key":"a","label":"a","enabled":false,"managed":false,"exposure":false}]}`; strings.TrimSpace(rec.Body.String()) != want {
+	if want := `{"nodes":[{"key":"default","label":"default","enabled":true,"state":"running","managed":false,"exposure":false},{"key":"b","label":"B","kind":"device","enabled":false,"state":"disabled","managed":false,"exposure":false},{"key":"a","label":"a","enabled":false,"state":"disabled","managed":false,"exposure":false}]}`; strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("got %s", rec.Body)
 	}
 	// Without Node the first of Nodes is the default.

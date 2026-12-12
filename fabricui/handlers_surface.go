@@ -14,8 +14,7 @@ import (
 // decision ledger, the withheld elements and the announced changes. The
 // page reads the shape go-fabric writes; this handler adds nothing.
 func (h *handler) surfaceReport(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	b, err := json.Marshal(h.node.surface())

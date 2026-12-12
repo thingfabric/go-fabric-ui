@@ -87,8 +87,7 @@ type topologyGraph struct {
 // graph is assembled here rather than in the page so both families share
 // one contract type (brief U3a decision 0.1).
 func (h *handler) topology(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	topo := h.node.topology()

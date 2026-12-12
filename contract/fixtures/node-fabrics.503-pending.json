@@ -1,0 +1,21 @@
+{
+  "route": "GET /node/fabrics",
+  "request": {
+    "method": "GET",
+    "path": "/node/fabrics",
+    "headers": {
+      "X-Fabric-UI": "1"
+    }
+  },
+  "response": {
+    "status": 503,
+    "body": {
+      "code": "node_pending",
+      "detail": "Waiting for the first device list.",
+      "instance": "/api/v1/node/fabrics",
+      "status": 503,
+      "title": "Node pending",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-node_pending"
+    }
+  }
+}

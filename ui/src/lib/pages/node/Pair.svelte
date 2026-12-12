@@ -7,7 +7,10 @@
      admin rights the page reads no codes (GET /pairing is admin-only) and
      shows the window's state from the status. A window opened elsewhere
      while the pairing answers the configured codes shows them with a
-     notice that they may not open it (UR-P1-err-04, decision 28). -->
+     notice that they may not open it (UR-P1-err-04, decision 28). A node
+     the host has not started yet (state pending, contract 0.23.0) offers
+     no window, no codes and no hints, only the host's reason; the form
+     follows once a status says running. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
@@ -74,6 +77,8 @@
   // the card says which of the two the operator is doing.
   const fabricCount = $derived(node.status?.fabric_count ?? 0);
   const alreadyPaired = $derived(fabricCount > 0);
+  // A node the host has not started yet: no window, no codes (0.23.0).
+  const pending = $derived(node.status?.state === "pending");
   const noEndpoint = $derived(node.status !== null && node.status.enabled && node.status.endpoint_count === 0);
 
   // The clipboard API is unavailable on a page served over plain HTTP (an
@@ -136,6 +141,13 @@
   {/if}
   {#if hydrateLoading}
     <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("node.pair.loading")}</p>
+  {:else if pending && phase === "idle"}
+    <Card class="p-6" data-testid="pair-pending">
+      <p class="text-sm font-medium text-[var(--ha-primary-text-color)]">{t("node.pair.pending")}</p>
+      {#if node.status?.pending_reason}
+        <p class="mt-1 text-sm text-[var(--ha-secondary-text-color)]">{node.status.pending_reason}</p>
+      {/if}
+    </Card>
   {:else if hydrateError}
     <p class="text-sm text-[var(--fui-error-text)]">{t("node.pair.load_error")}</p>
   {:else if phase === "idle" && !isAdmin}
@@ -241,7 +253,8 @@
       <Button onclick={() => node.resetCommissioning()}>{t("common.close")}</Button>
     </Card>
   {/if}
-  {#if !hydrateLoading}
+  {#if !hydrateLoading && !pending}
+    <!-- A pending node has no compatibility to read (503 node_pending). -->
     <EcosystemHints />
   {/if}
 </div>

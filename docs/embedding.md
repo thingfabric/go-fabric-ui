@@ -37,7 +37,7 @@ valid prefix and serves no page.
 
 | Field | Purpose |
 | --- | --- |
-| `Node` | The default node (`*node.Node` satisfies `NodeSource`, or a `*NodeSwitch`, the source a host swaps after an erase), served under `/node/*` and listed first by `GET /nodes` under the key `default`; nil serves the family as disabled unless `Nodes` names one. |
+| `Node` | The default node (`*node.Node` satisfies `NodeSource`, or a `*NodeSwitch`, the source a host swaps after an erase and that may be pending before its node started, 0.23.0), served under `/node/*` and listed first by `GET /nodes` under the key `default`; nil serves the family as disabled unless `Nodes` names one. |
 | `Nodes` | Further device nodes (0.5.0), `[]NodeEntry{Key, Label, Kind, Source, Exposure, Reassemble, Events, Erase, Config}` in the selector's order, each under `/nodes/{key}/*`; with `Node` nil the first is the default. See [Several nodes](#several-nodes). |
 | `Registry` | The host's node registry (0.6.0): further nodes the operator creates, renames and deletes in the page; needs `Node`, excludes `Nodes`. See [Nodes created in the page](#nodes-created-in-the-page). |
 | `NodeConfig` | The default node's configuration as its status page shows it, read-only (0.6.0); nil omits the block. Never a passcode. |
@@ -330,8 +330,8 @@ browser's `EventSource` reconnects and the new stream observes the new
 node; the erase flow polls `GET /node/status`, which reads through the
 switch, until the new node answers. As a registry node's `Source` the same
 `*NodeSwitch` stays the same value across `Set`, so the node keeps its
-handler. `NewNodeSwitch(nil)` and `Set(nil)` panic: a nil target would
-fail inside the first request, where a nil `Options.Node` answers 503.
+handler. `NewNodeSwitch(nil)` and `Set(nil)` panic: a switch without a
+node is a pending one, which names why (next section).
 The end-to-end test `TestEndToEnd_EraseBringsAFreshNode` is the pattern:
 
 ```go
@@ -345,6 +345,54 @@ opts.Erase = func(ctx context.Context) error {
 	return err
 }
 ```
+
+#### A node that is not started yet (0.23.0)
+
+A host whose node waits for something before it starts — the first list
+of what it bridges, say — serves the pages at once with a pending switch
+and sets the node when it started:
+
+```go
+sw := fabricui.NewPendingNodeSwitch(fabricui.NodePending{
+	Reason: "Waiting for the first device list.", // shown as written
+	Since:  time.Now(),                            // zero: the time of the call
+})
+opts.Node = sw // or NodeEntry.Source, or both beside Options.Registry
+// … later, once the node started:
+sw.Set(started)
+```
+
+While pending the switch has no target (`Current` is nil, `Pending`
+reports the reason and since). Its methods with an error return
+`fabricui.ErrNodePending`, the others the zero value, and a subscription
+observes nothing; a host never needs a nil check. The handlers read the
+state per request:
+
+- `GET /node/status` answers 200 with `enabled: true`, `state:
+  "pending"`, `pending_reason` and `pending_since`, and nothing of a node;
+  `GET /nodes` lists the node the same way. `state` is `running` for a
+  served node and `disabled` without one.
+- Every node route that reads the node (`fabrics`, `pairing`, the window,
+  `endpoints`, `surface`, `sessions`, `topology`, `mdns`, `compatibility`,
+  `events`, `factory-reset`, `erase`) answers 503 `node_pending` with the
+  reason as the problem's `detail`. The selection routes, `reassemble` and
+  the node stream are served: they are the host's.
+- The status page names pending, the reason and since when; the pairing
+  page offers no window and no codes.
+
+Every transition ends the node streams the switch serves: `Set` (running),
+`SetPending` from running (the host stopped or erased its node and has no
+new one yet) and `SetPending` from pending (a new reason). The page's
+stream reconnects and reads the status again, so an open page turns from
+pending to running without a reload. One switch serves the whole life of
+a node — pending, running, an erase back to pending, running again — and
+as a registry node's `NodeEntry.Source` it is the same value throughout,
+so the node keeps its handler and its open pages. A registry entry
+therefore lists the switch as `Source` in every state in which the node
+exists; `Source` nil stays "the host serves no node here" (`enabled:
+false`, `state: "disabled"`). When pending and when to call `Set` are the
+host's; the reason is the host's text, in its language. The end-to-end
+test `TestEndToEnd_PendingNodeStartsUnderAnOpenStream` is the pattern.
 
 ### Several nodes
 

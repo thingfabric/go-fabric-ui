@@ -152,6 +152,28 @@ describe("Status", () => {
     expect(screen.queryByTestId("node-surface")).toBeNull();
   });
 
+  it("names a pending node's reason and since, and turns to the running node on the stream's resync (0.23.0)", async () => {
+    const ui = testUI({ fixtures: ["node-status.200-pending"] });
+    render(Harness, { ui, page: Status });
+    const card = await screen.findByTestId("node-pending");
+    expect(card).toHaveTextContent("node.status.pending");
+    expect(screen.getByTestId("node-pending-reason")).toHaveTextContent("Waiting for the first device list.");
+    expect(screen.getByTestId("node-pending-since")).toHaveTextContent("node.status.pending_since");
+    expect(screen.queryByTestId("node-status")).toBeNull();
+    // The node started: its stream ended, and the reconnection resyncs.
+    ui.answer("GET /node/status", { status: 200, body: body<StatusT>("node-status.200") });
+    ui.node.resync();
+    expect(await screen.findByTestId("node-status")).toBeInTheDocument();
+    expect(screen.queryByTestId("node-pending")).toBeNull();
+  });
+
+  it("names a pending node without a reason by the state alone (0.23.0)", async () => {
+    const s = body<StatusT>("node-status.200-pending");
+    delete s.pending_reason;
+    render(Harness, { ui: testUI({ answers: { "GET /node/status": { status: 200, body: s } } }), page: Status });
+    expect(await screen.findByTestId("node-pending-reason")).toHaveTextContent("node.status.pending_hint");
+  });
+
   it("names a refused attestation and the boot reason (0.7.0)", async () => {
     render(Harness, { ui: testUI({ fixtures: ["node-status.200-attestation"] }), page: Status });
     const att = await screen.findByTestId("node-attestation");

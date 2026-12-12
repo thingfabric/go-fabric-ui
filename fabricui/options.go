@@ -111,7 +111,13 @@ type NodeEntry struct {
 	// says nothing.
 	Kind string
 	// Source is the node; nil lists it as not enabled, and its routes
-	// answer as the family's routes without a node.
+	// answer as the family's routes without a node. A [NodeSwitch] —
+	// pending or running — is listed as the same value across its
+	// transitions, so the node keeps its handler and its open pages: a
+	// host lists the switch as Source in every state in which the node
+	// exists, and nil only for a node it does not serve at all. A pending
+	// switch lists the node as enabled with state pending (contract
+	// 0.23.0).
 	Source NodeSource
 	// Exposure, Reassemble and Events are the node's own selection, its
 	// rebuild and its host events, as [Options].Exposure, Reassemble and
@@ -182,7 +188,11 @@ type Options struct {
 	// family as disabled (status reports enabled false, every other node
 	// route answers 503 service_unready). It is the default node: the
 	// /node/* routes serve it, and GET /nodes lists it first under
-	// [DefaultNodeKey].
+	// [DefaultNodeKey]. A pending [NodeSwitch] serves the family as
+	// pending (contract 0.23.0): status reports enabled true, state
+	// pending and the switch's reason, the node stream stays open until
+	// the switch moves, and every node route that reads the node answers
+	// 503 node_pending with the reason.
 	Node NodeSource
 	// Nodes are the device nodes beside Node, in the selector's order,
 	// each served under /nodes/{key}/… (contract 0.5.0). With Node nil
@@ -197,8 +207,8 @@ type Options struct {
 	// Set, GET /nodes lists Node under [DefaultNodeKey] and then
 	// Registry.List on every request, and GET /node/status reports
 	// node_registry. It needs Node — the first node is the host's
-	// configuration, every further one registry state — and refuses
-	// Nodes beside it: one source for the list. Nil answers 503 on the
+	// configuration, every further one registry state; a pending
+	// [NodeSwitch] is a Node — and refuses Nodes beside it: one source for the list. Nil answers 503 on the
 	// three writing routes and lists Node and Nodes as in 0.5.0.
 	Registry NodeRegistry
 	// Operations is the daemon's log level, log ring and version, the

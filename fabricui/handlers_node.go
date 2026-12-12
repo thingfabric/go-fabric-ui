@@ -29,7 +29,15 @@ import (
 // 350-360 at b40b289a) plus the health probe's verdict, whether the
 // selection page is served and the token of token mode.
 type statusResponse struct {
-	Enabled       bool   `json:"enabled"`
+	Enabled bool `json:"enabled"`
+	// State is the node's state (0.23.0): disabled without a node,
+	// pending while it is a pending NodeSwitch, running otherwise.
+	State runState `json:"state"`
+	// PendingReason and PendingSince are the pending NodeSwitch's reason
+	// and since (0.23.0); absent unless pending, the reason also when the
+	// host names none.
+	PendingReason string `json:"pending_reason,omitempty"`
+	PendingSince  string `json:"pending_since,omitempty"`
 	Listening     bool   `json:"listening"`
 	ListenAddr    string `json:"listen_addr,omitempty"`
 	Healthy       *bool  `json:"healthy,omitempty"`
@@ -221,11 +229,20 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			res.HostSecrets = []HostSecret{}
 		}
 	}
+	var pending NodePending
+	res.State, pending = runStateOf(h.node)
 	if h.node == nil {
 		writeJSON(w, res)
 		return
 	}
 	res.Enabled = true
+	if res.State == runStatePending {
+		// A pending node has nothing to read; the page shows the reason
+		// and reads again when the node starts (NodeSwitch).
+		res.PendingReason, res.PendingSince = pending.Reason, pendingSince(pending)
+		writeJSON(w, res)
+		return
+	}
 	if err := h.node.attestationError(); err != nil {
 		// The loader's text names files: an administrator's only
 		// (decision 63).
@@ -277,6 +294,32 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, res)
 }
 
+// runState is Status.state and NodeSummary.state (contract 0.23.0).
+type runState string
+
+const (
+	runStateDisabled runState = "disabled"
+	runStatePending  runState = "pending"
+	runStateRunning  runState = "running"
+)
+
+// runStateOf is the state of a node served on p — disabled without one,
+// pending while p is a pending NodeSwitch, running otherwise — and the
+// pending reason and since, read once, so one answer never mixes two
+// states of a switch that moves meanwhile.
+func runStateOf(p nodePort) (runState, NodePending) {
+	if p == nil {
+		return runStateDisabled, NodePending{}
+	}
+	if pending, ok := pendingOf(p); ok {
+		return runStatePending, pending
+	}
+	return runStateRunning, NodePending{}
+}
+
+// pendingSince is p.Since on the wire, RFC 3339 in UTC.
+func pendingSince(p NodePending) string { return p.Since.UTC().Format(time.RFC3339) }
+
 // remainingSeconds is the whole seconds from now until win's timer closes
 // it, rounded up, at least 0; nil while no window is open or without a
 // deadline.
@@ -315,8 +358,7 @@ type fabricList struct {
 // fabrics serves GET /node/fabrics. Mirrors loom matter.go:266-296
 // (MatterFabrics) on node.FabricInfos.
 func (h *handler) fabrics(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	infos, err := h.node.fabrics(r.Context())
@@ -347,8 +389,7 @@ func (h *handler) fabrics(w http.ResponseWriter, r *http.Request) {
 // subscriptions and records go). Mirrors loom matter_exposures.go:383-410
 // (MatterFabricRevoke).
 func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	v, err := strconv.ParseUint(r.PathValue("index"), 10, 8)
@@ -415,8 +456,7 @@ const factoryResetConfirmation = "remove-all-fabrics"
 // written confirmation is part of the contract. Mirrors loom
 // matter_maintenance.go:67-116 (MatterFactoryReset).
 func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	var body struct {
@@ -476,8 +516,7 @@ const eraseConfirmation = "erase-node"
 // node. 501 when the host wires none: the capability is the host's, as
 // GET /controller/topology answers 501 without a graph.
 func (h *handler) eraseNode(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	erase := h.eraseFn()
@@ -603,8 +642,7 @@ func (h *handler) writeAPIError(w http.ResponseWriter, r *http.Request, title st
 // node.AggregatorSurfaceKey, a bridged endpoint's under its stable key
 // (go-fabric node/surface.go:33-36 at 894adbcd).
 func (h *handler) nodeEndpoint(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	ep, err := pathEndpoint(r)
@@ -673,8 +711,7 @@ func (h *handler) decisionsOf(key string, ok bool) ([]api.SurfaceDecision, error
 // event log filtered to the endpoint (Node.Events, go-fabric
 // node/served.go:159-184 at 894adbcd), oldest first.
 func (h *handler) nodeEndpointEvents(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	ep, err := pathEndpoint(r)

@@ -1,0 +1,25 @@
+{
+  "route": "GET /node/status",
+  "request": {
+    "method": "GET",
+    "path": "/node/status",
+    "headers": {
+      "X-Fabric-UI": "1"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "admin": true,
+      "advertising": false,
+      "commissioning_window_open": false,
+      "enabled": true,
+      "endpoint_count": 0,
+      "exposure": false,
+      "listening": false,
+      "pending_reason": "Waiting for the first device list.",
+      "pending_since": "2026-12-12T08:00:00Z",
+      "state": "pending"
+    }
+  }
+}

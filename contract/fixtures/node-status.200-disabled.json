@@ -16,7 +16,8 @@
       "enabled": false,
       "endpoint_count": 0,
       "exposure": false,
-      "listening": false
+      "listening": false,
+      "state": "disabled"
     }
   }
 }

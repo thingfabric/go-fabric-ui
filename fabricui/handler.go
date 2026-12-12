@@ -715,6 +715,11 @@ type deviceNodeSummary struct {
 	Label   string `json:"label"`
 	Kind    string `json:"kind,omitempty"`
 	Enabled bool   `json:"enabled"`
+	// State, PendingReason and PendingSince are as the node's Status says
+	// them (0.23.0).
+	State         runState `json:"state"`
+	PendingReason string   `json:"pending_reason,omitempty"`
+	PendingSince  string   `json:"pending_since,omitempty"`
 	// Managed is a node of the registry, which the page may rename and
 	// delete (0.6.0).
 	Managed bool `json:"managed"`
@@ -730,7 +735,13 @@ func summaryOf(e nodeEntry) deviceNodeSummary {
 	if label == "" {
 		label = e.key
 	}
-	return deviceNodeSummary{Key: e.key, Label: label, Kind: e.kind, Enabled: e.port != nil, Managed: e.managed, Exposure: e.exposure != nil}
+	out := deviceNodeSummary{Key: e.key, Label: label, Kind: e.kind, Enabled: e.port != nil, Managed: e.managed, Exposure: e.exposure != nil}
+	var pending NodePending
+	out.State, pending = runStateOf(e.port)
+	if out.State == runStatePending {
+		out.PendingReason, out.PendingSince = pending.Reason, pendingSince(pending)
+	}
+	return out
 }
 
 type deviceNodeList struct {
@@ -925,4 +936,45 @@ func (h *handler) subscribeAs(admin bool, fn func(Event)) (unsubscribe func()) {
 // nodeUnready answers a node route while the host wired no node.
 func nodeUnready(w http.ResponseWriter, r *http.Request) {
 	unready(w, r, "Node not available", "the host serves no node (Options.Node is nil)")
+}
+
+// nodeServes reports whether a node route may go on, and answers it when
+// it may not: 503 service_unready without a node, 503 node_pending while
+// the node is a pending [NodeSwitch] (contract 0.23.0). The verdict is
+// read per request: a switch moves between pending and running under a
+// built handler.
+func (h *handler) nodeServes(w http.ResponseWriter, r *http.Request) bool {
+	if h.node == nil {
+		nodeUnready(w, r)
+		return false
+	}
+	if p, ok := pendingOf(h.node); ok {
+		writeNodePending(w, r, p)
+		return false
+	}
+	return true
+}
+
+// pendingOf reports whether p is a pending [NodeSwitch], and why.
+func pendingOf(p nodePort) (NodePending, bool) {
+	if a, ok := p.(nodeAdapter); ok {
+		if sw, ok := a.n.(*NodeSwitch); ok {
+			return sw.Pending()
+		}
+	}
+	return NodePending{}, false
+}
+
+// nodePendingDetail is node_pending's detail when the host names no
+// reason.
+const nodePendingDetail = "the host has not started the node yet"
+
+// writeNodePending answers 503 node_pending with the host's reason as the
+// detail.
+func writeNodePending(w http.ResponseWriter, r *http.Request, p NodePending) {
+	detail := p.Reason
+	if detail == "" {
+		detail = nodePendingDetail
+	}
+	writeProblem(w, r, http.StatusServiceUnavailable, codeNodePending, "Node pending", detail)
 }

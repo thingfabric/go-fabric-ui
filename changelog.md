@@ -7,6 +7,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.23.0 over 0.22.0, additive.
+
+### Added
+
+- A pending node (issue #124). `fabricui.NewPendingNodeSwitch(NodePending{Reason, Since})`
+  serves a node the host has not started yet; `Set` makes it running,
+  `SetPending` pending again (an erase, until the new node started) or
+  gives it a new reason, and `Pending` reports the state. While pending
+  the switch has no target (`Current` is nil): its methods return
+  `fabricui.ErrNodePending` or the zero value instead of panicking.
+  `GET /node/status` and `GET /nodes` carry `state` (`disabled`,
+  `pending`, `running`), `pending_reason` and `pending_since`; the node
+  routes that read the node answer 503 with the new problem code
+  `node_pending` and the reason as `detail`. A pending switch is a valid
+  `Options.Node` beside `Options.Registry` and a valid `NodeEntry.Source`,
+  the same value across every transition, so the node keeps its handler.
+- The status page names a pending node, its reason and since when; the
+  pairing page offers no window and no codes for it; the node selector
+  marks it. Every transition of the switch ends the node stream, so an
+  open page reads the node again on the reconnection and turns from
+  pending to running without a reload.
+
 ## [0.22.0] - 2026-12-12
 
 Contract 0.22.0 over 0.21.0. go-fabric is lifted to v0.38.0 (review wave C,

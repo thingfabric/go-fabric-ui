@@ -67,8 +67,7 @@ const (
 // payload (node.SetupPayload). Mirrors loom matter.go:51-85 (MatterSetupPayload),
 // whose 503 for a node without commissioning credentials it keeps.
 func (h *handler) pairing(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	win := h.node.window()
@@ -181,8 +180,7 @@ type windowResponse struct {
 // [Options].ConfiguredWindow. The passcode is in the response only — never
 // in an event, never in a log.
 func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	var body windowRequest
@@ -329,8 +327,7 @@ func (h *handler) openFresh(r *http.Request, timeout time.Duration) (windowRespo
 // fail-safe stay with their commissioner (node.CloseWindow). Mirrors loom matter_exposures.go:422-444
 // (MatterCommissioningClose).
 func (h *handler) closeWindow(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	h.mu.Lock()

@@ -112,8 +112,7 @@ func sessionParametersOf(p *node.SessionParameters) *sessionParameters {
 // node.SessionDiagnostics: the idle ages are measured on the node's clock,
 // 0 for a session that has not carried traffic yet.
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	diag := h.node.sessions()
@@ -159,8 +158,7 @@ type mdnsResponse struct {
 // conditions that keep a controller from listing the node. Mirrors loom
 // matter.go:445-457 (MatterMdns).
 func (h *handler) mdns(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	writeJSON(w, h.node.mdns())
@@ -171,8 +169,7 @@ func (h *handler) mdns(w http.ResponseWriter, r *http.Request) {
 // node/reannounce.go:12-26 at v0.18.0), a no-op on an advertiser that
 // cannot.
 func (h *handler) reannounce(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	h.node.reannounce(r.Context())
@@ -228,8 +225,7 @@ type structuralEndpoint struct {
 // (matterEndpointInspector), on node.Topology; the root and the
 // Aggregator from node.Endpoints.
 func (h *handler) endpoints(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	bridged := flattenTopology(h.node.topology())
@@ -334,8 +330,7 @@ type compatibilityResponse struct {
 // Mirrors loom cmd/openccu-loom/daemon_matter.go:1362-1418
 // (matterCompatibilityReporter) on eligibility.Compat.
 func (h *handler) compatibility(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	out := compatibilityResponse{Ecosystems: []ecosystemResponse{}, Findings: []compatFinding{}}
@@ -378,8 +373,7 @@ type diagnosticEventList struct {
 // than an empty list — an empty trace on a disabled node would read as
 // "nothing happened" (loom matter.go:572-600).
 func (h *handler) diagnosticEvents(w http.ResponseWriter, r *http.Request) {
-	if h.node == nil {
-		nodeUnready(w, r)
+	if !h.nodeServes(w, r) {
 		return
 	}
 	events := h.node.diagnosticEvents()

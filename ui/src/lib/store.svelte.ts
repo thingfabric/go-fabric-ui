@@ -536,9 +536,16 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // After a gap in the stream the state may be stale: reload what the
   // events would have moved (UR-P1-conc-102).
   function resync() {
-    void loadStatus().then(syncCommissioning);
-    // The fabrics are an admin's (0.10.0): a request without admin rights is refused.
-    if (status === null || isAdminStatus(status)) void loadFabrics();
+    const read = loadStatus();
+    void read.then(syncCommissioning);
+    // The fabrics are an admin's (0.10.0): a request without admin rights is
+    // refused. A node that was pending (0.23.0) has none to read; the
+    // fabrics follow the fresh status, which names a node started since.
+    if (status?.state === "pending") {
+      void read.then(() => {
+        if (status !== null && status.state !== "pending" && isAdminStatus(status)) void loadFabrics();
+      });
+    } else if (status === null || isAdminStatus(status)) void loadFabrics();
     if (schema !== null) scheduleExposureReload();
     topologyEpoch++;
     graphEpoch++;
