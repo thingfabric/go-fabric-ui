@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/oapi-codegen/runtime v1.9.1
-	thingfabric.dev/go-fabric v0.37.0
+	thingfabric.dev/go-fabric v0.37.1-0.20261212094746-ba0c3604386d
 )
 
 require (
@@ -23,5 +23,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
 )
-
-replace thingfabric.dev/go-fabric => /Users/markus/Documents/GitHub/go-fabric/.claude/worktrees/charge6
