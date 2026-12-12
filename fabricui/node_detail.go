@@ -46,12 +46,6 @@ const (
 	attrClusterRevision   datatype.AttributeID = 0xFFFD
 )
 
-// statusUnsupportedEndpoint is the IM status UNSUPPORTED_ENDPOINT (Matter
-// Core §8.10.1, 0x7F), the contract.StatusError Node.ReadCluster returns
-// for an endpoint the node does not serve (go-fabric node/served.go:70-94
-// at 894adbcd).
-const statusUnsupportedEndpoint uint8 = 0x7F
-
 // readEndpointDetail builds an endpoint's detail from what the node
 // serves: the Descriptor's TagList and ServerList and every server
 // cluster's values through Node.ReadCluster, with BridgedDeviceBasicInformation's identity from its values (go-fabric
@@ -68,7 +62,7 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep datatype.EndpointN
 	desc, err := n.ReadCluster(ctx, ep, clusterDescriptor)
 	if err != nil {
 		var se contract.StatusError
-		if errors.As(err, &se) && se.Status == statusUnsupportedEndpoint {
+		if errors.As(err, &se) && se.Status == contract.StatusUnsupportedEndpoint {
 			return EndpointDetail{}, fmt.Errorf("%w: %d", ErrEndpointNotFound, ep)
 		}
 		return EndpointDetail{}, err
@@ -226,7 +220,7 @@ func servedCluster(id datatype.ClusterID, vals []node.AttributeValue) ClusterDet
 		e.Name, _ = schema.AttributeName(id, a)
 		if i := slices.IndexFunc(vals, func(v node.AttributeValue) bool { return v.Attribute == a }); i >= 0 {
 			if vals[i].Status != 0 {
-				e.Status = vals[i].Status
+				e.Status = uint8(vals[i].Status)
 			} else if raw, err := vals[i].JSON(); err == nil {
 				e.Value = raw
 			}
@@ -245,7 +239,7 @@ func failedAttributes(cluster datatype.ClusterID, vals []node.AttributeValue) []
 	out := []ClusterAttribute{}
 	for _, v := range vals {
 		if v.Status != 0 {
-			e := ClusterAttribute{ID: v.Attribute, Status: v.Status}
+			e := ClusterAttribute{ID: v.Attribute, Status: uint8(v.Status)}
 			e.Name, _ = schema.AttributeName(cluster, v.Attribute)
 			out = append(out, e)
 		}

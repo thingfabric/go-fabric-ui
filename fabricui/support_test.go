@@ -645,22 +645,22 @@ func sampleSurface() surface.Report {
 		// The root's key is "" (go-fabric surface/surface.go:24).
 		DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0016, Revision: 5}},
 		Clusters: []surface.Cluster{
-			{ID: 0x001D, Revision: 3, Attributes: []uint32{0x0000, 0x0001, 0x0002, 0x0003, 0xFFFD}},
+			{ID: 0x001D, Revision: 3, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0x0002, 0x0003, 0xFFFD}},
 		},
 	}, Endpoints: []surface.Endpoint{
 		{
 			Key: "lamp-1", Number: 2,
 			DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0100, Revision: 4}},
 			Clusters: []surface.Cluster{
-				{ID: 0x0003, Revision: 6, Attributes: []uint32{0x0000, 0x0001, 0xFFFD}, Accepted: []uint32{0x00}},
-				{ID: 0x0006, Revision: 6, FeatureMap: 0x1, Attributes: []uint32{0x0000, 0x4000, 0x4003, 0xFFFC, 0xFFFD}, Accepted: []uint32{0x00, 0x01, 0x02}},
+				{ID: 0x0003, Revision: 6, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0xFFFD}, Accepted: []datatype.CommandID{0x00}},
+				{ID: 0x0006, Revision: 6, FeatureMap: 0x1, Attributes: []datatype.AttributeID{0x0000, 0x4000, 0x4003, 0xFFFC, 0xFFFD}, Accepted: []datatype.CommandID{0x00, 0x01, 0x02}},
 			},
 		},
 		{
 			Key: "sensor-2", Number: 3,
 			DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0302, Revision: 3}},
 			Clusters: []surface.Cluster{
-				{ID: 0x0402, Revision: 4, Attributes: []uint32{0x0000, 0x0001, 0x0002, 0xFFFD}},
+				{ID: 0x0402, Revision: 4, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0x0002, 0xFFFD}},
 			},
 		},
 	}}

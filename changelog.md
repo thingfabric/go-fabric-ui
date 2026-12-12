@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 go-fabric is lifted to its v0.38.0 state (untagged; review wave C,
-charges 1–4 and C-E3), over v0.37.0. The contract breaks the surface
+charges 1–4, C-E3, C-Z and charge 6), over v0.37.0. The contract breaks the surface
 report's wire form on purpose (five entries in `info.x-accepted-breaks`
 against 0.21.0).
 
