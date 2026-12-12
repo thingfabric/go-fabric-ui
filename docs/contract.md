@@ -940,6 +940,21 @@ The fixtures `controller-node.200-bridge` and
 `controller-node-endpoint.200-bridged` cover a bridge's endpoints with
 and without the cluster.
 
+The contract after 0.22.0 (issue #119, go-fabric v0.38.0, unreleased) is
+over 0.21.0, which `contract/previous/` holds as release 0.21.0 shipped
+it, and makes the five breaks `info.x-accepted-breaks` lists, one in
+substance: go-fabric's surface report no longer has a text form (its
+review finding #127), so the parts that were text are objects.
+`level_origin`, in `SurfaceReport` and in the status's `surface`, is a
+`SurfaceLevelOrigin` (`kind` `pin`, `explicit` or `profile`, and
+`profiles` for the last); a decision's `reason` is a `SurfaceReason`
+(`code`, `detail`, `overruled`; `{}` for a silent keep); an element
+change's `before` and `after` are a `SurfaceState` (`present`,
+`revisions`, `positions`, `list`). A client branches on the codes and
+renders the text itself; the pages do so through the catalogues
+(`node.surface.reason.*`, `node.surface.state.*`). The enums of
+`code`, `overruled`, `kind` and `list` may gain a value in a minor.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every

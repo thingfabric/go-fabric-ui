@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -214,13 +215,13 @@ type fakeNode struct {
 	// BootReason and SessionParameters report; reannounced counts
 	// TriggerReannounce (contract 0.7.0).
 	attestationErr error
-	boot           uint8
+	boot           gendiagdef.BootReasonEnum
 	params         node.SessionParameters
 	reannounced    int
 }
 
 func (f *fakeNode) attestationError() error                   { return f.attestationErr }
-func (f *fakeNode) bootReason() uint8                         { return f.boot }
+func (f *fakeNode) bootReason() gendiagdef.BootReasonEnum     { return f.boot }
 func (f *fakeNode) sessionParameters() node.SessionParameters { return f.params }
 
 func (f *fakeNode) reannounce(context.Context) {
@@ -644,22 +645,22 @@ func sampleSurface() surface.Report {
 		// The root's key is "" (go-fabric surface/surface.go:24).
 		DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0016, Revision: 5}},
 		Clusters: []surface.Cluster{
-			{ID: 0x001D, Revision: 3, Attributes: []uint32{0x0000, 0x0001, 0x0002, 0x0003, 0xFFFD}},
+			{ID: 0x001D, Revision: 3, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0x0002, 0x0003, 0xFFFD}},
 		},
 	}, Endpoints: []surface.Endpoint{
 		{
 			Key: "lamp-1", Number: 2,
 			DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0100, Revision: 4}},
 			Clusters: []surface.Cluster{
-				{ID: 0x0003, Revision: 6, Attributes: []uint32{0x0000, 0x0001, 0xFFFD}, Accepted: []uint32{0x00}},
-				{ID: 0x0006, Revision: 6, FeatureMap: 0x1, Attributes: []uint32{0x0000, 0x4000, 0x4003, 0xFFFC, 0xFFFD}, Accepted: []uint32{0x00, 0x01, 0x02}},
+				{ID: 0x0003, Revision: 6, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0xFFFD}, Accepted: []datatype.CommandID{0x00}},
+				{ID: 0x0006, Revision: 6, FeatureMap: 0x1, Attributes: []datatype.AttributeID{0x0000, 0x4000, 0x4003, 0xFFFC, 0xFFFD}, Accepted: []datatype.CommandID{0x00, 0x01, 0x02}},
 			},
 		},
 		{
 			Key: "sensor-2", Number: 3,
 			DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0302, Revision: 3}},
 			Clusters: []surface.Cluster{
-				{ID: 0x0402, Revision: 4, Attributes: []uint32{0x0000, 0x0001, 0x0002, 0xFFFD}},
+				{ID: 0x0402, Revision: 4, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0x0002, 0xFFFD}},
 			},
 		},
 	}}
@@ -670,9 +671,9 @@ func sampleSurface() surface.Report {
 	r.Decisions = []surface.Decision{
 		{Element: descriptor, Policy: "level", Verdict: surface.Keep},
 		{Element: onOff, Policy: "level", Verdict: surface.Keep},
-		{Element: startUp, Policy: "profile:apple-home", Verdict: surface.Warn, Reason: "warning (Reported) profile apple-home: not reproduced in isolation (owner report)"},
-		{Element: tolerance, Policy: "profile:home-assistant", Verdict: surface.Remove, Reason: "removed by profile home-assistant: synthetic (test)"},
-		{Element: onOff, Policy: "profile:home-assistant", Verdict: surface.Keep, Reason: "kept: mandatory at pin (removed by profile home-assistant: synthetic (test))"},
+		{Element: startUp, Policy: "profile:apple-home", Verdict: surface.Warn, Reason: surface.Reason{Code: surface.ReasonProfileWarn, Detail: "warning (Reported) profile apple-home: not reproduced in isolation (owner report)"}},
+		{Element: tolerance, Policy: "profile:home-assistant", Verdict: surface.Remove, Reason: surface.Reason{Code: surface.ReasonProfileRemove, Detail: "home-assistant: synthetic (test)"}},
+		{Element: onOff, Policy: "profile:home-assistant", Verdict: surface.Keep, Reason: surface.Reason{Code: surface.ReasonMandatoryAtPin, Overruled: surface.ReasonProfileRemove, Detail: "home-assistant: synthetic (test)"}},
 	}
 	r.Withheld = []surface.Element{{Endpoint: "air-1", Kind: surface.KindDeviceType, ID: 0x002C, Provenance: surface.ProvenanceDeviceType, Mandatory: true}}
 	r.Changed = []surface.SurfaceChange{{
@@ -680,8 +681,8 @@ func sampleSurface() surface.Report {
 		Before:   [32]byte{0x1A, 0x2B, 0x3C, 0x4D, 0x5E, 0x6F},
 		After:    [32]byte{0x9A, 0x8B, 0x7C, 0x6D, 0x5E, 0x4F},
 		Changes: []surface.Change{
-			{Endpoint: "lamp-1", Cluster: 0x0006, Kind: surface.KindCluster, ID: 0x0006, Before: "revision 5", After: "revision 6"},
-			{Endpoint: "lamp-1", Cluster: 0x0006, Kind: surface.KindAttribute, ID: 0x4003, After: "served"},
+			{Endpoint: "lamp-1", Cluster: 0x0006, Kind: surface.KindCluster, ID: 0x0006, Before: surface.State{Present: true, Revisions: []uint16{5}}, After: surface.State{Present: true, Revisions: []uint16{6}}},
+			{Endpoint: "lamp-1", Cluster: 0x0006, Kind: surface.KindAttribute, ID: 0x4003, After: surface.State{Present: true}},
 		},
 		At: testNow.Add(-time.Minute),
 	}}

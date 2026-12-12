@@ -37,7 +37,9 @@
           "BD-chip-TimeSynchronization-Features"
         ],
         "level": "1.5.1",
-        "level_origin": "explicit",
+        "level_origin": {
+          "kind": "explicit"
+        },
         "profiles": [
           "apple-home",
           "home-assistant"

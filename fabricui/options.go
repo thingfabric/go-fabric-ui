@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"thingfabric.dev/go-fabric/clock"
+	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
@@ -80,8 +81,9 @@ type NodeSource interface {
 	// shows it (contract 0.7.0, Status.attestation_error).
 	AttestationError() error
 	// BootReason is the GeneralDiagnostics BootReason the node was built
-	// with (node/node.go:1195-1199 at v0.22.2); Status.boot_reason.
-	BootReason() uint8
+	// with, the generated BootReasonEnum (go-fabric node.Node.BootReason;
+	// node/config.go:108-119 at the v0.38.0 state); Status.boot_reason.
+	BootReason() gendiagdef.BootReasonEnum
 	// SessionParameters are the session parameters the node reports to
 	// every PASE and CASE peer (node/sessions.go:105-112 at v0.22.2); GET
 	// /node/sessions serves them as parameters.

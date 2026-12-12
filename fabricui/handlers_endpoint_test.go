@@ -181,7 +181,7 @@ func (s *treeSource) Topology() node.BridgeTopology  { return sampleNode().topo 
 
 func (s *treeSource) ReadCluster(_ context.Context, ep datatype.EndpointNumber, cluster datatype.ClusterID) ([]node.AttributeValue, error) {
 	if !s.served[ep] {
-		return nil, contract.StatusError{Status: statusUnsupportedEndpoint}
+		return nil, contract.StatusError{Status: contract.StatusUnsupportedEndpoint}
 	}
 	return []node.AttributeValue{
 		{Endpoint: ep, Cluster: cluster, Attribute: attrServerList, Value: []datatype.ClusterID{clusterDescriptor}, DataVersion: 3},
