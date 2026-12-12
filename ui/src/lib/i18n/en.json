@@ -682,6 +682,7 @@
   "node.pair.manual_code": "Manual code",
   "node.pair.minutes": "min",
   "node.pair.own_window_back": "Closed. A node no controller holds yet then opens its own pairing window on its configured codes again, as shown below; close it as well to stop pairing.",
+  "node.pair.pending": "The node has not started yet — pairing opens once it runs.",
   "node.pair.qr_caption": "Scan the QR code with your controller app",
   "node.pair.qr_payload": "QR payload",
   "node.pair.success": "Controller paired successfully.",
@@ -764,6 +765,9 @@
   "node.status.listening": "listening",
   "node.status.load_error": "The node's status could not be loaded.",
   "node.status.not_listening": "not listening",
+  "node.status.pending": "Pending",
+  "node.status.pending_hint": "The host has not started this node yet.",
+  "node.status.pending_since": "since {since}",
   "node.status.surface": "Surface",
   "node.status.surface_changed": "{count} surface changes announced",
   "node.status.surface_extensions": "Extensions: {extensions}",
@@ -903,5 +907,6 @@
   "shell.node_create.title": "Create a node",
   "shell.node_created": "Node \"{label}\" created. Select its devices here; its pairing code is on the Pair page.",
   "shell.node_disabled": "{label} (off)",
+  "shell.node_pending": "{label} (pending)",
   "shell.probe_failed": "The server did not answer. The page tries again by itself."
 }

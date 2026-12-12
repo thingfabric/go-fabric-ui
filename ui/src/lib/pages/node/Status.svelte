@@ -17,11 +17,16 @@
      host's own counters follow its warnings, in a small table of code,
      value and the host's message (HostCounters, contract 0.8.0), and an
      administrator sees the host's secrets under them, each hidden until
-     revealed, with a copy button (HostSecrets, contract 0.17.0). -->
+     revealed, with a copy button (HostSecrets, contract 0.17.0). A node
+     the host has not started yet (state pending, contract 0.23.0) shows
+     the host's reason and since when, and nothing of the node; the store
+     reads the status again when the node stream ends at the start, so
+     the page turns to the running node without a reload. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
   import { windowSecondsLeft } from "../../countdown";
+  import { formatDate } from "../../kit/dates";
   import Badge from "../../kit/Badge.svelte";
   import Card from "../../kit/Card.svelte";
   import ErrorState from "../../kit/ErrorState.svelte";
@@ -64,6 +69,23 @@
   <HostSecrets secrets={s.host_secrets ?? []} />
   <Card class="p-4">
     <p class="text-sm font-medium text-[var(--ha-secondary-text-color)]">{t("node.status.disabled")}</p>
+  </Card>
+{:else if s && s.state === "pending"}
+  <HostWarnings warnings={s.warnings ?? []} />
+  <HostCounters counters={s.counters ?? []} />
+  <HostSecrets secrets={s.host_secrets ?? []} />
+  <Card class="p-4" data-testid="node-pending">
+    <div class="flex flex-wrap items-center gap-2">
+      <Badge variant="warning">{t("node.status.pending")}</Badge>
+      {#if s.pending_since}
+        <span class="text-sm text-[var(--ha-secondary-text-color)]" data-testid="node-pending-since">
+          {t("node.status.pending_since", { since: formatDate(t, s.pending_since) })}
+        </span>
+      {/if}
+    </div>
+    <p class="mt-2 text-sm text-[var(--ha-primary-text-color)]" data-testid="node-pending-reason">
+      {s.pending_reason || t("node.status.pending_hint")}
+    </p>
   </Card>
 {:else if s}
   <HostWarnings warnings={s.warnings ?? []} />

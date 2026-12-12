@@ -13,8 +13,10 @@ const label = (b: unknown) => (b as { label: string }).label;
 const cases: [string, Call][] = [
   ["node-status.200", (c) => c.status()],
   ["node-status.200-disabled", (c) => c.status()],
+  ["node-status.200-pending", (c) => c.status()],
   ["node-fabrics.200", (c) => c.fabrics()],
   ["node-fabrics.503", (c) => c.fabrics()],
+  ["node-fabrics.503-pending", (c) => c.fabrics()],
   ["node-fabric-remove.204", (c) => c.removeFabric(2)],
   ["node-fabric-remove.400", (c) => c.removeFabric(0)],
   ["node-fabric-remove.403", (c) => c.removeFabric(2)],
@@ -68,6 +70,7 @@ const cases: [string, Call][] = [
   ["nodes-status.404", (c) => c.forNode("unknown").status()],
   // The node registry and the configuration block (0.6.0).
   ["nodes.200-registry", (c) => c.nodes()],
+  ["nodes.200-pending", (c) => c.nodes()],
   ["nodes-status.200-registry", (c) => c.forNode("kitchen").status()],
   ["node-status.200-config", (c) => c.status()],
   ["nodes-create.201", (c, b) => c.createNode(label(b))],

@@ -44,6 +44,9 @@ const (
 	// codeTooManyAttempts is 429 to a source that sent too many wrong
 	// admin secrets (contract 0.18.0, TooManyAttempts).
 	codeTooManyAttempts = "too_many_attempts"
+	// codeNodePending is 503 on a node route while the node is a pending
+	// NodeSwitch, the host's reason as the detail (contract 0.23.0).
+	codeNodePending = "node_pending"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract
@@ -155,7 +158,16 @@ func (h *handler) detachedError(w http.ResponseWriter, r *http.Request, title st
 // error's text can carry store paths or socket detail, which is for the
 // operator's log, not for a caller. Mirrors loom
 // internal/north/rest/handlers/write.go:59-81 (writeServerError).
+//
+// ErrNodePending is not a failure: a call that reached a NodeSwitch the
+// host made pending after the route's nodeServes answers 503
+// node_pending, as the route does once the switch is pending.
 func (h *handler) serverError(w http.ResponseWriter, r *http.Request, title string, err error) {
+	if errors.Is(err, ErrNodePending) {
+		p, _ := pendingOf(h.node)
+		writeNodePending(w, r, p)
+		return
+	}
 	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
 		// The client left before the answer: nothing failed on our side,
 		// and nobody reads the 500 (UR-P1-err-12).

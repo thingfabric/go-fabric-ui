@@ -1,0 +1,44 @@
+{
+  "route": "GET /nodes",
+  "request": {
+    "method": "GET",
+    "path": "/nodes"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "nodes": [
+        {
+          "enabled": true,
+          "exposure": false,
+          "key": "default",
+          "label": "default",
+          "managed": false,
+          "pending_reason": "Waiting for the first device list.",
+          "pending_since": "2026-12-12T08:00:00Z",
+          "state": "pending"
+        },
+        {
+          "enabled": true,
+          "exposure": true,
+          "key": "kitchen",
+          "kind": "bridge",
+          "label": "Kitchen",
+          "managed": true,
+          "state": "running"
+        },
+        {
+          "enabled": true,
+          "exposure": false,
+          "key": "waiting",
+          "kind": "bridge",
+          "label": "Waiting bridge",
+          "managed": true,
+          "pending_reason": "Waiting for its first device list.",
+          "pending_since": "2026-12-12T08:00:00Z",
+          "state": "pending"
+        }
+      ]
+    }
+  }
+}

@@ -29,6 +29,7 @@
       "listen_addr": "[::]:5541",
       "listening": true,
       "node_registry": true,
+      "state": "running",
       "surface": {
         "assembled": true,
         "changed_count": 1,

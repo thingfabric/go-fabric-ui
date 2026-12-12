@@ -189,7 +189,7 @@
   // current node again.
   let selectorEpoch = $state(0);
   const nodeOptions = $derived([
-    ...nodeList.map((n) => ({ value: n.key, label: n.enabled ? n.label : t("shell.node_disabled", { label: n.label }) })),
+    ...nodeList.map((n) => ({ value: n.key, label: !n.enabled ? t("shell.node_disabled", { label: n.label }) : n.state === "pending" ? t("shell.node_pending", { label: n.label }) : n.label })),
     ...(canCreate ? [{ value: CREATE, label: t("shell.node_create") }] : []),
   ]);
   function selectNode(key: string) {

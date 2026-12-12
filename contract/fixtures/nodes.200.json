@@ -13,7 +13,8 @@
           "exposure": true,
           "key": "default",
           "label": "default",
-          "managed": false
+          "managed": false,
+          "state": "running"
         },
         {
           "enabled": true,
@@ -21,7 +22,8 @@
           "key": "second",
           "kind": "bridge",
           "label": "Second bridge",
-          "managed": false
+          "managed": false,
+          "state": "running"
         }
       ]
     }

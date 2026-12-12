@@ -4,8 +4,13 @@
 package fabricui_test
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
+	"time"
+
+	"thingfabric.dev/go-fabric/node"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -83,5 +88,46 @@ func TestNodeSwitch_NilRefused(t *testing.T) {
 			}()
 			c.call()
 		}()
+	}
+}
+
+// A pending switch has no target: the methods with an error return
+// ErrNodePending, the others the zero value, a subscription observes
+// nothing; Set makes it running and SetPending pending again, with the
+// host's reason and a zero since taken as the time of the call.
+func TestNodeSwitch_PendingRunningPending(t *testing.T) {
+	before := time.Now()
+	sw := fabricui.NewPendingNodeSwitch(fabricui.NodePending{Reason: "waiting"})
+	p, pending := sw.Pending()
+	if !pending || p.Reason != "waiting" || p.Since.Before(before) {
+		t.Fatalf("new pending switch: %+v %v", p, pending)
+	}
+	if sw.Current() != nil {
+		t.Fatal("a pending switch has a target")
+	}
+	if _, err := sw.FabricInfos(context.Background()); !errors.Is(err, fabricui.ErrNodePending) {
+		t.Fatalf("FabricInfos: %v", err)
+	}
+	if err := sw.OpenOwnWindow(context.Background(), time.Minute); !errors.Is(err, fabricui.ErrNodePending) {
+		t.Fatalf("OpenOwnWindow: %v", err)
+	}
+	if _, err := sw.SetupPayload(); !errors.Is(err, fabricui.ErrNodePending) {
+		t.Fatalf("SetupPayload: %v", err)
+	}
+	if _, ok := sw.Health(); ok || sw.LocalAddr() != "" || sw.Window().Open || sw.Clock() == nil {
+		t.Fatal("a pending switch answers as a node")
+	}
+	sw.Observe(node.Observers{})()
+	sw.OnHealthSample(func(node.HealthSample) {})()
+
+	a := &stubSource{addr: "[::]:5540"}
+	sw.Set(a)
+	if _, pending := sw.Pending(); pending || sw.Current() != a || sw.LocalAddr() != a.addr {
+		t.Fatal("Set did not make the switch running on its target")
+	}
+	since := time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC)
+	sw.SetPending(fabricui.NodePending{Reason: "erased", Since: since})
+	if p, pending := sw.Pending(); !pending || p.Reason != "erased" || !p.Since.Equal(since) || sw.Current() != nil {
+		t.Fatalf("SetPending from running: %+v %v", p, pending)
 	}
 }

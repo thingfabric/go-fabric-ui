@@ -271,3 +271,28 @@ test("the node is erased after two confirmations", async ({ page }) => {
   await expect(page.getByText("Home", { exact: true })).toHaveCount(0, { timeout: 10_000 });
   await w.clean();
 });
+
+// A pending node (contract 0.23.0): the e2e server's "waiting" node is a
+// pending NodeSwitch. Its status page names the host's reason, its pairing
+// page offers no codes, and an open page turns to the running node when
+// the host sets one — the node stream ends and the page reads it again,
+// without a reload.
+test("a pending node shows its reason and turns to running without a reload", async ({ page, request }) => {
+  expect((await request.post("/e2e/waiting/pending")).status()).toBe(204);
+  const w = await watch(page);
+  await page.goto("/#/node/waiting/pair");
+  await expect(page.getByTestId("pair-pending")).toContainText("Waiting for the first device list.");
+  await page.goto("/#/node/waiting/status");
+  await expect(page.getByTestId("node-pending-reason")).toHaveText("Waiting for the first device list.");
+  await expect(page.getByTestId("node-status")).toHaveCount(0);
+  await w.settled();
+  let reloaded = false;
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) reloaded = true;
+  });
+  expect((await request.post("/e2e/waiting/start")).status()).toBe(204);
+  await expect(page.getByTestId("node-status")).toContainText("[::]:5542", { timeout: 15_000 });
+  await expect(page.getByTestId("node-pending")).toHaveCount(0);
+  expect(reloaded).toBe(false);
+  await w.clean();
+});

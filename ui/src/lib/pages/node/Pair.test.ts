@@ -27,6 +27,22 @@ async function renderPair(st: Partial<Status>, fixtures: string[] = ["node-pairi
   return ui;
 }
 
+describe("Pair — a pending node (0.23.0)", () => {
+  it("offers no window and no codes, names the reason, and offers the form once the node runs", async () => {
+    const ui = await renderPair(body<Status>("node-status.200-pending"));
+    const card = await screen.findByTestId("pair-pending");
+    expect(card).toHaveTextContent("node.pair.pending");
+    expect(card).toHaveTextContent("Waiting for the first device list.");
+    expect(screen.queryByRole("button", { name: "node.pair.window_open" })).toBeNull();
+    expect(ui.sent.some((r) => r.path.endsWith("/pairing") || r.path.endsWith("/compatibility"))).toBe(false);
+    expect(screen.queryByTestId("ecosystem-hints")).toBeNull();
+    ui.answer("GET /node/status", status({ fabric_count: 0 }));
+    ui.node.resync();
+    expect(await screen.findByRole("button", { name: "node.pair.window_open" })).toBeInTheDocument();
+    expect(screen.queryByTestId("pair-pending")).toBeNull();
+  });
+});
+
 describe("Pair — first pairing vs. adding a controller", () => {
   it("frames the action as first-time pairing while no controller holds the node", async () => {
     await renderPair({ fabric_count: 0, commissioning_window_open: false });

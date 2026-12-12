@@ -213,9 +213,9 @@ func TestRegistry_ListAndServe(t *testing.T) {
 	}
 	rec := do(t, mux, http.MethodGet, "/nodes", "")
 	want := `{"nodes":[` +
-		`{"key":"default","label":"default","enabled":true,"managed":false,"exposure":true},` +
-		`{"key":"kitchen","label":"Kitchen","kind":"bridge","enabled":true,"managed":true,"exposure":true},` +
-		`{"key":"garden","label":"Garden","kind":"bridge","enabled":true,"managed":true,"exposure":true}]}`
+		`{"key":"default","label":"default","enabled":true,"state":"running","managed":false,"exposure":true},` +
+		`{"key":"kitchen","label":"Kitchen","kind":"bridge","enabled":true,"state":"running","managed":true,"exposure":true},` +
+		`{"key":"garden","label":"Garden","kind":"bridge","enabled":true,"state":"running","managed":true,"exposure":true}]}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Fatalf("GET /nodes\n got %s\nwant %s", got, want)
 	}
@@ -428,7 +428,7 @@ func TestNodes_EntryServesItsOwnSelection(t *testing.T) {
 		t.Fatalf("second's stream: %v", got)
 	}
 	rec := do(t, mux, http.MethodGet, "/nodes", "")
-	if !strings.Contains(rec.Body.String(), `{"key":"second","label":"second","enabled":true,"managed":false,"exposure":true}`) {
+	if !strings.Contains(rec.Body.String(), `{"key":"second","label":"second","enabled":true,"state":"running","managed":false,"exposure":true}`) {
 		t.Fatalf("GET /nodes: %s", rec.Body)
 	}
 	// The default out of Options.Nodes serves its entry's selection when

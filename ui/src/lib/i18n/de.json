@@ -682,6 +682,7 @@
   "node.pair.manual_code": "Manueller Code",
   "node.pair.minutes": "Min.",
   "node.pair.own_window_back": "Geschlossen. Ein Knoten, den noch kein Controller hält, öffnet danach sein eigenes Kopplungsfenster mit den fest eingestellten Codes wieder, wie unten gezeigt; auch dieses schließen, um das Koppeln zu beenden.",
+  "node.pair.pending": "Der Knoten ist noch nicht gestartet — die Kopplung öffnet, sobald er läuft.",
   "node.pair.qr_caption": "QR-Code mit der App des Controllers scannen",
   "node.pair.qr_payload": "QR-Inhalt",
   "node.pair.success": "Controller erfolgreich gekoppelt.",
@@ -764,6 +765,9 @@
   "node.status.listening": "empfangsbereit",
   "node.status.load_error": "Der Status des Knotens konnte nicht geladen werden.",
   "node.status.not_listening": "nicht empfangsbereit",
+  "node.status.pending": "Wartet",
+  "node.status.pending_hint": "Der Host hat diesen Knoten noch nicht gestartet.",
+  "node.status.pending_since": "seit {since}",
   "node.status.surface": "Oberfläche",
   "node.status.surface_changed": "{count} Oberflächenänderungen angekündigt",
   "node.status.surface_extensions": "Erweiterungen: {extensions}",
@@ -903,5 +907,6 @@
   "shell.node_create.title": "Node anlegen",
   "shell.node_created": "Node „{label}“ angelegt. Wähle hier seine Geräte; den Pairing-Code zeigt die Seite Koppeln.",
   "shell.node_disabled": "{label} (aus)",
+  "shell.node_pending": "{label} (wartet)",
   "shell.probe_failed": "Der Server hat nicht geantwortet. Die Seite versucht es von selbst erneut."
 }

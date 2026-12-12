@@ -521,6 +521,10 @@ export interface paths {
          *     A request without admin rights receives `nodes_changed`,
          *     `window_opened` and `window_closed` only (`x-non-admin-events`, 0.10.0);
          *     a host's own events reach admin requests only.
+         *     The stream is served while the node is pending (0.23.0) and ends
+         *     when the node's state moves (pending to running, running to
+         *     pending, a new pending reason) or the host swaps the node: a page
+         *     reconnects and reads the status again.
          */
         get: operations["stream"];
         put?: never;
@@ -2134,7 +2138,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -2155,7 +2159,16 @@ export interface components {
             node_value?: number;
         };
         Status: {
+            /** @description Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running. */
             enabled: boolean;
+            state: components["schemas"]["NodeState"];
+            /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason. */
+            pending_reason?: string;
+            /**
+             * Format: date-time
+             * @description Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending.
+             */
+            pending_since?: string;
             listening: boolean;
             listen_addr?: string;
             /** @description Absent when the node runs no health probe. */
@@ -2575,11 +2588,32 @@ export interface components {
             kind?: string;
             /** @description Whether the node family is served for the node, as the node's `Status.enabled`. */
             enabled: boolean;
+            state: components["schemas"]["NodeState"];
+            /** @description As the node's `Status.pending_reason` (0.23.0). */
+            pending_reason?: string;
+            /**
+             * Format: date-time
+             * @description As the node's `Status.pending_since` (0.23.0).
+             */
+            pending_since?: string;
             /** @description Whether the node belongs to the host's node registry (0.6.0): `PUT /nodes/{node}/label` and `DELETE /nodes/{node}` apply to it. The default node is the host's configuration and never managed. */
             managed: boolean;
             /** @description Whether the node serves a selection (0.6.0), as its `Status.exposure`. */
             exposure: boolean;
         };
+        /**
+         * @description The node's state (0.23.0). `disabled`: the host serves no node for
+         *     it (`enabled` false). `pending`: the host has not started the node
+         *     yet (a pending `NodeSwitch`), for `pending_reason` since
+         *     `pending_since`; the node routes that read the node answer 503
+         *     `node_pending` with the reason, the selection routes and the node
+         *     stream are served, and the stream ends when the node starts, so a
+         *     page reads the status again on its reconnection. `running`: the
+         *     node is served. A node may go from running back to pending (an
+         *     erase, until the new node started).
+         * @enum {string}
+         */
+        NodeState: "disabled" | "pending" | "running";
         /**
          * @description The node's configuration as the host shows it, read-only (0.6.0);
          *     absent when the host supplies none. One shape for every node. It

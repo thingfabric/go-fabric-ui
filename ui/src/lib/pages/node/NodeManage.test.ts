@@ -113,7 +113,7 @@ describe("the node list", () => {
   });
 
   it("creates a node and lists it before it answers", async () => {
-    const ui = testUI({ fixtures: ["nodes-create.201"], answers: { "GET /nodes": { status: 200, body: { nodes: [{ key: "living-room", label: "Living room", enabled: true, managed: true, exposure: true }] } } } });
+    const ui = testUI({ fixtures: ["nodes-create.201"], answers: { "GET /nodes": { status: 200, body: { nodes: [{ key: "living-room", label: "Living room", enabled: true, state: "running", managed: true, exposure: true }] } } } });
     const created = await ui.nodes.create("Living room");
     expect(created.key).toBe("living-room");
     expect(ui.nodes.find("living-room")).toBeDefined();

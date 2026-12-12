@@ -18,7 +18,8 @@
       "key": "living-room",
       "kind": "bridge",
       "label": "Living room",
-      "managed": true
+      "managed": true,
+      "state": "running"
     }
   }
 }

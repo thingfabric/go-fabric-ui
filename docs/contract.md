@@ -198,6 +198,18 @@ A route whose dependency the host did not wire answers
 answers 200 with `enabled: false` instead, because the status is what tells
 a page the family is off.
 
+From 0.23.0 a node may be pending: the host serves it through a pending
+`fabricui.NodeSwitch` and has not started it yet. `Status.state` and
+`NodeSummary.state` are `disabled` (no node, `enabled: false`), `pending`
+or `running`; a pending node carries `pending_reason`, the host's text,
+absent when it names none, and `pending_since`. Every node route that
+reads the node answers `503 node_pending` with the reason as `detail`;
+the status, the selection routes, `maintenance/reassemble` and the node
+stream are served. The stream ends at every transition of the node's
+state (pending to running, running to pending, a new reason), and the
+page reads the status again on its reconnection. A node may go back from
+running to pending (an erase, until the new node started).
+
 Details the fixtures pin:
 
 - **Window duration** 180..900 s; 0 or absent is 900 (Matter §11.19.8.1).
@@ -613,6 +625,12 @@ node key, an endpoint, a fabric index, a commissioned node).
 ### problem-service_unready
 A dependency is not wired, or the node is not ready for the action.
 
+### problem-node_pending
+503 on a node route while the node is pending (0.23.0): the host has not
+started it yet. `detail` is the host's reason, or "the host has not
+started the node yet" when it names none; `GET /node/status` says the
+same in `state`, `pending_reason` and `pending_since`.
+
 ### problem-internal
 The node or the provider failed; the log has the cause.
 
@@ -940,10 +958,9 @@ The fixtures `controller-node.200-bridge` and
 `controller-node-endpoint.200-bridged` cover a bridge's endpoints with
 and without the cluster.
 
-The contract after 0.22.0 (issue #119, go-fabric v0.38.0, unreleased) is
-over 0.21.0, which `contract/previous/` holds as release 0.21.0 shipped
-it, and makes the five breaks `info.x-accepted-breaks` lists, one in
-substance: go-fabric's surface report no longer has a text form (its
+Contract 0.22.0 (issue #119, go-fabric v0.38.0) is over 0.21.0, which
+`contract/previous/` held as release 0.21.0 shipped it, and made the five
+breaks its `info.x-accepted-breaks` listed, one in substance: go-fabric's surface report no longer has a text form (its
 review finding #127), so the parts that were text are objects.
 `level_origin`, in `SurfaceReport` and in the status's `surface`, is a
 `SurfaceLevelOrigin` (`kind` `pin`, `explicit` or `profile`, and
@@ -954,6 +971,16 @@ change's `before` and `after` are a `SurfaceState` (`present`,
 renders the text itself; the pages do so through the catalogues
 (`node.surface.reason.*`, `node.surface.state.*`). The enums of
 `code`, `overruled`, `kind` and `list` may gain a value in a minor.
+
+The contract after 0.22.0 (issue #124, unreleased) is additive over
+0.22.0, which `contract/previous/` holds as release 0.22.0 shipped it: a
+pending node. `Status` and `NodeSummary` carry the required `state`
+(`NodeState`: `disabled`, `pending`, `running`) and the optional
+`pending_reason` and `pending_since`; the problem code `node_pending`
+(503 on the node routes while the node is pending) is new. The fixtures
+`node-status.200-pending`, `node-fabrics.503-pending` and
+`nodes.200-pending` cover a pending default node, a pending registry
+node beside a running one, and a node route's answer.
 
 ## Controller routes (v0.2.0)
 

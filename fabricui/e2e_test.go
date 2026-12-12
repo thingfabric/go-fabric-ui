@@ -497,6 +497,99 @@ func TestEndToEnd_EraseBringsAFreshNode(t *testing.T) {
 	}
 }
 
+// A host whose node is not started yet serves the pages at once through a
+// pending fabricui.NodeSwitch (contract 0.23.0): the status says pending
+// with the host's reason, a node route answers 503 node_pending, and the
+// node stream is open. Every transition ends that stream — a new reason,
+// the Set of the started node, the way back to pending of an erase — so a
+// page's reconnection reads the status again, and the stream opened after
+// the Set carries the new node's transitions.
+func TestEndToEnd_PendingNodeStartsUnderAnOpenStream(t *testing.T) {
+	s := &site{t: t, site: fabrictest.NewSite(t, fabrictest.Options{}), events: make(chan string, 32), seen: map[string]bool{}}
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.device = s.site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{plug}})
+	since := time.Date(2026, 12, 12, 8, 0, 0, 0, time.UTC)
+	sw := fabricui.NewPendingNodeSwitch(fabricui.NodePending{Reason: "Waiting for the first device list.", Since: since})
+	s.srv = httptest.NewServer(fabricui.Handler(fabricui.Options{Node: sw}))
+	t.Cleanup(s.srv.Close)
+
+	type pendingStatus struct {
+		Enabled   bool   `json:"enabled"`
+		State     string `json:"state"`
+		Reason    string `json:"pending_reason"`
+		Since     string `json:"pending_since"`
+		Listening bool   `json:"listening"`
+		CSRFToken string `json:"csrf_token"`
+	}
+	read := func() pendingStatus {
+		var st pendingStatus
+		s.getJSON("/node/status", &st)
+		return st
+	}
+	ended := func(what string) {
+		t.Helper()
+		select {
+		case <-s.ended:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the stream is still open after %s", what)
+		}
+	}
+	st := read()
+	if !st.Enabled || st.State != "pending" || st.Reason != "Waiting for the first device list." || st.Since != "2026-12-12T08:00:00Z" || st.Listening {
+		t.Fatalf("pending status %+v", st)
+	}
+	s.token = st.CSRFToken
+	var prob struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(s.expect(http.StatusServiceUnavailable, http.MethodGet, "/node/fabrics", ""), &prob); err != nil {
+		t.Fatal(err)
+	}
+	if prob.Code != "node_pending" || prob.Detail != "Waiting for the first device list." {
+		t.Fatalf("fabrics while pending: %+v", prob)
+	}
+
+	s.openStream()
+	sw.SetPending(fabricui.NodePending{Reason: "Still waiting.", Since: since})
+	ended("a new pending reason")
+	if st := read(); st.State != "pending" || st.Reason != "Still waiting." {
+		t.Fatalf("status after the new reason %+v", st)
+	}
+
+	s.openStream()
+	sw.Set(s.device.Node())
+	ended("the Set of the started node")
+	if st := read(); st.State != "running" || st.Reason != "" || st.Since != "" || !st.Listening {
+		t.Fatalf("status after the Set %+v", st)
+	}
+	var fl struct {
+		Fabrics []json.RawMessage `json:"fabrics"`
+	}
+	s.getJSON("/node/fabrics", &fl)
+
+	// The erase's way back: running, pending, running on the same value.
+	s.openStream()
+	sw.SetPending(fabricui.NodePending{Reason: "Erased; the new node starts."})
+	ended("the way back to pending")
+	if st := read(); st.State != "pending" || st.Reason != "Erased; the new node starts." {
+		t.Fatalf("status pending again %+v", st)
+	}
+	sw.Set(s.device.Node())
+
+	s.openStream()
+	c := s.site.AddController(fabrictest.ControllerOptions{Label: "Controller"})
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if _, err := c.Commission(ctx, s.device, fabrictest.CommissionOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	s.waitEvent(fabricui.EventFabricAdded)
+}
+
 // A stream open across an erase ends when the host sets the new node, so
 // the page's EventSource reconnects and its resync reads the new node; the
 // reconnected stream carries the new node's transitions (UR-P2-conc-04).
