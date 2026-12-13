@@ -7,7 +7,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Contract 0.23.0 over 0.22.0, additive.
+## [0.23.0] - 2026-12-13
+
+Contract 0.23.0 over 0.22.0, additive. go-fabric is lifted to v0.38.1 (a
+SQLite transaction takes the write lock at its begin, go-fabric#778).
 
 ### Added
 
