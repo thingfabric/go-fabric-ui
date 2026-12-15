@@ -144,7 +144,8 @@ notices-check: ## fail when a bundled npm package (JS chunks and CSS_PACKAGES) i
 		test -f licenses/npm/$$p.txt || { echo "notices-check: no licence text at licenses/npm/$$p.txt"; exit 1; }; \
 	done; echo "notices-check: CSS packages $(CSS_PACKAGES) listed with their licence texts"
 
-contract-check: ## the contract guard (no removal against contract/previous) and fixture use on both sides
+contract-check: ## the contract guard (no removal against contract/previous), an OpenAPI 3 validation and fixture use on both sides
+	cd tools && $(GO) run ./openapivalidate ../contract/openapi.yaml
 	cd $(UI_DIR) && $(NPM) run contract:check
 	CGO_ENABLED=0 $(GO) test -count=1 -run 'TestEveryFixtureIsUsedByTheGoTests' ./fabricui/
 	cd $(UI_DIR) && npx vitest run src/lib/api/fixtures.test.ts scripts/contract-guard.test.mjs

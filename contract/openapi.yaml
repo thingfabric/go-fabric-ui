@@ -2786,7 +2786,7 @@ components:
           type: string
           enum: [none, own, basic, enhanced, administrator_basic, other]
           description: "Which window is open — the node's own on its configured credentials, a basic one on fresh credentials, an administrator's enhanced one, (0.11.0) an administrator's basic one (OpenBasicCommissioningWindow, on the node's own passcode), or (0.12.0) `other`, an open window of a kind this contract does not name (one a later go-fabric adds); absent without a node."
-        window_deadline: { type: string, format: date-time, description: When the open window's timer closes it, on the node's clock; absent while no window is open. }
+        window_deadline: { type: string, format: date-time, description: "When the open window's timer closes it, on the node's clock; absent while no window is open." }
         window_remaining_seconds: { type: integer, minimum: 0, description: "Seconds until the open window's timer closes it, on the node's clock when the answer was written (0.10.0); absent while no window is open." }
         exposure: { type: boolean, description: Whether the host serves a selection. }
         exposure_reason: { type: string, description: "Why the host serves no selection, in the host's language; absent when it serves one or gives no reason (0.5.0)." }
@@ -3192,7 +3192,7 @@ components:
         vendor_name: { type: string }
         product_id: { type: integer, minimum: 0, maximum: 65535 }
         product_name: { type: string }
-        store: { type: string, description: Where the node keeps its state (a file name); absent when the host does not say, and for a request without admin rights (0.10.0). }
+        store: { type: string, description: "Where the node keeps its state (a file name); absent when the host does not say, and for a request without admin rights (0.10.0)." }
     NodeLabelRequest:
       type: object
       additionalProperties: false
@@ -3336,7 +3336,7 @@ components:
           additionalProperties: { type: array, items: { type: string } }
         verdict: { $ref: "#/components/schemas/Verdict" }
         enabled: { type: boolean }
-        source: { type: string, description: Where the verdict comes from, in the host's words. }
+        source: { type: string, description: "Where the verdict comes from, in the host's words." }
     ItemList:
       type: object
       required: [items]
@@ -3698,7 +3698,7 @@ components:
       type: object
       required: [node_id_hex, has_code]
       properties:
-        node_id_hex: { type: string, description: The node id, 16 uppercase hex digits. }
+        node_id_hex: { type: string, description: "The node id, 16 uppercase hex digits." }
         node_label: { type: string, description: "The node's NodeLabel; absent when unset or not read yet." }
         vendor_id: { type: integer, minimum: 0, maximum: 65535, description: Absent when unknown. }
         vendor_name: { type: string }
@@ -4038,7 +4038,7 @@ components:
         endpoint: { type: integer, minimum: 0, maximum: 65535 }
         cluster_hex: { type: string }
         attribute_hex: { type: string }
-        value: { description: The value as JSON, in the shape a read answers., x-go-type: json.RawMessage }
+        value: { description: "The value as JSON, in the shape a read answers.", x-go-type: json.RawMessage }
         timed_ms: { type: integer, minimum: 0, maximum: 65535, description: A timed write with this timeout; absent writes untimed unless the attribute needs it. }
     WriteResult:
       type: object
@@ -4256,7 +4256,7 @@ components:
       properties:
         kind: { type: string, enum: [wifi, thread] }
         id: { type: string }
-        name: { type: string, description: The SSID of a Wi-Fi credential, the network name of a Thread dataset. }
+        name: { type: string, description: "The SSID of a Wi-Fi credential, the network name of a Thread dataset." }
         default: { type: boolean, description: "The host's default entry (0.7.1): the one a commissioning started without a choice would use on the host's own interfaces; the pages preselect it. Absent is false." }
     CredentialList:
       type: object
@@ -4274,7 +4274,7 @@ components:
         id: { type: string, minLength: 1, maxLength: 64 }
         ssid: { type: string, description: Wi-Fi; required for it. }
         passphrase: { type: string, description: Wi-Fi; write-only. }
-        dataset_hex: { type: string, description: Thread; the operational dataset as hex MeshCoP TLVs, write-only. }
+        dataset_hex: { type: string, description: "Thread; the operational dataset as hex MeshCoP TLVs, write-only." }
     FabricLabelRequest:
       type: object
       additionalProperties: false
@@ -4491,7 +4491,7 @@ components:
       properties:
         code: { type: string }
         responsibility: { type: string }
-        shared: { type: string, description: Who shares the responsibility, when someone does. }
+        shared: { type: string, description: "Who shares the responsibility, when someone does." }
         summary: { type: string }
         steps:
           type: array

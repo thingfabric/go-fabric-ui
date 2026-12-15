@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.23.0
+  version: 0.24.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -34,7 +34,11 @@ info:
     any more, so `level_origin` (in `SurfaceReport` and in the status's
     `surface`) is a `SurfaceLevelOrigin`, a decision's `reason` a
     `SurfaceReason` and an element change's `before` and `after` a
-    `SurfaceState`; the text is the page's to render.
+    `SurfaceState`; the text is the page's to render. Contract 0.24.0 is
+    additive: the diagnostic report routes of both families
+    (`…/diagnostic-reports`), the stream event `diagnostic_report`, the
+    `report_id` of a failed commissioning's problem and progress event,
+    `issue_url` on both statuses and `capabilities.diagnostic_reports`.
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter
@@ -419,6 +423,112 @@ paths:
               schema: { $ref: "#/components/schemas/DiagnosticEventList" }
         "403": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /node/diagnostic-reports:
+    get:
+      tags: [node]
+      operationId: listDiagnosticReports
+      summary: The node's kept diagnostic reports, newest first (0.24.0).
+      x-admin: true
+      description: |
+        The heads of the reports go-fabric keeps for the node
+        (`Node.DiagnosticReports`, go-fabric v0.40.0): its pairings as a
+        commissionee, its fabrics' reachability, its composition changes,
+        the commands an endpoint answered, its software updates and its
+        starts, the newest of each kind (go-fabric keeps 20 per kind, across
+        restarts). `kind` narrows the list to one kind, `fabric_index` to
+        the reports of one fabric, `endpoint` to the command reports of one
+        endpoint. An unknown kind lists nothing.
+      parameters:
+        - $ref: "#/components/parameters/ReportKind"
+        - $ref: "#/components/parameters/ReportFabric"
+        - $ref: "#/components/parameters/ReportEndpoint"
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReportList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [node]
+      operationId: diagnoseNode
+      summary: Cut a diagnostic report now (0.24.0).
+      x-admin: true
+      description: |
+        Runs one of the node's on-demand diagnoses and answers the report
+        it kept, in the full variant: `reachability` of the fabric
+        `fabric_index` (go-fabric `Node.DiagnoseReachability`, with its
+        probes), `composition` (`DiagnoseComposition`), `command` of the
+        endpoint `endpoint` since `since` (`DiagnoseCommand`), `update` —
+        the node's own update as a requestor (`DiagnoseOwnUpdate`), or with
+        `node_id_hex` and `fabric_index` that requestor's update from the
+        node's own OTA provider (`DiagnoseUpdate`) — and `startup`, a
+        self-test (`DiagnoseStartup`). The stream reports the new report as
+        `diagnostic_report`. 400 for a kind the node does not cut or a
+        member its kind does not take; 404 for a fabric, endpoint or
+        requestor the node neither serves nor recorded; 501 when the node
+        keeps no recorder for the kind.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiagnoseRequest" }
+      responses:
+        "200":
+          description: The report, full variant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /node/diagnostic-reports/{report}:
+    parameters:
+      - $ref: "#/components/parameters/ReportID"
+    get:
+      tags: [node]
+      operationId: getDiagnosticReport
+      summary: One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0).
+      x-admin: true
+      description: |
+        The report in go-fabric's renderings (`diagreport.Report.JSON` and
+        `Markdown`): `format=json` (the default) is the report of schema
+        `go-fabric.diagreport/v1`, `format=markdown` its issue text — the
+        diagnosis, the steps to try and the evidence first, then the
+        attempt with the schema version and the code. `variant=public` (the
+        default) replaces every identifier by a hash stable within the
+        report and is fit for a public issue; `variant=full` is the report
+        as recorded: no secret, but every identifier, for the operator and
+        an assistant they trust. The answer carries `Content-Disposition:
+        attachment` with a file name of the kind, the id and the variant.
+        404 for an id the node does not keep.
+      parameters:
+        - $ref: "#/components/parameters/ReportVariant"
+        - $ref: "#/components/parameters/ReportFormat"
+      responses:
+        "200":
+          description: The report.
+          headers:
+            Content-Disposition:
+              description: "`attachment; filename=\"go-fabric-<kind>-<id>-<variant>.json\"` (`.md` for Markdown)."
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReport" }
+            text/markdown:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /node/exposure/schema:
     get:
       tags: [node]
@@ -567,10 +677,14 @@ paths:
         endpoints_changed, exposure_changed, surface_changed,
         session_opened, session_closed, subscriptions_changed,
         attribute_changed, cluster_event, health_sample, diagnostic_event,
-        nodes_changed; `data:` is the JSON payload (`FabricEvent`,
-        `WindowEvent`, `{}`, `ExposureEvent`, `SurfaceChangedEvent`,
-        `SessionEvent`, `AttributeChangedEvent`, `EventRecord`,
-        `HealthSampleEvent`, `DiagnosticEvent`, `NodesChangedEvent`).
+        nodes_changed, diagnostic_report; `data:` is the JSON payload
+        (`FabricEvent`, `WindowEvent`, `{}`, `ExposureEvent`,
+        `SurfaceChangedEvent`, `SessionEvent`, `AttributeChangedEvent`,
+        `EventRecord`, `HealthSampleEvent`, `DiagnosticEvent`,
+        `NodesChangedEvent`, `DiagnosticReportSummary`).
+        diagnostic_report (0.24.0) is every report the node keeps from now
+        on (go-fabric `Node.OnDiagnosticReport`): its head, as `GET
+        /node/diagnostic-reports` lists it.
         fabric_added (an AddNOC installed the fabric), fabric_updated (an
         UpdateNOC, UpdateFabricLabel or SetVIDVerificationStatement changed
         it; `FabricEvent` as fabric_added) and commissioning_complete (a
@@ -1026,6 +1140,84 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /nodes/{node}/diagnostic-reports:
+    parameters:
+      - $ref: "#/components/parameters/NodeKey"
+    get:
+      tags: [node]
+      operationId: listDiagnosticReportsForNode
+      summary: The node's kept diagnostic reports, newest first (0.24.0).
+      x-admin: true
+      description: "As `GET /node/diagnostic-reports` (`listDiagnosticReports`), for the node `{node}`; 404 for a key `GET /nodes` does not list."
+      parameters:
+        - $ref: "#/components/parameters/ReportKind"
+        - $ref: "#/components/parameters/ReportFabric"
+        - $ref: "#/components/parameters/ReportEndpoint"
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReportList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [node]
+      operationId: diagnoseNodeForNode
+      summary: Cut a diagnostic report now (0.24.0).
+      x-admin: true
+      description: "As `POST /node/diagnostic-reports` (`diagnoseNode`), for the node `{node}`; 404 for a key `GET /nodes` does not list."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiagnoseRequest" }
+      responses:
+        "200":
+          description: The report, full variant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /nodes/{node}/diagnostic-reports/{report}:
+    parameters:
+      - $ref: "#/components/parameters/NodeKey"
+      - $ref: "#/components/parameters/ReportID"
+    get:
+      tags: [node]
+      operationId: getDiagnosticReportForNode
+      summary: One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0).
+      x-admin: true
+      description: "As `GET /node/diagnostic-reports/{report}` (`getDiagnosticReport`), for the node `{node}`; 404 for a key `GET /nodes` does not list."
+      parameters:
+        - $ref: "#/components/parameters/ReportVariant"
+        - $ref: "#/components/parameters/ReportFormat"
+      responses:
+        "200":
+          description: The report.
+          headers:
+            Content-Disposition:
+              description: "`attachment; filename=\"go-fabric-<kind>-<id>-<variant>.json\"` (`.md` for Markdown)."
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReport" }
+            text/markdown:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
   /nodes/{node}/exposure/schema:
     parameters:
@@ -1967,7 +2159,11 @@ paths:
       description: |
         The answer arrives when the commissioning ends; the stream reports
         `commissioning_progress` meanwhile. The passcode and the code are
-        never logged and never in an event.
+        never logged and never in an event. A commissioning that failed
+        after its first step leaves a diagnostic report (go-fabric
+        v0.40.0): its problem and the failed `commissioning_progress`
+        carry the report's `report_id` (0.24.0), which `GET
+        /controller/diagnostic-reports/{report}` serves.
       requestBody:
         required: true
         content:
@@ -2288,6 +2484,102 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "501": { $ref: "#/components/responses/Problem" }
+  /controller/diagnostic-reports:
+    get:
+      tags: [controller]
+      operationId: listControllerDiagnosticReports
+      summary: The controller's kept diagnostic reports, newest first (0.24.0).
+      x-admin: true
+      description: |
+        The heads of the reports go-fabric keeps for the controller
+        (`Controller.DiagnosticReports`, go-fabric v0.40.0): its pairings,
+        its nodes' reachability, its OTA provider's updates, its camera
+        sessions and its starts. `kind` narrows the list to one kind,
+        `node` to the reports about one commissioned node. An unknown kind
+        lists nothing. 501 `not_implemented` when the source keeps no
+        reports (`capabilities.diagnostic_reports` false).
+      parameters:
+        - $ref: "#/components/parameters/ReportKind"
+        - name: node
+          in: query
+          description: Only the reports about this node, as 16-digit hex (`node_id_hex`); 1 to 16 digits.
+          schema: { type: string, pattern: "^[0-9A-Fa-f]{1,16}$" }
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReportList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [controller]
+      operationId: diagnoseController
+      summary: Cut a diagnostic report now (0.24.0).
+      x-admin: true
+      description: |
+        Runs one of the controller's on-demand diagnoses and answers the
+        report it kept, in the full variant: `reachability` of the
+        commissioned node `node_id_hex` (go-fabric
+        `Controller.DiagnoseReachability`, with its probes: the operational
+        resolve and an empty read on each address — never on a Long Idle
+        Time ICD), `update` of that node from the controller's OTA provider
+        (`DiagnoseUpdate`) and `startup`, a self-test (`DiagnoseStartup`).
+        `fabric_index`, `endpoint` and `since` are the node family's and
+        answer 400 here. The stream reports the new report as
+        `diagnostic_report`. 404 for a node the controller has not
+        commissioned or an update it holds no record of; 501 when the
+        source keeps no reports, or no recorder for the kind (no OTA
+        provider).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DiagnoseRequest" }
+      responses:
+        "200":
+          description: The report, full variant.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+  /controller/diagnostic-reports/{report}:
+    parameters:
+      - $ref: "#/components/parameters/ReportID"
+    get:
+      tags: [controller]
+      operationId: getControllerDiagnosticReport
+      summary: One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0).
+      x-admin: true
+      description: "As `GET /node/diagnostic-reports/{report}` (`getDiagnosticReport`), for a report the controller keeps; 501 `not_implemented` when the source keeps no reports."
+      parameters:
+        - $ref: "#/components/parameters/ReportVariant"
+        - $ref: "#/components/parameters/ReportFormat"
+      responses:
+        "200":
+          description: The report.
+          headers:
+            Content-Disposition:
+              description: "`attachment; filename=\"go-fabric-<kind>-<id>-<variant>.json\"` (`.md` for Markdown)."
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DiagnosticReport" }
+            text/markdown:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
   /controller/stream:
     get:
       tags: [controller]
@@ -2297,7 +2589,11 @@ paths:
       description: |
         `event:` is one of node_added, node_updated, node_removed,
         connection, subscription, commissioning_progress, update,
-        topology_changed, controller_diagnostic_event; `data:` is a
+        topology_changed, controller_diagnostic_event, diagnostic_report;
+        diagnostic_report (0.24.0) carries a `DiagnosticReportSummary`:
+        every report the controller keeps from now on (go-fabric
+        `Controller.OnDiagnosticReport`), absent when the source keeps no
+        reports. Otherwise `data:` is a
         `ControllerEvent` (`{}` for topology_changed, which tells a page to
         reload `/controller/topology`), and for controller_diagnostic_event
         (0.9.0) a `DiagnosticEvent`: every entry the controller adds to the
@@ -2316,6 +2612,37 @@ paths:
         "503": { $ref: "#/components/responses/StreamUnavailable" }
 components:
   parameters:
+    ReportID:
+      name: report
+      in: path
+      required: true
+      description: A diagnostic report's id as the report list names it (0.24.0).
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+    ReportKind:
+      name: kind
+      in: query
+      description: "Only the reports of this kind (0.24.0): pairing, reachability, composition, command, ota, camera, startup, or a kind a later go-fabric adds."
+      schema: { type: string, pattern: "^[a-z][a-z0-9-]{0,31}$" }
+    ReportFabric:
+      name: fabric_index
+      in: query
+      description: Only the reports about this fabric (0.24.0).
+      schema: { type: integer, minimum: 1, maximum: 254 }
+    ReportEndpoint:
+      name: endpoint
+      in: query
+      description: Only the command reports of this endpoint (0.24.0).
+      schema: { type: integer, minimum: 0, maximum: 65534 }
+    ReportVariant:
+      name: variant
+      in: query
+      description: "public (the default): every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0)."
+      schema: { type: string, enum: [public, full] }
+    ReportFormat:
+      name: format
+      in: query
+      description: "json (the default): the report of schema go-fabric.diagreport/v1; markdown: its issue text (0.24.0)."
+      schema: { type: string, enum: [json, markdown] }
     NodeKey:
       name: node
       in: path
@@ -2429,6 +2756,9 @@ components:
           minimum: 0
           maximum: 65535
           description: "onboarding_code_mismatch (0.13.0): the code's value of the field. For the discriminator of a manual pairing code, its 4 bits."
+        report_id:
+          type: string
+          description: "A failed commissioning (0.24.0): the id of the diagnostic report go-fabric kept of it, which `GET /controller/diagnostic-reports/{report}` serves; absent when the attempt left none (refused before its first step)."
         node_value:
           type: integer
           minimum: 0
@@ -2463,6 +2793,7 @@ components:
         csrf_token: { type: string, description: "The admin token of token mode; absent when the host decides admin rights, and with the host's admin secret (0.18.0), which no answer carries." }
         admin: { type: boolean, description: "Whether the host's admin check admits this request (0.6.0); present when the host decides admin rights, and (0.18.0) with the host's admin secret, where it says whether the request's `X-Fabric-UI-Token` carried it; absent in token mode, where `csrf_token` says it." }
         admin_secret: { type: boolean, description: "True when admin rights take the host's admin secret (0.18.0, Options.AdminSecret): the page asks the user for it and sends it in `X-Fabric-UI-Token`; `admin` says whether this request carried it. Absent otherwise." }
+        issue_url: { type: string, description: "Where the host files an issue about a diagnostic report (0.24.0, Options.IssueURL): a URL in which `{title}` and `{body}` stand for the URL-encoded title and text; the page offers \"Open issue\" only with it. Absent when the host names none." }
         node_registry: { type: boolean, description: "Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one." }
         config: { $ref: "#/components/schemas/NodeConfig" }
         attestation_error: { type: string, description: "Why the node's attestation files did not load (0.7.0, go-fabric `Node.AttestationError`): the node runs on the test chain and refuses every commissioning until the files are fixed and a new node is built. Absent when the files loaded, named nothing, or without a node. Without admin rights (0.10.0, decision 63) a fixed sentence, \"The node's attestation files did not load.\", not the loader's text." }
@@ -3257,10 +3588,12 @@ components:
         csrf_token: { type: string, description: "The admin token of token mode, as on GET /node/status; absent when the host decides admin rights, and with the host's admin secret (0.18.0)." }
         admin: { type: boolean, description: "Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode." }
         admin_secret: { type: boolean, description: "As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise." }
+        issue_url: { type: string, description: "As `Status.issue_url` (0.24.0)." }
     ControllerCapabilities:
       type: object
       required: [ota, credentials, ble, diagnostics, onboarding_codes, update_images]
       properties:
+        diagnostic_reports: { type: boolean, description: "The source keeps diagnostic reports (0.24.0): `…/controller/diagnostic-reports` answer and the stream carries diagnostic_report. False or absent: the three routes answer 501." }
         update_images: { type: boolean, description: "The source serves the OTA provider's stored images (0.19.0): `GET /controller/updates/images` answers. False: the route answers 501." }
         onboarding_codes: { type: boolean, description: "The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501." }
         diagnostics: { type: boolean, description: "The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501." }
@@ -4059,6 +4392,7 @@ components:
         step: { $ref: "#/components/schemas/PairingStep" }
         ble: { $ref: "#/components/schemas/BLEDecision" }
         commissioning_id: { type: string, description: "commissioning_progress (0.10.0): the commissioning's id, the request's `commissioning_id` or one the server drew; on every such event." }
+        report_id: { type: string, description: "commissioning_progress failed (0.24.0): the id of the diagnostic report the attempt left, as the problem's `report_id`; absent when it left none." }
         update_kind:
           type: string
           enum: [available, consent_changed, check_finished, applying, done, failed, queued, transfer_started, transfer_progress, withdrawn]
@@ -4067,6 +4401,163 @@ components:
         update_error: { type: string, description: "update: the error of check_finished and failed (no secret)." }
         update_transferred: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the bytes the node has transferred, as the queue entry's transferred; a retry counts from 0 again." }
         update_length: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown." }
+    DiagnosticReportSummary:
+      type: object
+      description: "The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer."
+      required: [id, kind, role, start, end, outcome]
+      properties:
+        id: { type: string }
+        kind: { type: string, description: "The operation: pairing, reachability, composition, command, ota, camera, startup; a later go-fabric may add one." }
+        role: { type: string, description: "controller, or device for a node's own report." }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        outcome: { type: string, description: "succeeded, failed or cancelled." }
+        code: { type: string, description: "The diagnosis's stable code (go-fabric diagreport.Code); absent when nothing needs explaining." }
+        responsibility: { type: string, description: "Who acts first: user, environment, device, vendor, module, host, open, none." }
+        summary: { type: string, description: "The diagnosis's sentence in English, go-fabric's default text; a page translates by `code`." }
+        trigger: { type: string, description: "Why the report was cut (on-demand, offline, fabric-removed, start, self-test, update-ended, host-failure, session-ended, start-failed); absent for a pairing." }
+        vendor_id: { type: integer, minimum: 0, maximum: 65535 }
+        product_id: { type: integer, minimum: 0, maximum: 65535 }
+        node_id_hex: { type: string, description: "The peer node: on the controller the commissioned node a reachability, update or camera report is about; on a node the requestor of its own OTA provider. Absent for none." }
+        fabric_index: { type: integer, minimum: 1, maximum: 254, description: The fabric the report concerns; absent for none. }
+        endpoint: { type: integer, minimum: 0, maximum: 65534, description: A command report's endpoint. }
+    DiagnosticReportList:
+      type: object
+      required: [reports]
+      properties:
+        reports:
+          type: array
+          description: Newest first.
+          items: { $ref: "#/components/schemas/DiagnosticReportSummary" }
+    DiagnoseRequest:
+      type: object
+      description: "An on-demand diagnosis (0.24.0). The controller takes `kind` and `node_id_hex`; the node family `fabric_index`, `endpoint`, `since` and, for a requestor of its OTA provider, `node_id_hex`."
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [reachability, composition, command, update, startup] }
+        node_id_hex: { type: string, pattern: "^[0-9A-Fa-f]{1,16}$", description: "The controller's commissioned node (reachability, update; required there); on a node, with fabric_index, the requestor of its own OTA provider (update)." }
+        fabric_index: { type: integer, minimum: 1, maximum: 254, description: "A node's reachability report's fabric (required there), and the fabric of an update's requestor." }
+        endpoint: { type: integer, minimum: 0, maximum: 65534, description: A node's command report's endpoint (required there). }
+        since: { type: string, format: date-time, description: "A node's command report: only the requests since then (the time the user acted); absent is the whole record." }
+    DiagnosticReport:
+      type: object
+      description: |
+        A diagnostic report of schema `go-fabric.diagreport/v1` in
+        go-fabric's own JSON encoding (diagreport.Report.JSON), passed
+        through as go-fabric renders it (0.24.0). The members below are
+        what the pages read; a report carries more — the environment, the
+        kind's body (`pairing`, `commissionee`, `reachability`,
+        `composition`, `command`, `ota`, `camera`, `startup`), the
+        messages and the log — and a reader keeps what it does not know.
+        go-fabric's diagnostic-reports guide describes every member.
+      required: [schema, kind, variant, id, role, start, end, outcome, diagnosis, steps]
+      additionalProperties: true
+      properties:
+        schema: { type: string, description: "go-fabric.diagreport/v1; a reader that finds another value does not read the report as this one." }
+        kind: { type: string }
+        variant: { type: string, enum: [full, public] }
+        id: { type: string }
+        role: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        outcome: { type: string }
+        error: { type: string }
+        diagnosis: { $ref: "#/components/schemas/ReportDiagnosis" }
+        steps:
+          type: ["array", "null"]
+          items: { $ref: "#/components/schemas/ReportStep" }
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/ReportFinding" }
+        fabrics:
+          type: array
+          items: { $ref: "#/components/schemas/ReportFabric" }
+        sections:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSection" }
+        compact: { type: boolean, description: "The messages and the log were dropped: a successful attempt is kept so." }
+        truncated:
+          type: array
+          items:
+            type: object
+            required: [section, dropped]
+            properties:
+              section: { type: string }
+              dropped: { type: integer }
+    ReportDiagnosis:
+      type: object
+      description: "What go-fabric's classifier read from the report: a stable code, who acts on it, its English default sentence, the guided steps with stable ids, the evidence; empty when nothing needs explaining."
+      additionalProperties: true
+      properties:
+        code: { type: string }
+        responsibility: { type: string }
+        shared: { type: string, description: Who shares the responsibility, when someone does. }
+        summary: { type: string }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/ReportHint" }
+        evidence: { type: array, items: { type: string } }
+        likely: { type: boolean, description: "The verdict rests on a correlation the signal does not prove: likely, never certain." }
+    ReportHint:
+      type: object
+      required: [id, text]
+      properties:
+        id: { type: string, description: A guided step's stable id; a page translates by it. }
+        text: { type: string, description: The step in English. }
+    ReportStep:
+      type: object
+      description: One step of the operation's timeline.
+      required: [number, sub, name, start, duration_ms, result]
+      additionalProperties: true
+      properties:
+        number: { type: integer }
+        sub: { type: integer }
+        name: { type: string }
+        start: { type: string, format: date-time }
+        duration_ms: { type: integer, format: int64 }
+        result: { type: string, description: "running, succeeded, failed or skipped." }
+        error:
+          type: object
+          additionalProperties: true
+          properties:
+            text: { type: string }
+            kinds: { type: array, items: { type: string } }
+    ReportFinding:
+      type: object
+      description: The result of an active probe beside the diagnosis.
+      required: [probe, ok]
+      additionalProperties: true
+      properties:
+        probe: { type: string }
+        ok: { type: boolean }
+        diagnosis: { $ref: "#/components/schemas/ReportDiagnosis" }
+    ReportFabric:
+      type: object
+      description: A fabric the report concerns, mapped to its ecosystem.
+      additionalProperties: true
+      properties:
+        index: { type: integer }
+        fabric_id: { type: string }
+        admin_vendor_id: { type: integer }
+        root_vendor_id: { type: integer }
+        ecosystem: { type: string }
+        own: { type: boolean }
+    ReportSection:
+      type: object
+      description: A section the host added to the report.
+      required: [source, title]
+      properties:
+        source: { type: string }
+        title: { type: string }
+        attrs:
+          type: array
+          items:
+            type: object
+            required: [key, value]
+            properties:
+              key: { type: string }
+              value: { type: string }
+        text: { type: string }
     BLEDecision:
       type: object
       description: "commissioning_progress (0.7.1): whether a commissioning from a code searches over Bluetooth LE and, if not, why — once, before the first step, while the event's phase stays started. no_central: the host has no central; network_only: the request ruled BLE out; code_without_ble: the QR code's discovery capabilities do not name BLE; no_network: the request names no credential, and a device on BLE has no network yet. A commissioning of a discovered device carries none."

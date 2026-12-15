@@ -1399,7 +1399,7 @@ type Credential struct {
 	ID      string         `json:"id"`
 	Kind    CredentialKind `json:"kind"`
 
-	// Name The SSID of a Wi-Fi credential
+	// Name The SSID of a Wi-Fi credential, the network name of a Thread dataset.
 	Name string `json:"name"`
 }
 
@@ -1413,7 +1413,7 @@ type CredentialList struct {
 
 // CredentialRequest defines model for CredentialRequest.
 type CredentialRequest struct {
-	// DatasetHex Thread; the operational dataset as hex MeshCoP TLVs
+	// DatasetHex Thread; the operational dataset as hex MeshCoP TLVs, write-only.
 	DatasetHex *string               `json:"dataset_hex,omitempty"`
 	ID         string                `json:"id"`
 	Kind       CredentialRequestKind `json:"kind"`
@@ -1960,7 +1960,7 @@ type OnboardingInventoryEntry struct {
 	// ManualCode Secret. The manual pairing code, 11 or 21 digits without separators.
 	ManualCode *string `json:"manual_code,omitempty"`
 
-	// NodeIDHex The node id
+	// NodeIDHex The node id, 16 uppercase hex digits.
 	NodeIDHex string `json:"node_id_hex"`
 
 	// NodeLabel The node's NodeLabel; absent when unset or not read yet.
@@ -2095,7 +2095,7 @@ type ReportDiagnosis struct {
 	Likely         *bool   `json:"likely,omitempty"`
 	Responsibility *string `json:"responsibility,omitempty"`
 
-	// Shared Who shares the responsibility
+	// Shared Who shares the responsibility, when someone does.
 	Shared               *string                `json:"shared,omitempty"`
 	Steps                *[]ReportHint          `json:"steps,omitempty"`
 	Summary              *string                `json:"summary,omitempty"`
@@ -2442,7 +2442,7 @@ type WriteRequest struct {
 	// TimedMs A timed write with this timeout; absent writes untimed unless the attribute needs it.
 	TimedMs *int `json:"timed_ms,omitempty"`
 
-	// Value The value as JSON
+	// Value The value as JSON, in the shape a read answers.
 	Value json.RawMessage `json:"value"`
 }
 

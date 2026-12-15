@@ -149,6 +149,18 @@ func DiagnosticReportsOf(k DiagnosticReportKeeper, diagnose func(context.Context
 	return keeperReports{k: k, diagnose: diagnose}
 }
 
+// NodeReports is n's [DiagnosticReportSource], the one the node routes
+// serve: n's kept reports, and the on-demand cuts of reachability,
+// composition, command, update and startup through n's Diagnose methods,
+// with n's refusals mapped onto [ErrInvalidArgument], [ErrNoRecord],
+// [ErrEndpointNotFound] and [ErrNotImplemented]. A host that offers the
+// reports on another surface (an assistant's tools, say) reads them
+// through it, so both surfaces answer the same kinds with the same
+// refusals (issue 132).
+func NodeReports(n NodeSource) DiagnosticReportSource {
+	return DiagnosticReportsOf(n, nodeDiagnose(n))
+}
+
 // ReportDocumentOf is r as a [ReportDocument]: its renderings are
 // go-fabric's (diagreport.Report.JSON and Markdown).
 func ReportDocumentOf(r *diagreport.Report) ReportDocument { return reportDoc{r: r} }

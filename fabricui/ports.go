@@ -68,7 +68,7 @@ type nodePort interface {
 type nodeAdapter struct{ n NodeSource }
 
 func (a nodeAdapter) reports() DiagnosticReportSource {
-	return DiagnosticReportsOf(a.n, nodeDiagnose(a.n))
+	return NodeReports(a.n)
 }
 
 func (a nodeAdapter) health() (healthy bool, note string, ok bool) {
