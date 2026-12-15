@@ -117,6 +117,14 @@ func TestImportsStayOnTheFacade(t *testing.T) {
 			case ".git", "node_modules", "ui", "dist":
 				return filepath.SkipDir
 			}
+			// A nested module (tools/, the generator's and the contract
+			// validator's) is not part of this module's build: its
+			// requirements never reach a consumer.
+			if path != root {
+				if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+					return filepath.SkipDir
+				}
+			}
 			return nil
 		}
 		if !strings.HasSuffix(path, ".go") {
