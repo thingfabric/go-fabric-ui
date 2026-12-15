@@ -7,9 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
-	"sync"
 	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
@@ -169,25 +167,9 @@ func (s keeperReports) Reports(kind string) []ReportSummary {
 	return out
 }
 
-// summary is h with the peer its report names, read once per report
-// (peers).
+// summary is h in the port's terms.
 func (s keeperReports) summary(h *diagreport.Summary) ReportSummary {
-	out := summaryOfHead(h)
-	key, cacheable := peerKeyOf(s.k, h)
-	p, ok := reportPeer{}, false
-	if cacheable {
-		p, ok = peers.get(key)
-	}
-	if !ok {
-		if r, found := s.k.DiagnosticReport(h.ID); found {
-			p = peerOf(r)
-			if cacheable {
-				peers.put(key, p)
-			}
-		}
-	}
-	p.apply(&out)
-	return out
+	return reportSummaryFrom(h)
 }
 
 func (s keeperReports) Report(id string) (ReportDocument, bool) {
@@ -232,62 +214,34 @@ type reportDoc struct{ r *diagreport.Report }
 
 func (d reportDoc) Summary() ReportSummary {
 	h := d.r.Summary()
-	out := summaryOfHead(&h)
-	peerOf(d.r).apply(&out)
-	return out
+	return reportSummaryFrom(&h)
 }
 
 func (d reportDoc) JSON(v ReportVariant) ([]byte, error) { return d.r.JSON(diagreport.Variant(v)) }
 
 func (d reportDoc) Markdown(v ReportVariant) string { return d.r.Markdown(diagreport.Variant(v)) }
 
-// summaryOfHead is go-fabric's head without the peer.
-func summaryOfHead(h *diagreport.Summary) ReportSummary {
-	return ReportSummary{
+// reportSummaryFrom is go-fabric's head in the port's terms, with what the
+// report is about from its Subject and Trigger (go-fabric diagreport
+// Summary.Subject, Summary.Trigger). A device-side reachability report's
+// node id is the node's own, not a peer, so it names none.
+func reportSummaryFrom(h *diagreport.Summary) ReportSummary {
+	out := ReportSummary{
 		ID: h.ID, Kind: string(h.Kind), Role: string(h.Role), Start: h.Start, End: h.End,
 		Outcome: string(h.Outcome), Code: string(h.Code), Responsibility: string(h.Responsibility),
-		Summary: h.Summary, VendorID: h.VendorID, ProductID: h.ProductID,
+		Summary: h.Summary, VendorID: h.VendorID, ProductID: h.ProductID, Trigger: h.Trigger,
 	}
-}
-
-// reportPeer is what a report says of its peer, beside the head
-// go-fabric's Summary carries.
-type reportPeer struct {
-	trigger  string
-	node     datatype.NodeID
-	fabric   datatype.FabricIndex
-	endpoint *datatype.EndpointNumber
-}
-
-func (p reportPeer) apply(s *ReportSummary) {
-	s.Trigger, s.Node, s.FabricIndex, s.Endpoint = p.trigger, p.node, p.fabric, p.endpoint
-}
-
-// peerOf reads the peer from r's body: the reachability's node id on the
-// controller (on a node the id is the node's own, so it is not the
-// peer), the OTA record's peer and fabric, the camera's node, the command
-// record's endpoint, and every body's trigger.
-func peerOf(r *diagreport.Report) reportPeer {
-	var p reportPeer
-	switch {
-	case r.Reachability != nil:
-		p.trigger, p.fabric = r.Reachability.Trigger, datatype.FabricIndex(r.Reachability.FabricIndex)
-		if r.Role == diagreport.RoleController {
-			p.node = hexNode(r.Reachability.NodeID)
+	if sub := h.Subject; sub != nil {
+		out.FabricIndex = datatype.FabricIndex(sub.FabricIndex)
+		if h.Kind != diagreport.KindReachability || h.Role == diagreport.RoleController {
+			out.Node = hexNode(sub.NodeID)
 		}
-	case r.OTA != nil:
-		p.trigger, p.fabric, p.node = r.OTA.Trigger, datatype.FabricIndex(r.OTA.FabricIndex), hexNode(r.OTA.Peer)
-	case r.Camera != nil:
-		p.trigger, p.node = r.Camera.Trigger, hexNode(r.Camera.Node)
-	case r.Command != nil:
-		ep := datatype.EndpointNumber(r.Command.Endpoint)
-		p.trigger, p.endpoint = r.Command.Trigger, &ep
-	case r.Composition != nil:
-		p.trigger = r.Composition.Trigger
-	case r.Startup != nil:
-		p.trigger = r.Startup.Trigger
+		if sub.Endpoint != nil {
+			ep := datatype.EndpointNumber(*sub.Endpoint)
+			out.Endpoint = &ep
+		}
 	}
-	return p
+	return out
 }
 
 // hexNode is a report's 16-hex-digit node id; 0 for none or for a hash
@@ -301,56 +255,4 @@ func hexNode(s string) datatype.NodeID {
 		return 0
 	}
 	return datatype.NodeID(v)
-}
-
-// TODO(wave G, decision G-6): go-fabric adds the peer and the trigger to
-// diagreport.Summary in its own pull request; once fabricui moves to it,
-// summary reads them from the head and peerOf, peerKey and peers go.
-
-// peerKey names a report within its keeper: a kept report does not
-// change, but two keepers may hold the same id (a host's deterministic
-// ids, a test's), so the keeper's identity is part of the key.
-type peerKey struct {
-	keeper uintptr
-	id     string
-	start  int64
-}
-
-// peerKeyOf is h's key in peers. The keeper is named by its pointer
-// only — *node.Node, *controller.Controller, *MemoryReports —, which
-// cannot panic as a map key; a keeper that is not a pointer is not
-// cached, and its peers are read for every listing.
-func peerKeyOf(k DiagnosticReportKeeper, h *diagreport.Summary) (peerKey, bool) {
-	v := reflect.ValueOf(k)
-	if v.Kind() != reflect.Pointer || v.IsNil() {
-		return peerKey{}, false
-	}
-	return peerKey{keeper: v.Pointer(), id: h.ID, start: h.Start.UnixNano()}, true
-}
-
-// peerCache keeps the peer of each report listed, by keeper and id. It
-// is bounded: past maxPeers entries it starts again.
-type peerCache struct {
-	mu sync.Mutex
-	m  map[peerKey]reportPeer
-}
-
-const maxPeers = 1024
-
-var peers = &peerCache{m: map[peerKey]reportPeer{}}
-
-func (c *peerCache) get(id peerKey) (reportPeer, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	p, ok := c.m[id]
-	return p, ok
-}
-
-func (c *peerCache) put(id peerKey, p reportPeer) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.m) >= maxPeers {
-		clear(c.m)
-	}
-	c.m[id] = p
 }

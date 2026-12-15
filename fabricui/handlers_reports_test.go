@@ -371,25 +371,33 @@ func TestNodeDiagnose_Refusals(t *testing.T) {
 	}
 }
 
-// A report's peer comes from its body: the controller's peer node, never
-// the device side's own id; an OTA record's requestor; a command's
-// endpoint; a public variant's hashed id is none.
-func TestPeerOf(t *testing.T) {
-	ctl := &diagreport.Report{Role: diagreport.RoleController, Reachability: &diagreport.Reachability{Trigger: "offline", FabricIndex: 1, NodeID: "0000000000000012"}}
-	if p := peerOf(ctl); p.node != 0x12 || p.fabric != 1 || p.trigger != "offline" {
-		t.Errorf("controller reachability %+v", p)
+// A report's subject comes from go-fabric's Summary (Subject, Trigger):
+// the controller's peer node, never the device side's own id; an OTA
+// record's requestor; a command's endpoint; a public variant's hashed id
+// is none.
+func TestReportSummaryFrom(t *testing.T) {
+	head := func(r *diagreport.Report) ReportSummary {
+		h := r.Summary()
+		return reportSummaryFrom(&h)
 	}
-	dev := &diagreport.Report{Role: diagreport.RoleDevice, Reachability: &diagreport.Reachability{FabricIndex: 2, NodeID: "0000000000000012"}}
-	if p := peerOf(dev); p.node != 0 || p.fabric != 2 {
-		t.Errorf("device reachability %+v", p)
+	ctl := &diagreport.Report{Kind: diagreport.KindReachability, Role: diagreport.RoleController, Reachability: &diagreport.Reachability{Trigger: "offline", FabricIndex: 1, NodeID: "0000000000000012"}}
+	if s := head(ctl); s.Node != 0x12 || s.FabricIndex != 1 || s.Trigger != "offline" {
+		t.Errorf("controller reachability %+v", s)
 	}
-	ota := &diagreport.Report{OTA: &diagreport.OTARecord{Trigger: "update-ended", Peer: "00000000000000AB", FabricIndex: 3}}
-	if p := peerOf(ota); p.node != 0xAB || p.fabric != 3 {
-		t.Errorf("ota %+v", p)
+	dev := &diagreport.Report{Kind: diagreport.KindReachability, Role: diagreport.RoleDevice, Reachability: &diagreport.Reachability{FabricIndex: 2, NodeID: "0000000000000012"}}
+	if s := head(dev); s.Node != 0 || s.FabricIndex != 2 {
+		t.Errorf("device reachability %+v", s)
 	}
-	cmd := &diagreport.Report{Command: &diagreport.CommandRecord{Endpoint: 7}}
-	if p := peerOf(cmd); p.endpoint == nil || *p.endpoint != datatype.EndpointNumber(7) {
-		t.Errorf("command %+v", p)
+	ota := &diagreport.Report{Kind: diagreport.KindOTA, OTA: &diagreport.OTARecord{Trigger: "update-ended", Peer: "00000000000000AB", FabricIndex: 3}}
+	if s := head(ota); s.Node != 0xAB || s.FabricIndex != 3 || s.Trigger != "update-ended" {
+		t.Errorf("ota %+v", s)
+	}
+	cmd := &diagreport.Report{Kind: diagreport.KindCommand, Command: &diagreport.CommandRecord{Endpoint: 7}}
+	if s := head(cmd); s.Endpoint == nil || *s.Endpoint != datatype.EndpointNumber(7) {
+		t.Errorf("command %+v", s)
+	}
+	if s := head(&diagreport.Report{Kind: diagreport.KindPairing}); s.Node != 0 || s.Endpoint != nil || s.Trigger != "" {
+		t.Errorf("pairing %+v", s)
 	}
 	if got := hexNode("node-3d6ebf20"); got != 0 {
 		t.Errorf("a hash read as node %d", got)
@@ -469,38 +477,5 @@ func TestNodeDiagnose_PendingNode(t *testing.T) {
 	rec := do(t, mux, http.MethodPost, "/node/diagnostic-reports", `{"kind":"startup"}`)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"node_pending"`) {
 		t.Fatalf("%d %s, want 503 node_pending", rec.Code, rec.Body)
-	}
-}
-
-// valueKeeper is a keeper that is not a pointer: its peers are read for
-// every listing, never cached, and nothing panics.
-type valueKeeper struct{ m *MemoryReports }
-
-func (v valueKeeper) DiagnosticReports(k diagreport.Kind) []diagreport.Summary {
-	return v.m.DiagnosticReports(k)
-}
-
-func (v valueKeeper) DiagnosticReport(id string) (*diagreport.Report, bool) {
-	return v.m.DiagnosticReport(id)
-}
-
-func (v valueKeeper) OnDiagnosticReport(fn func(diagreport.Summary)) func() {
-	return v.m.OnDiagnosticReport(fn)
-}
-
-func TestPeerKey_PointerIdentityOnly(t *testing.T) {
-	m := NewMemoryReports()
-	r := memoryReport(1, diagreport.KindCommand, diagreport.OutcomeFailed)
-	r.Command = &diagreport.CommandRecord{Endpoint: 4}
-	m.Keep(r)
-	if _, ok := peerKeyOf(valueKeeper{m}, &diagreport.Summary{ID: r.ID}); ok {
-		t.Error("a value keeper was cached")
-	}
-	if _, ok := peerKeyOf(m, &diagreport.Summary{ID: r.ID}); !ok {
-		t.Error("a pointer keeper was not cached")
-	}
-	l := DiagnosticReportsOf(valueKeeper{m}, nil).Reports("")
-	if len(l) != 1 || l[0].Endpoint == nil || *l[0].Endpoint != 4 {
-		t.Fatalf("summaries %+v", l)
 	}
 }

@@ -3,7 +3,7 @@
 The decisions the implementing agent took without the owner, in the form
 of the family's "Angenommene Entscheidungen": the question, the options,
 the choice, the reason, what reversing it costs. Contract 0.24.0,
-go-fabric at 053c97092 (v0.40.0 at the merge).
+go-fabric at a31ee1ac4 (its release at the merge).
 
 ## G-1 go-fabric's `diagreport` in the import guard
 
@@ -82,30 +82,26 @@ go-fabric at 053c97092 (v0.40.0 at the merge).
   bound; the id is exact.
 - **Reversal cost.** Low (two optional fields).
 
-## G-6 The peer of a summary is read from the report body, cached (interim)
+## G-6 The subject of a summary comes from go-fabric's Summary
 
-- **Question.** go-fabric's `diagreport.Summary` carries no peer (node,
-  fabric, endpoint) and no trigger; the list's filters and the offline
-  hint need them.
-- **Options.** (a) Read each listed report once and cache its peer, by
-  keeper and id; (b) go-fabric adds the peer to `Summary` (a facade
+- **Question.** go-fabric's `diagreport.Summary` carried no peer (node,
+  fabric, endpoint) and no trigger at 053c97092; the list's filters and
+  the offline hint need them.
+- **Options.** (a) Read each listed report's body once and cache its peer,
+  by keeper and id; (b) go-fabric adds the peer to `Summary` (a facade
   gap); (c) drop the filters.
-- **Choice.** (b), the coordinator's decision after the review of #130: a
-  separate go-fabric pull request adds the peer (and the trigger, where
-  recorded) to `Summary`; when it lands, this module moves to its
-  pseudo-version and reads them from the head. Until then (a), marked
-  with a TODO at `peerKey` in `fabricui/reports.go`.
-- **Reason.** The facade gap belongs in the facade. The interim cache is
-  exact (a kept report does not change), bounded (1024 entries) and keyed
-  by the keeper's pointer identity — `reflect.Value.Pointer` of a pointer
-  keeper, which cannot panic as a map key; a keeper that is not a pointer
-  is not cached and its peers are read for every listing (the first cut
-  keyed by the interface value and guarded with `reflect.Type.Comparable`,
-  which a review found fragile). Peers come only from the body's fields: a
-  controller's reachability node, an OTA record's peer and fabric, a
-  camera's node, a command record's endpoint.
-- **Reversal cost.** Low: `peerOf`, `peerKey` and the cache go when
-  `Summary` carries the peer.
+- **Choice.** (b), the coordinator's decision after the review of #130:
+  go-fabric #790 (a31ee1ac4) adds `Summary.Subject` (`node_id`, `node`,
+  `fabric_index`, `endpoint`) and `Summary.Trigger`, and
+  `reportSummaryFrom` (`fabricui/reports.go`) maps them onto
+  `ReportSummary`. The interim cache of (a) — a bounded map keyed by the
+  keeper's pointer and the report id — is gone with its TODO. One rule
+  stays here: a device-side reachability report's node id is the node's
+  own, not a peer, so its summary names no node. A public-variant summary
+  carries go-fabric's hashed node id, which `hexNode` reads as none.
+- **Reason.** The facade gap belongs in the facade: one source of the
+  subject, no second read of every listed report, no cache to bound.
+- **Reversal cost.** Low (one mapping function).
 
 ## G-7 The issue URL is a template of the host
 
