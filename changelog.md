@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `fabricui.NodeReports(n)`: the node's `DiagnosticReportSource`, the one
+  the node routes serve, so a host that offers the reports on another
+  surface (an assistant's tools) answers the same kinds with the same
+  refusals instead of copying the node's diagnose mapping (#132).
+- `make contract-check` validates `contract/openapi.yaml` as an OpenAPI 3
+  document (`tools/openapivalidate`, kin-openapi from the tools module).
+
+### Fixed
+
+- `contract/openapi.yaml`: eight descriptions in flow mappings held an
+  unquoted comma, which ended the scalar and made the rest an extra
+  sibling key, so an OpenAPI validator refused the document
+  (`ReportDiagnosis.shared` and seven older ones: `window_deadline`,
+  `store`, `source`, `node_id_hex`, a value's `value`, `name`,
+  `dataset_hex`). They are quoted; the generated Go and TypeScript
+  comments carry the whole text now (#131).
+
 ## [0.24.0] - 2026-12-15
 
 Contract 0.24.0 over 0.23.0, additive over HTTP; the Go API breaks (see

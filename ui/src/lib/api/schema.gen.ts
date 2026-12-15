@@ -2396,7 +2396,7 @@ export interface components {
             window_kind?: "none" | "own" | "basic" | "enhanced" | "administrator_basic" | "other";
             /**
              * Format: date-time
-             * @description When the open window's timer closes it
+             * @description When the open window's timer closes it, on the node's clock; absent while no window is open.
              */
             window_deadline?: string;
             /** @description Seconds until the open window's timer closes it, on the node's clock when the answer was written (0.10.0); absent while no window is open. */
@@ -2849,7 +2849,7 @@ export interface components {
             vendor_name?: string;
             product_id: number;
             product_name?: string;
-            /** @description Where the node keeps its state (a file name); absent when the host does not say */
+            /** @description Where the node keeps its state (a file name); absent when the host does not say, and for a request without admin rights (0.10.0). */
             store?: string;
         };
         /** @description The body of `POST /nodes` and `PUT /nodes/{node}/label` (0.6.0); an unknown field is refused. */
@@ -2978,7 +2978,7 @@ export interface components {
             };
             verdict: components["schemas"]["Verdict"];
             enabled: boolean;
-            /** @description Where the verdict comes from */
+            /** @description Where the verdict comes from, in the host's words. */
             source: string;
         };
         ItemList: {
@@ -3352,7 +3352,7 @@ export interface components {
             entries: components["schemas"]["OnboardingInventoryEntry"][];
         };
         OnboardingInventoryEntry: {
-            /** @description The node id */
+            /** @description The node id, 16 uppercase hex digits. */
             node_id_hex: string;
             /** @description The node's NodeLabel; absent when unset or not read yet. */
             node_label?: string;
@@ -3671,7 +3671,7 @@ export interface components {
             endpoint: number;
             cluster_hex: string;
             attribute_hex: string;
-            /** @description The value as JSON */
+            /** @description The value as JSON, in the shape a read answers. */
             value: unknown;
             /** @description A timed write with this timeout; absent writes untimed unless the attribute needs it. */
             timed_ms?: number;
@@ -3858,7 +3858,7 @@ export interface components {
             /** @enum {string} */
             kind: "wifi" | "thread";
             id: string;
-            /** @description The SSID of a Wi-Fi credential */
+            /** @description The SSID of a Wi-Fi credential, the network name of a Thread dataset. */
             name: string;
             /** @description The host's default entry (0.7.1): the one a commissioning started without a choice would use on the host's own interfaces; the pages preselect it. Absent is false. */
             default?: boolean;
@@ -3874,7 +3874,7 @@ export interface components {
             ssid?: string;
             /** @description Wi-Fi; write-only. */
             passphrase?: string;
-            /** @description Thread; the operational dataset as hex MeshCoP TLVs */
+            /** @description Thread; the operational dataset as hex MeshCoP TLVs, write-only. */
             dataset_hex?: string;
         };
         FabricLabelRequest: {
@@ -4134,7 +4134,7 @@ export interface components {
         ReportDiagnosis: {
             code?: string;
             responsibility?: string;
-            /** @description Who shares the responsibility */
+            /** @description Who shares the responsibility, when someone does. */
             shared?: string;
             summary?: string;
             steps?: components["schemas"]["ReportHint"][];
