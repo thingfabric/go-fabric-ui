@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-15
+
+Contract 0.24.0 unchanged in meaning; its document now validates as OpenAPI 3. Additive in Go.
+
 ### Added
 
 - `fabricui.NodeReports(n)`: the node's `DiagnosticReportSource`, the one
