@@ -23,7 +23,8 @@ the release moves it to v0.40.0).
   node (controller); `GET …/{report}` serves one as JSON or Markdown, in
   the public variant (the default, every identifier replaced) or in full,
   as an attachment; `POST …/diagnostic-reports` runs an on-demand
-  diagnosis — reachability, composition, command, update, start — and
+  diagnosis — `reachability`, `composition`, `command`, `update`,
+  `startup` — and
   answers its report. A kept report reaches both streams as
   `diagnostic_report`. Every route is an admin's.
 - A failed commissioning names its report: `Problem.report_id` and the
@@ -41,11 +42,14 @@ the release moves it to v0.40.0).
   full (JSON); "Copy issue text" and "Open issue" take the public
   variant only, the latter only with an issue URL. A diagnosis is
   translated by its code and each guided step by its id where the
-  catalogue has them (the pairing diagnoses in English and German), else
-  go-fabric's English text is shown.
+  catalogue has them (the pairing diagnoses in German); in English, and
+  for a code the catalogue lacks, the report's own text is shown. An
+  issue whose text is too long for a link opens no tab: the page says to
+  copy the text instead.
 - `fabricui.DiagnosticReportsOf`, the port of a go-fabric report keeper;
-  `fabricui.MemoryReports`, an in-memory keeper; the memory controller
-  keeps a start report and a pairing report for every code no device
+  `fabricui.MemoryReports`, an in-memory keeper holding 20 reports per
+  kind; the memory controller
+  keeps a `startup` report and a pairing report for every code no device
   answers (`MemoryController.NoDiagnosticReports` turns them off).
 
 ### Changed

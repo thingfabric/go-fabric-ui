@@ -4,6 +4,7 @@
      steps and the actions on it, and a fresh diagnosis on demand. Nothing
      shows for a connected node, or on a host that keeps no reports. -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { ConnectionState, DiagnosticReport, DiagnosticReportSummary } from "../../api/client";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
@@ -38,6 +39,23 @@
     }
   }
 
+  // Another node, or the node connected again: nothing of the report
+  // shown stays, and an answer still on its way is dropped.
+  let shownFor = untrack(() => nodeId);
+  $effect(() => {
+    const id = nodeId;
+    const gone = !offline;
+    untrack(() => {
+      if (id !== shownFor || gone) {
+        shownFor = id;
+        seq++;
+        openSeq++;
+        open = null;
+        latest = null;
+      }
+    });
+  });
+
   // The node, the connection or a kept report moved: read again.
   $effect(() => {
     void controller.reportEpoch;
@@ -45,29 +63,38 @@
     if (served && offline) void load();
   });
 
+  // openSeq guards the report opened: a newer open, another node or a
+  // reconnect drops an older answer.
+  let openSeq = 0;
+
   async function toggle() {
     if (open) {
+      openSeq++;
       open = null;
       return;
     }
     if (!latest) return;
+    const mine = ++openSeq;
     busy = true;
     try {
-      open = await client.controllerDiagnosticReport(latest.id, "full");
+      const r = await client.controllerDiagnosticReport(latest.id, "full");
+      if (mine === openSeq) open = r;
     } catch (err) {
-      toast.error(errorText(err));
+      if (mine === openSeq) toast.error(errorText(err));
     } finally {
       busy = false;
     }
   }
 
   async function diagnose() {
+    const mine = ++openSeq;
     busy = true;
     try {
-      open = await client.diagnoseController({ kind: "reachability", node_id_hex: nodeId });
+      const r = await client.diagnoseController({ kind: "reachability", node_id_hex: nodeId });
+      if (mine === openSeq) open = r;
       void load();
     } catch (err) {
-      toast.error(errorText(err));
+      if (mine === openSeq) toast.error(errorText(err));
     } finally {
       busy = false;
     }

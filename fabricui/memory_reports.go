@@ -27,6 +27,35 @@ type MemoryReports struct {
 
 var _ DiagnosticReportKeeper = (*MemoryReports)(nil)
 
+// memoryReportsPerKind is how many reports of one kind the keeper holds,
+// the oldest dropped first, as go-fabric's keeper bounds each kind.
+const memoryReportsPerKind = 20
+
+// trim drops the oldest reports of kind past memoryReportsPerKind. The
+// caller holds m.mu.
+func (m *MemoryReports) trim(kind diagreport.Kind) {
+	n := 0
+	for _, r := range m.reports {
+		if r.Kind == kind {
+			n++
+		}
+	}
+	if n <= memoryReportsPerKind {
+		return
+	}
+	drop := n - memoryReportsPerKind
+	kept := m.reports[:0]
+	for _, r := range m.reports {
+		if r.Kind == kind && drop > 0 {
+			drop--
+			continue
+		}
+		kept = append(kept, r)
+	}
+	clear(m.reports[len(kept):])
+	m.reports = kept
+}
+
 // NewMemoryReports returns an empty keeper.
 func NewMemoryReports() *MemoryReports {
 	return &MemoryReports{fns: map[int]func(diagreport.Summary){}}
@@ -38,6 +67,7 @@ func (m *MemoryReports) Keep(r *diagreport.Report) {
 	c := r.Clone()
 	m.mu.Lock()
 	m.reports = append(m.reports, c)
+	m.trim(c.Kind)
 	fns := make([]func(diagreport.Summary), 0, len(m.fns))
 	for _, fn := range m.fns {
 		fns = append(fns, fn)

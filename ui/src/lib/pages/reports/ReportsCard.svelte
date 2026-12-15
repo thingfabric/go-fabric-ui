@@ -92,27 +92,36 @@
     void load(true);
   });
 
+  // openSeq guards the report opened: of two clicks, or a click and a
+  // diagnosis, the newer wins whichever answer comes last.
+  let openSeq = 0;
+
   async function show(id: string) {
+    const mine = ++openSeq;
     if (open?.id === id) {
       open = null;
+      opening = false;
       return;
     }
     opening = true;
     try {
-      open = await get(id);
+      const r = await get(id);
+      if (mine === openSeq) open = r;
     } catch (err) {
-      toast.error(errorText(err));
+      if (mine === openSeq) toast.error(errorText(err));
     } finally {
-      opening = false;
+      if (mine === openSeq) opening = false;
     }
   }
 
   // A diagnosis's report opens at once; the list follows with the stream
   // or, without one, with this reload.
   async function run(cut: () => Promise<DiagnosticReport>) {
+    const mine = ++openSeq;
     running = true;
     try {
-      open = await cut();
+      const r = await cut();
+      if (mine === openSeq) open = r;
       void load(true);
     } catch (err) {
       toast.error(errorText(err));

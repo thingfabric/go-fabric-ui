@@ -67,10 +67,16 @@
   // panel shows what any reader of an issue would see.
   let failedReport = $state<DiagnosticReport | null>(null);
 
+  // reportSeq guards the panel: a report that arrives after the next
+  // attempt started is not shown under it.
+  let reportSeq = 0;
+
   async function loadReport(id: string | undefined) {
+    const mine = ++reportSeq;
     if (!id) return;
     try {
-      failedReport = await client.controllerDiagnosticReport(id, "public");
+      const r = await client.controllerDiagnosticReport(id, "public");
+      if (mine === reportSeq) failedReport = r;
     } catch {
       // The failure stays as the problem said it; the panel needs the report.
     }
@@ -138,6 +144,7 @@
     result = null;
     failure = null;
     failedReport = null;
+    reportSeq++;
     retry = null;
     termsRequired = null;
     try {

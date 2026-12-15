@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -434,5 +435,72 @@ func TestPendingNode_Reports(t *testing.T) {
 		if err := f(); !errors.Is(err, ErrNodePending) {
 			t.Errorf("err %v, want ErrNodePending", err)
 		}
+	}
+}
+
+// The memory keeper holds 20 reports per kind, the oldest dropped first,
+// and another kind's reports stay.
+func TestMemoryReports_BoundedPerKind(t *testing.T) {
+	m := NewMemoryReports()
+	m.Keep(memoryReport(1, diagreport.KindStartup, diagreport.OutcomeSucceeded))
+	for i := 2; i <= 26; i++ {
+		m.Keep(memoryReport(i, diagreport.KindPairing, diagreport.OutcomeFailed))
+	}
+	if got := len(m.DiagnosticReports(diagreport.KindPairing)); got != memoryReportsPerKind {
+		t.Fatalf("pairing reports %d, want %d", got, memoryReportsPerKind)
+	}
+	if _, ok := m.DiagnosticReport(fmt.Sprintf("%016x", 6)); ok {
+		t.Error("the oldest pairing report stayed")
+	}
+	if _, ok := m.DiagnosticReport(fmt.Sprintf("%016x", 7)); !ok {
+		t.Error("the 20th newest pairing report went")
+	}
+	if got := len(m.DiagnosticReports(diagreport.KindStartup)); got != 1 {
+		t.Errorf("startup reports %d, want 1", got)
+	}
+}
+
+// A diagnosis that reaches a node the host made pending answers 503
+// node_pending, as every node route does.
+func TestNodeDiagnose_PendingNode(t *testing.T) {
+	n := reportNode()
+	n.cut = func(context.Context, DiagnoseRequest) (*diagreport.Report, error) { return nil, ErrNodePending }
+	_, mux := newTestHandler(t, testOptions{node: n})
+	rec := do(t, mux, http.MethodPost, "/node/diagnostic-reports", `{"kind":"startup"}`)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"node_pending"`) {
+		t.Fatalf("%d %s, want 503 node_pending", rec.Code, rec.Body)
+	}
+}
+
+// valueKeeper is a keeper that is not a pointer: its peers are read for
+// every listing, never cached, and nothing panics.
+type valueKeeper struct{ m *MemoryReports }
+
+func (v valueKeeper) DiagnosticReports(k diagreport.Kind) []diagreport.Summary {
+	return v.m.DiagnosticReports(k)
+}
+
+func (v valueKeeper) DiagnosticReport(id string) (*diagreport.Report, bool) {
+	return v.m.DiagnosticReport(id)
+}
+
+func (v valueKeeper) OnDiagnosticReport(fn func(diagreport.Summary)) func() {
+	return v.m.OnDiagnosticReport(fn)
+}
+
+func TestPeerKey_PointerIdentityOnly(t *testing.T) {
+	m := NewMemoryReports()
+	r := memoryReport(1, diagreport.KindCommand, diagreport.OutcomeFailed)
+	r.Command = &diagreport.CommandRecord{Endpoint: 4}
+	m.Keep(r)
+	if _, ok := peerKeyOf(valueKeeper{m}, &diagreport.Summary{ID: r.ID}); ok {
+		t.Error("a value keeper was cached")
+	}
+	if _, ok := peerKeyOf(m, &diagreport.Summary{ID: r.ID}); !ok {
+		t.Error("a pointer keeper was not cached")
+	}
+	l := DiagnosticReportsOf(valueKeeper{m}, nil).Reports("")
+	if len(l) != 1 || l[0].Endpoint == nil || *l[0].Endpoint != 4 {
+		t.Fatalf("summaries %+v", l)
 	}
 }

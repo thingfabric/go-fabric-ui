@@ -303,23 +303,29 @@ func hexNode(s string) datatype.NodeID {
 	return datatype.NodeID(v)
 }
 
+// TODO(wave G, decision G-6): go-fabric adds the peer and the trigger to
+// diagreport.Summary in its own pull request; once fabricui moves to it,
+// summary reads them from the head and peerOf, peerKey and peers go.
+
 // peerKey names a report within its keeper: a kept report does not
 // change, but two keepers may hold the same id (a host's deterministic
-// ids, a test's), so the keeper is part of the key.
+// ids, a test's), so the keeper's identity is part of the key.
 type peerKey struct {
-	keeper DiagnosticReportKeeper
+	keeper uintptr
 	id     string
 	start  int64
 }
 
-// peerKeyOf is h's key in peers; false when the keeper's dynamic type is
-// not comparable (a map key would panic), and the peer is then read for
-// every listing.
+// peerKeyOf is h's key in peers. The keeper is named by its pointer
+// only — *node.Node, *controller.Controller, *MemoryReports —, which
+// cannot panic as a map key; a keeper that is not a pointer is not
+// cached, and its peers are read for every listing.
 func peerKeyOf(k DiagnosticReportKeeper, h *diagreport.Summary) (peerKey, bool) {
-	if t := reflect.TypeOf(k); t == nil || !t.Comparable() {
+	v := reflect.ValueOf(k)
+	if v.Kind() != reflect.Pointer || v.IsNil() {
 		return peerKey{}, false
 	}
-	return peerKey{keeper: k, id: h.ID, start: h.Start.UnixNano()}, true
+	return peerKey{keeper: v.Pointer(), id: h.ID, start: h.Start.UnixNano()}, true
 }
 
 // peerCache keeps the peer of each report listed, by keeper and id. It

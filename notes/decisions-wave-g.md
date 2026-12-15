@@ -12,12 +12,12 @@ go-fabric at 053c97092 (v0.40.0 at the merge).
   `diagreport.Report`). May `fabricui` import the package?
 - **Options.** (a) Admit `diagreport` as a facade package; (b) reach it
   only through the `node` aliases and keep the guard as it is.
-- **Choice.** (a), with a test case in `internal/arch`.
+- **Choice.** (a), with a test case in `internal/arch`; `CLAUDE.md`'s
+  list of facade packages names it (review Q2).
 - **Reason.** The aliases make (b) a fiction: the sentinels
   (`ErrNoRecorder`, `ErrNoRecord`), `ReportID` and the kind constants live
   only in `diagreport`, a standard-library-only leaf that is the
-  facade's own type package. `CLAUDE.md`'s list of facade packages does
-  not name it yet (left to the owner).
+  facade's own type package.
 - **Reversal cost.** Low: three files import it (`reports.go`,
   `handlers_reports.go`, `memory_reports.go`) plus the `gofabric`
   adapter, which may import anything.
@@ -82,34 +82,49 @@ go-fabric at 053c97092 (v0.40.0 at the merge).
   bound; the id is exact.
 - **Reversal cost.** Low (two optional fields).
 
-## G-6 The peer of a summary is read from the report body, cached
+## G-6 The peer of a summary is read from the report body, cached (interim)
 
 - **Question.** go-fabric's `diagreport.Summary` carries no peer (node,
   fabric, endpoint) and no trigger; the list's filters and the offline
   hint need them.
 - **Options.** (a) Read each listed report once and cache its peer, by
-  keeper and id; (b) ask go-fabric to add the peer to `Summary` (a facade
+  keeper and id; (b) go-fabric adds the peer to `Summary` (a facade
   gap); (c) drop the filters.
-- **Choice.** (a) now, (b) proposed as a question.
-- **Reason.** A kept report does not change, so the cache is exact; it is
-  bounded (1024 entries) and keyed by the keeper too, since two keepers
-  may hold the same id. Peers come only from the body's fields: a
+- **Choice.** (b), the coordinator's decision after the review of #130: a
+  separate go-fabric pull request adds the peer (and the trigger, where
+  recorded) to `Summary`; when it lands, this module moves to its
+  pseudo-version and reads them from the head. Until then (a), marked
+  with a TODO at `peerKey` in `fabricui/reports.go`.
+- **Reason.** The facade gap belongs in the facade. The interim cache is
+  exact (a kept report does not change), bounded (1024 entries) and keyed
+  by the keeper's pointer identity — `reflect.Value.Pointer` of a pointer
+  keeper, which cannot panic as a map key; a keeper that is not a pointer
+  is not cached and its peers are read for every listing (the first cut
+  keyed by the interface value and guarded with `reflect.Type.Comparable`,
+  which a review found fragile). Peers come only from the body's fields: a
   controller's reachability node, an OTA record's peer and fabric, a
   camera's node, a command record's endpoint.
-- **Reversal cost.** Low: `peerOf` and the cache go when `Summary`
-  carries the peer.
+- **Reversal cost.** Low: `peerOf`, `peerKey` and the cache go when
+  `Summary` carries the peer.
 
 ## G-7 The issue URL is a template of the host
 
-- **Question.** Where does "Open issue" go?
+- **Question.** Where does "Open issue" go, and what happens to a text
+  too long for a URL?
 - **Options.** (a) `Options.IssueURL`, a template with `{title}` and
   `{body}`, served as `issue_url` on both statuses; (b) a fixed tracker.
-- **Choice.** (a); http and https only; a body that makes the URL longer
-  than 7000 characters goes to the clipboard and the issue opens with a
-  short body. The tab opens in the click, before the report is fetched,
-  so a popup blocker does not refuse it.
+  For a long text: (i) copy it after opening the tab, (ii) copy it before
+  opening the tab, (iii) open no tab and say to use "Copy issue text".
+- **Choice.** (a); http and https only. (iii): an issue URL longer than
+  7000 characters opens no tab, and a toast says to copy the text. The
+  public Markdown is fetched when the report is shown, so both buttons act
+  in the click, without an await before the clipboard or `window.open`.
 - **Reason.** The module names no tracker (concept §I.6 item 3); a host
-  knows its own.
+  knows its own. (i) fails in Chromium — the clipboard is refused once the
+  new tab has the focus ("Document is not focused") — and (ii) still loses
+  the user's activation when the clipboard write is awaited before the
+  tab opens; (iii) has no such dependence and the copy button is one
+  click away (review M1).
 - **Reversal cost.** Low.
 
 ## G-8 No new route in the page shell
@@ -130,14 +145,18 @@ go-fabric at 053c97092 (v0.40.0 at the merge).
 - **Question.** How is a diagnosis translated when go-fabric's catalogue
   of codes grows?
 - **Options.** (a) `report.code.<code>` and `report.step.<id>` keys,
-  with go-fabric's English text when the key is missing; (b) translate
-  every code now; (c) English only.
-- **Choice.** (a), with the 39 pairing codes and their 45 guided steps
-  in English and German (the error panel's texts); the other kinds fall
-  back to English. The English catalogue repeats go-fabric's sentence at
-  053c97092.
-- **Reason.** The page must not break on a code go-fabric adds; the
-  pairing dialog is where a user without English meets a report first.
+  with the report's own English text when the key is missing; (b)
+  translate every code now; (c) English only.
+- **Choice.** (a), with the 39 pairing codes and their 45 guided steps in
+  German (the error panel's texts); the other kinds fall back to English.
+  The English catalogue holds none of them: the report's own sentence is
+  the English (review L3; the first cut froze copies of go-fabric's
+  sentences, which would drift). The two families are named in
+  `ENGLISH_FROM_SOURCE` (`ui/src/lib/i18n/index.ts`), and the key-parity
+  tests (`catalogs.test.ts`, `coverage.test.ts`) exempt them.
+- **Reason.** The page must not break on a code go-fabric adds, nor show
+  an outdated English sentence; the pairing dialog is where a user
+  without English meets a report first.
 - **Reversal cost.** Low; translating the remaining 125 codes is
   additive.
 
@@ -147,7 +166,8 @@ go-fabric at 053c97092 (v0.40.0 at the merge).
 - **Options.** (a) A start report and a pairing report for an unknown
   code, deterministic ids and times, with `NoDiagnosticReports` to turn
   them off; (b) none.
-- **Choice.** (a).
+- **Choice.** (a); the keeper holds 20 reports per kind, the oldest
+  dropped first, as go-fabric's keeper bounds each kind (review L1).
 - **Reason.** The fixtures and the e2e page need a controller with
   reports; the default handler of a demonstration shows the feature.
 - **Reversal cost.** Low; `controller-commission.404` loses its

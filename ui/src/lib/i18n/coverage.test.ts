@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { catalogKeys, catalogs, createTranslator, detectLocale, format } from "./index";
+import { catalogKeys, catalogs, createTranslator, detectLocale, englishFromSource, format } from "./index";
 import {
   DENIED_CODES,
   type AclEntry,
@@ -134,13 +134,16 @@ function templatePrefixes(src: string, namespaces: readonly string[]): string[] 
 describe("catalogues", () => {
   it("hold the same keys in English and German", () => {
     expect([...en].filter((k) => !de.has(k))).toEqual([]);
-    expect([...de].filter((k) => !en.has(k))).toEqual([]);
+    // The report's diagnosis and step texts are German only: their English
+    // is the report's own (ENGLISH_FROM_SOURCE).
+    expect([...de].filter((k) => !en.has(k) && !englishFromSource(k))).toEqual([]);
   });
 
   // Not only the first literal of a t() call: every literal in a
   // catalogue namespace is a key, wherever it is written (UR-P4-test-63).
   it("define every literal key the code names, in both catalogues", () => {
-    const used = new Set(literalKeys(code, NAMESPACES));
+    // A literal ending in a dot is a prefix, not a key (ENGLISH_FROM_SOURCE).
+    const used = new Set(literalKeys(code, NAMESPACES).filter((k) => !k.endsWith(".")));
     expect(used.size).toBeGreaterThan(400);
     expect([...used].filter((k) => !en.has(k) || !de.has(k))).toEqual([]);
   });

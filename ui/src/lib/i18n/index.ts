@@ -40,6 +40,20 @@ export function createTranslator(locale: () => string, extra: Record<string, Cat
 export const defaultT: Translate = createTranslator(() => "en");
 
 /** The keys one shipped catalogue defines, without the English fallback. */
+/**
+ * The key families whose English is the source's own text, not a
+ * catalogue entry (contract 0.24.0): a diagnosis code and a guided step's
+ * id, whose English sentence go-fabric's report carries. Only the other
+ * catalogues name them; the page shows the report's text where a
+ * catalogue has none (pages/reports/report.ts).
+ */
+export const ENGLISH_FROM_SOURCE: readonly string[] = ["report.code.", "report.step."];
+
+/** Whether key belongs to a family whose English is the source's own text. */
+export function englishFromSource(key: string): boolean {
+  return ENGLISH_FROM_SOURCE.some((p) => key.startsWith(p));
+}
+
 export function catalogKeys(locale: string): readonly string[] {
   return Object.keys(catalogs[locale] ?? {});
 }

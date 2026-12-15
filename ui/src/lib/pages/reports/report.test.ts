@@ -40,14 +40,13 @@ describe("report texts", () => {
     expect(issueTitle(pairing)).toBe("Diagnostic report: pairing (device-not-found)");
   });
 
-  it("fill the host's issue template, refuse one that is not http(s), and move a long body to the clipboard", () => {
+  it("fill the host's issue template, refuse one that is not http(s), and open none for a body too long for a URL", () => {
     const tpl = "https://example.org/issues/new?title={title}&body={body}";
-    expect(issueUrl(tpl, "a b", "c&d", "short")).toEqual({ url: "https://example.org/issues/new?title=a%20b&body=c%26d", clipboard: false });
-    expect(issueUrl(undefined, "t", "b", "s")).toBeUndefined();
-    expect(issueUrl("javascript:alert({body})", "t", "b", "s")).toBeUndefined();
-    expect(issueUrl("not a url {body}", "t", "b", "s")).toBeUndefined();
-    const long = issueUrl(tpl, "t", "x".repeat(ISSUE_URL_MAX), "short");
-    expect(long).toEqual({ url: "https://example.org/issues/new?title=t&body=short", clipboard: true });
+    expect(issueUrl(tpl, "a b", "c&d")).toEqual({ url: "https://example.org/issues/new?title=a%20b&body=c%26d" });
+    expect(issueUrl(undefined, "t", "b")).toBeUndefined();
+    expect(issueUrl("javascript:alert({body})", "t", "b")).toBeUndefined();
+    expect(issueUrl("not a url {body}", "t", "b")).toBeUndefined();
+    expect(issueUrl(tpl, "t", "x".repeat(ISSUE_URL_MAX))).toEqual({ tooLong: true });
   });
 });
 

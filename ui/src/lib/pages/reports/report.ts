@@ -96,17 +96,17 @@ export function issueText(markdown: string, r: Pick<DiagnosticReport, "kind" | "
   return `${head}\n\n${markdown.trim()}\n`;
 }
 
-/** The longest issue URL the page opens; past it the body goes to the clipboard. */
+/** The longest issue URL the page opens; past it the page opens none and says to copy the text. */
 export const ISSUE_URL_MAX = 7000;
 
 /**
  * The issue URL of the host's template (Options.IssueURL): {title} and
  * {body} replaced, each URL-encoded. Undefined for no template or one that
- * is not http or https. A body that makes the URL longer than
- * ISSUE_URL_MAX is replaced by `short`, and clipboard is true: the page
- * copies the text first.
+ * is not http or https; tooLong when the URL would be longer than
+ * ISSUE_URL_MAX — a browser or a tracker cuts such a URL, and a clipboard
+ * fallback cannot work once a tab has taken the focus.
  */
-export function issueUrl(template: string | undefined, title: string, body: string, short: string): { url: string; clipboard: boolean } | undefined {
+export function issueUrl(template: string | undefined, title: string, body: string): { url: string } | { tooLong: true } | undefined {
   if (!template) return undefined;
   let scheme: string;
   try {
@@ -117,8 +117,7 @@ export function issueUrl(template: string | undefined, title: string, body: stri
   if (scheme !== "https:" && scheme !== "http:") return undefined;
   const fill = (b: string) => template.replace(/\{title\}/g, encodeURIComponent(title)).replace(/\{body\}/g, encodeURIComponent(b));
   const url = fill(body);
-  if (url.length <= ISSUE_URL_MAX) return { url, clipboard: false };
-  return { url: fill(short), clipboard: true };
+  return url.length <= ISSUE_URL_MAX ? { url } : { tooLong: true };
 }
 
 /** Saves a report file through the browser's download, under the name the server gave it. */
