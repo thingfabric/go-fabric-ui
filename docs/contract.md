@@ -982,7 +982,7 @@ pending node. `Status` and `NodeSummary` carry the required `state`
 `nodes.200-pending` cover a pending default node, a pending registry
 node beside a running one, and a node route's answer.
 
-Contract 0.24.0 (concept v14, wave G, go-fabric a31ee1ac4) is additive
+Contract 0.24.0 (concept v14, wave G, go-fabric v0.41.0) is additive
 over 0.23.0, which `contract/previous/` holds as release 0.23.0 shipped
 it: the diagnostic reports of both families (nine routes, the stream
 event `diagnostic_report`), `Problem.report_id`,

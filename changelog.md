@@ -10,7 +10,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.24.0] - 2026-12-15
 
 Contract 0.24.0 over 0.23.0, additive over HTTP; the Go API breaks (see
-Changed). go-fabric is lifted to a31ee1ac4 (its `diagreport` package with
+Changed). go-fabric is lifted to v0.41.0 (its `diagreport` package with
 the report's subject and trigger on `Summary`, and the report facade on
 `node.Node` and `controller.Controller`, concept v14; the release moves it
 to go-fabric's tagged release).

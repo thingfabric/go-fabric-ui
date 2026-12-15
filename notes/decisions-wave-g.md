@@ -3,7 +3,7 @@
 The decisions the implementing agent took without the owner, in the form
 of the family's "Angenommene Entscheidungen": the question, the options,
 the choice, the reason, what reversing it costs. Contract 0.24.0,
-go-fabric at a31ee1ac4 (its release at the merge).
+go-fabric v0.41.0.
 
 ## G-1 go-fabric's `diagreport` in the import guard
 
