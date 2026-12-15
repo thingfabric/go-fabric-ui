@@ -91,6 +91,16 @@ const cases: [string, Call][] = [
   ["controller-diagnostics.501", (c) => c.controllerDiagnostics()],
   ["controller-mdns.200", (c) => c.controllerMdns()],
   ["controller-events.200", (c) => c.controllerEvents()],
+  // The diagnostic reports (0.24.0).
+  ["controller-diagnostic-reports.200", (c) => c.controllerDiagnosticReports()],
+  ["controller-diagnostic-reports.200-node", (c) => c.controllerDiagnosticReports({ node: "12" })],
+  ["controller-diagnostic-reports.501", (c) => c.controllerDiagnosticReports()],
+  ["controller-diagnostic-report.200", (c) => c.controllerDiagnosticReport("0000000000000001")],
+  ["controller-diagnostic-report.200-pairing", (c) => c.controllerDiagnosticReport("0000000000000002", "public")],
+  ["controller-diagnostic-report.404", (c) => c.controllerDiagnosticReport("00000000000000ff")],
+  ["controller-diagnose.200", (c, x) => c.diagnoseController(b(x))],
+  ["controller-diagnose.400", (c, x) => c.diagnoseController(b(x))],
+  ["controller-diagnose.404", (c, x) => c.diagnoseController(b(x))],
   // The onboarding inventory (0.13.0), in host mode.
   ["controller-status.200-onboarding", (c) => c.controllerStatus()],
   ["controller-nodes.200-onboarding", (c) => c.controllerNodes()],

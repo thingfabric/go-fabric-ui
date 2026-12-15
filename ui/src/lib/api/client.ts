@@ -159,6 +159,27 @@ export type TermsAcknowledgement = S["TermsAcknowledgement"];
 export type PairingStep = S["PairingStep"];
 // The commissioning's BLE decision (contract 0.7.1).
 export type BLEDecision = S["BLEDecision"];
+// The diagnostic reports of both families (contract 0.24.0).
+export type DiagnosticReportSummary = S["DiagnosticReportSummary"];
+export type DiagnosticReportList = S["DiagnosticReportList"];
+export type DiagnoseRequest = S["DiagnoseRequest"];
+export type DiagnoseKind = DiagnoseRequest["kind"];
+export type DiagnosticReport = S["DiagnosticReport"];
+export type ReportDiagnosis = S["ReportDiagnosis"];
+export type ReportHint = S["ReportHint"];
+export type ReportStep = S["ReportStep"];
+export type ReportFinding = S["ReportFinding"];
+export type ReportFabric = S["ReportFabric"];
+export type ReportSection = S["ReportSection"];
+/** public (the default) replaces every identifier; full keeps them, for the user's own download. */
+export type ReportVariant = "public" | "full";
+export type ReportFormat = "json" | "markdown";
+/** What GET /node/diagnostic-reports narrows by. */
+export type NodeReportFilter = { kind?: string; fabric_index?: number; endpoint?: number };
+/** What GET /controller/diagnostic-reports narrows by: node is a node id in hex. */
+export type ControllerReportFilter = { kind?: string; node?: string };
+/** A report as a file: its text, its media type and the file name the server gave it. */
+export type ReportFile = { text: string; type: string; filename: string };
 /** What GET /operation/log selects: the lowest sequence number (inclusive) and how many of the newest. */
 export type LogWindow = { since?: number; limit?: number };
 /** What GET /controller/discovery selects by. */
@@ -225,6 +246,9 @@ export function utf8Length(s: string): number {
 
 /** A controller node id as the routes take it (the contract's NodeID): 1 to 16 hex digits, case and leading zeros free. */
 export const NODE_ID_PATTERN = /^[0-9A-Fa-f]{1,16}$/;
+
+/** A report id as the routes take it (the contract's ReportID). */
+export const REPORT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The highest endpoint number a path takes (the contract's EndpointNumber); 65535 is no endpoint. */
 export const ENDPOINT_MAX = 65534;
@@ -306,6 +330,14 @@ export interface FabricClient {
   factoryReset(): Promise<void>;
   /** Erases the node — its fabrics, store and endpoint records — and ends it (admin; 0.7.0): 501 when the host wires no erase. */
   erase(): Promise<void>;
+  /** The node's kept diagnostic reports, newest first (admin; 0.24.0); 501 when the node keeps none. */
+  diagnosticReports(filter?: NodeReportFilter): Promise<DiagnosticReportList>;
+  /** One report as JSON; the public variant unless full is asked for. */
+  diagnosticReport(id: string, variant?: ReportVariant): Promise<DiagnosticReport>;
+  /** One report as the file the server names: Markdown or JSON, public or full. */
+  diagnosticReportFile(id: string, variant: ReportVariant, format: ReportFormat): Promise<ReportFile>;
+  /** Runs a diagnosis now and answers its report in full (admin; 0.24.0). */
+  diagnose(req: DiagnoseRequest): Promise<DiagnosticReport>;
   /** The URL of the event stream. */
   streamUrl(): string;
   /**
@@ -399,6 +431,14 @@ export interface FabricClient {
   setOnboardingCode(id: string, code: string): Promise<OnboardingInventoryEntry>;
   /** Removes the node's stored code (admin; 0.13.0). */
   clearOnboardingCode(id: string): Promise<void>;
+  /** The controller's kept diagnostic reports, newest first (admin; 0.24.0); 501 when it keeps none. */
+  controllerDiagnosticReports(filter?: ControllerReportFilter): Promise<DiagnosticReportList>;
+  /** One report as JSON; the public variant unless full is asked for. */
+  controllerDiagnosticReport(id: string, variant?: ReportVariant): Promise<DiagnosticReport>;
+  /** One report as the file the server names: Markdown or JSON, public or full. */
+  controllerDiagnosticReportFile(id: string, variant: ReportVariant, format: ReportFormat): Promise<ReportFile>;
+  /** Runs a diagnosis of the controller now and answers its report in full (admin; 0.24.0). */
+  diagnoseController(req: DiagnoseRequest): Promise<DiagnosticReport>;
   /** The URL of the controller's event stream. */
   controllerStreamUrl(): string;
 }
@@ -525,7 +565,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // keep names the members whose integers beyond 2^53 are kept exact
   // (json.ts): the generic values of attributes, events and commands.
   // cache is the fetch's cache mode: "no-store" for an answer with secrets.
-  type CallOpts = { body?: unknown; keep?: readonly string[]; retried?: boolean; cache?: RequestCache };
+  // file asks for the answer as text with its media type and file name (a report's download, 0.24.0).
+  type CallOpts = { body?: unknown; keep?: readonly string[]; retried?: boolean; cache?: RequestCache; file?: boolean };
   async function call<T>(method: string, path: string, opts: CallOpts = {}): Promise<T> {
     // A controller node id outside the contract's NodeID pattern (a dot
     // segment the browser resolves to another route among them) is
@@ -540,7 +581,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     // An endpoint in a path is 0 to ENDPOINT_MAX, as the contract's EndpointNumber.
     const ep = /\/endpoints\/([^/?]*)/.exec(path)?.[1];
     if (ep !== undefined && !(/^\d{1,5}$/.test(ep) && Number(ep) <= ENDPOINT_MAX)) throw new RangeError(`not an endpoint number: "${ep}"`);
-    const headers: Record<string, string> = { Accept: "application/json", ...requestHeaders() };
+    const headers: Record<string, string> = { Accept: opts.file ? "text/markdown, application/json" : "application/json", ...requestHeaders() };
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     const token = headers[TOKEN_HEADER];
     // Serialised before the request: a rounded integer is refused unsent.
@@ -554,6 +595,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     });
     if (res.status === 204) return undefined as T;
     const text = await res.text();
+    if (opts.file && res.ok) {
+      const type = res.headers.get("Content-Type") ?? "application/octet-stream";
+      const filename = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "report";
+      return { text, type, filename } as T;
+    }
     // An answer that is not JSON (a proxy's error page) or is empty where
     // a body is due keeps its status: the callers test it (404, 503).
     let data: unknown;
@@ -662,6 +708,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       factoryReset: () =>
         call("POST", np + "/maintenance/factory-reset", { body: { confirm: FACTORY_RESET_CONFIRMATION } }),
       erase: () => call("POST", np + "/maintenance/erase", { body: { confirm: ERASE_CONFIRMATION } }),
+      diagnosticReports: (f = {}) => call("GET", np + "/diagnostic-reports" + reportQuery(f)),
+      diagnosticReport: (id, variant) => call("GET", reportPath(np, id) + reportQuery({ variant })),
+      diagnosticReportFile: (id, variant, format) => call("GET", reportPath(np, id) + reportQuery({ variant, format }), { file: true }),
+      diagnose: (req) => call("POST", np + "/diagnostic-reports", { body: req }),
       streamUrl: () => base + np + "/stream",
       nodes: () => call("GET", "/nodes"),
       createNode: (label) => call("POST", "/nodes", { body: { label } }),
@@ -733,6 +783,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       onboardingInventory: () => call("GET", "/controller/inventory", { cache: "no-store" }),
       setOnboardingCode: (id, code) => call("PUT", node(id) + "/onboarding-code", { body: { code }, cache: "no-store" }),
       clearOnboardingCode: (id) => call("DELETE", node(id) + "/onboarding-code", { cache: "no-store" }),
+      controllerDiagnosticReports: (f = {}) => call("GET", "/controller/diagnostic-reports" + reportQuery(f)),
+      controllerDiagnosticReport: (id, variant) => call("GET", reportPath("/controller", id) + reportQuery({ variant })),
+      controllerDiagnosticReportFile: (id, variant, format) =>
+        call("GET", reportPath("/controller", id) + reportQuery({ variant, format }), { file: true }),
+      diagnoseController: (req) => call("POST", "/controller/diagnostic-reports", { body: req }),
       controllerStreamUrl: () => base + "/controller/stream",
     };
   }
@@ -776,6 +831,20 @@ function isSameOrigin(base: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** The path of a report under prefix; an id outside the contract's pattern is refused unsent. */
+function reportPath(prefix: string, id: string): string {
+  if (!REPORT_ID_PATTERN.test(id)) throw new RangeError(`not a report id: "${id}"`);
+  return `${prefix}/diagnostic-reports/${id}`;
+}
+
+/** The query of a report route: its set members in the order given; empty without any. */
+function reportQuery(q: Record<string, string | number | undefined>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
+  const qs = p.toString();
+  return qs ? "?" + qs : "";
 }
 
 /** The path of a controller node. */

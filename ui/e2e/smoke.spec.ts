@@ -46,6 +46,10 @@ const SMOKES: Smoke[] = [
   { name: "controller commission terms", hash: "#/controller/commission", shows: (p) => p.getByTestId("commission-terms") },
   // The BLE decision (contract 0.7.1): the network select, with the default preselected.
   { name: "controller commission ble", hash: "#/controller/commission", shows: (p) => p.getByLabel("Network for the device") },
+  // The diagnostic reports (contract 0.24.0): the memory controller keeps
+  // its start report; the e2e node keeps none and shows the empty list.
+  { name: "controller diagnostic reports", hash: "#/controller/diagnostics", shows: (p) => p.getByTestId("reports-card").getByRole("cell", { name: "Start" }) },
+  { name: "node diagnostic reports", hash: "#/node/diagnostics", shows: (p) => p.getByTestId("reports-card").getByText("No reports kept.") },
 ];
 
 // collectViolations records every Content-Security-Policy violation of the

@@ -7,7 +7,11 @@
      its compatibility card (node only). A burst of the stream's
      controller_diagnostic_event reloads it in place (the controller store's
      diagnostic epoch). A source that serves no diagnostics
-     (capabilities.diagnostics false, the routes 501) shows an empty state. -->
+     (capabilities.diagnostics false, the routes 501) shows an empty state.
+     Under it the controller's diagnostic reports (contract 0.24.0): every
+     kept report, newest first, and the diagnoses it runs on demand — its
+     start, a node's reachability, a node's update — each opening the
+     report it cut. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
@@ -24,8 +28,27 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import { connectionLabel, connectionVariant, nodeName } from "./format";
   import { formatDate } from "../../kit/dates";
+  import Select from "../../kit/Select.svelte";
+  import ReportsCard from "../reports/ReportsCard.svelte";
 
   const { t, client, controller, routes } = useFabricUI();
+
+  // The on-demand diagnosis: its kind and, for a node's, the node.
+  let diagnoseKind = $state<"startup" | "reachability" | "update">("reachability");
+  let diagnoseNode = $state("");
+  const diagnoseKinds = $derived([
+    { value: "reachability", label: t("report.run.reachability") },
+    { value: "update", label: t("report.run.update") },
+    { value: "startup", label: t("report.run.startup") },
+  ]);
+  const nodeOptions = $derived(controller.nodes.map((n) => ({ value: n.node_id_hex, label: nodeName(n) })));
+  const needsNode = $derived(diagnoseKind !== "startup");
+  // A report's peer: the node it concerns, by name when listed.
+  function reportPeer(s: { node_id_hex?: string }): string {
+    if (!s.node_id_hex) return "";
+    const n = controller.nodes.find((x) => x.node_id_hex === s.node_id_hex);
+    return n ? nodeName(n) : `0x${s.node_id_hex}`;
+  }
 
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -285,6 +308,35 @@
         </ul>
       {/if}
     </Card>
+  {/if}
+
+  {#if controller.status?.capabilities.diagnostic_reports !== false}
+    <ReportsCard
+      list={(kind) => client.controllerDiagnosticReports({ kind })}
+      get={(id) => client.controllerDiagnosticReport(id, "full")}
+      file={(id, v, f) => client.controllerDiagnosticReportFile(id, v, f)}
+      epoch={controller.reportEpoch}
+      issueTemplate={controller.status?.issue_url}
+      peer={reportPeer}
+    >
+      {#snippet runs(run, busy)}
+        <form
+          class="flex flex-wrap items-center gap-3"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void run(() => client.diagnoseController(needsNode ? { kind: diagnoseKind, node_id_hex: diagnoseNode } : { kind: diagnoseKind }));
+          }}
+        >
+          <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v as typeof diagnoseKind)} options={diagnoseKinds} />
+          {#if needsNode}
+            <Select class="w-auto" ariaLabel={t("report.run.node")} placeholder={t("report.run.node")} value={diagnoseNode} onValueChange={(v) => (diagnoseNode = v)} options={nodeOptions} />
+          {/if}
+          <Button type="submit" size="sm" disabled={busy || (needsNode && !diagnoseNode)} data-testid="report-run">
+            {busy ? t("report.run.running") : t("report.run.start")}
+          </Button>
+        </form>
+      {/snippet}
+    </ReportsCard>
   {/if}
 </div>
 {/if}

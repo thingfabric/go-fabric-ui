@@ -982,6 +982,14 @@ pending node. `Status` and `NodeSummary` carry the required `state`
 `nodes.200-pending` cover a pending default node, a pending registry
 node beside a running one, and a node route's answer.
 
+Contract 0.24.0 (concept v14, wave G, go-fabric 053c97092) is additive
+over 0.23.0, which `contract/previous/` holds as release 0.23.0 shipped
+it: the diagnostic reports of both families (nine routes, the stream
+event `diagnostic_report`), `Problem.report_id`,
+`ControllerEvent.report_id`, `issue_url` on both statuses and the
+optional `ControllerCapabilities.diagnostic_reports`. No problem code is
+new. See [Diagnostic reports](#diagnostic-reports-v0240).
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1204,6 +1212,54 @@ The port is `ControllerSource.Diagnostics`, `DiagnoseMDNS`,
 - **`controller_diagnostic_event`** on `GET /controller/stream` carries
   one `DiagnosticEvent` in the node family's `diagnostic_event` shape; the
   page reloads once per burst (the controller store's `diagnosticEpoch`).
+
+## Diagnostic reports (v0.24.0)
+
+go-fabric keeps a diagnostic report of an operation that failed or that
+someone asked to explain (package `diagreport`, schema
+`go-fabric.diagreport/v1`; concept v14). Both families serve the reports
+in one shape: the node family under `/node/diagnostic-reports` and
+`/nodes/{node}/diagnostic-reports`, the controller under
+`/controller/diagnostic-reports`. Every route is an admin's.
+
+- **`GET …/diagnostic-reports`** (`DiagnosticReportList`): the kept
+  reports' heads (`DiagnosticReportSummary`), newest first, of every kind
+  — `pairing`, `reachability`, `composition`, `command`, `ota`, `camera`,
+  `startup`. A head carries the id, kind, role, start and end, outcome,
+  the diagnosis's `code`, `responsibility` and `summary`, the `trigger`,
+  and what the report concerns: `node_id_hex` (the controller's peer, an
+  update's requestor), `fabric_index` and `endpoint` (a command report).
+  `kind` narrows the list on both families; the node family also by
+  `fabric_index` and `endpoint`, the controller by `node` (hex). The
+  enum of `kind` is go-fabric's and may grow; the parameter is a pattern.
+- **`GET …/diagnostic-reports/{report}`**: one report, `format=json` (the
+  default, `DiagnosticReport` in go-fabric's own encoding) or
+  `format=markdown` (`text/markdown`), `variant=public` (the default:
+  every identifier replaced by a salted hash, fit for a public issue) or
+  `variant=full` (as recorded: identifiers but no secret). Every answer is
+  an attachment named `go-fabric-<kind>-<id>-<variant>.json|.md`. 404 for
+  a report the keeper does not hold.
+- **`POST …/diagnostic-reports`** (`DiagnoseRequest`): an on-demand
+  diagnosis; the answer is the new report in full, and the keeper keeps
+  it. The controller takes `kind` `startup`, or `reachability` and
+  `update` with `node_id_hex`; the node family `startup`, `composition`,
+  `reachability` with `fabric_index`, `command` with `endpoint` and
+  optionally `since`, and `update` — the node's own update without
+  members, a requestor's with `node_id_hex` and `fabric_index`. A member
+  the kind does not take is 400; a node, fabric or endpoint the side does
+  not know is 404; an update with nothing recorded is 404.
+- **`diagnostic_report`** on both streams carries the head of every kept
+  report (admin streams only).
+- A failed **`POST /controller/commission`** names its report:
+  `Problem.report_id` and the failed `commissioning_progress`'s
+  `report_id`.
+- **`issue_url`** on `GET /node/status` and `GET /controller/status` is
+  the host's issue template (`Options.IssueURL`), `{title}` and `{body}`
+  as placeholders; the pages open an issue only when it is set and only
+  with the public variant's Markdown.
+- **`capabilities.diagnostic_reports`** says whether the controller keeps
+  reports; false, its three routes answer `501 not_implemented`. A node
+  without a recorder answers 501 on `POST` and an empty list on `GET`.
 
 ## Onboarding inventory (v0.13.0)
 
