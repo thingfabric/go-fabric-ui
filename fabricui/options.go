@@ -92,6 +92,22 @@ type NodeSource interface {
 	// on an advertiser that cannot (node/reannounce.go:12-26); POST
 	// /node/mdns/reannounce.
 	TriggerReannounce(ctx context.Context)
+	// DiagnosticReports, DiagnosticReport and OnDiagnosticReport are the
+	// reports the node keeps and a callback for each new one; the
+	// Diagnose… methods cut one on demand (go-fabric node/diagreport.go,
+	// diagreport_reach_report.go, diagreport_comp.go, diagreport_cmd.go,
+	// diagreport_ota.go and diagreport_startup.go at v0.40.0). The routes
+	// …/diagnostic-reports serve them and the stream carries
+	// diagnostic_report (contract 0.24.0).
+	DiagnosticReports(kind node.DiagnosticReportKind) []node.DiagnosticReportSummary
+	DiagnosticReport(id string) (*node.DiagnosticReport, bool)
+	OnDiagnosticReport(fn func(node.DiagnosticReportSummary)) (unsubscribe func())
+	DiagnoseReachability(ctx context.Context, fabricIndex datatype.FabricIndex) (*node.DiagnosticReport, error)
+	DiagnoseComposition(ctx context.Context) (*node.DiagnosticReport, error)
+	DiagnoseCommand(ctx context.Context, ep datatype.EndpointNumber, since time.Time) (*node.DiagnosticReport, error)
+	DiagnoseUpdate(ctx context.Context, peer node.OTAPeer) (*node.DiagnosticReport, error)
+	DiagnoseOwnUpdate(ctx context.Context) (*node.DiagnosticReport, error)
+	DiagnoseStartup(ctx context.Context) (*node.DiagnosticReport, error)
 }
 
 // DefaultNodeKey is the key GET /nodes lists [Options].Node under.
@@ -404,6 +420,14 @@ type Options struct {
 	// answer carries Cache-Control: no-store, as every answer of the API.
 	// Nil omits the status response's host_secrets.
 	HostSecrets func(ctx context.Context) []HostSecret
+	// IssueURL is where the host files an issue about a diagnostic report
+	// (contract 0.24.0, Status.issue_url): an http or https URL in which
+	// {title} and {body} stand for the URL-encoded issue title and text —
+	// for a GitHub repository
+	// "https://github.com/<owner>/<repo>/issues/new?title={title}&body={body}".
+	// The pages offer "Open issue" beside "Copy issue text" only with it;
+	// the text is the report's public variant. Empty offers none.
+	IssueURL string
 }
 
 // HostSecret is one value [Options].HostSecrets reports (contract 0.17.0,

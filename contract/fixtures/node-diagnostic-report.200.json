@@ -1,0 +1,88 @@
+{
+  "route": "GET /node/diagnostic-reports/{report}",
+  "request": {
+    "method": "GET",
+    "path": "/node/diagnostic-reports/00000000000000a1?variant=public",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "diagnosis": {
+        "code": "controller-silent",
+        "evidence": [
+          "The fabric's last subscription ended 12 min ago; no Sigma1 followed."
+        ],
+        "responsibility": "environment",
+        "shared": "open",
+        "steps": [
+          {
+            "id": "restart-hub",
+            "text": "Restart the ecosystem's hub or controller, or wait: a controller may wait an hour or more (up to about 90 minutes) before it tries again."
+          },
+          {
+            "id": "one-network",
+            "text": "Check that the hub and this device are on one network, with IPv6 and multicast passing."
+          }
+        ],
+        "summary": "The controller stopped acknowledging this device's reports and has not tried to connect since."
+      },
+      "end": "2026-10-20T08:02:42.5Z",
+      "environment": {
+        "ble": false,
+        "clock": "system",
+        "interfaces": [
+          {
+            "addresses": [
+              {
+                "class": "link-local",
+                "ip": "link-local-7bb2e9f0"
+              },
+              {
+                "class": "ipv4-private",
+                "ip": "ipv4-private-8835f199"
+              }
+            ],
+            "multicast": true,
+            "name": "eth0",
+            "up": true
+          }
+        ],
+        "ipv6": true,
+        "mdns": "go-fabric client/discovery",
+        "multicast": true
+      },
+      "fabrics": [
+        {
+          "admin_vendor_id": 4937,
+          "ecosystem": "Apple Home",
+          "fabric_id": "fabric-1532735b",
+          "index": 1
+        }
+      ],
+      "id": "00000000000000a1",
+      "kind": "reachability",
+      "module": {
+        "arch": "amd64",
+        "go_version": "go1.25",
+        "os": "linux",
+        "version": "(devel)"
+      },
+      "outcome": "failed",
+      "reachability": {
+        "fabric_index": 1,
+        "fabric_present": true,
+        "node_id": "node-a57f5506",
+        "reachable": false,
+        "trigger": "offline"
+      },
+      "role": "device",
+      "schema": "go-fabric.diagreport/v1",
+      "start": "2026-10-20T08:02:41Z",
+      "steps": [],
+      "variant": "public"
+    }
+  }
+}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/diagreport"
 )
 
 // MemoryCredentials is an in-memory [CredentialStore]: a host without a
@@ -198,8 +199,16 @@ type MemoryController struct {
 	// before the handler serves, or between requests — never while a
 	// request may run, since the field is not guarded (U12-N-2).
 	OnboardingMismatch *OnboardingMismatch
+	// NoDiagnosticReports stands for a source that keeps no diagnostic
+	// reports (contract 0.24.0): DiagnosticReports is nil,
+	// capabilities.diagnostic_reports false and the report routes answer
+	// 501. Set it before the handler serves.
+	NoDiagnosticReports bool
 
 	mu sync.Mutex
+	// reports are the kept diagnostic reports; reportSeq numbers them.
+	reports   *MemoryReports
+	reportSeq int
 	// codes are the kept onboarding codes, by node id.
 	codes   map[datatype.NodeID]memoryCode
 	fabric  ControllerFabric
@@ -230,8 +239,12 @@ func NewMemoryController() *MemoryController {
 		creds: NewMemoryCredentials(nil),
 		next:  0x13,
 		subs:  NewEvents(),
+		// The controller's start leaves a clean startup report, as
+		// go-fabric's does.
+		reports: NewMemoryReports(),
 	}
 	m.updates = &memoryUpdates{m: m}
+	m.reports.Keep(memoryStartupReport(m.reportNumber(), diagreport.TriggerStart))
 	_ = m.creds.SetWiFi(context.Background(), "home", "HomeNet", "secret-passphrase")
 	_ = m.creds.SetThread(context.Background(), "mesh", []byte{0x03, 0x04, 'M', 'e', 's', 'h'})
 	m.creds.MarkDefault(CredentialThread, "mesh")
@@ -311,7 +324,15 @@ func (m *MemoryController) Pair(_ context.Context, code string, o PairOptions) (
 	report(memoryStepDiscovery, "started")
 	if code != memoryManualCode && code != memoryQRCode {
 		report(memoryStepDiscovery, "failed")
-		return nil, ErrNoDevice
+		// The search found no device: a report of the attempt, as
+		// go-fabric keeps one (diagreport device-not-found).
+		kind := "manual"
+		if strings.HasPrefix(code, "MT:") {
+			kind = "qr"
+		}
+		r := memoryPairingReport(m.reportNumber(), kind)
+		m.reports.Keep(r)
+		return nil, &diagreport.Error{ReportID: r.ID, Err: ErrNoDevice}
 	}
 	report(memoryStepDiscovery, "succeeded")
 	n, err := m.commission(o, report)

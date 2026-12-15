@@ -60,10 +60,16 @@ type nodePort interface {
 	bootReason() gendiagdef.BootReasonEnum
 	sessionParameters() node.SessionParameters
 	reannounce(ctx context.Context)
+	// reports are the node's diagnostic reports (contract 0.24.0).
+	reports() DiagnosticReportSource
 }
 
 // nodeAdapter reads a [NodeSource] through the facade only.
 type nodeAdapter struct{ n NodeSource }
+
+func (a nodeAdapter) reports() DiagnosticReportSource {
+	return DiagnosticReportsOf(a.n, nodeDiagnose(a.n))
+}
 
 func (a nodeAdapter) health() (healthy bool, note string, ok bool) {
 	s, ok := a.n.Health()

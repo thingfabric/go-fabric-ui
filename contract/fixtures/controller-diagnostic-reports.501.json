@@ -1,0 +1,21 @@
+{
+  "route": "GET /controller/diagnostic-reports",
+  "request": {
+    "method": "GET",
+    "path": "/controller/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 501,
+    "body": {
+      "code": "not_implemented",
+      "detail": "the host's controller keeps no diagnostic reports",
+      "instance": "/api/v1/controller/diagnostic-reports",
+      "status": 501,
+      "title": "Not implemented",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_implemented"
+    }
+  }
+}

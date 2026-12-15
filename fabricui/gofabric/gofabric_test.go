@@ -21,6 +21,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/diag"
+	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/fabrictest"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -180,6 +181,24 @@ func TestCommissionError_ConfigurationIsTheHosts(t *testing.T) {
 	}
 	if code := commissionError(fmt.Errorf("parse: %w", controller.ErrPairingCode)); !errors.Is(code, fabricui.ErrInvalidArgument) {
 		t.Fatalf("pairing code: %v", code)
+	}
+}
+
+// A failed commissioning's report id survives the mapping to the port's
+// kind, so the problem names it (contract 0.24.0): the kind stays
+// testable with errors.Is, the id with diagreport.ReportID.
+func TestCommissionError_KeepsTheReportID(t *testing.T) {
+	for _, cause := range []error{controller.ErrNoDevice, controller.ErrPairingCode, controller.ErrConfiguration} {
+		err := commissionError(fmt.Errorf("pair: %w", &diagreport.Error{ReportID: "00000000000000a7", Err: cause}))
+		if id, ok := diagreport.ReportID(err); !ok || id != "00000000000000a7" {
+			t.Errorf("%v: report id %q %v", cause, id, ok)
+		}
+	}
+	if err := commissionError(fmt.Errorf("pair: %w", &diagreport.Error{ReportID: "a8", Err: controller.ErrNoDevice})); !errors.Is(err, fabricui.ErrNoDevice) {
+		t.Errorf("kind lost: %v", err)
+	}
+	if _, ok := diagreport.ReportID(commissionError(controller.ErrNoDevice)); ok {
+		t.Error("a report id without a report")
 	}
 }
 

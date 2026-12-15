@@ -23,6 +23,7 @@ import (
 
 	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/node"
 	"thingfabric.dev/go-fabric/surface"
 )
@@ -218,6 +219,31 @@ type fakeNode struct {
 	boot           gendiagdef.BootReasonEnum
 	params         node.SessionParameters
 	reannounced    int
+
+	// diag keeps the node's diagnostic reports; cut, when set, cuts the
+	// on-demand ones (nil answers 501), and cuts records its requests
+	// (contract 0.24.0).
+	diag *MemoryReports
+	cut  func(context.Context, DiagnoseRequest) (*diagreport.Report, error)
+	cuts []DiagnoseRequest
+}
+
+func (f *fakeNode) reports() DiagnosticReportSource {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.diag == nil {
+		f.diag = NewMemoryReports()
+	}
+	return DiagnosticReportsOf(f.diag, func(ctx context.Context, req DiagnoseRequest) (*diagreport.Report, error) {
+		f.mu.Lock()
+		f.cuts = append(f.cuts, req)
+		cut := f.cut
+		f.mu.Unlock()
+		if cut == nil {
+			return nil, diagreport.ErrNoRecorder
+		}
+		return cut(ctx, req)
+	})
 }
 
 func (f *fakeNode) attestationError() error                   { return f.attestationErr }
@@ -801,9 +827,11 @@ type testOptions struct {
 	counters   func(context.Context) []Counter
 	// hostSecrets is Options.HostSecrets (contract 0.17.0).
 	hostSecrets func(context.Context) []HostSecret
-	log         *bytes.Buffer
-	controller  ControllerSource
-	operations  Operations
+	// issueURL is Options.IssueURL (contract 0.24.0).
+	issueURL   string
+	log        *bytes.Buffer
+	controller ControllerSource
+	operations Operations
 	// exposureReason is Options.ExposureReason.
 	exposureReason string
 	// second, when set, is a second node under the key "second" with the
@@ -835,7 +863,7 @@ func newTestHandler(tb testing.TB, o testOptions) (*handler, *http.ServeMux) {
 		Node: placeholder, Registry: o.registry, NodeConfig: o.nodeConfig,
 		Exposure: o.exposure, Admin: o.admin, AdminSecret: o.adminSecret, Reassemble: o.reassemble, Erase: o.erase, Events: o.events,
 		Logger: logger, ConfiguredWindow: o.configured, AllowEmptyTopology: o.allowEmpty, ReplaceOwnWindow: o.replaceOwn,
-		Warnings: o.warnings, Counters: o.counters, HostSecrets: o.hostSecrets, Controller: o.controller, Operations: o.operations, ExposureReason: o.exposureReason,
+		Warnings: o.warnings, Counters: o.counters, HostSecrets: o.hostSecrets, IssueURL: o.issueURL, Controller: o.controller, Operations: o.operations, ExposureReason: o.exposureReason,
 		AllowedHosts: []string{"example.com"}, AllowHost: o.allowHost,
 	})
 	if err != nil {

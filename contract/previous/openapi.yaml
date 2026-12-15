@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.22.0
+  version: 0.23.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -28,9 +28,9 @@ info:
     where the host sets `Options.ReplaceOwnWindow`. Contract 0.18.0 is
     additive: `admin_secret` on both statuses, token mode with the host's
     admin secret (`Options.AdminSecret`), and with it 429
-    `too_many_attempts` (`TooManyAttempts`). The contract after 0.22.0
-    (go-fabric v0.38.0, issue #119) makes three breaks on purpose, listed
-    in `x-accepted-breaks`: go-fabric's surface report has no text form
+    `too_many_attempts` (`TooManyAttempts`). The contract 0.22.0
+    (go-fabric v0.38.0, issue #119) made three breaks on purpose, listed
+    then in `x-accepted-breaks`: go-fabric's surface report has no text form
     any more, so `level_origin` (in `SurfaceReport` and in the status's
     `surface`) is a `SurfaceLevelOrigin`, a decision's `reason` a
     `SurfaceReason` and an element change's `before` and `after` a
@@ -78,12 +78,6 @@ info:
     `GET /controller/status` with its identity members empty or 0, and the
     node stream with `nodes_changed`, `window_opened` and `window_closed`
     only.
-  x-accepted-breaks:
-    - "schema Status: field surface: field level_origin: type changed from string to #/components/schemas/SurfaceLevelOrigin"
-    - "schema SurfaceReport: field level_origin: type changed from string to #/components/schemas/SurfaceLevelOrigin"
-    - "schema SurfaceDecision: field reason: type changed from string to #/components/schemas/SurfaceReason"
-    - "schema SurfaceElementChange: field after: type changed from string to #/components/schemas/SurfaceState"
-    - "schema SurfaceElementChange: field before: type changed from string to #/components/schemas/SurfaceState"
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -605,6 +599,10 @@ paths:
         A request without admin rights receives `nodes_changed`,
         `window_opened` and `window_closed` only (`x-non-admin-events`, 0.10.0);
         a host's own events reach admin requests only.
+        The stream is served while the node is pending (0.23.0) and ends
+        when the node's state moves (pending to running, running to
+        pending, a new pending reason) or the host swaps the node: a page
+        reconnects and reads the status again.
       responses:
         "200":
           description: The event stream.
@@ -2408,7 +2406,7 @@ components:
         instance: { type: string }
         code:
           type: string
-          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts]
+          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending]
         version:
           type: integer
           minimum: 0
@@ -2438,9 +2436,12 @@ components:
           description: "onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one."
     Status:
       type: object
-      required: [enabled, listening, endpoint_count, advertising, commissioning_window_open, exposure]
+      required: [enabled, state, listening, endpoint_count, advertising, commissioning_window_open, exposure]
       properties:
-        enabled: { type: boolean }
+        enabled: { type: boolean, description: "Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running." }
+        state: { $ref: "#/components/schemas/NodeState" }
+        pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason." }
+        pending_since: { type: string, format: date-time, description: "Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending." }
         listening: { type: boolean }
         listen_addr: { type: string }
         healthy: { type: boolean, description: Absent when the node runs no health probe. }
@@ -2815,14 +2816,30 @@ components:
         sampled_at: { type: string, format: date-time, description: "When the handler received the verdict, on the node's clock." }
     NodeSummary:
       type: object
-      required: [key, label, enabled, managed, exposure]
+      required: [key, label, enabled, state, managed, exposure]
       properties:
         key: { type: string, description: "The node's stable key, the `{node}` of `/nodes/{node}/…`." }
         label: { type: string, description: "The host's name for the node; the key when the host names none." }
         kind: { type: string, description: "What the host says the node is (\"bridge\", \"device\"); absent when it says nothing." }
         enabled: { type: boolean, description: "Whether the node family is served for the node, as the node's `Status.enabled`." }
+        state: { $ref: "#/components/schemas/NodeState" }
+        pending_reason: { type: string, description: "As the node's `Status.pending_reason` (0.23.0)." }
+        pending_since: { type: string, format: date-time, description: "As the node's `Status.pending_since` (0.23.0)." }
         managed: { type: boolean, description: "Whether the node belongs to the host's node registry (0.6.0): `PUT /nodes/{node}/label` and `DELETE /nodes/{node}` apply to it. The default node is the host's configuration and never managed." }
         exposure: { type: boolean, description: "Whether the node serves a selection (0.6.0), as its `Status.exposure`." }
+    NodeState:
+      type: string
+      enum: [disabled, pending, running]
+      description: |
+        The node's state (0.23.0). `disabled`: the host serves no node for
+        it (`enabled` false). `pending`: the host has not started the node
+        yet (a pending `NodeSwitch`), for `pending_reason` since
+        `pending_since`; the node routes that read the node answer 503
+        `node_pending` with the reason, the selection routes and the node
+        stream are served, and the stream ends when the node starts, so a
+        page reads the status again on its reconnection. `running`: the
+        node is served. A node may go from running back to pending (an
+        erase, until the new node started).
     NodeConfig:
       type: object
       description: |

@@ -45,6 +45,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/softwareupdate"
 	"thingfabric.dev/go-fabric/controller/topology"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/thread"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
@@ -457,7 +458,23 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // Address, Discover reports a device only once it has an address
 // (client/discovery/session.go:58-65), and the handler refuses an invalid
 // passcode first. discoverDevices answers the same closed controller 500.
+//
+// The error keeps the id of the diagnostic report go-fabric kept of the
+// attempt (a *diagreport.Error in err's chain, go-fabric v0.40.0): the
+// mapped error is wrapped in one again, so the handler's problem and the
+// failed commissioning_progress carry it as report_id (contract 0.24.0).
 func commissionError(err error) error {
+	mapped := commissionKind(err)
+	if id, ok := diagreport.ReportID(err); ok {
+		if _, kept := diagreport.ReportID(mapped); !kept {
+			return &diagreport.Error{ReportID: id, Err: mapped}
+		}
+	}
+	return mapped
+}
+
+// commissionKind is err in the port's kinds.
+func commissionKind(err error) error {
 	var terms *commissioner.TermsRequiredError
 	if errors.As(err, &terms) {
 		return &fabricui.ErrTermsRequired{Version: terms.Version, Deadline: terms.Deadline}

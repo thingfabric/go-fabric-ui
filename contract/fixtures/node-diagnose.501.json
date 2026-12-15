@@ -1,0 +1,24 @@
+{
+  "route": "POST /node/diagnostic-reports",
+  "request": {
+    "method": "POST",
+    "path": "/node/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "kind": "startup"
+    }
+  },
+  "response": {
+    "status": 501,
+    "body": {
+      "code": "not_implemented",
+      "detail": "fabricui: not implemented: diagreport: no diagnostic recorder",
+      "instance": "/api/v1/node/diagnostic-reports",
+      "status": 501,
+      "title": "Not implemented",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_implemented"
+    }
+  }
+}

@@ -59,6 +59,9 @@ const maxReadPaths = 32
 // (TestControllerAdminMatchesTheContract holds it against
 // contract/openapi.yaml).
 var controllerAdmin = map[string]bool{
+	"GET /controller/diagnostic-reports":                               true,
+	"POST /controller/diagnostic-reports":                              true,
+	"GET /controller/diagnostic-reports/{report}":                      true,
 	"DELETE /controller/nodes/{id}":                                    true,
 	"POST /controller/nodes/{id}/interview":                            true,
 	"POST /controller/nodes/{id}/enable":                               true,
@@ -122,6 +125,7 @@ var controllerBodies = map[string]any{
 	"POST /controller/nodes/{id}/window":         api.OpenNodeWindowJSONRequestBody{},
 	"POST /controller/updates/consent":           api.ConsentUpdateJSONRequestBody{},
 	"PUT /controller/nodes/{id}/onboarding-code": api.SetNodeOnboardingCodeJSONRequestBody{},
+	"POST /controller/diagnostic-reports":        api.DiagnoseControllerJSONRequestBody{},
 }
 
 // controllerServer implements the generated strict server interface: the
@@ -219,6 +223,11 @@ func serviceUnready(title, detail string) error {
 // problem themselves (notImplemented, notRead), so another route
 // answers no status its operation does not declare (decisions 47, 79).
 func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err error) {
+	if id, ok := reportIDOf(err); ok {
+		// A failed operation that left a diagnostic report names it in
+		// its problem, whichever the problem is (contract 0.24.0).
+		r = r.WithContext(context.WithValue(r.Context(), reportIDKey{}, id))
+	}
 	if p, ok := errors.AsType[*apiProblem](err); ok {
 		writeProblem(w, r, p.status, p.code, p.title, p.detail)
 		return
@@ -407,11 +416,14 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		Diagnostics:     s.diagnosticsServed(),
 		OnboardingCodes: s.onboardingServed(),
 		UpdateImages:    s.updateImages() != nil,
+		// diagnostic_reports (0.24.0).
+		DiagnosticReports: ptr(s.src.DiagnosticReports() != nil),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0
 		// (decision 57).
 		st := api.GetControllerStatus200JSONResponse{Enabled: true, Capabilities: caps}
+		st.IssueURL = optString(s.h.issueURL)
 		s.statusAuth(&st, admin)
 		return st, nil
 	}
@@ -428,6 +440,7 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		NodeCount:             len(s.src.Nodes()),
 		Capabilities:          caps,
 	}
+	st.IssueURL = optString(s.h.issueURL)
 	s.statusAuth(&st, admin)
 	return st, nil
 }
@@ -1603,7 +1616,11 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 		n, err = s.src.CommissionDiscovered(ctx, d, uint32(*b.Passcode), opts) //nolint:gosec // bounded above
 	}
 	if err != nil {
-		progress(controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))})
+		d := controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))}
+		if id, ok := reportIDOf(err); ok {
+			d.ReportID = &id
+		}
+		progress(d)
 		return nil, err
 	}
 	progress(controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID()))})
@@ -2053,6 +2070,13 @@ func (h *handler) subscribeController(fn func(Event)) (unsubscribe func()) {
 				unsubs = append(unsubs, u)
 			}
 		}
+		if rs := h.ctrl.DiagnosticReports(); rs != nil {
+			if u := rs.OnReport(func(s ReportSummary) {
+				fn(Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
+			}); u != nil {
+				unsubs = append(unsubs, u)
+			}
+		}
 	}
 	return func() {
 		for _, u := range unsubs {
@@ -2084,6 +2108,8 @@ type controllerEventData struct {
 	BLE *bleDecision `json:"ble,omitempty"`
 	// CommissioningID is contract 0.10.0's, on every commissioning_progress.
 	CommissioningID *string `json:"commissioning_id,omitempty"`
+	// ReportID is contract 0.24.0's, on a failed commissioning_progress.
+	ReportID *string `json:"report_id,omitempty"`
 }
 
 // invalidPasscodes are the setup passcodes a device may not use (Matter

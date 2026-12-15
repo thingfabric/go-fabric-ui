@@ -68,7 +68,14 @@ type problem struct {
 	Detail   string `json:"detail,omitempty"`
 	Instance string `json:"instance,omitempty"`
 	Code     string `json:"code"`
+	// ReportID is the diagnostic report a failed operation left (contract
+	// 0.24.0): controllerError puts it on the request's context.
+	ReportID string `json:"report_id,omitempty"`
 }
+
+// reportIDKey carries the id of the diagnostic report an error names
+// from controllerError to newProblem.
+type reportIDKey struct{}
 
 // writeProblem writes a problem with the code, title and detail; the
 // instance is the request path. Mirrors loom problem.go:91-118 (Write, New).
@@ -88,6 +95,7 @@ func newProblem(r *http.Request, status int, code, title, detail string) problem
 	}
 	if r != nil {
 		p.Instance = r.URL.Path
+		p.ReportID, _ = r.Context().Value(reportIDKey{}).(string)
 	}
 	return p
 }

@@ -1,0 +1,25 @@
+{
+  "route": "POST /controller/diagnostic-reports",
+  "request": {
+    "method": "POST",
+    "path": "/controller/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "kind": "update",
+      "node_id_hex": "0000000000000012"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "detail": "fabricui: nothing recorded: diagreport: no record",
+      "instance": "/api/v1/controller/diagnostic-reports",
+      "status": 404,
+      "title": "Nothing recorded",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"
+    }
+  }
+}

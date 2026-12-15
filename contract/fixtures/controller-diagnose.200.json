@@ -1,0 +1,85 @@
+{
+  "route": "POST /controller/diagnostic-reports",
+  "request": {
+    "method": "POST",
+    "path": "/controller/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "kind": "reachability",
+      "node_id_hex": "0000000000000012"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "diagnosis": {
+        "code": "icd-asleep",
+        "evidence": [
+          "The node is a Long Idle Time ICD between its check-ins; it was not probed."
+        ],
+        "responsibility": "none",
+        "steps": [
+          {
+            "id": "wake-device",
+            "text": "Wake the device (press its button), or wait for its next check-in."
+          }
+        ],
+        "summary": "The device is an intermittently connected device and sleeps; its next check-in is not due yet."
+      },
+      "end": "2026-10-20T08:00:03.5Z",
+      "environment": {
+        "ble": false,
+        "clock": "system",
+        "hostname": "fabric-ui",
+        "interfaces": [
+          {
+            "addresses": [
+              {
+                "class": "link-local",
+                "ip": "fe80::1"
+              },
+              {
+                "class": "ipv4-private",
+                "ip": "192.168.1.10"
+              }
+            ],
+            "multicast": true,
+            "name": "eth0",
+            "up": true
+          }
+        ],
+        "ipv6": true,
+        "mdns": "go-fabric client/discovery",
+        "multicast": true
+      },
+      "id": "0000000000000002",
+      "kind": "reachability",
+      "module": {
+        "arch": "amd64",
+        "go_version": "go1.25",
+        "os": "linux",
+        "version": "(devel)"
+      },
+      "outcome": "succeeded",
+      "reachability": {
+        "fabric_index": 1,
+        "icd": {
+          "lit": true,
+          "registered": true
+        },
+        "node_id": "0000000000000012",
+        "reachable": false,
+        "state": "waiting-for-discovery",
+        "trigger": "on-demand"
+      },
+      "role": "controller",
+      "salt": "ZmFicmljLXVpLW1lbW9yeQ==",
+      "schema": "go-fabric.diagreport/v1",
+      "start": "2026-10-20T08:00:02Z",
+      "steps": [],
+      "variant": "full"
+    }
+  }
+}

@@ -109,6 +109,15 @@ type ControllerSource interface {
 	// it had none. [ErrNodeNotFound] for an unknown node; any other
 	// error answers 500.
 	ClearOnboardingCode(ctx context.Context, id datatype.NodeID) error
+	// DiagnosticReports is the controller's diagnostic reports (contract
+	// 0.24.0): …/controller/diagnostic-reports serve them and the stream
+	// carries diagnostic_report; nil keeps none (the routes answer 501,
+	// capabilities.diagnostic_reports false). A failed Pair or
+	// CommissionDiscovered that left a report returns an error go-fabric's
+	// diagreport.ReportID reads its id from — a *diagreport.Error in its
+	// chain — so the problem and the failed commissioning_progress carry
+	// it as report_id.
+	DiagnosticReports() DiagnosticReportSource
 }
 
 // ControllerDiagnostics is the controller's diagnostic snapshot as GET

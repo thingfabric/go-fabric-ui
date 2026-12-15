@@ -1,0 +1,116 @@
+{
+  "route": "GET /controller/diagnostic-reports/{report}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/diagnostic-reports/0000000000000002?variant=public",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "diagnosis": {
+        "code": "device-not-found",
+        "evidence": [
+          "The search ran 1.5 s and found no commissionable device with the code's discriminator."
+        ],
+        "responsibility": "environment",
+        "shared": "user",
+        "steps": [
+          {
+            "id": "commissioning-mode",
+            "text": "Put the device into pairing mode (see its manual), or factory-reset it if it was paired before."
+          },
+          {
+            "id": "same-network",
+            "text": "Keep the device and this host on the same network segment (no guest network, no separating VLAN)."
+          },
+          {
+            "id": "ipv6-multicast",
+            "text": "Make sure IPv6 and multicast (mDNS) pass between the host and the device; some routers and access points filter them."
+          },
+          {
+            "id": "ble-range",
+            "text": "Bring the device within Bluetooth range of the host's adapter."
+          }
+        ],
+        "summary": "No device answered the search for this code."
+      },
+      "end": "2026-10-20T08:00:03.5Z",
+      "environment": {
+        "ble": false,
+        "clock": "system",
+        "interfaces": [
+          {
+            "addresses": [
+              {
+                "class": "link-local",
+                "ip": "link-local-7bb2e9f0"
+              },
+              {
+                "class": "ipv4-private",
+                "ip": "ipv4-private-8835f199"
+              }
+            ],
+            "multicast": true,
+            "name": "eth0",
+            "up": true
+          }
+        ],
+        "ipv6": true,
+        "mdns": "go-fabric client/discovery",
+        "multicast": true
+      },
+      "error": "no device answered",
+      "failure": {
+        "kinds": [
+          "no-device"
+        ],
+        "text": "no device answered"
+      },
+      "id": "0000000000000002",
+      "kind": "pairing",
+      "module": {
+        "arch": "amd64",
+        "go_version": "go1.25",
+        "os": "linux",
+        "version": "(devel)"
+      },
+      "outcome": "failed",
+      "pairing": {
+        "discovery": {
+          "duration_ms": 1500,
+          "searched": true
+        },
+        "input": {
+          "code_kind": "manual",
+          "entry": "pair",
+          "network": "none",
+          "search_timeout_ms": 60000,
+          "transport": "search"
+        }
+      },
+      "role": "controller",
+      "schema": "go-fabric.diagreport/v1",
+      "start": "2026-10-20T08:00:02Z",
+      "steps": [
+        {
+          "duration_ms": 1500,
+          "error": {
+            "kinds": [
+              "no-device"
+            ],
+            "text": "no device answered"
+          },
+          "name": "Discovery",
+          "number": 2,
+          "result": "failed",
+          "start": "2026-10-20T08:00:02Z",
+          "sub": 1
+        }
+      ],
+      "variant": "public"
+    }
+  }
+}

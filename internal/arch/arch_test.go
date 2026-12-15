@@ -47,6 +47,12 @@ var facade = map[string]bool{
 	// node.Node.BootReason's result (go-fabric v0.38.0, review finding
 	// #28): a generated definition package, no node machinery.
 	goFabric + "/cluster/spec/generaldiagnostics": true,
+	// diagreport is the type package of the facade's diagnostic reports:
+	// node.DiagnosticReport and controller.DiagnosticReport alias its
+	// Report, and its sentinels (ErrNoRecorder, ErrNoRecord) and
+	// ReportID are what the Diagnose… methods and a failed Pair answer
+	// (go-fabric v0.40.0). It imports the standard library only.
+	goFabric + "/diagreport": true,
 }
 
 // adapterDir is the controller adapter; adapter is what it may import
@@ -177,6 +183,7 @@ func TestCheckClassifies(t *testing.T) {
 		{"", "net/http", false, true},
 		{"fabricui", goFabric + "/node", false, true},
 		{"fabricui", goFabric + "/surface", false, true},
+		{"fabricui", goFabric + "/diagreport", false, true},
 		{"fabricui", goFabric + "/bridge", false, false},
 		{"fabricui", goFabric + "/secure/setup", false, false},
 		{"fabricui", goFabric + "/fabrictest", false, false},

@@ -16,6 +16,7 @@
       "code": "not_found",
       "detail": "fabricui: no device answered",
       "instance": "/api/v1/controller/commission",
+      "report_id": "0000000000000002",
       "status": 404,
       "title": "No device answered",
       "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"

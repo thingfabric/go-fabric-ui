@@ -1,0 +1,24 @@
+{
+  "route": "POST /node/diagnostic-reports",
+  "request": {
+    "method": "POST",
+    "path": "/node/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "kind": "reachability"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "code": "bad_request",
+      "detail": "reachability needs fabric_index",
+      "instance": "/api/v1/node/diagnostic-reports",
+      "status": 400,
+      "title": "Invalid request",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-bad_request"
+    }
+  }
+}

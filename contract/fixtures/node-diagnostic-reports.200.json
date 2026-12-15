@@ -1,0 +1,43 @@
+{
+  "route": "GET /node/diagnostic-reports",
+  "request": {
+    "method": "GET",
+    "path": "/node/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "reports": [
+        {
+          "code": "host-refused",
+          "end": "2026-10-20T08:02:43.5Z",
+          "endpoint": 3,
+          "id": "00000000000000a2",
+          "kind": "command",
+          "outcome": "failed",
+          "responsibility": "host",
+          "role": "device",
+          "start": "2026-10-20T08:02:42Z",
+          "summary": "The host refused the request with a status it chose.",
+          "trigger": "host-failure"
+        },
+        {
+          "code": "controller-silent",
+          "end": "2026-10-20T08:02:42.5Z",
+          "fabric_index": 1,
+          "id": "00000000000000a1",
+          "kind": "reachability",
+          "outcome": "failed",
+          "responsibility": "environment",
+          "role": "device",
+          "start": "2026-10-20T08:02:41Z",
+          "summary": "The controller stopped acknowledging this device's reports and has not tried to connect since.",
+          "trigger": "offline"
+        }
+      ]
+    }
+  }
+}
