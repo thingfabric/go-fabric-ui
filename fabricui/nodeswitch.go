@@ -291,6 +291,51 @@ func (s *NodeSwitch) SessionParameters() node.SessionParameters {
 // TriggerReannounce implements [NodeSource] on the current target.
 func (s *NodeSwitch) TriggerReannounce(ctx context.Context) { s.src().TriggerReannounce(ctx) }
 
+// DiagnosticReports implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnosticReports(kind node.DiagnosticReportKind) []node.DiagnosticReportSummary {
+	return s.src().DiagnosticReports(kind)
+}
+
+// DiagnosticReport implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnosticReport(id string) (*node.DiagnosticReport, bool) {
+	return s.src().DiagnosticReport(id)
+}
+
+// OnDiagnosticReport implements [NodeSource] on the current target.
+func (s *NodeSwitch) OnDiagnosticReport(fn func(node.DiagnosticReportSummary)) (unsubscribe func()) {
+	return s.src().OnDiagnosticReport(fn)
+}
+
+// DiagnoseReachability implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnoseReachability(ctx context.Context, fabricIndex datatype.FabricIndex) (*node.DiagnosticReport, error) {
+	return s.src().DiagnoseReachability(ctx, fabricIndex)
+}
+
+// DiagnoseComposition implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnoseComposition(ctx context.Context) (*node.DiagnosticReport, error) {
+	return s.src().DiagnoseComposition(ctx)
+}
+
+// DiagnoseCommand implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnoseCommand(ctx context.Context, ep datatype.EndpointNumber, since time.Time) (*node.DiagnosticReport, error) {
+	return s.src().DiagnoseCommand(ctx, ep, since)
+}
+
+// DiagnoseUpdate implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnoseUpdate(ctx context.Context, peer node.OTAPeer) (*node.DiagnosticReport, error) {
+	return s.src().DiagnoseUpdate(ctx, peer)
+}
+
+// DiagnoseOwnUpdate implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnoseOwnUpdate(ctx context.Context) (*node.DiagnosticReport, error) {
+	return s.src().DiagnoseOwnUpdate(ctx)
+}
+
+// DiagnoseStartup implements [NodeSource] on the current target.
+func (s *NodeSwitch) DiagnoseStartup(ctx context.Context) (*node.DiagnosticReport, error) {
+	return s.src().DiagnoseStartup(ctx)
+}
+
 // pendingNode is what a pending NodeSwitch's calls reach: ErrNodePending
 // for every method with an error, the zero value for every other one, and
 // subscriptions that observe nothing.
@@ -351,3 +396,34 @@ func (pendingNode) AttestationError() error                   { return nil }
 func (pendingNode) BootReason() gendiagdef.BootReasonEnum     { return 0 }
 func (pendingNode) SessionParameters() node.SessionParameters { return node.SessionParameters{} }
 func (pendingNode) TriggerReannounce(context.Context)         {}
+func (pendingNode) DiagnosticReports(node.DiagnosticReportKind) []node.DiagnosticReportSummary {
+	return nil
+}
+func (pendingNode) DiagnosticReport(string) (*node.DiagnosticReport, bool) { return nil, false }
+func (pendingNode) OnDiagnosticReport(func(node.DiagnosticReportSummary)) (unsubscribe func()) {
+	return func() {}
+}
+
+func (pendingNode) DiagnoseReachability(context.Context, datatype.FabricIndex) (*node.DiagnosticReport, error) {
+	return nil, ErrNodePending
+}
+
+func (pendingNode) DiagnoseComposition(context.Context) (*node.DiagnosticReport, error) {
+	return nil, ErrNodePending
+}
+
+func (pendingNode) DiagnoseCommand(context.Context, datatype.EndpointNumber, time.Time) (*node.DiagnosticReport, error) {
+	return nil, ErrNodePending
+}
+
+func (pendingNode) DiagnoseUpdate(context.Context, node.OTAPeer) (*node.DiagnosticReport, error) {
+	return nil, ErrNodePending
+}
+
+func (pendingNode) DiagnoseOwnUpdate(context.Context) (*node.DiagnosticReport, error) {
+	return nil, ErrNodePending
+}
+
+func (pendingNode) DiagnoseStartup(context.Context) (*node.DiagnosticReport, error) {
+	return nil, ErrNodePending
+}

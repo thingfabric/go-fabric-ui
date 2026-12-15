@@ -1,0 +1,76 @@
+{
+  "route": "GET /controller/diagnostic-reports/{report}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/diagnostic-reports/0000000000000001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "compact": true,
+      "diagnosis": {},
+      "end": "2026-10-20T08:00:02.5Z",
+      "environment": {
+        "ble": false,
+        "clock": "system",
+        "interfaces": [
+          {
+            "addresses": [
+              {
+                "class": "link-local",
+                "ip": "link-local-7bb2e9f0"
+              },
+              {
+                "class": "ipv4-private",
+                "ip": "ipv4-private-8835f199"
+              }
+            ],
+            "multicast": true,
+            "name": "eth0",
+            "up": true
+          }
+        ],
+        "ipv6": true,
+        "mdns": "go-fabric client/discovery",
+        "multicast": true
+      },
+      "id": "0000000000000001",
+      "kind": "startup",
+      "module": {
+        "arch": "amd64",
+        "go_version": "go1.25",
+        "os": "linux",
+        "version": "(devel)"
+      },
+      "outcome": "succeeded",
+      "role": "controller",
+      "schema": "go-fabric.diagreport/v1",
+      "start": "2026-10-20T08:00:01Z",
+      "startup": {
+        "trigger": "start"
+      },
+      "steps": [
+        {
+          "duration_ms": 12,
+          "name": "Store",
+          "number": 1,
+          "result": "succeeded",
+          "start": "2026-10-20T08:00:01Z",
+          "sub": 0
+        },
+        {
+          "duration_ms": 3,
+          "name": "Network",
+          "number": 2,
+          "result": "succeeded",
+          "start": "2026-10-20T08:00:01.012Z",
+          "sub": 0
+        }
+      ],
+      "variant": "public"
+    }
+  }
+}

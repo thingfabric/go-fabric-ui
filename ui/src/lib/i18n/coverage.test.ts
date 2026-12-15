@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { catalogKeys, catalogs, createTranslator, detectLocale, format } from "./index";
+import { catalogKeys, catalogs, createTranslator, detectLocale, englishFromSource, format } from "./index";
 import {
   DENIED_CODES,
   type AclEntry,
@@ -30,6 +30,7 @@ import { IM_STATUS } from "../kit/im-status";
 import { LEVELS } from "../pages/operation/log";
 import { ECOSYSTEM_HINTS } from "../pages/node/ecosystems";
 import { REASON_CODES, STATE_WORDS } from "../pages/node/surface";
+import { KINDS as REPORT_KINDS, OUTCOMES, RESPONSIBILITIES, STEP_RESULTS } from "../pages/reports/report";
 
 /** The values of a Record over a contract type: a value the contract adds fails the type check. */
 const of = <K extends string>(r: Record<K, true>): string[] => Object.keys(r);
@@ -59,7 +60,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
     "thread_sleepy_end_device",
   ],
   "controller.inventory.mismatch_": of<NonNullable<Problem["field"]>>({ vendor: true, product: true, discriminator: true }),
-  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true }),
+  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true }),
   "controller.updates.status.": of<PendingUpdate["status"]>({ queued: true, in_progress: true, stalled: true }),
   "controller.updates.mode.": of<StoredImage["mode"]>({ prod: true, test: true, local: true }),
   "events.priority.": of<EventRecord["priority"]>({ debug: true, info: true, critical: true }),
@@ -82,6 +83,11 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "node.surface.verdict.": of<SurfaceDecision["verdict"]>({ keep: true, warn: true, remove: true, refuse: true }),
   "node.tab.": ["status", "pair", "fabrics", "selection", "endpoints", "surface", "diagnostics", "topology"],
   "operation.level.": LEVELS,
+  // The report pages (contract 0.24.0): go-fabric's enumerations as report.ts lists them.
+  "report.kind.": REPORT_KINDS,
+  "report.outcome.": OUTCOMES,
+  "report.result.": STEP_RESULTS,
+  "report.responsibility.": RESPONSIBILITIES,
 };
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
@@ -104,7 +110,10 @@ const NAMESPACES = [...new Set([...en].map((k) => k.split(".")[0]))];
 // Template-literal prefixes whose key may be missing by design: the code
 // asks the catalogue and shows the raw value when the key is not there
 // (Graph.svelte detailName, Diagnostics.svelte ecosystemName).
-const FALLBACK_PREFIXES = new Set(["graph.detail.", "node.diag.ecosystem."]);
+// A diagnosis code and a guided step's id (report.ts) are go-fabric's and
+// grow with it: the catalogue translates those it names, the report's
+// English text stands for the rest (contract 0.24.0).
+const FALLBACK_PREFIXES = new Set(["graph.detail.", "node.diag.ecosystem.", "report.code.", "report.step."]);
 
 /**
  * Every string literal of `src` that names a catalogue namespace — the
@@ -125,13 +134,16 @@ function templatePrefixes(src: string, namespaces: readonly string[]): string[] 
 describe("catalogues", () => {
   it("hold the same keys in English and German", () => {
     expect([...en].filter((k) => !de.has(k))).toEqual([]);
-    expect([...de].filter((k) => !en.has(k))).toEqual([]);
+    // The report's diagnosis and step texts are German only: their English
+    // is the report's own (ENGLISH_FROM_SOURCE).
+    expect([...de].filter((k) => !en.has(k) && !englishFromSource(k))).toEqual([]);
   });
 
   // Not only the first literal of a t() call: every literal in a
   // catalogue namespace is a key, wherever it is written (UR-P4-test-63).
   it("define every literal key the code names, in both catalogues", () => {
-    const used = new Set(literalKeys(code, NAMESPACES));
+    // A literal ending in a dot is a prefix, not a key (ENGLISH_FROM_SOURCE).
+    const used = new Set(literalKeys(code, NAMESPACES).filter((k) => !k.endsWith(".")));
     expect(used.size).toBeGreaterThan(400);
     expect([...used].filter((k) => !en.has(k) || !de.has(k))).toEqual([]);
   });
@@ -172,7 +184,7 @@ describe("catalogues", () => {
     const icdModes: Record<NonNullable<IcdState["operating_mode"]>, true> = { sit: true, lit: true };
     const updates: Record<PendingUpdate["status"], true> = { queued: true, in_progress: true, stalled: true };
     const credentials: Record<Credential["kind"], true> = { wifi: true, thread: true };
-    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true };
+    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true };
     const imageModes: Record<StoredImage["mode"], true> = { prod: true, test: true, local: true };
     const phases: Record<PairingStep["phase"], true> = { started: true, succeeded: true, failed: true, skipped: true };
     const keys = [

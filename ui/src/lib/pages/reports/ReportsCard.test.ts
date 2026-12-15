@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+// The diagnostic reports card on both Diagnostics pages (contract 0.24.0):
+// the kept reports newest first, a report opened with its diagnosis and
+// the actions on it, a diagnosis run on demand that opens its report, the
+// reload on diagnostic_report, and a host that keeps none (501).
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import Harness from "../../../test/Harness.svelte";
+import { body, fixture, testUI } from "../../../test/support";
+import type { ControllerStatus, DiagnosticReportSummary } from "../../api/client";
+import ControllerDiagnostics from "../controller/Diagnostics.svelte";
+import NodeDiagnostics from "../node/Diagnostics.svelte";
+
+afterEach(cleanup);
+
+const CONTROLLER = ["controller-diagnostics.200", "controller-mdns.200", "controller-events.200", "controller-diagnostic-reports.200"];
+const NODE = ["node-sessions.200", "node-mdns.200", "node-compatibility.200", "node-events.200", "node-diagnostic-reports.200"];
+const listCalls = (ui: ReturnType<typeof testUI>, p: string) => ui.sent.filter((x) => x.path === `/api/v1${p}/diagnostic-reports`).length;
+
+describe("Reports card", () => {
+  it("lists the controller's reports and opens one in full with its actions", async () => {
+    const ui = testUI({
+      fixtures: CONTROLLER,
+      answers: { "GET /controller/diagnostic-reports/0000000000000002?variant=full": fixture("controller-diagnostic-report.200-pairing").response },
+    });
+    render(Harness, { ui, page: ControllerDiagnostics });
+    const card = await screen.findByTestId("reports-card");
+    await waitFor(() => expect(within(card).getByText("No device answered the search for this code.")).toBeInTheDocument());
+    await fireEvent.click(within(card).getByText("No device answered the search for this code."));
+    const open = await within(card).findByTestId("report-open");
+    expect(within(open).getByTestId("report-hints").children.length).toBe(4);
+    expect(within(open).getByTestId("report-evidence")).toHaveTextContent("found no commissionable device");
+    expect(within(open).getByTestId("report-timeline")).toBeInTheDocument();
+    expect(within(open).getByTestId("report-download-full")).toBeInTheDocument();
+  });
+
+  it("offers the issue when the host configured an issue URL", async () => {
+    const st = body<ControllerStatus>("controller-status.200");
+    st.issue_url = "https://example.org/issues/new?title={title}&body={body}";
+    const ui = testUI({
+      fixtures: CONTROLLER,
+      answers: {
+        "GET /controller/status": { status: 200, body: st },
+        "GET /controller/diagnostic-reports/0000000000000002?variant=full": fixture("controller-diagnostic-report.200-pairing").response,
+      },
+    });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: ControllerDiagnostics });
+    const card = await screen.findByTestId("reports-card");
+    await waitFor(() => expect(within(card).getByText("No device answered the search for this code.")).toBeInTheDocument());
+    await fireEvent.click(within(card).getByText("No device answered the search for this code."));
+    expect(await within(card).findByTestId("report-open-issue")).toBeInTheDocument();
+  });
+
+  it("runs the controller's start diagnosis and opens its report", async () => {
+    const ui = testUI({ fixtures: CONTROLLER, answers: { "POST /controller/diagnostic-reports": fixture("controller-diagnose.200").response } });
+    render(Harness, { ui, page: ControllerDiagnostics });
+    const runs = await screen.findByTestId("reports-runs");
+    await fireEvent.change(within(runs).getByLabelText("report.run.kind"), { target: { value: "startup" } });
+    await fireEvent.click(within(runs).getByTestId("report-run"));
+    await screen.findByTestId("report-open");
+    const post = ui.sent.find((x) => x.method === "POST" && x.path === "/api/v1/controller/diagnostic-reports");
+    expect(post?.body).toEqual({ kind: "startup" });
+  });
+
+  it("reloads on diagnostic_report", async () => {
+    const ui = testUI({ fixtures: CONTROLLER });
+    render(Harness, { ui, page: ControllerDiagnostics });
+    await screen.findByText("No device answered the search for this code.");
+    const before = listCalls(ui, "/controller");
+    const head = body<{ reports: DiagnosticReportSummary[] }>("controller-diagnostic-reports.200").reports[0];
+    ui.controller.applyEvent({ type: "diagnostic_report", data: head });
+    await waitFor(() => expect(listCalls(ui, "/controller")).toBe(before + 1));
+  });
+
+  it("shows that the host keeps no reports (501)", async () => {
+    const ui = testUI({ fixtures: ["controller-diagnostics.200", "controller-mdns.200", "controller-events.200", "controller-diagnostic-reports.501"] });
+    render(Harness, { ui, page: ControllerDiagnostics });
+    expect(await screen.findByText("report.not_served")).toBeInTheDocument();
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it("lists the node's reports with their fabric and endpoint, and asks a fabric's reachability", async () => {
+    const ui = testUI({ fixtures: [...NODE, "node-diagnose.200"] });
+    render(Harness, { ui, page: NodeDiagnostics });
+    const card = await screen.findByTestId("reports-card");
+    await waitFor(() => expect(within(card).getByText('report.peer_endpoint:{"endpoint":3}')).toBeInTheDocument());
+    expect(within(card).getByText('report.peer_fabric:{"fabric":1}')).toBeInTheDocument();
+    // Without a fabric the reachability cannot be asked.
+    expect(within(card).getByTestId("report-run")).toBeDisabled();
+    await fireEvent.change(within(card).getByLabelText("report.run.kind"), { target: { value: "startup" } });
+    expect(within(card).getByTestId("report-run")).not.toBeDisabled();
+  });
+});

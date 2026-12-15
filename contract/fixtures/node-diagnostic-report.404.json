@@ -1,0 +1,21 @@
+{
+  "route": "GET /node/diagnostic-reports/{report}",
+  "request": {
+    "method": "GET",
+    "path": "/node/diagnostic-reports/00000000000000ff",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "detail": "no kept report has the id 00000000000000ff",
+      "instance": "/api/v1/node/diagnostic-reports/00000000000000ff",
+      "status": 404,
+      "title": "No such report",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"
+    }
+  }
+}

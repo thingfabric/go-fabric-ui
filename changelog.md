@@ -7,6 +7,67 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-15
+
+Contract 0.24.0 over 0.23.0, additive over HTTP; the Go API breaks (see
+Changed). go-fabric is lifted to v0.41.0 (its `diagreport` package with
+the report's subject and trigger on `Summary`, and the report facade on
+`node.Node` and `controller.Controller`, concept v14; the release moves it
+to go-fabric's tagged release).
+
+### Added
+
+- Diagnostic reports of both families (concept v14, wave G). `GET
+  /node/diagnostic-reports`, `/nodes/{node}/diagnostic-reports` and
+  `/controller/diagnostic-reports` list the kept reports of every kind,
+  newest first, narrowed by kind and by fabric and endpoint (node) or
+  node (controller); `GET …/{report}` serves one as JSON or Markdown, in
+  the public variant (the default, every identifier replaced) or in full,
+  as an attachment; `POST …/diagnostic-reports` runs an on-demand
+  diagnosis — `reachability`, `composition`, `command`, `update`,
+  `startup` — and
+  answers its report. A kept report reaches both streams as
+  `diagnostic_report`. Every route is an admin's.
+- A failed commissioning names its report: `Problem.report_id` and the
+  failed `commissioning_progress`'s `report_id`.
+- `Options.IssueURL`, the host's issue template with `{title}` and
+  `{body}`; both statuses carry it as `issue_url`.
+  `ControllerCapabilities.diagnostic_reports` says whether the controller
+  keeps reports.
+- The pages: a reports card on both Diagnostics pages (the list, a report
+  with its diagnosis, responsibility, guided steps, evidence, probes and
+  timeline, the on-demand diagnoses); an error panel in the Commission
+  page for a failed commissioning's report; an offline hint on a
+  controller node that is not connected and has a reachability report.
+  Each report can be downloaded in the public variant (Markdown) or in
+  full (JSON); "Copy issue text" and "Open issue" take the public
+  variant only, the latter only with an issue URL. A diagnosis is
+  translated by its code and each guided step by its id where the
+  catalogue has them (the pairing diagnoses in German); in English, and
+  for a code the catalogue lacks, the report's own text is shown. An
+  issue whose text is too long for a link opens no tab: the page says to
+  copy the text instead.
+- `fabricui.DiagnosticReportsOf`, the port of a go-fabric report keeper;
+  `fabricui.MemoryReports`, an in-memory keeper holding 20 reports per
+  kind; the memory controller
+  keeps a `startup` report and a pairing report for every code no device
+  answers (`MemoryController.NoDiagnosticReports` turns them off).
+
+### Changed
+
+- **Break (Go API).** `fabricui.NodeSource` gains go-fabric's report
+  methods (`DiagnosticReports`, `DiagnosticReport`,
+  `OnDiagnosticReport`, `DiagnoseReachability`, `DiagnoseComposition`,
+  `DiagnoseCommand`, `DiagnoseUpdate`, `DiagnoseOwnUpdate`,
+  `DiagnoseStartup`). `*node.Node` has them: a host that passes the node
+  changes nothing; a wrapper of its own forwards them.
+- **Break (Go API).** `fabricui.ControllerSource` gains
+  `DiagnosticReports() DiagnosticReportSource`. `gofabric.ControllerOf`
+  implements it; a source of its own returns nil (no reports, 501) or
+  `fabricui.DiagnosticReportsOf(keeper, diagnose)`.
+- The import guard admits go-fabric's `diagreport`, the type package the
+  node facade's report aliases point at.
+
 ## [0.23.0] - 2026-12-13
 
 Contract 0.23.0 over 0.22.0, additive. go-fabric is lifted to v0.38.1 (a

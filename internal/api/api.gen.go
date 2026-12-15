@@ -207,6 +207,33 @@ func (e CredentialRequestKind) Valid() bool {
 	}
 }
 
+// Defines values for DiagnoseRequestKind.
+const (
+	DiagnoseRequestKindCommand      DiagnoseRequestKind = "command"
+	DiagnoseRequestKindComposition  DiagnoseRequestKind = "composition"
+	DiagnoseRequestKindReachability DiagnoseRequestKind = "reachability"
+	DiagnoseRequestKindStartup      DiagnoseRequestKind = "startup"
+	DiagnoseRequestKindUpdate       DiagnoseRequestKind = "update"
+)
+
+// Valid indicates whether the value is a known member of the DiagnoseRequestKind enum.
+func (e DiagnoseRequestKind) Valid() bool {
+	switch e {
+	case DiagnoseRequestKindCommand:
+		return true
+	case DiagnoseRequestKindComposition:
+		return true
+	case DiagnoseRequestKindReachability:
+		return true
+	case DiagnoseRequestKindStartup:
+		return true
+	case DiagnoseRequestKindUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiagnosticEventKind.
 const (
 	DiagnosticEventKindCamera       DiagnosticEventKind = "camera"
@@ -255,6 +282,24 @@ func (e DiagnosticEventSeverity) Valid() bool {
 	case DiagnosticEventSeverityInfo:
 		return true
 	case DiagnosticEventSeverityWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiagnosticReportVariant.
+const (
+	DiagnosticReportVariantFull   DiagnosticReportVariant = "full"
+	DiagnosticReportVariantPublic DiagnosticReportVariant = "public"
+)
+
+// Valid indicates whether the value is a known member of the DiagnosticReportVariant enum.
+func (e DiagnosticReportVariant) Valid() bool {
+	switch e {
+	case DiagnosticReportVariantFull:
+		return true
+	case DiagnosticReportVariantPublic:
 		return true
 	default:
 		return false
@@ -810,6 +855,42 @@ func (e TopologyNodeState) Valid() bool {
 	}
 }
 
+// Defines values for ReportFormat.
+const (
+	ReportFormatJSON     ReportFormat = "json"
+	ReportFormatMarkdown ReportFormat = "markdown"
+)
+
+// Valid indicates whether the value is a known member of the ReportFormat enum.
+func (e ReportFormat) Valid() bool {
+	switch e {
+	case ReportFormatJSON:
+		return true
+	case ReportFormatMarkdown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportVariant.
+const (
+	ReportVariantFull   ReportVariant = "full"
+	ReportVariantPublic ReportVariant = "public"
+)
+
+// Valid indicates whether the value is a known member of the ReportVariant enum.
+func (e ReportVariant) Valid() bool {
+	switch e {
+	case ReportVariantFull:
+		return true
+	case ReportVariantPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RemoveCredentialParamsKind.
 const (
 	RemoveCredentialParamsKindThread RemoveCredentialParamsKind = "thread"
@@ -822,6 +903,42 @@ func (e RemoveCredentialParamsKind) Valid() bool {
 	case RemoveCredentialParamsKindThread:
 		return true
 	case RemoveCredentialParamsKindWifi:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetControllerDiagnosticReportParamsVariant.
+const (
+	GetControllerDiagnosticReportParamsVariantFull   GetControllerDiagnosticReportParamsVariant = "full"
+	GetControllerDiagnosticReportParamsVariantPublic GetControllerDiagnosticReportParamsVariant = "public"
+)
+
+// Valid indicates whether the value is a known member of the GetControllerDiagnosticReportParamsVariant enum.
+func (e GetControllerDiagnosticReportParamsVariant) Valid() bool {
+	switch e {
+	case GetControllerDiagnosticReportParamsVariantFull:
+		return true
+	case GetControllerDiagnosticReportParamsVariantPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetControllerDiagnosticReportParamsFormat.
+const (
+	GetControllerDiagnosticReportParamsFormatJSON     GetControllerDiagnosticReportParamsFormat = "json"
+	GetControllerDiagnosticReportParamsFormatMarkdown GetControllerDiagnosticReportParamsFormat = "markdown"
+)
+
+// Valid indicates whether the value is a known member of the GetControllerDiagnosticReportParamsFormat enum.
+func (e GetControllerDiagnosticReportParamsFormat) Valid() bool {
+	switch e {
+	case GetControllerDiagnosticReportParamsFormatJSON:
+		return true
+	case GetControllerDiagnosticReportParamsFormatMarkdown:
 		return true
 	default:
 		return false
@@ -1124,6 +1241,9 @@ type ControllerCapabilities struct {
 	// Credentials The host stores Wi-Fi and Thread credentials; the credential routes answer.
 	Credentials bool `json:"credentials"`
 
+	// DiagnosticReports The source keeps diagnostic reports (0.24.0): `…/controller/diagnostic-reports` answer and the stream carries diagnostic_report. False or absent: the three routes answer 501.
+	DiagnosticReports *bool `json:"diagnostic_reports,omitempty"`
+
 	// Diagnostics The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501.
 	Diagnostics bool `json:"diagnostics"`
 
@@ -1260,8 +1380,11 @@ type ControllerStatus struct {
 	Enabled     bool   `json:"enabled"`
 	FabricIDHex string `json:"fabric_id_hex"`
 	FabricIndex int    `json:"fabric_index"`
-	Label       string `json:"label"`
-	NodeCount   int    `json:"node_count"`
+
+	// IssueURL As `Status.issue_url` (0.24.0).
+	IssueURL  *string `json:"issue_url,omitempty"`
+	Label     string  `json:"label"`
+	NodeCount int     `json:"node_count"`
 
 	// NodeIDHex The controller's own operational node id.
 	NodeIDHex  string `json:"node_id_hex"`
@@ -1305,6 +1428,25 @@ type CredentialRequest struct {
 // CredentialRequestKind defines model for CredentialRequest.Kind.
 type CredentialRequestKind string
 
+// DiagnoseRequest An on-demand diagnosis (0.24.0). The controller takes `kind` and `node_id_hex`; the node family `fabric_index`, `endpoint`, `since` and, for a requestor of its OTA provider, `node_id_hex`.
+type DiagnoseRequest struct {
+	// Endpoint A node's command report's endpoint (required there).
+	Endpoint *int `json:"endpoint,omitempty"`
+
+	// FabricIndex A node's reachability report's fabric (required there), and the fabric of an update's requestor.
+	FabricIndex *int                `json:"fabric_index,omitempty"`
+	Kind        DiagnoseRequestKind `json:"kind"`
+
+	// NodeIDHex The controller's commissioned node (reachability, update; required there); on a node, with fabric_index, the requestor of its own OTA provider (update).
+	NodeIDHex *string `json:"node_id_hex,omitempty"`
+
+	// Since A node's command report: only the requests since then (the time the user acted); absent is the whole record.
+	Since *time.Time `json:"since,omitempty"`
+}
+
+// DiagnoseRequestKind defines model for DiagnoseRequest.Kind.
+type DiagnoseRequestKind string
+
 // DiagnosticEvent defines model for DiagnosticEvent.
 type DiagnosticEvent struct {
 	At     time.Time          `json:"at"`
@@ -1325,6 +1467,89 @@ type DiagnosticEventSeverity string
 // DiagnosticEventList defines model for DiagnosticEventList.
 type DiagnosticEventList struct {
 	Events []DiagnosticEvent `json:"events"`
+}
+
+// DiagnosticReport A diagnostic report of schema `go-fabric.diagreport/v1` in
+// go-fabric's own JSON encoding (diagreport.Report.JSON), passed
+// through as go-fabric renders it (0.24.0). The members below are
+// what the pages read; a report carries more — the environment, the
+// kind's body (`pairing`, `commissionee`, `reachability`,
+// `composition`, `command`, `ota`, `camera`, `startup`), the
+// messages and the log — and a reader keeps what it does not know.
+// go-fabric's diagnostic-reports guide describes every member.
+type DiagnosticReport struct {
+	// Compact The messages and the log were dropped: a successful attempt is kept so.
+	Compact *bool `json:"compact,omitempty"`
+
+	// Diagnosis What go-fabric's classifier read from the report: a stable code, who acts on it, its English default sentence, the guided steps with stable ids, the evidence; empty when nothing needs explaining.
+	Diagnosis ReportDiagnosis  `json:"diagnosis"`
+	End       time.Time        `json:"end"`
+	Error     *string          `json:"error,omitempty"`
+	Fabrics   *[]ReportFabric  `json:"fabrics,omitempty"`
+	Findings  *[]ReportFinding `json:"findings,omitempty"`
+	ID        string           `json:"id"`
+	Kind      string           `json:"kind"`
+	Outcome   string           `json:"outcome"`
+	Role      string           `json:"role"`
+
+	// Schema go-fabric.diagreport/v1; a reader that finds another value does not read the report as this one.
+	Schema    string           `json:"schema"`
+	Sections  *[]ReportSection `json:"sections,omitempty"`
+	Start     time.Time        `json:"start"`
+	Steps     *[]ReportStep    `json:"steps"`
+	Truncated *[]struct {
+		Dropped int    `json:"dropped"`
+		Section string `json:"section"`
+	} `json:"truncated,omitempty"`
+	Variant              DiagnosticReportVariant `json:"variant"`
+	AdditionalProperties map[string]interface{}  `json:"-"`
+}
+
+// DiagnosticReportVariant defines model for DiagnosticReport.Variant.
+type DiagnosticReportVariant string
+
+// DiagnosticReportList defines model for DiagnosticReportList.
+type DiagnosticReportList struct {
+	// Reports Newest first.
+	Reports []DiagnosticReportSummary `json:"reports"`
+}
+
+// DiagnosticReportSummary The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer.
+type DiagnosticReportSummary struct {
+	// Code The diagnosis's stable code (go-fabric diagreport.Code); absent when nothing needs explaining.
+	Code *string   `json:"code,omitempty"`
+	End  time.Time `json:"end"`
+
+	// Endpoint A command report's endpoint.
+	Endpoint *int `json:"endpoint,omitempty"`
+
+	// FabricIndex The fabric the report concerns; absent for none.
+	FabricIndex *int   `json:"fabric_index,omitempty"`
+	ID          string `json:"id"`
+
+	// Kind The operation: pairing, reachability, composition, command, ota, camera, startup; a later go-fabric may add one.
+	Kind string `json:"kind"`
+
+	// NodeIDHex The peer node: on the controller the commissioned node a reachability, update or camera report is about; on a node the requestor of its own OTA provider. Absent for none.
+	NodeIDHex *string `json:"node_id_hex,omitempty"`
+
+	// Outcome succeeded, failed or cancelled.
+	Outcome   string `json:"outcome"`
+	ProductID *int   `json:"product_id,omitempty"`
+
+	// Responsibility Who acts first: user, environment, device, vendor, module, host, open, none.
+	Responsibility *string `json:"responsibility,omitempty"`
+
+	// Role controller, or device for a node's own report.
+	Role  string    `json:"role"`
+	Start time.Time `json:"start"`
+
+	// Summary The diagnosis's sentence in English, go-fabric's default text; a page translates by `code`.
+	Summary *string `json:"summary,omitempty"`
+
+	// Trigger Why the report was cut (on-demand, offline, fabric-removed, start, self-test, update-ended, host-failure, session-ended, start-failed); absent for a pairing.
+	Trigger  *string `json:"trigger,omitempty"`
+	VendorID *int    `json:"vendor_id,omitempty"`
 }
 
 // Discovered defines model for Discovered.
@@ -1834,9 +2059,12 @@ type Problem struct {
 	Instance *string       `json:"instance,omitempty"`
 
 	// NodeValue onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one.
-	NodeValue *int   `json:"node_value,omitempty"`
-	Status    int    `json:"status"`
-	Title     string `json:"title"`
+	NodeValue *int `json:"node_value,omitempty"`
+
+	// ReportID A failed commissioning (0.24.0): the id of the diagnostic report go-fabric kept of it, which `GET /controller/diagnostic-reports/{report}` serves; absent when the attempt left none (refused before its first step).
+	ReportID *string `json:"report_id,omitempty"`
+	Status   int     `json:"status"`
+	Title    string  `json:"title"`
 
 	// Type The problem type URI: `https://thingfabric.dev/go-fabric-ui/problems#problem-` followed by `code` (0.14.0).
 	Type string `json:"type"`
@@ -1856,6 +2084,83 @@ type ReadRequest struct {
 	// FabricFiltered Read fabric-scoped lists filtered to our fabric; absent is true.
 	FabricFiltered *bool           `json:"fabric_filtered,omitempty"`
 	Paths          []AttributePath `json:"paths"`
+}
+
+// ReportDiagnosis What go-fabric's classifier read from the report: a stable code, who acts on it, its English default sentence, the guided steps with stable ids, the evidence; empty when nothing needs explaining.
+type ReportDiagnosis struct {
+	Code     *string   `json:"code,omitempty"`
+	Evidence *[]string `json:"evidence,omitempty"`
+
+	// Likely The verdict rests on a correlation the signal does not prove: likely, never certain.
+	Likely         *bool   `json:"likely,omitempty"`
+	Responsibility *string `json:"responsibility,omitempty"`
+
+	// Shared Who shares the responsibility
+	Shared               *string                `json:"shared,omitempty"`
+	Steps                *[]ReportHint          `json:"steps,omitempty"`
+	Summary              *string                `json:"summary,omitempty"`
+	AdditionalProperties map[string]interface{} `json:"-"`
+}
+
+// ReportFabric A fabric the report concerns, mapped to its ecosystem.
+type ReportFabric struct {
+	AdminVendorID        *int                   `json:"admin_vendor_id,omitempty"`
+	Ecosystem            *string                `json:"ecosystem,omitempty"`
+	FabricID             *string                `json:"fabric_id,omitempty"`
+	Index                *int                   `json:"index,omitempty"`
+	Own                  *bool                  `json:"own,omitempty"`
+	RootVendorID         *int                   `json:"root_vendor_id,omitempty"`
+	AdditionalProperties map[string]interface{} `json:"-"`
+}
+
+// ReportFinding The result of an active probe beside the diagnosis.
+type ReportFinding struct {
+	// Diagnosis What go-fabric's classifier read from the report: a stable code, who acts on it, its English default sentence, the guided steps with stable ids, the evidence; empty when nothing needs explaining.
+	Diagnosis            *ReportDiagnosis       `json:"diagnosis,omitempty"`
+	Ok                   bool                   `json:"ok"`
+	Probe                string                 `json:"probe"`
+	AdditionalProperties map[string]interface{} `json:"-"`
+}
+
+// ReportHint defines model for ReportHint.
+type ReportHint struct {
+	// ID A guided step's stable id; a page translates by it.
+	ID string `json:"id"`
+
+	// Text The step in English.
+	Text string `json:"text"`
+}
+
+// ReportSection A section the host added to the report.
+type ReportSection struct {
+	Attrs *[]struct {
+		Key   string `json:"key"`
+		Value string `json:"value"`
+	} `json:"attrs,omitempty"`
+	Source string  `json:"source"`
+	Text   *string `json:"text,omitempty"`
+	Title  string  `json:"title"`
+}
+
+// ReportStep One step of the operation's timeline.
+type ReportStep struct {
+	DurationMs int64             `json:"duration_ms"`
+	Error      *ReportStep_Error `json:"error,omitempty"`
+	Name       string            `json:"name"`
+	Number     int               `json:"number"`
+
+	// Result running, succeeded, failed or skipped.
+	Result               string                 `json:"result"`
+	Start                time.Time              `json:"start"`
+	Sub                  int                    `json:"sub"`
+	AdditionalProperties map[string]interface{} `json:"-"`
+}
+
+// ReportStep_Error defines model for ReportStep.Error.
+type ReportStep_Error struct {
+	Kinds                *[]string              `json:"kinds,omitempty"`
+	Text                 *string                `json:"text,omitempty"`
+	AdditionalProperties map[string]interface{} `json:"-"`
 }
 
 // SemanticTag defines model for SemanticTag.
@@ -2167,6 +2472,18 @@ type NodeID = string
 // NodeKey defines model for NodeKey.
 type NodeKey = string
 
+// ReportFormat defines model for ReportFormat.
+type ReportFormat string
+
+// ReportID defines model for ReportID.
+type ReportID = string
+
+// ReportKind defines model for ReportKind.
+type ReportKind = string
+
+// ReportVariant defines model for ReportVariant.
+type ReportVariant string
+
 // StreamUnavailable defines model for StreamUnavailable.
 type StreamUnavailable = Problem
 
@@ -2178,6 +2495,30 @@ type RemoveCredentialParams struct {
 
 // RemoveCredentialParamsKind defines parameters for RemoveCredential.
 type RemoveCredentialParamsKind string
+
+// ListControllerDiagnosticReportsParams defines parameters for ListControllerDiagnosticReports.
+type ListControllerDiagnosticReportsParams struct {
+	// Kind Only the reports of this kind (0.24.0): pairing, reachability, composition, command, ota, camera, startup, or a kind a later go-fabric adds.
+	Kind *ReportKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// Node Only the reports about this node, as 16-digit hex (`node_id_hex`); 1 to 16 digits.
+	Node *string `form:"node,omitempty" json:"node,omitempty"`
+}
+
+// GetControllerDiagnosticReportParams defines parameters for GetControllerDiagnosticReport.
+type GetControllerDiagnosticReportParams struct {
+	// Variant public (the default): every identifier replaced, fit for a public issue; full: as recorded, no secret but every identifier (0.24.0).
+	Variant *GetControllerDiagnosticReportParamsVariant `form:"variant,omitempty" json:"variant,omitempty"`
+
+	// Format json (the default): the report of schema go-fabric.diagreport/v1; markdown: its issue text (0.24.0).
+	Format *GetControllerDiagnosticReportParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// GetControllerDiagnosticReportParamsVariant defines parameters for GetControllerDiagnosticReport.
+type GetControllerDiagnosticReportParamsVariant string
+
+// GetControllerDiagnosticReportParamsFormat defines parameters for GetControllerDiagnosticReport.
+type GetControllerDiagnosticReportParamsFormat string
 
 // DiscoverDevicesParams defines parameters for DiscoverDevices.
 type DiscoverDevicesParams struct {
@@ -2218,6 +2559,9 @@ type CommissionNodeJSONRequestBody = CommissionRequest
 // SetCredentialJSONRequestBody defines body for SetCredential for application/json ContentType.
 type SetCredentialJSONRequestBody = CredentialRequest
 
+// DiagnoseControllerJSONRequestBody defines body for DiagnoseController for application/json ContentType.
+type DiagnoseControllerJSONRequestBody = DiagnoseRequest
+
 // SetFabricLabelJSONRequestBody defines body for SetFabricLabel for application/json ContentType.
 type SetFabricLabelJSONRequestBody = FabricLabelRequest
 
@@ -2254,6 +2598,905 @@ type OpenNodeWindowJSONRequestBody = NodeWindowRequest
 // ConsentUpdateJSONRequestBody defines body for ConsentUpdate for application/json ContentType.
 type ConsentUpdateJSONRequestBody = UpdateConsentRequest
 
+// Getter for additional properties for DiagnosticReport. Returns the specified
+// element and whether it was found
+func (a DiagnosticReport) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for DiagnosticReport
+func (a *DiagnosticReport) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for DiagnosticReport to handle AdditionalProperties
+func (a *DiagnosticReport) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["compact"]; found {
+		err = json.Unmarshal(raw, &a.Compact)
+		if err != nil {
+			return fmt.Errorf("error reading 'compact': %w", err)
+		}
+		delete(object, "compact")
+	}
+
+	if raw, found := object["diagnosis"]; found {
+		err = json.Unmarshal(raw, &a.Diagnosis)
+		if err != nil {
+			return fmt.Errorf("error reading 'diagnosis': %w", err)
+		}
+		delete(object, "diagnosis")
+	}
+
+	if raw, found := object["end"]; found {
+		err = json.Unmarshal(raw, &a.End)
+		if err != nil {
+			return fmt.Errorf("error reading 'end': %w", err)
+		}
+		delete(object, "end")
+	}
+
+	if raw, found := object["error"]; found {
+		err = json.Unmarshal(raw, &a.Error)
+		if err != nil {
+			return fmt.Errorf("error reading 'error': %w", err)
+		}
+		delete(object, "error")
+	}
+
+	if raw, found := object["fabrics"]; found {
+		err = json.Unmarshal(raw, &a.Fabrics)
+		if err != nil {
+			return fmt.Errorf("error reading 'fabrics': %w", err)
+		}
+		delete(object, "fabrics")
+	}
+
+	if raw, found := object["findings"]; found {
+		err = json.Unmarshal(raw, &a.Findings)
+		if err != nil {
+			return fmt.Errorf("error reading 'findings': %w", err)
+		}
+		delete(object, "findings")
+	}
+
+	if raw, found := object["id"]; found {
+		err = json.Unmarshal(raw, &a.ID)
+		if err != nil {
+			return fmt.Errorf("error reading 'id': %w", err)
+		}
+		delete(object, "id")
+	}
+
+	if raw, found := object["kind"]; found {
+		err = json.Unmarshal(raw, &a.Kind)
+		if err != nil {
+			return fmt.Errorf("error reading 'kind': %w", err)
+		}
+		delete(object, "kind")
+	}
+
+	if raw, found := object["outcome"]; found {
+		err = json.Unmarshal(raw, &a.Outcome)
+		if err != nil {
+			return fmt.Errorf("error reading 'outcome': %w", err)
+		}
+		delete(object, "outcome")
+	}
+
+	if raw, found := object["role"]; found {
+		err = json.Unmarshal(raw, &a.Role)
+		if err != nil {
+			return fmt.Errorf("error reading 'role': %w", err)
+		}
+		delete(object, "role")
+	}
+
+	if raw, found := object["schema"]; found {
+		err = json.Unmarshal(raw, &a.Schema)
+		if err != nil {
+			return fmt.Errorf("error reading 'schema': %w", err)
+		}
+		delete(object, "schema")
+	}
+
+	if raw, found := object["sections"]; found {
+		err = json.Unmarshal(raw, &a.Sections)
+		if err != nil {
+			return fmt.Errorf("error reading 'sections': %w", err)
+		}
+		delete(object, "sections")
+	}
+
+	if raw, found := object["start"]; found {
+		err = json.Unmarshal(raw, &a.Start)
+		if err != nil {
+			return fmt.Errorf("error reading 'start': %w", err)
+		}
+		delete(object, "start")
+	}
+
+	if raw, found := object["steps"]; found {
+		err = json.Unmarshal(raw, &a.Steps)
+		if err != nil {
+			return fmt.Errorf("error reading 'steps': %w", err)
+		}
+		delete(object, "steps")
+	}
+
+	if raw, found := object["truncated"]; found {
+		err = json.Unmarshal(raw, &a.Truncated)
+		if err != nil {
+			return fmt.Errorf("error reading 'truncated': %w", err)
+		}
+		delete(object, "truncated")
+	}
+
+	if raw, found := object["variant"]; found {
+		err = json.Unmarshal(raw, &a.Variant)
+		if err != nil {
+			return fmt.Errorf("error reading 'variant': %w", err)
+		}
+		delete(object, "variant")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for DiagnosticReport to handle AdditionalProperties
+func (a DiagnosticReport) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Compact != nil {
+		object["compact"], err = json.Marshal(a.Compact)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'compact': %w", err)
+		}
+	}
+
+	object["diagnosis"], err = json.Marshal(a.Diagnosis)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'diagnosis': %w", err)
+	}
+
+	object["end"], err = json.Marshal(a.End)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'end': %w", err)
+	}
+
+	if a.Error != nil {
+		object["error"], err = json.Marshal(a.Error)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'error': %w", err)
+		}
+	}
+
+	if a.Fabrics != nil {
+		object["fabrics"], err = json.Marshal(a.Fabrics)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'fabrics': %w", err)
+		}
+	}
+
+	if a.Findings != nil {
+		object["findings"], err = json.Marshal(a.Findings)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'findings': %w", err)
+		}
+	}
+
+	object["id"], err = json.Marshal(a.ID)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'id': %w", err)
+	}
+
+	object["kind"], err = json.Marshal(a.Kind)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'kind': %w", err)
+	}
+
+	object["outcome"], err = json.Marshal(a.Outcome)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'outcome': %w", err)
+	}
+
+	object["role"], err = json.Marshal(a.Role)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'role': %w", err)
+	}
+
+	object["schema"], err = json.Marshal(a.Schema)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'schema': %w", err)
+	}
+
+	if a.Sections != nil {
+		object["sections"], err = json.Marshal(a.Sections)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'sections': %w", err)
+		}
+	}
+
+	object["start"], err = json.Marshal(a.Start)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'start': %w", err)
+	}
+
+	if a.Steps != nil {
+		object["steps"], err = json.Marshal(a.Steps)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'steps': %w", err)
+		}
+	}
+
+	if a.Truncated != nil {
+		object["truncated"], err = json.Marshal(a.Truncated)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'truncated': %w", err)
+		}
+	}
+
+	object["variant"], err = json.Marshal(a.Variant)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'variant': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// Getter for additional properties for ReportDiagnosis. Returns the specified
+// element and whether it was found
+func (a ReportDiagnosis) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ReportDiagnosis
+func (a *ReportDiagnosis) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ReportDiagnosis to handle AdditionalProperties
+func (a *ReportDiagnosis) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["code"]; found {
+		err = json.Unmarshal(raw, &a.Code)
+		if err != nil {
+			return fmt.Errorf("error reading 'code': %w", err)
+		}
+		delete(object, "code")
+	}
+
+	if raw, found := object["evidence"]; found {
+		err = json.Unmarshal(raw, &a.Evidence)
+		if err != nil {
+			return fmt.Errorf("error reading 'evidence': %w", err)
+		}
+		delete(object, "evidence")
+	}
+
+	if raw, found := object["likely"]; found {
+		err = json.Unmarshal(raw, &a.Likely)
+		if err != nil {
+			return fmt.Errorf("error reading 'likely': %w", err)
+		}
+		delete(object, "likely")
+	}
+
+	if raw, found := object["responsibility"]; found {
+		err = json.Unmarshal(raw, &a.Responsibility)
+		if err != nil {
+			return fmt.Errorf("error reading 'responsibility': %w", err)
+		}
+		delete(object, "responsibility")
+	}
+
+	if raw, found := object["shared"]; found {
+		err = json.Unmarshal(raw, &a.Shared)
+		if err != nil {
+			return fmt.Errorf("error reading 'shared': %w", err)
+		}
+		delete(object, "shared")
+	}
+
+	if raw, found := object["steps"]; found {
+		err = json.Unmarshal(raw, &a.Steps)
+		if err != nil {
+			return fmt.Errorf("error reading 'steps': %w", err)
+		}
+		delete(object, "steps")
+	}
+
+	if raw, found := object["summary"]; found {
+		err = json.Unmarshal(raw, &a.Summary)
+		if err != nil {
+			return fmt.Errorf("error reading 'summary': %w", err)
+		}
+		delete(object, "summary")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ReportDiagnosis to handle AdditionalProperties
+func (a ReportDiagnosis) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Code != nil {
+		object["code"], err = json.Marshal(a.Code)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'code': %w", err)
+		}
+	}
+
+	if a.Evidence != nil {
+		object["evidence"], err = json.Marshal(a.Evidence)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'evidence': %w", err)
+		}
+	}
+
+	if a.Likely != nil {
+		object["likely"], err = json.Marshal(a.Likely)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'likely': %w", err)
+		}
+	}
+
+	if a.Responsibility != nil {
+		object["responsibility"], err = json.Marshal(a.Responsibility)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'responsibility': %w", err)
+		}
+	}
+
+	if a.Shared != nil {
+		object["shared"], err = json.Marshal(a.Shared)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'shared': %w", err)
+		}
+	}
+
+	if a.Steps != nil {
+		object["steps"], err = json.Marshal(a.Steps)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'steps': %w", err)
+		}
+	}
+
+	if a.Summary != nil {
+		object["summary"], err = json.Marshal(a.Summary)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'summary': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// Getter for additional properties for ReportFabric. Returns the specified
+// element and whether it was found
+func (a ReportFabric) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ReportFabric
+func (a *ReportFabric) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ReportFabric to handle AdditionalProperties
+func (a *ReportFabric) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["admin_vendor_id"]; found {
+		err = json.Unmarshal(raw, &a.AdminVendorID)
+		if err != nil {
+			return fmt.Errorf("error reading 'admin_vendor_id': %w", err)
+		}
+		delete(object, "admin_vendor_id")
+	}
+
+	if raw, found := object["ecosystem"]; found {
+		err = json.Unmarshal(raw, &a.Ecosystem)
+		if err != nil {
+			return fmt.Errorf("error reading 'ecosystem': %w", err)
+		}
+		delete(object, "ecosystem")
+	}
+
+	if raw, found := object["fabric_id"]; found {
+		err = json.Unmarshal(raw, &a.FabricID)
+		if err != nil {
+			return fmt.Errorf("error reading 'fabric_id': %w", err)
+		}
+		delete(object, "fabric_id")
+	}
+
+	if raw, found := object["index"]; found {
+		err = json.Unmarshal(raw, &a.Index)
+		if err != nil {
+			return fmt.Errorf("error reading 'index': %w", err)
+		}
+		delete(object, "index")
+	}
+
+	if raw, found := object["own"]; found {
+		err = json.Unmarshal(raw, &a.Own)
+		if err != nil {
+			return fmt.Errorf("error reading 'own': %w", err)
+		}
+		delete(object, "own")
+	}
+
+	if raw, found := object["root_vendor_id"]; found {
+		err = json.Unmarshal(raw, &a.RootVendorID)
+		if err != nil {
+			return fmt.Errorf("error reading 'root_vendor_id': %w", err)
+		}
+		delete(object, "root_vendor_id")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ReportFabric to handle AdditionalProperties
+func (a ReportFabric) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.AdminVendorID != nil {
+		object["admin_vendor_id"], err = json.Marshal(a.AdminVendorID)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'admin_vendor_id': %w", err)
+		}
+	}
+
+	if a.Ecosystem != nil {
+		object["ecosystem"], err = json.Marshal(a.Ecosystem)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'ecosystem': %w", err)
+		}
+	}
+
+	if a.FabricID != nil {
+		object["fabric_id"], err = json.Marshal(a.FabricID)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'fabric_id': %w", err)
+		}
+	}
+
+	if a.Index != nil {
+		object["index"], err = json.Marshal(a.Index)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'index': %w", err)
+		}
+	}
+
+	if a.Own != nil {
+		object["own"], err = json.Marshal(a.Own)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'own': %w", err)
+		}
+	}
+
+	if a.RootVendorID != nil {
+		object["root_vendor_id"], err = json.Marshal(a.RootVendorID)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'root_vendor_id': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// Getter for additional properties for ReportFinding. Returns the specified
+// element and whether it was found
+func (a ReportFinding) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ReportFinding
+func (a *ReportFinding) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ReportFinding to handle AdditionalProperties
+func (a *ReportFinding) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["diagnosis"]; found {
+		err = json.Unmarshal(raw, &a.Diagnosis)
+		if err != nil {
+			return fmt.Errorf("error reading 'diagnosis': %w", err)
+		}
+		delete(object, "diagnosis")
+	}
+
+	if raw, found := object["ok"]; found {
+		err = json.Unmarshal(raw, &a.Ok)
+		if err != nil {
+			return fmt.Errorf("error reading 'ok': %w", err)
+		}
+		delete(object, "ok")
+	}
+
+	if raw, found := object["probe"]; found {
+		err = json.Unmarshal(raw, &a.Probe)
+		if err != nil {
+			return fmt.Errorf("error reading 'probe': %w", err)
+		}
+		delete(object, "probe")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ReportFinding to handle AdditionalProperties
+func (a ReportFinding) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Diagnosis != nil {
+		object["diagnosis"], err = json.Marshal(a.Diagnosis)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'diagnosis': %w", err)
+		}
+	}
+
+	object["ok"], err = json.Marshal(a.Ok)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'ok': %w", err)
+	}
+
+	object["probe"], err = json.Marshal(a.Probe)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'probe': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// Getter for additional properties for ReportStep. Returns the specified
+// element and whether it was found
+func (a ReportStep) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ReportStep
+func (a *ReportStep) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ReportStep to handle AdditionalProperties
+func (a *ReportStep) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["duration_ms"]; found {
+		err = json.Unmarshal(raw, &a.DurationMs)
+		if err != nil {
+			return fmt.Errorf("error reading 'duration_ms': %w", err)
+		}
+		delete(object, "duration_ms")
+	}
+
+	if raw, found := object["error"]; found {
+		err = json.Unmarshal(raw, &a.Error)
+		if err != nil {
+			return fmt.Errorf("error reading 'error': %w", err)
+		}
+		delete(object, "error")
+	}
+
+	if raw, found := object["name"]; found {
+		err = json.Unmarshal(raw, &a.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+		delete(object, "name")
+	}
+
+	if raw, found := object["number"]; found {
+		err = json.Unmarshal(raw, &a.Number)
+		if err != nil {
+			return fmt.Errorf("error reading 'number': %w", err)
+		}
+		delete(object, "number")
+	}
+
+	if raw, found := object["result"]; found {
+		err = json.Unmarshal(raw, &a.Result)
+		if err != nil {
+			return fmt.Errorf("error reading 'result': %w", err)
+		}
+		delete(object, "result")
+	}
+
+	if raw, found := object["start"]; found {
+		err = json.Unmarshal(raw, &a.Start)
+		if err != nil {
+			return fmt.Errorf("error reading 'start': %w", err)
+		}
+		delete(object, "start")
+	}
+
+	if raw, found := object["sub"]; found {
+		err = json.Unmarshal(raw, &a.Sub)
+		if err != nil {
+			return fmt.Errorf("error reading 'sub': %w", err)
+		}
+		delete(object, "sub")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ReportStep to handle AdditionalProperties
+func (a ReportStep) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["duration_ms"], err = json.Marshal(a.DurationMs)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'duration_ms': %w", err)
+	}
+
+	if a.Error != nil {
+		object["error"], err = json.Marshal(a.Error)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'error': %w", err)
+		}
+	}
+
+	object["name"], err = json.Marshal(a.Name)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	object["number"], err = json.Marshal(a.Number)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'number': %w", err)
+	}
+
+	object["result"], err = json.Marshal(a.Result)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'result': %w", err)
+	}
+
+	object["start"], err = json.Marshal(a.Start)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'start': %w", err)
+	}
+
+	object["sub"], err = json.Marshal(a.Sub)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'sub': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
+// Getter for additional properties for ReportStep_Error. Returns the specified
+// element and whether it was found
+func (a ReportStep_Error) Get(fieldName string) (value interface{}, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for ReportStep_Error
+func (a *ReportStep_Error) Set(fieldName string, value interface{}) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]interface{})
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for ReportStep_Error to handle AdditionalProperties
+func (a *ReportStep_Error) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["kinds"]; found {
+		err = json.Unmarshal(raw, &a.Kinds)
+		if err != nil {
+			return fmt.Errorf("error reading 'kinds': %w", err)
+		}
+		delete(object, "kinds")
+	}
+
+	if raw, found := object["text"]; found {
+		err = json.Unmarshal(raw, &a.Text)
+		if err != nil {
+			return fmt.Errorf("error reading 'text': %w", err)
+		}
+		delete(object, "text")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]interface{})
+		for fieldName, fieldBuf := range object {
+			var fieldVal interface{}
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for ReportStep_Error to handle AdditionalProperties
+func (a ReportStep_Error) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Kinds != nil {
+		object["kinds"], err = json.Marshal(a.Kinds)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'kinds': %w", err)
+		}
+	}
+
+	if a.Text != nil {
+		object["text"], err = json.Marshal(a.Text)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'text': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// CommissionNode Commission a device from a code or QR payload, or a discovered device and its passcode.
@@ -2268,6 +3511,15 @@ type ServerInterface interface {
 	// SetCredential Store a Wi-Fi credential or a Thread dataset (write-only).
 	// (PUT /controller/credentials)
 	SetCredential(w http.ResponseWriter, r *http.Request)
+	// ListControllerDiagnosticReports The controller's kept diagnostic reports, newest first (0.24.0).
+	// (GET /controller/diagnostic-reports)
+	ListControllerDiagnosticReports(w http.ResponseWriter, r *http.Request, params ListControllerDiagnosticReportsParams)
+	// DiagnoseController Cut a diagnostic report now (0.24.0).
+	// (POST /controller/diagnostic-reports)
+	DiagnoseController(w http.ResponseWriter, r *http.Request)
+	// GetControllerDiagnosticReport One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0).
+	// (GET /controller/diagnostic-reports/{report})
+	GetControllerDiagnosticReport(w http.ResponseWriter, r *http.Request, report ReportID, params GetControllerDiagnosticReportParams)
 	// GetControllerDiagnostics The controller's open sessions and one entry per peer (0.9.0).
 	// (GET /controller/diagnostics)
 	GetControllerDiagnostics(w http.ResponseWriter, r *http.Request)
@@ -2478,6 +3730,121 @@ func (siw *ServerInterfaceWrapper) SetCredential(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetCredential(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListControllerDiagnosticReports operation middleware
+func (siw *ServerInterfaceWrapper) ListControllerDiagnosticReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListControllerDiagnosticReportsParams
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "node" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "node", r.URL.Query(), &params.Node, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "node"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListControllerDiagnosticReports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DiagnoseController operation middleware
+func (siw *ServerInterfaceWrapper) DiagnoseController(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiagnoseController(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetControllerDiagnosticReport operation middleware
+func (siw *ServerInterfaceWrapper) GetControllerDiagnosticReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report" -------------
+	var report ReportID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report", r.PathValue("report"), &report, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetControllerDiagnosticReportParams
+
+	// ------------- Optional query parameter "variant" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "variant", r.URL.Query(), &params.Variant, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "variant"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "variant", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetControllerDiagnosticReport(w, r, report, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3664,6 +5031,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/diagnostics", wrapper.GetControllerDiagnostics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/mdns", wrapper.GetControllerMdns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/events", wrapper.ListControllerDiagnosticEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/diagnostic-reports", wrapper.ListControllerDiagnosticReports)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/diagnostic-reports", wrapper.DiagnoseController)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/diagnostic-reports/{report}", wrapper.GetControllerDiagnosticReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/stream", wrapper.ControllerStream)
 
 	return m
@@ -4081,6 +5451,337 @@ func (response SetCredential503ApplicationProblemPlusJSONResponse) VisitSetCrede
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListControllerDiagnosticReportsRequestObject struct {
+	Params ListControllerDiagnosticReportsParams
+}
+
+type ListControllerDiagnosticReportsResponseObject interface {
+	VisitListControllerDiagnosticReportsResponse(w http.ResponseWriter) error
+}
+
+type ListControllerDiagnosticReports200JSONResponse DiagnosticReportList
+
+func (response ListControllerDiagnosticReports200JSONResponse) VisitListControllerDiagnosticReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListControllerDiagnosticReports400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListControllerDiagnosticReports400ApplicationProblemPlusJSONResponse) VisitListControllerDiagnosticReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListControllerDiagnosticReports403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListControllerDiagnosticReports403ApplicationProblemPlusJSONResponse) VisitListControllerDiagnosticReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListControllerDiagnosticReports500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListControllerDiagnosticReports500ApplicationProblemPlusJSONResponse) VisitListControllerDiagnosticReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListControllerDiagnosticReports501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListControllerDiagnosticReports501ApplicationProblemPlusJSONResponse) VisitListControllerDiagnosticReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseControllerRequestObject struct {
+	Body *DiagnoseControllerJSONRequestBody
+}
+
+type DiagnoseControllerResponseObject interface {
+	VisitDiagnoseControllerResponse(w http.ResponseWriter) error
+}
+
+type DiagnoseController200JSONResponse DiagnosticReport
+
+func (response DiagnoseController200JSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DiagnoseController400ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController403ApplicationProblemPlusJSONResponse Problem
+
+func (response DiagnoseController403ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController404ApplicationProblemPlusJSONResponse Problem
+
+func (response DiagnoseController404ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController413ApplicationProblemPlusJSONResponse Problem
+
+func (response DiagnoseController413ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController415ApplicationProblemPlusJSONResponse Problem
+
+func (response DiagnoseController415ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController500ApplicationProblemPlusJSONResponse Problem
+
+func (response DiagnoseController500ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiagnoseController501ApplicationProblemPlusJSONResponse Problem
+
+func (response DiagnoseController501ApplicationProblemPlusJSONResponse) VisitDiagnoseControllerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetControllerDiagnosticReportRequestObject struct {
+	Report ReportID `json:"report"`
+	Params GetControllerDiagnosticReportParams
+}
+
+type GetControllerDiagnosticReportResponseObject interface {
+	VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error
+}
+
+type GetControllerDiagnosticReport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetControllerDiagnosticReport200JSONResponse struct {
+	Body    DiagnosticReport
+	Headers GetControllerDiagnosticReport200ResponseHeaders
+}
+
+func (response GetControllerDiagnosticReport200JSONResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetControllerDiagnosticReport200TextMarkdownResponse struct {
+	Body          io.Reader
+	Headers       GetControllerDiagnosticReport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetControllerDiagnosticReport200TextMarkdownResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/markdown")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetControllerDiagnosticReport400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetControllerDiagnosticReport400ApplicationProblemPlusJSONResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetControllerDiagnosticReport403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetControllerDiagnosticReport403ApplicationProblemPlusJSONResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetControllerDiagnosticReport404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetControllerDiagnosticReport404ApplicationProblemPlusJSONResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetControllerDiagnosticReport500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetControllerDiagnosticReport500ApplicationProblemPlusJSONResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetControllerDiagnosticReport501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetControllerDiagnosticReport501ApplicationProblemPlusJSONResponse) VisitGetControllerDiagnosticReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8048,6 +9749,15 @@ type StrictServerInterface interface {
 	// SetCredential Store a Wi-Fi credential or a Thread dataset (write-only).
 	// (PUT /controller/credentials)
 	SetCredential(ctx context.Context, request SetCredentialRequestObject) (SetCredentialResponseObject, error)
+	// ListControllerDiagnosticReports The controller's kept diagnostic reports, newest first (0.24.0).
+	// (GET /controller/diagnostic-reports)
+	ListControllerDiagnosticReports(ctx context.Context, request ListControllerDiagnosticReportsRequestObject) (ListControllerDiagnosticReportsResponseObject, error)
+	// DiagnoseController Cut a diagnostic report now (0.24.0).
+	// (POST /controller/diagnostic-reports)
+	DiagnoseController(ctx context.Context, request DiagnoseControllerRequestObject) (DiagnoseControllerResponseObject, error)
+	// GetControllerDiagnosticReport One diagnostic report, as JSON or Markdown, in the full or the public variant (0.24.0).
+	// (GET /controller/diagnostic-reports/{report})
+	GetControllerDiagnosticReport(ctx context.Context, request GetControllerDiagnosticReportRequestObject) (GetControllerDiagnosticReportResponseObject, error)
 	// GetControllerDiagnostics The controller's open sessions and one entry per peer (0.9.0).
 	// (GET /controller/diagnostics)
 	GetControllerDiagnostics(ctx context.Context, request GetControllerDiagnosticsRequestObject) (GetControllerDiagnosticsResponseObject, error)
@@ -8314,6 +10024,90 @@ func (sh *strictHandler) SetCredential(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetCredentialResponseObject); ok {
 		if err := validResponse.VisitSetCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListControllerDiagnosticReports operation middleware
+func (sh *strictHandler) ListControllerDiagnosticReports(w http.ResponseWriter, r *http.Request, params ListControllerDiagnosticReportsParams) {
+	var request ListControllerDiagnosticReportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListControllerDiagnosticReports(ctx, request.(ListControllerDiagnosticReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListControllerDiagnosticReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListControllerDiagnosticReportsResponseObject); ok {
+		if err := validResponse.VisitListControllerDiagnosticReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiagnoseController operation middleware
+func (sh *strictHandler) DiagnoseController(w http.ResponseWriter, r *http.Request) {
+	var request DiagnoseControllerRequestObject
+
+	var body DiagnoseControllerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DiagnoseController(ctx, request.(DiagnoseControllerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiagnoseController")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DiagnoseControllerResponseObject); ok {
+		if err := validResponse.VisitDiagnoseControllerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetControllerDiagnosticReport operation middleware
+func (sh *strictHandler) GetControllerDiagnosticReport(w http.ResponseWriter, r *http.Request, report ReportID, params GetControllerDiagnosticReportParams) {
+	var request GetControllerDiagnosticReportRequestObject
+
+	request.Report = report
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetControllerDiagnosticReport(ctx, request.(GetControllerDiagnosticReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetControllerDiagnosticReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetControllerDiagnosticReportResponseObject); ok {
+		if err := validResponse.VisitGetControllerDiagnosticReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1,0 +1,31 @@
+{
+  "route": "GET /controller/diagnostic-reports",
+  "request": {
+    "method": "GET",
+    "path": "/controller/diagnostic-reports?node=12",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "reports": [
+        {
+          "code": "icd-asleep",
+          "end": "2026-10-20T08:00:04.5Z",
+          "fabric_index": 1,
+          "id": "0000000000000003",
+          "kind": "reachability",
+          "node_id_hex": "0000000000000012",
+          "outcome": "succeeded",
+          "responsibility": "none",
+          "role": "controller",
+          "start": "2026-10-20T08:00:03Z",
+          "summary": "The device is an intermittently connected device and sleeps; its next check-in is not due yet.",
+          "trigger": "on-demand"
+        }
+      ]
+    }
+  }
+}

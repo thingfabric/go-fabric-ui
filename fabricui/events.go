@@ -52,6 +52,10 @@ const (
 	// Node.OnDiagnosticEvent, one entry of the trace GET /node/events
 	// serves (contract 0.5.0).
 	EventDiagnosticEvent = "diagnostic_event"
+	// EventDiagnosticReport is every diagnostic report the node or the
+	// controller keeps from now on (contract 0.24.0): its head, as the
+	// report list carries it.
+	EventDiagnosticReport = "diagnostic_report"
 )
 
 // nodeStreamEvents is every event type of the node stream and whether a
@@ -75,6 +79,7 @@ var nodeStreamEvents = map[string]bool{
 	EventEndpointsChanged:      false,
 	EventHealthSample:          false,
 	EventDiagnosticEvent:       false,
+	EventDiagnosticReport:      false,
 	EventExposureChanged:       false,
 }
 
@@ -183,6 +188,11 @@ func observeNode(p nodePort, push func(Event)) (unsubscribe func()) {
 		p.onDiagnosticEvent(func(e node.DiagnosticEvent) {
 			push(Event{Type: EventDiagnosticEvent, Data: traceEventOf(&e)})
 		}),
+	}
+	if rs := p.reports(); rs != nil {
+		unsubs = append(unsubs, rs.OnReport(func(s ReportSummary) {
+			push(Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
+		}))
 	}
 	return func() {
 		for _, u := range unsubs {

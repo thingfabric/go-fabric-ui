@@ -1,0 +1,110 @@
+<!-- What a user does with a report (contract 0.24.0): download it in the
+     public variant (Markdown, every identifier replaced) or, explicitly,
+     in full (JSON, as recorded); copy the issue text; open an issue at the
+     host's issue URL (Status.issue_url / ControllerStatus.issue_url) when
+     the host configured one. Copy and issue take the public variant only:
+     what leaves the page for a public tracker never carries an identifier
+     (concept v14 §I.6, §I.7).
+     The issue text is fetched when the report is shown, so a click copies
+     and opens without an await before it: a browser grants the clipboard
+     and a new tab only within the click's activation. An issue whose text
+     is too long for a URL opens no tab; the page says to copy the text
+     instead. -->
+<script lang="ts">
+  import { untrack } from "svelte";
+  import type { DiagnosticReport, ReportFile, ReportFormat, ReportVariant } from "../../api/client";
+  import { useFabricUI } from "../../context";
+  import { errorText } from "../../store.svelte";
+  import Button from "../../kit/Button.svelte";
+  import { issueText, issueTitle, issueUrl, saveFile } from "./report";
+
+  let {
+    report,
+    file,
+    issueTemplate,
+  }: {
+    report: Pick<DiagnosticReport, "id" | "kind" | "diagnosis"> & { schema?: string };
+    file: (variant: ReportVariant, format: ReportFormat) => Promise<ReportFile>;
+    issueTemplate?: string;
+  } = $props();
+
+  const { t, toast } = useFabricUI();
+  let busy = $state(false);
+  // The issue text of the report shown, null until fetched (or when the
+  // fetch failed: then copy and issue stay disabled).
+  let body = $state<string | null>(null);
+  let bodyError = $state<string | null>(null);
+
+  // The issue's template is the host's; a page shows the button only for
+  // one the URL builder accepts (http or https).
+  const canIssue = $derived(issueUrl(issueTemplate, "x", "x") !== undefined);
+
+  // A newer report wins: the text of a report no longer shown is dropped.
+  let seq = 0;
+  $effect(() => {
+    const id = report.id;
+    const r = report;
+    const mine = ++seq;
+    body = null;
+    bodyError = null;
+    untrack(() => file)("public", "markdown").then(
+      (f) => {
+        if (mine === seq && r.id === id) body = issueText(f.text, r);
+      },
+      (err: unknown) => {
+        if (mine === seq) bodyError = errorText(err);
+      },
+    );
+  });
+
+  async function download(variant: ReportVariant, format: ReportFormat) {
+    busy = true;
+    try {
+      saveFile(await file(variant, format));
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      busy = false;
+    }
+  }
+
+  // Called in the click, before any await: the clipboard API is refused
+  // outside the user's activation and on a page served over plain HTTP.
+  function copyIssue() {
+    if (body === null) return;
+    navigator.clipboard.writeText(body).then(
+      () => toast.success(t("report.copied")),
+      () => toast.error(t("report.copy_failed")),
+    );
+  }
+
+  // Opens the tab in the click; a text too long for a URL opens none.
+  function openIssue() {
+    if (body === null) return;
+    const target = issueUrl(issueTemplate, issueTitle(report), body);
+    if (!target) return;
+    if ("tooLong" in target) {
+      toast.info(t("report.issue_too_long"));
+      return;
+    }
+    window.open(target.url, "_blank", "noopener,noreferrer");
+  }
+</script>
+
+<div class="flex flex-wrap items-center gap-2" data-testid="report-actions">
+  <Button size="sm" variant="outline" disabled={busy} onclick={() => void download("public", "markdown")} data-testid="report-download-public">
+    {t("report.download_public")}
+  </Button>
+  <Button size="sm" variant="outline" disabled={busy} onclick={() => void download("full", "json")} data-testid="report-download-full" title={t("report.download_full_hint")}>
+    {t("report.download_full")}
+  </Button>
+  <Button size="sm" variant="outline" disabled={body === null} onclick={copyIssue} data-testid="report-copy-issue">
+    {t("report.copy_issue")}
+  </Button>
+  {#if canIssue}
+    <Button size="sm" disabled={body === null} onclick={openIssue} data-testid="report-open-issue">{t("report.open_issue")}</Button>
+  {/if}
+  {#if bodyError}
+    <span class="text-xs text-[var(--fui-error-text)]" data-testid="report-issue-error">{bodyError}</span>
+  {/if}
+</div>

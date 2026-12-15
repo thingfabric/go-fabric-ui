@@ -4,6 +4,7 @@ import type {
   AttributeChangedEvent,
   ControllerEvent,
   DiagnosticEvent,
+  DiagnosticReportSummary,
   EventRecord,
   ExposureEvent,
   FabricEvent,
@@ -34,6 +35,7 @@ export const STREAM_EVENTS = [
   "cluster_event",
   "health_sample",
   "diagnostic_event",
+  "diagnostic_report",
   "nodes_changed",
 ] as const;
 
@@ -50,6 +52,7 @@ export type StreamEvent =
   | { type: "cluster_event"; data: EventRecord }
   | { type: "health_sample"; data: HealthSampleEvent }
   | { type: "diagnostic_event"; data: DiagnosticEvent }
+  | { type: "diagnostic_report"; data: DiagnosticReportSummary }
   | { type: "nodes_changed"; data: NodesChangedEvent };
 
 /** The part of EventSource the helper uses, so a test can hand in a fake. */
@@ -398,14 +401,20 @@ export const CONTROLLER_STREAM_EVENTS = [
   "update",
   "topology_changed",
   "controller_diagnostic_event",
+  "diagnostic_report",
 ] as const;
 
 export type ControllerStreamEventType = (typeof CONTROLLER_STREAM_EVENTS)[number];
 
-/** One controller stream event; controller_diagnostic_event (0.9.0) carries a trace entry, every other a ControllerEvent. */
+/**
+ * One controller stream event; controller_diagnostic_event (0.9.0) carries
+ * a trace entry, diagnostic_report (0.24.0) a kept report's head, every
+ * other a ControllerEvent.
+ */
 export type ControllerStreamEvent =
-  | { type: Exclude<ControllerStreamEventType, "controller_diagnostic_event">; data: ControllerEvent }
-  | { type: "controller_diagnostic_event"; data: DiagnosticEvent };
+  | { type: Exclude<ControllerStreamEventType, "controller_diagnostic_event" | "diagnostic_report">; data: ControllerEvent }
+  | { type: "controller_diagnostic_event"; data: DiagnosticEvent }
+  | { type: "diagnostic_report"; data: DiagnosticReportSummary };
 
 /**
  * Subscribes to the controller stream at `url`, as subscribeStream does

@@ -1,0 +1,140 @@
+// The diagnostic reports of both families (contract 0.24.0): the texts a
+// page shows for a report, the issue text and the issue URL. A diagnosis
+// is translated by its code and a guided step by its id where the
+// catalogue has them; otherwise go-fabric's English text is shown as the
+// report carries it (concept v14 §I.6).
+import type { DiagnosticReport, DiagnosticReportSummary, ReportDiagnosis, ReportFile, ReportHint } from "../../api/client";
+import type { Translate } from "../../i18n";
+
+/** The schema a report of this contract carries; a page reads no other as one. */
+export const REPORT_SCHEMA = "go-fabric.diagreport/v1";
+
+/** The responsibilities go-fabric's classifier names (diagreport.Responsibility). */
+export const RESPONSIBILITIES = ["user", "environment", "device", "vendor", "module", "open", "none", "host"] as const;
+
+/** The outcomes of a report. */
+export const OUTCOMES = ["succeeded", "failed", "cancelled"] as const;
+
+/** The kinds of report go-fabric keeps (diagreport.Kind). */
+export const KINDS = ["pairing", "reachability", "composition", "command", "ota", "camera", "startup"] as const;
+
+/** The results of a timeline step. */
+export const STEP_RESULTS = ["running", "succeeded", "failed", "skipped"] as const;
+
+/** The catalogue key of a diagnosis code or a step id: its dashes as underscores. */
+const keyPart = (s: string) => s.replace(/-/g, "_");
+
+/** t(key), or fallback when the catalogue does not have key. */
+function translated(t: Translate, key: string, fallback: string): string {
+  const s = t(key);
+  return s === key ? fallback : s;
+}
+
+/** The diagnosis's sentence: the catalogue's for its code, else go-fabric's English one. */
+export function diagnosisText(t: Translate, d: Pick<ReportDiagnosis, "code" | "summary"> | undefined): string {
+  if (!d?.code) return d?.summary ?? "";
+  return translated(t, `report.code.${keyPart(d.code)}`, d.summary ?? d.code);
+}
+
+/** A summary's sentence, as diagnosisText reads a diagnosis. */
+export function summaryText(t: Translate, s: DiagnosticReportSummary): string {
+  return diagnosisText(t, { code: s.code, summary: s.summary });
+}
+
+/** A guided step: the catalogue's text for its id, else go-fabric's English one. */
+export function hintText(t: Translate, h: ReportHint): string {
+  return translated(t, `report.step.${keyPart(h.id)}`, h.text);
+}
+
+/** Who acts on a diagnosis, named; one go-fabric adds later shows as written. */
+export function responsibilityLabel(t: Translate, r: string | undefined): string {
+  if (!r) return "";
+  return translated(t, `report.responsibility.${r}`, r);
+}
+
+/** A report kind, named; one go-fabric adds later shows as written. */
+export function kindLabel(t: Translate, kind: string): string {
+  return translated(t, `report.kind.${keyPart(kind)}`, kind);
+}
+
+/** A report outcome, named. */
+export function outcomeLabel(t: Translate, outcome: string): string {
+  return translated(t, `report.outcome.${outcome}`, outcome);
+}
+
+/** The badge variant of an outcome. */
+export function outcomeVariant(outcome: string): "success" | "danger" | "warning" | "muted" {
+  if (outcome === "succeeded") return "success";
+  if (outcome === "failed") return "danger";
+  if (outcome === "running") return "warning";
+  return "muted";
+}
+
+/** A timeline step's result, named. */
+export function stepResultLabel(t: Translate, result: string): string {
+  return translated(t, `report.result.${result}`, result);
+}
+
+/** The issue's title: the kind and the code, nothing that identifies the user. */
+export function issueTitle(r: Pick<DiagnosticReport, "kind" | "diagnosis">): string {
+  const code = r.diagnosis?.code;
+  return code ? `Diagnostic report: ${r.kind} (${code})` : `Diagnostic report: ${r.kind}`;
+}
+
+/**
+ * The issue text (concept v14 §I.7): the schema version and the code on
+ * top, then the Markdown of the public variant as the server rendered it.
+ * The public variant is the only one an issue carries.
+ */
+export function issueText(markdown: string, r: Pick<DiagnosticReport, "kind" | "diagnosis" | "id"> & { schema?: string }): string {
+  const head = [
+    `Schema: \`${r.schema || REPORT_SCHEMA}\``,
+    `Kind: \`${r.kind}\``,
+    `Code: \`${r.diagnosis?.code || "none"}\``,
+    `Report: \`${r.id}\``,
+  ].join("  \n");
+  return `${head}\n\n${markdown.trim()}\n`;
+}
+
+/** The longest issue URL the page opens; past it the page opens none and says to copy the text. */
+export const ISSUE_URL_MAX = 7000;
+
+/**
+ * The issue URL of the host's template (Options.IssueURL): {title} and
+ * {body} replaced, each URL-encoded. Undefined for no template or one that
+ * is not http or https; tooLong when the URL would be longer than
+ * ISSUE_URL_MAX — a browser or a tracker cuts such a URL, and a clipboard
+ * fallback cannot work once a tab has taken the focus.
+ */
+export function issueUrl(template: string | undefined, title: string, body: string): { url: string } | { tooLong: true } | undefined {
+  if (!template) return undefined;
+  let scheme: string;
+  try {
+    scheme = new URL(template.replace(/\{(title|body)\}/g, "x")).protocol;
+  } catch {
+    return undefined;
+  }
+  if (scheme !== "https:" && scheme !== "http:") return undefined;
+  const fill = (b: string) => template.replace(/\{title\}/g, encodeURIComponent(title)).replace(/\{body\}/g, encodeURIComponent(b));
+  const url = fill(body);
+  return url.length <= ISSUE_URL_MAX ? { url } : { tooLong: true };
+}
+
+/** Saves a report file through the browser's download, under the name the server gave it. */
+export function saveFile(f: ReportFile): void {
+  const blob = new Blob([f.text], { type: f.type });
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = f.filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 0);
+}
+
+/** A step's duration, compact: ms below a second, else seconds with one decimal. */
+export function durationText(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}

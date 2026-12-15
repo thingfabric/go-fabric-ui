@@ -119,6 +119,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // diagnosticEpoch moves once per burst of diagnostic_event: the
   // diagnostics page refetches its trace when it moves (0.5.0).
   let diagnosticEpoch = $state(0);
+  // reportEpoch moves on every diagnostic_report (0.24.0): the reports
+  // card reloads its list when it moves.
+  let reportEpoch = $state(0);
   // clusterEvent is the last cluster_event (0.7.0): the endpoint page of
   // its endpoint adds it to the events it shows.
   let clusterEvent = $state<EventRecord | null>(null);
@@ -527,6 +530,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       case "diagnostic_event":
         scheduleDiagnosticReload();
         break;
+      case "diagnostic_report":
+        reportEpoch++;
+        break;
       case "nodes_changed":
         deps.onNodesChanged?.(ev.data.keys);
         break;
@@ -550,6 +556,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     topologyEpoch++;
     graphEpoch++;
     diagnosticEpoch++;
+    reportEpoch++;
     deps.onNodesChanged?.([]);
   }
 
@@ -664,6 +671,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     get graphEpoch() { return graphEpoch; },
     /** Moves once per burst of diagnostic_event; the diagnostics page refetches when it does. */
     get diagnosticEpoch() { return diagnosticEpoch; },
+    /** Moves on every diagnostic_report (0.24.0); the reports card reloads its list when it does. */
+    get reportEpoch() { return reportEpoch; },
     /** The last cluster_event (0.7.0); the endpoint page of its endpoint adds it to its list. */
     get clusterEvent() { return clusterEvent; },
     /** Moves once per burst of attribute_changed for the endpoint; its page refetches when it does. */

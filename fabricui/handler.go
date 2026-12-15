@@ -64,6 +64,8 @@ type handler struct {
 	counters func(context.Context) []Counter
 	// hostSecrets is Options.HostSecrets: served to an admin only.
 	hostSecrets func(context.Context) []HostSecret
+	// issueURL is Options.IssueURL (contract 0.24.0).
+	issueURL string
 	// hub carries the handler's own events; extra is the host's source
 	// when it is not an *Events. The node's transitions come from
 	// node.Observe, per stream (subscribe).
@@ -330,6 +332,7 @@ func newHandler(o Options) (*handler, error) {
 		warnings:       o.Warnings,
 		counters:       o.Counters,
 		hostSecrets:    o.HostSecrets,
+		issueURL:       o.IssueURL,
 		prefix:         prefix,
 		log:            o.Logger,
 		configured:     o.ConfiguredWindow,
@@ -424,6 +427,9 @@ var nodeRoutes = []nodeRoute{
 	{"POST", "/mdns/reannounce", true, (*handler).reannounce},
 	{"GET", "/compatibility", true, (*handler).compatibility},
 	{"GET", "/events", true, (*handler).diagnosticEvents},
+	{"GET", "/diagnostic-reports", true, (*handler).diagnosticReports},
+	{"POST", "/diagnostic-reports", true, (*handler).diagnose},
+	{"GET", "/diagnostic-reports/{report}", true, (*handler).diagnosticReport},
 	{"GET", "/exposure/schema", true, (*handler).exposureSchema},
 	{"GET", "/exposure", true, (*handler).exposureList},
 	{"PUT", "/exposure", true, (*handler).exposureApply},
@@ -660,6 +666,7 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		warnings:       h.warnings,
 		counters:       h.counters,
 		hostSecrets:    h.hostSecrets,
+		issueURL:       h.issueURL,
 		ctrlHub:        h.ctrlHub,
 		prefix:         h.prefix,
 		log:            h.log,

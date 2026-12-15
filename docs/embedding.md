@@ -63,6 +63,7 @@ valid prefix and serves no page.
 | `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. |
 | `Counters` | The host's own counters (0.8.0), shown on the status page and served to a scraper on `GET /node/status`. |
 | `HostSecrets` | Values of the host an administrator needs and nobody else may read (0.17.0, #100), such as an API token the host created. See [Host secrets](#host-secrets). |
+| `IssueURL` | The host's issue template (0.24.0), an `http` or `https` URL with `{title}` and `{body}` as placeholders, e.g. `https://github.com/<owner>/<repo>/issues/new?title={title}&body={body}`. Both statuses carry it as `issue_url`; the pages offer "Open issue" on a diagnostic report only when it is set, and fill it with the public variant's Markdown. Empty offers no issue; the module names no tracker of its own. |
 
 ### Admin rights
 
@@ -503,6 +504,7 @@ What each route calls on the facade:
 | `GET /controller/updates/images` | `ControllerOptions.Images`: `Images.Find` without a filter (go-fabric `controller/softwareupdate/images.go:688`; `StoredImage` `:60-76`, `Mode` `:37-43` at v0.34.0), mapped field by field; the handler sorts. Only with `ControllerOptions.Images` and the controller's update manager (0.19.0) |
 | `GET /controller/topology` | `ControllerOptions.Topology`, the host's `*topology.Service`: `Topology()`, or `Refresh` with `refresh=true`; its `OnChanged` becomes `topology_changed`. The host wires it: `topology.New(ctrl, topology.Config{Clock: cfg.Clock})` after `controller.New` (it observes the controller's registry itself since go-fabric v0.36.0), `ControllerOf(…, ControllerOptions{Topology: svc})`, and `svc.Close()` on shutdown (the subscription goes with `Hooks.Close`). The border routers (0.8.0) need nothing more: with `topology.Config.BorderRouters` nil the service builds on the controller's own registry, `Controller.BorderRouters` (go-fabric `controller/topology/service.go:57-60`, `:163-165` at v0.19.1). Without it `NetworkTopology` answers `fabricui.ErrNotImplemented` (501) |
 | `GET /controller/diagnostics`, `/mdns`, `/events`; `controller_diagnostic_event` | `Controller.SessionDiagnostics`, `DiagnoseMDNS`, `DiagnosticEvents` and `OnDiagnosticEvent` (go-fabric `controller/diagnostics.go:46`, `:547`, `:140`, `:154` at v0.21.0), mapped one to one onto the port's types; nothing to wire. `DiagnoseMDNS` waits for the DNS-SD cache and is called from the request only; `OnDiagnosticEvent` runs on the goroutine that recorded the event, and the handler only queues it (0.9.0) |
+| `/controller/diagnostic-reports…`; `diagnostic_report` | `Controller.DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`, `DiagnoseReachability`, `DiagnoseUpdate` and `DiagnoseStartup` (go-fabric `diagreport`, concept v14) through `fabricui.DiagnosticReportsOf`; nothing to wire. A failed `Pair` returns a `*diagreport.Error` whose report id the problem and the failed progress event carry (0.24.0) |
 | `GET /controller/inventory`, `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` | `Controller.Inventory`, sorted by node id as the node list is; `client.Node.SetOnboardingCode`, then the node's entry from a fresh inventory; `client.Node.ClearOnboardingCode` (go-fabric v0.23.0). `*client.OnboardingMismatchError` becomes `*fabricui.OnboardingMismatch` (its field bit named), `client.ErrOnboardingCode` `*fabricui.OnboardingInvalid` with the wrapped decoder's text, `ErrNotCommissioned` and `ErrClosed` `ErrConflict`; a store error stays as it is (500). Only with `ControllerOptions.OnboardingCodes` (0.13.0) |
 
 A host without go-fabric's controller — a test, a demonstration —
@@ -547,6 +549,28 @@ unsubscribe function, or nil when the source serves no diagnostics; fn
 must not block. A source of its own that has no diagnostics leaves the
 flag false and may return `false`, nil, nil and nil;
 `MemoryController.NoDiagnostics` stands for one.
+
+The port change of 0.24.0 (a break of the Go API; the HTTP contract is
+additive): `ControllerSource` gains `DiagnosticReports()
+DiagnosticReportSource`, the controller's diagnostic reports, nil for a
+source that keeps none (its routes answer 501 and
+`capabilities.diagnostic_reports` is false). The port carries no
+go-fabric type: a report is a `ReportSummary` and a `ReportDocument`
+(the head, and its JSON and Markdown in either variant).
+`fabricui.DiagnosticReportsOf(keeper, diagnose)` builds the port from
+go-fabric's keeper — `*controller.Controller` and `*node.Node` are both
+one — and a host's diagnose function; the `gofabric` adapter uses it. A
+`Pair` error that names a report (`*diagreport.Error`, or any error
+`diagreport.ReportID` reads) gives the problem its `report_id`. A source
+of its own returns nil, or wraps its own keeper;
+`MemoryController.NoDiagnosticReports` stands for one without, and the
+memory controller otherwise keeps a start report and a pairing report
+for every code no device answers. `NodeSource` gains go-fabric's report
+methods (`DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`,
+`DiagnoseReachability`, `DiagnoseComposition`, `DiagnoseCommand`,
+`DiagnoseUpdate`, `DiagnoseOwnUpdate`, `DiagnoseStartup`), which
+`*node.Node` has: a host that passes the node itself changes nothing, a
+wrapper of its own forwards them.
 
 ### The onboarding inventory (0.13.0)
 

@@ -1,0 +1,67 @@
+{
+  "route": "POST /node/diagnostic-reports",
+  "request": {
+    "method": "POST",
+    "path": "/node/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "kind": "reachability",
+      "fabric_index": 1
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "diagnosis": {},
+      "end": "2026-10-20T08:02:44.5Z",
+      "environment": {
+        "ble": false,
+        "clock": "system",
+        "hostname": "fabric-ui",
+        "interfaces": [
+          {
+            "addresses": [
+              {
+                "class": "link-local",
+                "ip": "fe80::1"
+              },
+              {
+                "class": "ipv4-private",
+                "ip": "192.168.1.10"
+              }
+            ],
+            "multicast": true,
+            "name": "eth0",
+            "up": true
+          }
+        ],
+        "ipv6": true,
+        "mdns": "go-fabric client/discovery",
+        "multicast": true
+      },
+      "id": "00000000000000a3",
+      "kind": "reachability",
+      "module": {
+        "arch": "amd64",
+        "go_version": "go1.25",
+        "os": "linux",
+        "version": "(devel)"
+      },
+      "outcome": "succeeded",
+      "reachability": {
+        "fabric_index": 1,
+        "fabric_present": true,
+        "reachable": true,
+        "trigger": "on-demand"
+      },
+      "role": "device",
+      "salt": "ZmFicmljLXVpLW1lbW9yeQ==",
+      "schema": "go-fabric.diagreport/v1",
+      "start": "2026-10-20T08:02:43Z",
+      "steps": [],
+      "variant": "full"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { fixture, fixtureFetch, testUI } from "../../../test/support";
 import { createClient } from "../../api/client";
@@ -45,6 +45,25 @@ describe("Controller Commission", () => {
     await fireEvent.click(screen.getByText("controller.commission.start"));
     expect(await screen.findByText("controller.commission.failed")).toBeInTheDocument();
     expect(screen.getByTestId("commission-progress")).toHaveTextContent("fabricui: no device answered");
+  });
+
+  // A failure that left a report (0.24.0): the panel shows its diagnosis
+  // and guided steps from the public variant, the downloads and the copy,
+  // and the issue only when the host configured an issue URL.
+  it("opens the error panel of the report a failed commissioning left", async () => {
+    const ui = testUI({ fixtures: ["controller-commission.404", "controller-diagnostic-report.200-pairing"] });
+    render(Harness, { ui, page: Commission });
+    await fireEvent.input(screen.getByLabelText("controller.commission.code"), { target: { value: "12345678901" } });
+    await fireEvent.click(screen.getByText("controller.commission.start"));
+    const panel = await screen.findByTestId("commission-report");
+    expect(ui.sent.map((x) => x.path)).toContain("/api/v1/controller/diagnostic-reports/0000000000000002?variant=public");
+    // The test translator has no catalogue: go-fabric's English sentence stands.
+    expect(panel).toHaveTextContent("No device answered the search for this code.");
+    expect(within(panel).getAllByRole("listitem").length).toBeGreaterThan(0);
+    expect(within(panel).getByTestId("report-download-public")).toBeInTheDocument();
+    expect(within(panel).getByTestId("report-download-full")).toBeInTheDocument();
+    expect(within(panel).getByTestId("report-copy-issue")).toBeInTheDocument();
+    expect(within(panel).queryByTestId("report-open-issue")).toBeNull();
   });
 
   it("discovers devices and pairs one with its passcode", async () => {

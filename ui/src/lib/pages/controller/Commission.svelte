@@ -17,13 +17,17 @@
      field focused and the deadline as a date, and one click sends the
      same commissioning again with the acknowledgement (contract 0.8.0);
      the code or passcode is held for that retry only, and dropped when
-     the block is closed. -->
+     the block is closed. A failed commissioning that left a diagnostic
+     report (the problem's report_id, contract 0.24.0) opens an error
+     panel: the diagnosis, the guided steps, the downloads in both
+     variants, the issue text and, when the host configured an issue URL,
+     the issue. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
-  import { ApiError, isValidPasscode, type CommissionRequest, type ControllerNodeDetail, type Discovered } from "../../api/client";
+  import { ApiError, isValidPasscode, type CommissionRequest, type ControllerNodeDetail, type DiagnosticReport, type Discovered } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -35,6 +39,8 @@
   import { nodeName, vendorLabel } from "./format";
   import QrScan from "./QrScan.svelte";
   import { formatDate } from "../../kit/dates";
+  import ReportActions from "../reports/ReportActions.svelte";
+  import ReportView from "../reports/ReportView.svelte";
 
   const { t, toast, client, controller, routes } = useFabricUI();
 
@@ -57,6 +63,24 @@
   let running = $state(false);
   let result = $state<ControllerNodeDetail | null>(null);
   let failure = $state<string | null>(null);
+  // The report a failed commissioning left, in its public variant: the
+  // panel shows what any reader of an issue would see.
+  let failedReport = $state<DiagnosticReport | null>(null);
+
+  // reportSeq guards the panel: a report that arrives after the next
+  // attempt started is not shown under it.
+  let reportSeq = 0;
+
+  async function loadReport(id: string | undefined) {
+    const mine = ++reportSeq;
+    if (!id) return;
+    try {
+      const r = await client.controllerDiagnosticReport(id, "public");
+      if (mine === reportSeq) failedReport = r;
+    } catch {
+      // The failure stays as the problem said it; the panel needs the report.
+    }
+  }
 
   let devices = $state<Discovered[]>([]);
   let searching = $state(false);
@@ -119,6 +143,8 @@
     running = true;
     result = null;
     failure = null;
+    failedReport = null;
+    reportSeq++;
     retry = null;
     termsRequired = null;
     try {
@@ -134,6 +160,7 @@
         await requireTerms(req, err.problem.version ?? 0, err.problem.deadline ?? null);
       } else {
         failure = errorText(err);
+        await loadReport((err instanceof ApiError ? err.problem?.report_id : undefined) ?? controller.progress.reportId ?? undefined);
       }
     } finally {
       running = false;
@@ -292,6 +319,16 @@
         <p class="mt-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="commission-ble">
           {ble.used ? t("controller.commission.ble_used") : t(`controller.commission.ble_skipped.${ble.reason ?? "no_central"}`)}
         </p>
+      {/if}
+      {#if failedReport}
+        <div class="mt-3 space-y-3 rounded border border-[var(--ha-divider-color)] p-3" data-testid="commission-report">
+          <ReportView report={failedReport} compact />
+          <ReportActions
+            report={failedReport}
+            issueTemplate={controller.status?.issue_url}
+            file={(v, f) => client.controllerDiagnosticReportFile(failedReport!.id, v, f)}
+          />
+        </div>
       {/if}
       {#if steps.length > 0}
         <ol class="mt-3 space-y-1 text-xs" data-testid="commission-steps">

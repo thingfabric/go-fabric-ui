@@ -1,0 +1,37 @@
+{
+  "route": "GET /controller/diagnostic-reports",
+  "request": {
+    "method": "GET",
+    "path": "/controller/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "reports": [
+        {
+          "code": "device-not-found",
+          "end": "2026-10-20T08:00:03.5Z",
+          "id": "0000000000000002",
+          "kind": "pairing",
+          "outcome": "failed",
+          "responsibility": "environment",
+          "role": "controller",
+          "start": "2026-10-20T08:00:02Z",
+          "summary": "No device answered the search for this code."
+        },
+        {
+          "end": "2026-10-20T08:00:02.5Z",
+          "id": "0000000000000001",
+          "kind": "startup",
+          "outcome": "succeeded",
+          "role": "controller",
+          "start": "2026-10-20T08:00:01Z",
+          "trigger": "start"
+        }
+      ]
+    }
+  }
+}

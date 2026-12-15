@@ -7,7 +7,11 @@
      Refresh button stays. An admin asks the node to announce its DNS-SD
      records now (POST /node/mdns/reannounce), and the session parameters
      the node reports to every peer sit collapsed under the sessions
-     (contract 0.7.0). -->
+     (contract 0.7.0). Under it the node's diagnostic reports (contract
+     0.24.0): every kept report, newest first, and the diagnoses an admin
+     runs on demand — the start, the composition, a fabric's reachability,
+     an endpoint's commands, the node's own update — each opening the
+     report it cut. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
@@ -23,9 +27,43 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import { formatDate } from "../../kit/dates";
+  import Input from "../../kit/Input.svelte";
+  import Select from "../../kit/Select.svelte";
+  import ReportsCard from "../reports/ReportsCard.svelte";
+  import type { DiagnoseRequest, DiagnosticReportSummary } from "../../api/client";
 
   const { t, toast, client, node } = useFabricUI();
   const isAdmin = $derived(!!node.status?.csrf_token || node.status?.admin === true);
+
+  // The on-demand diagnosis: its kind and what that kind needs — a fabric
+  // for reachability, an endpoint for the commands.
+  let diagnoseKind = $state<"startup" | "composition" | "reachability" | "command" | "update">("reachability");
+  let diagnoseFabric = $state("");
+  let diagnoseEndpoint = $state("");
+  const diagnoseKinds = $derived([
+    { value: "reachability", label: t("report.run.reachability") },
+    { value: "command", label: t("report.run.command") },
+    { value: "composition", label: t("report.run.composition") },
+    { value: "update", label: t("report.run.own_update") },
+    { value: "startup", label: t("report.run.startup") },
+  ]);
+  const fabricOptions = $derived(
+    node.fabrics.map((f) => ({ value: String(f.fabric_index), label: `#${f.fabric_index} · ${f.label || f.vendor_name || `0x${f.vendor_id.toString(16)}`}` })),
+  );
+  const endpointValue = $derived(/^\d{1,5}$/.test(diagnoseEndpoint.trim()) && Number(diagnoseEndpoint) <= 65534 ? Number(diagnoseEndpoint) : null);
+  // The request, or null while what the kind needs is missing.
+  const diagnoseRequest = $derived.by((): DiagnoseRequest | null => {
+    if (diagnoseKind === "reachability") return diagnoseFabric ? { kind: "reachability", fabric_index: Number(diagnoseFabric) } : null;
+    if (diagnoseKind === "command") return endpointValue === null ? null : { kind: "command", endpoint: endpointValue };
+    return { kind: diagnoseKind };
+  });
+  // A report's peer: its fabric, its endpoint or the requestor of an update.
+  function reportPeer(s: DiagnosticReportSummary): string {
+    if (s.node_id_hex) return `0x${s.node_id_hex}`;
+    if (s.endpoint !== undefined) return t("report.peer_endpoint", { endpoint: s.endpoint });
+    if (s.fabric_index !== undefined) return t("report.peer_fabric", { fabric: s.fabric_index });
+    return "";
+  }
   // The contract gives the ecosystem no enum: one the catalogue does not
   // name shows as written.
   function ecosystemName(eco: string): string {
@@ -291,5 +329,36 @@
       {/if}
     </Card>
   {/if}
+
+  <!-- The reports are an admin's (0.24.0); the page already shows a notice without admin rights. -->
+  <ReportsCard
+    list={(kind) => client.diagnosticReports({ kind })}
+    get={(id) => client.diagnosticReport(id, "full")}
+    file={(id, v, f) => client.diagnosticReportFile(id, v, f)}
+    epoch={node.reportEpoch}
+    issueTemplate={node.status?.issue_url}
+    peer={reportPeer}
+  >
+    {#snippet runs(run, busy)}
+      <form
+        class="flex flex-wrap items-center gap-3"
+        onsubmit={(e) => {
+          e.preventDefault();
+          const req = diagnoseRequest;
+          if (req) void run(() => client.diagnose(req));
+        }}
+      >
+        <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v as typeof diagnoseKind)} options={diagnoseKinds} />
+        {#if diagnoseKind === "reachability"}
+          <Select class="w-auto" ariaLabel={t("report.run.fabric")} placeholder={t("report.run.fabric")} value={diagnoseFabric} onValueChange={(v) => (diagnoseFabric = v)} options={fabricOptions} />
+        {:else if diagnoseKind === "command"}
+          <Input class="w-28 font-mono" inputmode="numeric" autocomplete="off" aria-label={t("report.run.endpoint")} placeholder={t("report.run.endpoint")} bind:value={diagnoseEndpoint} />
+        {/if}
+        <Button type="submit" size="sm" disabled={busy || !diagnoseRequest} data-testid="report-run">
+          {busy ? t("report.run.running") : t("report.run.start")}
+        </Button>
+      </form>
+    {/snippet}
+  </ReportsCard>
 </div>
 {/if}

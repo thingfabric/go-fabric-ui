@@ -13,6 +13,7 @@
       "capabilities": {
         "ble": false,
         "credentials": true,
+        "diagnostic_reports": true,
         "diagnostics": true,
         "onboarding_codes": false,
         "ota": true,

@@ -2,7 +2,9 @@
      the controller's image, the events it delivered, a targeted attribute reader, ACL, bindings, a commissioning window for another
      administrator, ICD, the fabrics on it and its pending updates — one
      tab each. The page reloads the node when the stream names it.
-     "Rename" writes the node's NodeLabel (issue #115, RenameNode). -->
+     "Rename" writes the node's NodeLabel (issue #115, RenameNode). A node
+     that is not connected and has a reachability report shows the
+     offline hint above the tabs (OfflineHint, contract 0.24.0). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { untrack } from "svelte";
@@ -15,6 +17,7 @@
   import Button from "../../kit/Button.svelte";
   import { nodeName } from "./format";
   import RenameNode from "./RenameNode.svelte";
+  import OfflineHint from "./OfflineHint.svelte";
   import Overview from "./node/Overview.svelte";
   import Endpoints from "./node/Endpoints.svelte";
   import Inventory from "./node/Inventory.svelte";
@@ -131,6 +134,7 @@
     {#if renaming}
       <RenameNode node={detail.node} onDone={renamed} onCancel={() => (renaming = false)} />
     {/if}
+    <OfflineHint {nodeId} connection={detail.node.connection} />
     <Tabs {items} {active} onSelect={(k) => (chosen = isTab(k) ? k : "overview")} ariaLabel={t("controller.node.tabs")} />
     <!-- Keyed by the node as well: a tab never outlives the node it loaded. -->
     {#key nodeId}

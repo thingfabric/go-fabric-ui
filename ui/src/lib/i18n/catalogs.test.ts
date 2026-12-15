@@ -13,7 +13,7 @@ import { TOPOLOGY_KINDS, TOPOLOGY_STATES, TOPOLOGY_STRENGTHS } from "../kit/grap
 import { ECOSYSTEM_HINTS } from "../pages/node/ecosystems";
 import { LEVELS } from "../pages/operation/log";
 import { IM_STATUS } from "../kit/im-status";
-import { catalogKeys } from ".";
+import { catalogKeys, englishFromSource } from ".";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -31,7 +31,9 @@ describe("i18n catalogues", () => {
   const en = new Set(catalogKeys("en"));
 
   it("name the same keys in English and German", () => {
-    expect([...catalogKeys("de")].sort()).toEqual([...en].sort());
+    // The report's diagnosis and step texts are German only: their English
+    // is the report's own (ENGLISH_FROM_SOURCE).
+    expect([...catalogKeys("de")].filter((k) => !englishFromSource(k)).sort()).toEqual([...en].sort());
   });
 
   it("hold every literal key the sources translate", () => {

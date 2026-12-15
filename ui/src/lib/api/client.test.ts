@@ -1,7 +1,7 @@
 // The TypeScript half of the contract: every route of the client against
 // the golden fixtures the Go handler tests check the server with.
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createClient, REQUEST_HEADER, TOKEN_HEADER, type FabricClient, type Update } from "./client";
+import { ApiError, createClient, REQUEST_HEADER, TOKEN_HEADER, type DiagnoseRequest, type FabricClient, type Update } from "./client";
 import { fixture, fixtureFetch } from "../../test/support";
 
 type Call = (c: FabricClient, body: unknown) => Promise<unknown>;
@@ -42,6 +42,13 @@ const cases: [string, Call][] = [
   ["node-mdns.200", (c) => c.mdns()],
   ["node-compatibility.200", (c) => c.compatibility()],
   ["node-events.200", (c) => c.events()],
+  // The diagnostic reports (0.24.0).
+  ["node-diagnostic-reports.200", (c) => c.diagnosticReports()],
+  ["node-diagnostic-report.200", (c) => c.diagnosticReport("00000000000000a1", "public")],
+  ["node-diagnostic-report.404", (c) => c.diagnosticReport("00000000000000ff")],
+  ["node-diagnose.200", (c, b) => c.diagnose(b as DiagnoseRequest)],
+  ["node-diagnose.400", (c, b) => c.diagnose(b as DiagnoseRequest)],
+  ["node-diagnose.501", (c, b) => c.diagnose(b as DiagnoseRequest)],
   ["node-exposure-schema.200", (c) => c.exposureSchema()],
   ["node-exposure-schema.503", (c) => c.exposureSchema()],
   ["node-exposure.200", (c) => c.exposure()],

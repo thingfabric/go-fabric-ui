@@ -33,6 +33,8 @@ export interface CommissionProgress {
   steps: PairingStep[];
   /** Whether the commissioning searches over Bluetooth LE and, if not, why (0.7.1); null until reported. */
   ble: BLEDecision | null;
+  /** The diagnostic report a failed commissioning left (0.24.0); null without one. */
+  reportId: string | null;
 }
 
 export interface ControllerStoreDeps {
@@ -42,7 +44,7 @@ export interface ControllerStoreDeps {
   subscribe?: (onEvent: (ev: ControllerStreamEvent) => void, onResync?: () => void) => () => void;
 }
 
-const IDLE: CommissionProgress = { phase: "idle", detail: null, nodeIdHex: null, steps: [], ble: null };
+const IDLE: CommissionProgress = { phase: "idle", detail: null, nodeIdHex: null, steps: [], ble: null, reportId: null };
 
 /** How long the store waits before reloading after an event, so a burst reloads once. */
 const RELOAD_DELAY = 250;
@@ -83,6 +85,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // diagnosticEpoch moves, once per burst, on every
   // controller_diagnostic_event (0.9.0): the diagnostics page reloads.
   let diagnosticEpoch = $state(0);
+  // reportEpoch moves on every diagnostic_report (0.24.0): the reports
+  // card and a node's offline hint reload.
+  let reportEpoch = $state(0);
   // nodeSetEpoch moves on every node_added and node_removed: the onboarding
   // inventory (0.13.0), which the store does not hold, reloads.
   let nodeSetEpoch = $state(0);
@@ -269,6 +274,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
           nodeIdHex: ev.data.node_id_hex ?? null,
           steps: fresh ? [] : progress.steps,
           ble: fresh ? null : progress.ble,
+          reportId: ev.data.report_id ?? null,
         };
         if (phase === "succeeded") scheduleReload();
         break;
@@ -316,6 +322,10 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // The diagnostics page reloads on it; the lists stay.
         scheduleDiagnosticReload();
         break;
+      case "diagnostic_report":
+        // A report was kept: the reports card and the offline hint reload.
+        reportEpoch++;
+        break;
       default:
         if (ev.type === "node_added" || ev.type === "node_removed") nodeSetEpoch++;
         changed = ev.data.node_id_hex ?? null;
@@ -350,6 +360,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     revision++;
     graphEpoch++;
     diagnosticEpoch++;
+    reportEpoch++;
   }
 
   function connect() {
@@ -426,6 +437,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get graphEpoch() { return graphEpoch; },
     /** Moves once per burst of controller_diagnostic_event (0.9.0); the diagnostics page reloads when it does. */
     get diagnosticEpoch() { return diagnosticEpoch; },
+    /** Moves on every diagnostic_report (0.24.0); the reports card and a node's offline hint reload when it does. */
+    get reportEpoch() { return reportEpoch; },
     /** Moves on every node_added and node_removed; the onboarding inventory reloads when it does (0.13.0). */
     get nodeSetEpoch() { return nodeSetEpoch; },
     loadStatus,
