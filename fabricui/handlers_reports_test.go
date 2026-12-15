@@ -257,7 +257,7 @@ func TestNodeReports_Filters(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &l); err != nil {
 			t.Fatal(err)
 		}
-		out := []string{}
+		out := make([]string, 0, len(l.Reports))
 		for _, r := range l.Reports {
 			out = append(out, r.ID)
 		}
