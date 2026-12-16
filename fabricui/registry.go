@@ -208,9 +208,10 @@ func (h *handler) nodeHandler(key string) (*handler, bool) {
 	h.regMu.Lock()
 	gen := h.regGen
 	h.regMu.Unlock()
-	for _, e := range h.registryEntries() {
-		if e.Key == key {
-			return h.managedHandler(&e, gen), true
+	entries := h.registryEntries()
+	for i := range entries {
+		if entries[i].Key == key {
+			return h.managedHandler(&entries[i], gen), true
 		}
 	}
 	return nil, false
@@ -218,12 +219,7 @@ func (h *handler) nodeHandler(key string) (*handler, bool) {
 
 // listedInRegistry reports whether the registry lists key.
 func (h *handler) listedInRegistry(key string) bool {
-	for _, e := range h.registryEntries() {
-		if e.Key == key {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(h.registryEntries(), func(e NodeEntry) bool { return e.Key == key })
 }
 
 // registryUnready answers a registry route while the host keeps no

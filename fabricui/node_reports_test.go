@@ -131,7 +131,7 @@ func TestNodeReports_HostAddsItsOwnKind(t *testing.T) {
 	t.Cleanup(srv.Close)
 	get := func(path string) (int, []byte) {
 		t.Helper()
-		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+fabricui.DefaultPrefix+path, nil)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+fabricui.DefaultPrefix+path, http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -156,7 +156,7 @@ func TestNodeReports_HostAddsItsOwnKind(t *testing.T) {
 		if err := json.Unmarshal(b, &l); err != nil {
 			t.Fatal(err)
 		}
-		var out []string
+		out := make([]string, 0, len(l.Reports))
 		for _, r := range l.Reports {
 			out = append(out, r.ID)
 		}
