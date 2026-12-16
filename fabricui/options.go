@@ -156,6 +156,17 @@ type NodeEntry struct {
 	// A registry node's Source defaults to [NodeConfigSourceRegistry],
 	// a configured node's to [NodeConfigSourceConfiguration].
 	Config *NodeConfigView
+	// Reports is the node's diagnostic reports as its pages serve them —
+	// the …/diagnostic-reports routes and the stream's diagnostic_report —
+	// in place of [NodeReports] over Source: the host's way to add
+	// reports of its own (a kind go-fabric does not keep, such as a
+	// daemon's start report) to the node's. A host that adds builds it
+	// over NodeReports(Source), so the node's own kinds keep their cuts
+	// and refusals, and serves the same source on its other surfaces.
+	// Nil serves NodeReports(Source); without a Source it is not read. A
+	// registry node reads it on every lookup, as Config. For the default
+	// node the Options-level field wins.
+	Reports DiagnosticReportSource
 }
 
 // The sources of a node's configuration (NodeConfigView.Source).
@@ -241,6 +252,10 @@ type Options struct {
 	// shows it, read-only (contract 0.6.0, Status.config); nil omits the
 	// block. Its Source defaults to [NodeConfigSourceConfiguration].
 	NodeConfig *NodeConfigView
+	// NodeReports is the default node's diagnostic reports as its pages
+	// serve them, as [NodeEntry].Reports is another node's: nil serves
+	// [NodeReports](Node).
+	NodeReports DiagnosticReportSource
 	// Controller is the controller the controller family reads and
 	// drives (gofabric.ControllerOf over a *controller.Controller); nil
 	// serves no controller family, and every /controller/* path answers

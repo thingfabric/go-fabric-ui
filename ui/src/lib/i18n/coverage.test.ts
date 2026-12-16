@@ -30,7 +30,7 @@ import { IM_STATUS } from "../kit/im-status";
 import { LEVELS } from "../pages/operation/log";
 import { ECOSYSTEM_HINTS } from "../pages/node/ecosystems";
 import { REASON_CODES, STATE_WORDS } from "../pages/node/surface";
-import { KINDS as REPORT_KINDS, OUTCOMES, RESPONSIBILITIES, STEP_RESULTS } from "../pages/reports/report";
+import { HOST_KINDS, KINDS as REPORT_KINDS, OUTCOMES, RESPONSIBILITIES, STEP_RESULTS } from "../pages/reports/report";
 
 /** The values of a Record over a contract type: a value the contract adds fails the type check. */
 const of = <K extends string>(r: Record<K, true>): string[] => Object.keys(r);
@@ -83,8 +83,9 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "node.surface.verdict.": of<SurfaceDecision["verdict"]>({ keep: true, warn: true, remove: true, refuse: true }),
   "node.tab.": ["status", "pair", "fabrics", "selection", "endpoints", "surface", "diagnostics", "topology"],
   "operation.level.": LEVELS,
-  // The report pages (contract 0.24.0): go-fabric's enumerations as report.ts lists them.
-  "report.kind.": REPORT_KINDS,
+  // The report pages (contract 0.24.0): go-fabric's enumerations as report.ts lists them,
+  // and the host kinds the catalogue names.
+  "report.kind.": [...REPORT_KINDS, ...HOST_KINDS],
   "report.outcome.": OUTCOMES,
   "report.result.": STEP_RESULTS,
   "report.responsibility.": RESPONSIBILITIES,

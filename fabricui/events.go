@@ -175,11 +175,13 @@ func healthSampleEvent(s node.HealthSample, at time.Time) HealthSampleEvent {
 //
 //	unobserve := fabricui.ObserveNode(n, push)
 func ObserveNode(n NodeSource, push func(Event)) (unsubscribe func()) {
-	return observeNode(nodeAdapter{n: n}, push)
+	p := nodeAdapter{n: n}
+	return observeNode(p, p.reports(), push)
 }
 
-// observeNode is ObserveNode on the handler's port.
-func observeNode(p nodePort, push func(Event)) (unsubscribe func()) {
+// observeNode is ObserveNode on the handler's port, with rs the node's
+// report source as its routes serve it.
+func observeNode(p nodePort, rs DiagnosticReportSource, push func(Event)) (unsubscribe func()) {
 	unsubs := []func(){
 		p.observe(nodeObservers(push, p.window())),
 		p.onHealthSample(func(s node.HealthSample) {
@@ -189,7 +191,7 @@ func observeNode(p nodePort, push func(Event)) (unsubscribe func()) {
 			push(Event{Type: EventDiagnosticEvent, Data: traceEventOf(&e)})
 		}),
 	}
-	if rs := p.reports(); rs != nil {
+	if rs != nil {
 		unsubs = append(unsubs, rs.OnReport(func(s ReportSummary) {
 			push(Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
 		}))

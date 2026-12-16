@@ -572,6 +572,22 @@ methods (`DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`,
 `*node.Node` has: a host that passes the node itself changes nothing, a
 wrapper of its own forwards them.
 
+One source per role, read by every surface (0.24.1 and after): the
+routes serve `fabricui.NodeReports(n)` for a node and
+`gofabric.ControllerReports(ctrl)` for a `*controller.Controller` (the
+adapter's `DiagnosticReports`), and a host that offers the reports on a
+surface of its own — its API, an assistant's tools — reads the same
+function, with or without the pages, so both answer the same kinds with
+the same refusals. A host that adds reports of its own kind (a daemon's
+start report, say) wraps that source and hands the wrapper back: to the
+controller pages as its `ControllerSource.DiagnosticReports`, to a node's
+pages as `Options.NodeReports` (the default node) or `NodeEntry.Reports`
+(every other node, the registry's included). The wrapper lists, reads
+and cuts the host's kind beside the node's; the pages show a kind
+go-fabric does not keep by its catalogue label (`server` has one) or as
+written, and offer it in the kind filter once the list holds one. The
+pages cut on demand only go-fabric's kinds (`DiagnoseRequest.kind`).
+
 ### The onboarding inventory (0.13.0)
 
 The port change of 0.13.0: `ControllerSource` gains three methods, with

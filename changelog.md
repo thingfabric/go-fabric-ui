@@ -7,6 +7,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.24.0 unchanged. Additive in Go.
+
+### Added
+
+- `gofabric.ControllerReports(ctrl)`: the controller's
+  `DiagnosticReportSource`, the one the controller routes serve (the
+  adapter's `DiagnosticReports` returns it), the twin of
+  `fabricui.NodeReports(n)`: a host that serves the reports on another
+  surface, with or without the pages, answers the same kinds with the
+  same refusals instead of copying the controller's diagnose mapping.
+- `Options.NodeReports` and `NodeEntry.Reports`: a node's diagnostic
+  reports as its pages serve them (the three report routes and the
+  stream's `diagnostic_report`), in place of `NodeReports(Source)`, so a
+  host adds reports of its own kind to a node's Diagnostics page as it
+  already could to the controller's. Nil keeps the node's own.
+- The report pages name the kind `server` (go-fabric-server's start and
+  host report), show any other kind go-fabric does not keep as written,
+  and offer a kind in the filter once the list holds a report of it.
+
 ## [0.24.1] - 2026-12-15
 
 Contract 0.24.0 unchanged in meaning; its document now validates as OpenAPI 3. Additive in Go.

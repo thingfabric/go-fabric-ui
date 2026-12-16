@@ -91,4 +91,19 @@ describe("Reports card", () => {
     await fireEvent.change(within(card).getByLabelText("report.run.kind"), { target: { value: "startup" } });
     expect(within(card).getByTestId("report-run")).not.toBeDisabled();
   });
+
+  it("shows a host's own kind by its label and offers it in the filter once listed", async () => {
+    const list = body<{ reports: DiagnosticReportSummary[] }>("node-diagnostic-reports.200");
+    const server: DiagnosticReportSummary = { ...list.reports[0], id: "server-1", kind: "server", trigger: "start" };
+    const later: DiagnosticReportSummary = { ...list.reports[0], id: "host-2", kind: "host-check" };
+    const ui = testUI({ fixtures: NODE, answers: { "GET /node/diagnostic-reports": { status: 200, body: { reports: [server, later, ...list.reports] } } } });
+    render(Harness, { ui, page: NodeDiagnostics });
+    const card = await screen.findByTestId("reports-card");
+    const filter = within(card).getByLabelText("report.kind_filter") as HTMLSelectElement;
+    await waitFor(() => expect([...filter.options].map((o) => o.value)).toContain("server"));
+    const values = [...filter.options].map((o) => o.value);
+    // go-fabric's kinds first, then the host's in the order listed.
+    expect(values.slice(-2)).toEqual(["server", "host-check"]);
+    expect(values.indexOf("startup")).toBeLessThan(values.indexOf("server"));
+  });
 });

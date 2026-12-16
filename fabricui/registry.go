@@ -188,7 +188,7 @@ func (h *handler) managedHandler(e *NodeEntry, gen uint64) *handler {
 	c, ok := h.regCache[e.Key]
 	if ok && sameEntry(&c.entry, e) {
 		c.h.config.Store(ne.config)
-		c.h.hooks.Store(&nodeHooks{reassemble: ne.reassemble, erase: ne.erase})
+		c.h.hooks.Store(&nodeHooks{reassemble: ne.reassemble, erase: ne.erase, reports: ne.reports})
 		return c.h
 	}
 	if ok {

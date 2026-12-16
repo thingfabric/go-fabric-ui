@@ -18,6 +18,26 @@ export const OUTCOMES = ["succeeded", "failed", "cancelled"] as const;
 /** The kinds of report go-fabric keeps (diagreport.Kind). */
 export const KINDS = ["pairing", "reachability", "composition", "command", "ota", "camera", "startup"] as const;
 
+/**
+ * The kinds a host of the family adds to a role's reports through the
+ * source it hands the handler (Options.NodeReports, NodeEntry.Reports,
+ * ControllerSource.DiagnosticReports) that the catalogue names:
+ * go-fabric-server's own start and host report. Any other host kind shows
+ * as written.
+ */
+export const HOST_KINDS = ["server"] as const;
+
+/**
+ * The kinds the filter offers: go-fabric's, then every other kind a list
+ * held (a host's), in the order first seen — a host kind is offered only
+ * where reports of it are kept.
+ */
+export function kindChoices(seen: readonly string[]): string[] {
+  const out: string[] = [...KINDS];
+  for (const k of seen) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
 /** The results of a timeline step. */
 export const STEP_RESULTS = ["running", "succeeded", "failed", "skipped"] as const;
 

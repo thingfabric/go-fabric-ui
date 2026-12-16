@@ -172,6 +172,9 @@ type nodeEntry struct {
 	erase func(context.Context) error
 	// config is the node's configuration view (Status.config).
 	config *NodeConfigView
+	// reports is the host's report source for the node
+	// (NodeEntry.Reports); nil serves the port's own.
+	reports DiagnosticReportSource
 	// managed is a node of the registry: the page may rename and delete
 	// it.
 	managed bool
@@ -179,7 +182,7 @@ type nodeEntry struct {
 
 // entryOf is e in the handler's terms.
 func entryOf(e *NodeEntry, managed bool) nodeEntry {
-	ne := nodeEntry{key: e.Key, label: e.Label, kind: e.Kind, exposure: e.Exposure, reassemble: e.Reassemble, events: e.Events, erase: e.Erase, managed: managed}
+	ne := nodeEntry{key: e.Key, label: e.Label, kind: e.Kind, exposure: e.Exposure, reassemble: e.Reassemble, events: e.Events, erase: e.Erase, reports: e.Reports, managed: managed}
 	if e.Config != nil {
 		c := *e.Config
 		if c.Source == "" {
@@ -240,7 +243,7 @@ func nodeEntries(o *Options) ([]nodeEntry, error) {
 	}
 	in := o.Nodes
 	if o.Node != nil {
-		in = append([]NodeEntry{{Key: DefaultNodeKey, Source: o.Node}}, in...)
+		in = append([]NodeEntry{{Key: DefaultNodeKey, Source: o.Node, Reports: o.NodeReports}}, in...)
 	}
 	out := make([]nodeEntry, 0, len(in))
 	seen := map[string]bool{}
@@ -314,6 +317,9 @@ func newHandler(o Options) (*handler, error) {
 		if o.NodeConfig == nil {
 			o.NodeConfig = d.config
 		}
+		if o.NodeReports == nil {
+			o.NodeReports = d.reports
+		}
 	}
 	if c := o.NodeConfig; c != nil && c.Source == "" {
 		cc := *c
@@ -345,7 +351,7 @@ func newHandler(o Options) (*handler, error) {
 		allowedHosts:   allowed,
 		allowHost:      o.AllowHost,
 	}
-	h.hooks.Store(&nodeHooks{reassemble: o.Reassemble, erase: o.Erase})
+	h.hooks.Store(&nodeHooks{reassemble: o.Reassemble, erase: o.Erase, reports: o.NodeReports})
 	if h.log == nil {
 		h.log = slog.Default()
 	}
@@ -684,7 +690,7 @@ func (h *handler) sibling(e nodeEntry) *handler {
 	}
 	s.hub, s.extra = hubOf(e.events)
 	s.config.Store(e.config)
-	s.hooks.Store(&nodeHooks{reassemble: e.reassemble, erase: e.erase})
+	s.hooks.Store(&nodeHooks{reassemble: e.reassemble, erase: e.erase, reports: e.reports})
 	if e.managed {
 		s.done = make(chan struct{})
 		s.stop = sync.OnceFunc(func() { close(s.done) })
@@ -692,11 +698,24 @@ func (h *handler) sibling(e nodeEntry) *handler {
 	return s
 }
 
-// nodeHooks are a node's rebuild and erase; either may be nil.
+// nodeHooks are what the host hands the handler for its node: the
+// rebuild, the erase and the report source; any may be nil.
 type nodeHooks struct {
 	reassemble func(context.Context) error
 	// erase is the host's erase of this node; nil answers 501.
 	erase func(context.Context) error
+	// reports is the host's report source for the node (NodeEntry.Reports,
+	// Options.NodeReports); nil serves NodeReports over the node.
+	reports DiagnosticReportSource
+}
+
+// nodeReports is the node's report source as its routes and its stream
+// serve it: the host's, or NodeReports over the node.
+func (h *handler) nodeReports() DiagnosticReportSource {
+	if k := h.hooks.Load(); k != nil && k.reports != nil {
+		return k.reports
+	}
+	return h.node.reports()
 }
 
 // reassembleFn is the node's rebuild; nil without one.
@@ -931,7 +950,7 @@ func (h *handler) subscribeAs(admin bool, fn func(Event)) (unsubscribe func()) {
 		unsubs = append(unsubs, h.extra.Subscribe(fn))
 	}
 	if h.node != nil {
-		unsubs = append(unsubs, observeNode(h.node, fn))
+		unsubs = append(unsubs, observeNode(h.node, h.nodeReports(), fn))
 	}
 	return func() {
 		for _, u := range unsubs {

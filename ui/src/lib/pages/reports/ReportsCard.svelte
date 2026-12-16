@@ -24,7 +24,7 @@
   import { formatDate } from "../../kit/dates";
   import ReportActions from "./ReportActions.svelte";
   import ReportView from "./ReportView.svelte";
-  import { KINDS, kindLabel, outcomeLabel, outcomeVariant, summaryText } from "./report";
+  import { kindChoices, kindLabel, outcomeLabel, outcomeVariant, summaryText } from "./report";
 
   let {
     list,
@@ -58,6 +58,10 @@
   let notServed = $state(false);
   let reports = $state<DiagnosticReportSummary[]>([]);
   let kind = $state("");
+  // seen are the kinds outside go-fabric's that a list held: a host's
+  // own (Options.NodeReports, ControllerSource.DiagnosticReports), which
+  // the filter offers from then on.
+  let seen = $state<string[]>([]);
   let open = $state<DiagnosticReport | null>(null);
   let opening = $state(false);
   let running = $state(false);
@@ -71,6 +75,8 @@
       const l = await list(kind);
       if (mine !== seq) return;
       reports = l.reports;
+      const fresh = l.reports.map((s) => s.kind).filter((k, i, all) => all.indexOf(k) === i && !seen.includes(k));
+      if (fresh.length > 0) seen = [...seen, ...fresh];
       notServed = false;
     } catch (err) {
       if (mine !== seq) return;
@@ -130,7 +136,7 @@
     }
   }
 
-  const kindOptions = $derived([{ value: "", label: t("report.kind_all") }, ...KINDS.map((k) => ({ value: k, label: kindLabel(t, k) }))]);
+  const kindOptions = $derived([{ value: "", label: t("report.kind_all") }, ...kindChoices(seen).map((k) => ({ value: k, label: kindLabel(t, k) }))]);
 
   const columns: DataColumn<DiagnosticReportSummary>[] = $derived([
     { key: "start", label: t("report.col_time"), sortable: true, align: "left", get: (s) => s.start },
