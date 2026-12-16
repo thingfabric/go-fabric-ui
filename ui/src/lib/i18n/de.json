@@ -953,6 +953,7 @@
   "report.kind.ota": "Software-Update",
   "report.kind.pairing": "Kopplung",
   "report.kind.reachability": "Erreichbarkeit",
+  "report.kind.server": "Server",
   "report.kind.startup": "Start",
   "report.kind_all": "Alle Arten",
   "report.kind_filter": "Art des Berichts",

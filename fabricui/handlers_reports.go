@@ -342,7 +342,7 @@ func (h *handler) diagnosticReports(w http.ResponseWriter, r *http.Request) {
 		}
 		f.endpoint = &ep
 	}
-	writeJSON(w, reportList(h.node.reports(), f))
+	writeJSON(w, reportList(h.nodeReports(), f))
 }
 
 // diagnosticReport serves GET /node/diagnostic-reports/{report}.
@@ -355,7 +355,7 @@ func (h *handler) diagnosticReport(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusBadRequest, codeBadRequest, "Invalid request parameter", "report: not a report id")
 		return
 	}
-	doc, ok := h.node.reports().Report(id)
+	doc, ok := h.nodeReports().Report(id)
 	if !ok {
 		h.nodeReportError(w, r, noReport(id))
 		return
@@ -384,7 +384,7 @@ func (h *handler) diagnose(w http.ResponseWriter, r *http.Request) {
 		h.nodeReportError(w, r, err)
 		return
 	}
-	doc, err := h.node.reports().Diagnose(r.Context(), req)
+	doc, err := h.nodeReports().Diagnose(r.Context(), req)
 	if err != nil {
 		h.nodeReportError(w, r, err)
 		return

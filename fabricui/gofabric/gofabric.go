@@ -264,15 +264,7 @@ func (s *source) Nodes() []fabricui.ControllerNode {
 // lookup is the commissioned node with the id — go-fabric-server's
 // Server.node (controllerapi/cmd_node.go:24-35 at v0.3.2).
 func (s *source) lookup(id datatype.NodeID) (*node, bool) {
-	f, reg := s.ctrl.Fabric(), s.ctrl.Registry()
-	if f == nil || reg == nil {
-		return nil, false
-	}
-	n := reg.GetByAddress(f.AddressOf(id))
-	if n == nil || !n.IsCommissioned() {
-		return nil, false
-	}
-	return s.nodeOf(n)
+	return s.nodeOf(commissioned(s.ctrl, id))
 }
 
 func (s *source) Node(id datatype.NodeID) (fabricui.ControllerNode, bool) {

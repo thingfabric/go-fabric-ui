@@ -914,6 +914,7 @@
   "report.kind.ota": "Software update",
   "report.kind.pairing": "Pairing",
   "report.kind.reachability": "Reachability",
+  "report.kind.server": "Server",
   "report.kind.startup": "Start",
   "report.kind_all": "All kinds",
   "report.kind_filter": "Kind of report",

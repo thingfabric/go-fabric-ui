@@ -1231,7 +1231,11 @@ in one shape: the node family under `/node/diagnostic-reports` and
   update's requestor), `fabric_index` and `endpoint` (a command report).
   `kind` narrows the list on both families; the node family also by
   `fabric_index` and `endpoint`, the controller by `node` (hex). The
-  enum of `kind` is go-fabric's and may grow; the parameter is a pattern.
+  enum of `kind` is go-fabric's and may grow, and a host may add a kind
+  of its own (`server`, go-fabric-server's start and host report) through
+  the report source it hands the handler (`Options.NodeReports`,
+  `NodeEntry.Reports`, `ControllerSource.DiagnosticReports`); the
+  parameter is a pattern.
 - **`GET …/diagnostic-reports/{report}`**: one report, `format=json` (the
   default, `DiagnosticReport` in go-fabric's own encoding) or
   `format=markdown` (`text/markdown`), `variant=public` (the default:

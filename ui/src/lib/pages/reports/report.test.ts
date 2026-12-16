@@ -8,7 +8,7 @@ import { createClient } from "../../api/client";
 import { createTranslator } from "../../i18n";
 import { body } from "../../../test/support";
 import type { DiagnosticReport } from "../../api/client";
-import { ISSUE_URL_MAX, diagnosisText, hintText, issueText, issueTitle, issueUrl, responsibilityLabel, summaryText } from "./report";
+import { ISSUE_URL_MAX, KINDS, diagnosisText, hintText, issueText, issueTitle, issueUrl, kindChoices, kindLabel, responsibilityLabel, summaryText } from "./report";
 
 const en = createTranslator(() => "en");
 const de = createTranslator(() => "de");
@@ -47,6 +47,16 @@ describe("report texts", () => {
     expect(issueUrl("javascript:alert({body})", "t", "b")).toBeUndefined();
     expect(issueUrl("not a url {body}", "t", "b")).toBeUndefined();
     expect(issueUrl(tpl, "t", "x".repeat(ISSUE_URL_MAX))).toEqual({ tooLong: true });
+  });
+});
+
+describe("report kinds", () => {
+  it("name a host's server kind, show another as written, and offer go-fabric's kinds before the host's", () => {
+    expect(kindLabel(en, "server")).toBe("Server");
+    expect(kindLabel(de, "startup")).toBe("Start");
+    expect(kindLabel(de, "host-check")).toBe("host-check");
+    expect(kindChoices([])).toEqual([...KINDS]);
+    expect(kindChoices(["startup", "server", "host-check", "server"])).toEqual([...KINDS, "server", "host-check"]);
   });
 });
 
