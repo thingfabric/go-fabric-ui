@@ -7,7 +7,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Contract 0.24.0 unchanged. Additive in Go.
+## [0.25.0] - 2026-12-16
+
+Contract 0.24.0 unchanged. Additive in Go: `gofabric.ControllerReports`, and a host's report source on a node's pages (`NodeEntry.Reports`, `Options.NodeReports`).
 
 ### Added
 
