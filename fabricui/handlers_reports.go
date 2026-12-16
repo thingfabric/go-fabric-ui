@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -75,6 +76,9 @@ func (f reportFilter) keep(s *ReportSummary) bool {
 func reportList(src DiagnosticReportSource, f reportFilter) api.DiagnosticReportList {
 	all := src.Reports(f.kind)
 	out := api.DiagnosticReportList{Reports: make([]api.DiagnosticReportSummary, 0, len(all))}
+	if kinds := hostDiagnoseKinds(src); len(kinds) > 0 {
+		out.DiagnoseKinds = &kinds
+	}
 	for i := range all {
 		if f.keep(&all[i]) {
 			out.Reports = append(out.Reports, reportSummaryOf(&all[i]))
@@ -187,9 +191,13 @@ func noReport(id string) error {
 
 // diagnoseOf is the request b of a family: node true for the node
 // family, which takes fabric_index, endpoint and since; the controller
-// takes node_id_hex alone.
-func diagnoseOf(b *api.DiagnoseRequest, nodeFamily bool) (DiagnoseRequest, error) {
-	req := DiagnoseRequest{Kind: string(b.Kind)}
+// takes node_id_hex alone. hostKinds are the kinds the family's source
+// declares ([HostDiagnoser], contract 0.25.0): one of them passes with
+// its members range-checked, the family's own refusals of a member
+// standing (the controller takes no fabric_index, endpoint or since);
+// which members the host's kind takes is the source's to check.
+func diagnoseOf(b *api.DiagnoseRequest, nodeFamily bool, hostKinds []string) (DiagnoseRequest, error) {
+	req := DiagnoseRequest{Kind: b.Kind}
 	if b.NodeIDHex != nil {
 		id, err := parseNodeID("node_id_hex", *b.NodeIDHex)
 		if err != nil {
@@ -217,6 +225,9 @@ func diagnoseOf(b *api.DiagnoseRequest, nodeFamily bool) (DiagnoseRequest, error
 		if b.FabricIndex != nil || b.Endpoint != nil || b.Since != nil {
 			return req, badRequest("fabric_index, endpoint and since are the node family's; the controller takes node_id_hex")
 		}
+		if slices.Contains(hostKinds, req.Kind) {
+			return req, nil
+		}
 		switch req.Kind {
 		case DiagnoseReachability, DiagnoseUpdate:
 			if b.NodeIDHex == nil {
@@ -229,6 +240,9 @@ func diagnoseOf(b *api.DiagnoseRequest, nodeFamily bool) (DiagnoseRequest, error
 		default:
 			return req, badRequest("kind: the controller does not cut %q on demand", req.Kind)
 		}
+		return req, nil
+	}
+	if slices.Contains(hostKinds, req.Kind) {
 		return req, nil
 	}
 	allowed := map[string]string{
@@ -379,12 +393,13 @@ func (h *handler) diagnose(w http.ResponseWriter, r *http.Request) {
 		badBody(w, r, err)
 		return
 	}
-	req, err := diagnoseOf(&body, true)
+	src := h.nodeReports()
+	req, err := diagnoseOf(&body, true, hostDiagnoseKinds(src))
 	if err != nil {
 		h.nodeReportError(w, r, err)
 		return
 	}
-	doc, err := h.nodeReports().Diagnose(r.Context(), req)
+	doc, err := src.Diagnose(r.Context(), req)
 	if err != nil {
 		h.nodeReportError(w, r, err)
 		return
@@ -459,7 +474,7 @@ func (s *controllerServer) DiagnoseController(ctx context.Context, req api.Diagn
 	if req.Body == nil {
 		return nil, badRequest("the body {kind} is required")
 	}
-	dr, err := diagnoseOf(req.Body, false)
+	dr, err := diagnoseOf(req.Body, false, hostDiagnoseKinds(rs))
 	if err != nil {
 		return nil, err
 	}

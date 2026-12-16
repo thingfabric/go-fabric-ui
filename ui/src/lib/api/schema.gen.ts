@@ -377,7 +377,9 @@ export interface paths {
          *     starts, the newest of each kind (go-fabric keeps 20 per kind, across
          *     restarts). `kind` narrows the list to one kind, `fabric_index` to
          *     the reports of one fabric, `endpoint` to the command reports of one
-         *     endpoint. An unknown kind lists nothing.
+         *     endpoint. An unknown kind lists nothing. `diagnose_kinds` (0.25.0)
+         *     names the host's own kinds the node's report source cuts on
+         *     demand beside go-fabric's (`POST`); absent when it cuts none.
          */
         get: operations["listDiagnosticReports"];
         put?: never;
@@ -391,9 +393,11 @@ export interface paths {
          *     the node's own update as a requestor (`DiagnoseOwnUpdate`), or with
          *     `node_id_hex` and `fabric_index` that requestor's update from the
          *     node's own OTA provider (`DiagnoseUpdate`) — and `startup`, a
-         *     self-test (`DiagnoseStartup`). The stream reports the new report as
-         *     `diagnostic_report`. 400 for a kind the node does not cut or a
-         *     member its kind does not take; 404 for a fabric, endpoint or
+         *     self-test (`DiagnoseStartup`) — and (0.25.0) a kind of the host's
+         *     own that the node's report source declares (the list's
+         *     `diagnose_kinds`), with the members the host's kind takes. The
+         *     stream reports the new report as `diagnostic_report`. 400 for a
+         *     kind the node does not cut or a member its kind does not take; 404 for a fabric, endpoint or
          *     requestor the node neither serves nor recorded; 501 when the node
          *     keeps no recorder for the kind.
          */
@@ -2247,8 +2251,11 @@ export interface paths {
          *     its nodes' reachability, its OTA provider's updates, its camera
          *     sessions and its starts. `kind` narrows the list to one kind,
          *     `node` to the reports about one commissioned node. An unknown kind
-         *     lists nothing. 501 `not_implemented` when the source keeps no
-         *     reports (`capabilities.diagnostic_reports` false).
+         *     lists nothing. `diagnose_kinds` (0.25.0) names the host's own
+         *     kinds the controller's report source cuts on demand beside
+         *     go-fabric's (`POST`); absent when it cuts none. 501
+         *     `not_implemented` when the source keeps no reports
+         *     (`capabilities.diagnostic_reports` false).
          */
         get: operations["listControllerDiagnosticReports"];
         put?: never;
@@ -2260,9 +2267,11 @@ export interface paths {
          *     `Controller.DiagnoseReachability`, with its probes: the operational
          *     resolve and an empty read on each address — never on a Long Idle
          *     Time ICD), `update` of that node from the controller's OTA provider
-         *     (`DiagnoseUpdate`) and `startup`, a self-test (`DiagnoseStartup`).
-         *     `fabric_index`, `endpoint` and `since` are the node family's and
-         *     answer 400 here. The stream reports the new report as
+         *     (`DiagnoseUpdate`) and `startup`, a self-test (`DiagnoseStartup`) —
+         *     and (0.25.0) a kind of the host's own that the controller's report
+         *     source declares (the list's `diagnose_kinds`), with or without
+         *     `node_id_hex` as the host's kind takes it. `fabric_index`,
+         *     `endpoint` and `since` are the node family's and answer 400 here. The stream reports the new report as
          *     `diagnostic_report`. 404 for a node the controller has not
          *     commissioned or an update it holds no record of; 501 when the
          *     source keeps no reports, or no recorder for the kind (no OTA
@@ -4075,11 +4084,13 @@ export interface components {
         DiagnosticReportList: {
             /** @description Newest first. */
             reports: components["schemas"]["DiagnosticReportSummary"][];
+            /** @description The host's own kinds the report source cuts on demand beside go-fabric's (0.25.0), in the host's order: a `DiagnoseRequest.kind` the family's `POST` accepts. go-fabric's own kinds are never listed; absent when the source declares none. */
+            diagnose_kinds?: string[];
         };
         /** @description An on-demand diagnosis (0.24.0). The controller takes `kind` and `node_id_hex`; the node family `fabric_index`, `endpoint`, `since` and, for a requestor of its OTA provider, `node_id_hex`. */
         DiagnoseRequest: {
-            /** @enum {string} */
-            kind: "reachability" | "composition" | "command" | "update" | "startup";
+            /** @description The diagnosis to cut: go-fabric's `reachability`, `composition`, `command`, `update` or `startup` (the controller cuts `reachability`, `update` and `startup`), or (0.25.0) a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`). Any other kind is 400. */
+            kind: string;
             /** @description The controller's commissioned node (reachability, update; required there); on a node, with fabric_index, the requestor of its own OTA provider (update). */
             node_id_hex?: string;
             /** @description A node's reachability report's fabric (required there), and the fabric of an update's requestor. */

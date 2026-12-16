@@ -951,6 +951,7 @@
   "report.run.own_update": "Own software update",
   "report.run.reachability": "Reachability",
   "report.run.running": "Diagnosing…",
+  "report.run.server": "Server and host",
   "report.run.start": "Run diagnosis",
   "report.run.startup": "Start",
   "report.run.update": "Software update",

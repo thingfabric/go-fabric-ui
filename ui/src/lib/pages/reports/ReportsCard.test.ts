@@ -92,6 +92,54 @@ describe("Reports card", () => {
     expect(within(card).getByTestId("report-run")).not.toBeDisabled();
   });
 
+  it("offers the host's kinds its source declares in the node's selector and cuts one (0.25.0)", async () => {
+    const ui = testUI({
+      fixtures: [...NODE.filter((f) => f !== "node-diagnostic-reports.200"), "node-diagnostic-reports.200-host-kinds"],
+      answers: { "POST /node/diagnostic-reports": fixture("node-diagnose.200").response },
+    });
+    render(Harness, { ui, page: NodeDiagnostics });
+    const runs = await screen.findByTestId("reports-runs");
+    const kind = within(runs).getByLabelText("report.run.kind") as HTMLSelectElement;
+    await waitFor(() => expect([...kind.options].map((o) => o.value)).toContain("server"));
+    expect([...kind.options].map((o) => o.value)).toEqual(["reachability", "command", "composition", "update", "startup", "server"]);
+    await fireEvent.change(kind, { target: { value: "server" } });
+    expect(within(runs).getByTestId("report-run")).not.toBeDisabled();
+    await fireEvent.click(within(runs).getByTestId("report-run"));
+    await screen.findByTestId("report-open");
+    const post = ui.sent.find((x) => x.method === "POST" && x.path === "/api/v1/node/diagnostic-reports");
+    expect(post?.body).toEqual({ kind: "server" });
+  });
+
+  it("offers no host kind the list does not declare", async () => {
+    const ui = testUI({ fixtures: NODE });
+    render(Harness, { ui, page: NodeDiagnostics });
+    const card = await screen.findByTestId("reports-card");
+    await waitFor(() => expect(within(card).getByText('report.peer_fabric:{"fabric":1}')).toBeInTheDocument());
+    const kind = within(card).getByLabelText("report.run.kind") as HTMLSelectElement;
+    expect([...kind.options].map((o) => o.value)).toEqual(["reachability", "command", "composition", "update", "startup"]);
+  });
+
+  it("offers the controller's host kinds and cuts one without a node (0.25.0)", async () => {
+    const list = body<{ reports: DiagnosticReportSummary[] }>("controller-diagnostic-reports.200");
+    const ui = testUI({
+      fixtures: CONTROLLER,
+      answers: {
+        "GET /controller/diagnostic-reports": { status: 200, body: { ...list, diagnose_kinds: ["server"] } },
+        "POST /controller/diagnostic-reports": fixture("controller-diagnose.200").response,
+      },
+    });
+    render(Harness, { ui, page: ControllerDiagnostics });
+    const runs = await screen.findByTestId("reports-runs");
+    const kind = within(runs).getByLabelText("report.run.kind") as HTMLSelectElement;
+    await waitFor(() => expect([...kind.options].map((o) => o.value)).toEqual(["reachability", "update", "startup", "server"]));
+    await fireEvent.change(kind, { target: { value: "server" } });
+    expect(within(runs).queryByLabelText("report.run.node")).toBeNull();
+    await fireEvent.click(within(runs).getByTestId("report-run"));
+    await screen.findByTestId("report-open");
+    const post = ui.sent.find((x) => x.method === "POST" && x.path === "/api/v1/controller/diagnostic-reports");
+    expect(post?.body).toEqual({ kind: "server" });
+  });
+
   it("shows a host's own kind by its label and offers it in the filter once listed", async () => {
     const list = body<{ reports: DiagnosticReportSummary[] }>("node-diagnostic-reports.200");
     const server: DiagnosticReportSummary = { ...list.reports[0], id: "server-1", kind: "server", trigger: "start" };

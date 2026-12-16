@@ -207,33 +207,6 @@ func (e CredentialRequestKind) Valid() bool {
 	}
 }
 
-// Defines values for DiagnoseRequestKind.
-const (
-	DiagnoseRequestKindCommand      DiagnoseRequestKind = "command"
-	DiagnoseRequestKindComposition  DiagnoseRequestKind = "composition"
-	DiagnoseRequestKindReachability DiagnoseRequestKind = "reachability"
-	DiagnoseRequestKindStartup      DiagnoseRequestKind = "startup"
-	DiagnoseRequestKindUpdate       DiagnoseRequestKind = "update"
-)
-
-// Valid indicates whether the value is a known member of the DiagnoseRequestKind enum.
-func (e DiagnoseRequestKind) Valid() bool {
-	switch e {
-	case DiagnoseRequestKindCommand:
-		return true
-	case DiagnoseRequestKindComposition:
-		return true
-	case DiagnoseRequestKindReachability:
-		return true
-	case DiagnoseRequestKindStartup:
-		return true
-	case DiagnoseRequestKindUpdate:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for DiagnosticEventKind.
 const (
 	DiagnosticEventKindCamera       DiagnosticEventKind = "camera"
@@ -1434,8 +1407,10 @@ type DiagnoseRequest struct {
 	Endpoint *int `json:"endpoint,omitempty"`
 
 	// FabricIndex A node's reachability report's fabric (required there), and the fabric of an update's requestor.
-	FabricIndex *int                `json:"fabric_index,omitempty"`
-	Kind        DiagnoseRequestKind `json:"kind"`
+	FabricIndex *int `json:"fabric_index,omitempty"`
+
+	// Kind The diagnosis to cut: go-fabric's `reachability`, `composition`, `command`, `update` or `startup` (the controller cuts `reachability`, `update` and `startup`), or (0.25.0) a host's own kind its report source declares (`DiagnosticReportList.diagnose_kinds`). Any other kind is 400.
+	Kind string `json:"kind"`
 
 	// NodeIDHex The controller's commissioned node (reachability, update; required there); on a node, with fabric_index, the requestor of its own OTA provider (update).
 	NodeIDHex *string `json:"node_id_hex,omitempty"`
@@ -1443,9 +1418,6 @@ type DiagnoseRequest struct {
 	// Since A node's command report: only the requests since then (the time the user acted); absent is the whole record.
 	Since *time.Time `json:"since,omitempty"`
 }
-
-// DiagnoseRequestKind defines model for DiagnoseRequest.Kind.
-type DiagnoseRequestKind string
 
 // DiagnosticEvent defines model for DiagnosticEvent.
 type DiagnosticEvent struct {
@@ -1510,6 +1482,9 @@ type DiagnosticReportVariant string
 
 // DiagnosticReportList defines model for DiagnosticReportList.
 type DiagnosticReportList struct {
+	// DiagnoseKinds The host's own kinds the report source cuts on demand beside go-fabric's (0.25.0), in the host's order: a `DiagnoseRequest.kind` the family's `POST` accepts. go-fabric's own kinds are never listed; absent when the source declares none.
+	DiagnoseKinds *[]string `json:"diagnose_kinds,omitempty"`
+
 	// Reports Newest first.
 	Reports []DiagnosticReportSummary `json:"reports"`
 }

@@ -11,7 +11,8 @@
      0.24.0): every kept report, newest first, and the diagnoses an admin
      runs on demand — the start, the composition, a fabric's reachability,
      an endpoint's commands, the node's own update — each opening the
-     report it cut. -->
+     report it cut — and the host's own kinds its report source cuts
+     (contract 0.25.0). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
@@ -30,17 +31,19 @@
   import Input from "../../kit/Input.svelte";
   import Select from "../../kit/Select.svelte";
   import ReportsCard from "../reports/ReportsCard.svelte";
+  import { runChoices } from "../reports/report";
   import type { DiagnoseRequest, DiagnosticReportSummary } from "../../api/client";
 
   const { t, toast, client, node } = useFabricUI();
   const isAdmin = $derived(!!node.status?.csrf_token || node.status?.admin === true);
 
   // The on-demand diagnosis: its kind and what that kind needs — a fabric
-  // for reachability, an endpoint for the commands.
-  let diagnoseKind = $state<"startup" | "composition" | "reachability" | "command" | "update">("reachability");
+  // for reachability, an endpoint for the commands; a host's own kind
+  // (contract 0.25.0) takes nothing.
+  let diagnoseKind = $state<string>("reachability");
   let diagnoseFabric = $state("");
   let diagnoseEndpoint = $state("");
-  const diagnoseKinds = $derived([
+  const ownKinds = $derived([
     { value: "reachability", label: t("report.run.reachability") },
     { value: "command", label: t("report.run.command") },
     { value: "composition", label: t("report.run.composition") },
@@ -339,7 +342,7 @@
     issueTemplate={node.status?.issue_url}
     peer={reportPeer}
   >
-    {#snippet runs(run, busy)}
+    {#snippet runs(run, busy, hostKinds)}
       <form
         class="flex flex-wrap items-center gap-3"
         onsubmit={(e) => {
@@ -348,7 +351,7 @@
           if (req) void run(() => client.diagnose(req));
         }}
       >
-        <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v as typeof diagnoseKind)} options={diagnoseKinds} />
+        <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v)} options={runChoices(t, ownKinds, hostKinds)} />
         {#if diagnoseKind === "reachability"}
           <Select class="w-auto" ariaLabel={t("report.run.fabric")} placeholder={t("report.run.fabric")} value={diagnoseFabric} onValueChange={(v) => (diagnoseFabric = v)} options={fabricOptions} />
         {:else if diagnoseKind === "command"}

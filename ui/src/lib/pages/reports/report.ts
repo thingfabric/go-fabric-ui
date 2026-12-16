@@ -23,7 +23,8 @@ export const KINDS = ["pairing", "reachability", "composition", "command", "ota"
  * source it hands the handler (Options.NodeReports, NodeEntry.Reports,
  * ControllerSource.DiagnosticReports) that the catalogue names:
  * go-fabric-server's own start and host report. Any other host kind shows
- * as written.
+ * as written. Where the source cuts one on demand (diagnose_kinds, 0.25.0)
+ * the selector names it by report.run.<kind>.
  */
 export const HOST_KINDS = ["server"] as const;
 
@@ -36,6 +37,30 @@ export function kindChoices(seen: readonly string[]): string[] {
   const out: string[] = [...KINDS];
   for (const k of seen) if (!out.includes(k)) out.push(k);
   return out;
+}
+
+/** An option of a run-diagnosis selector. */
+export interface RunChoice {
+  value: string;
+  label: string;
+}
+
+/**
+ * The run-diagnosis selector's options: the family's own (go-fabric's
+ * kinds, with their labels), then the host's kinds its report source cuts
+ * on demand (the list's diagnose_kinds, contract 0.25.0), each by its
+ * catalogue label report.run.<kind>, else its report kind's label, else as
+ * written.
+ */
+export function runChoices(t: Translate, own: readonly RunChoice[], host: readonly string[]): RunChoice[] {
+  const out = [...own];
+  for (const k of host) if (!out.some((o) => o.value === k)) out.push({ value: k, label: runLabel(t, k) });
+  return out;
+}
+
+/** A host kind's run label: report.run.<kind>, else the kind's label. */
+export function runLabel(t: Translate, kind: string): string {
+  return translated(t, `report.run.${keyPart(kind)}`, kindLabel(t, kind));
 }
 
 /** The results of a timeline step. */

@@ -86,6 +86,8 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   // The report pages (contract 0.24.0): go-fabric's enumerations as report.ts lists them,
   // and the host kinds the catalogue names.
   "report.kind.": [...REPORT_KINDS, ...HOST_KINDS],
+  // A host kind's run label (0.25.0); an unknown one falls back to its kind label.
+  "report.run.": HOST_KINDS,
   "report.outcome.": OUTCOMES,
   "report.result.": STEP_RESULTS,
   "report.responsibility.": RESPONSIBILITIES,

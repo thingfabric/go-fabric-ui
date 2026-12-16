@@ -7,6 +7,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.25.0 over 0.24.0, additive. Additive in Go: `fabricui.HostDiagnoser`.
+
+### Added
+
+- A node's and the controller's pages cut a host's own report kind on
+  demand (go-fabric-server's `server`, say). A report source that
+  implements the optional port `fabricui.HostDiagnoser`
+  (`DiagnoseKinds() []string`) declares which of its host's kinds its
+  `Diagnose` cuts; the report lists name them as `diagnose_kinds`, the
+  run-diagnosis selector on both Diagnostics pages offers them after
+  go-fabric's (labelled `report.run.<kind>`, else as the kind is), and
+  `POST …/diagnostic-reports` passes one to the source instead of
+  refusing it. `DiagnoseRequest.kind` is a pattern instead of go-fabric's
+  enum; a kind neither go-fabric's nor declared is still 400, and
+  go-fabric's kinds keep their rules.
+- The contract guard reads an enum that became a pattern every old value
+  matches as wider, not narrower.
+
 ## [0.25.0] - 2026-12-16
 
 Contract 0.24.0 unchanged. Additive in Go: `gofabric.ControllerReports`, and a host's report source on a node's pages (`NodeEntry.Reports`, `Options.NodeReports`).

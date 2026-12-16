@@ -5,7 +5,8 @@
 // (or is new and required), on a response field that stopped being
 // required, on a changed type, and
 // on a request parameter or field that got narrower (pattern, maximum,
-// minimum, length, enum). A minor version only adds; a break the release
+// minimum, length, enum; an enum that became a pattern its every value
+// matches is wider). A minor version only adds; a break the release
 // makes on purpose is listed, sentence for sentence, in the contract's
 // `info.x-accepted-breaks` and named in docs/contract.md — an entry the
 // guard no longer reports fails too, so the list empties itself at the next
@@ -108,7 +109,10 @@ export function narrowed(was, now) {
   const lower = ["minimum", "exclusiveMinimum", "minLength", "minItems"];
   for (const k of upper) if (now[k] !== undefined && (was[k] === undefined || now[k] < was[k])) out.push(k);
   for (const k of lower) if (now[k] !== undefined && (was[k] === undefined || now[k] > was[k])) out.push(k);
-  if (now.pattern !== undefined && now.pattern !== was.pattern) out.push("pattern");
+  // A pattern every value of the old enum matches admits all the old one did
+  // (an enum widened to a pattern, contract 0.25.0's DiagnoseRequest.kind).
+  const enumKept = Array.isArray(was.enum) && was.enum.every((v) => typeof v === "string" && new RegExp(now.pattern, "u").test(v));
+  if (now.pattern !== undefined && now.pattern !== was.pattern && !enumKept) out.push("pattern");
   if (now.format !== undefined && now.format !== was.format) out.push("format");
   if (Array.isArray(now.enum) && (!Array.isArray(was.enum) || was.enum.some((v) => !now.enum.includes(v)))) out.push("enum");
   return out;

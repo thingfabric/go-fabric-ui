@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -74,7 +75,11 @@ type DiagnoseRequest struct {
 	// Kind is the report to cut: reachability, composition, command,
 	// update or startup. Which kinds a source cuts is its role's: the
 	// controller cuts reachability and update of a commissioned node and
-	// startup; a node every one.
+	// startup; a node every one. A source that implements
+	// [HostDiagnoser] also gets the host's own kinds it declares
+	// (contract 0.25.0), with the members the request carries checked
+	// only for their range: which of them the host's kind takes is the
+	// source's to refuse with [ErrInvalidArgument].
 	Kind string
 	// Node is the commissioned node on the controller (reachability,
 	// update); on a node, with FabricIndex, the requestor of the node's
@@ -123,6 +128,50 @@ type DiagnosticReportSource interface {
 	// returns the function that unregisters it. fn runs on the
 	// recorder's goroutine and must not block.
 	OnReport(fn func(ReportSummary)) (unsubscribe func())
+}
+
+// HostDiagnoser is the optional port of a [DiagnosticReportSource] that
+// cuts kinds of its host's own on demand (contract 0.25.0): a host that
+// wraps [NodeReports] or the controller's source to add a report kind of
+// its own (go-fabric-server's "server", say) declares here which of its
+// kinds its Diagnose cuts. The handler asserts it on the source it
+// serves — [Options].NodeReports, [NodeEntry].Reports,
+// [ControllerSource].DiagnosticReports — lists the kinds in the report
+// list's diagnose_kinds, where the pages' run-diagnosis selector offers
+// them, and passes a POST of one to Diagnose instead of refusing it. A
+// kind the source does not declare stays refused with 400 before
+// Diagnose is called.
+type HostDiagnoser interface {
+	// DiagnoseKinds is the host's kinds Diagnose cuts on demand, in the
+	// order the pages offer them. The handler drops a kind that is not a
+	// report kind (^[a-z][a-z0-9-]{0,31}$), one of go-fabric's own
+	// (pairing, reachability, composition, command, update, ota, camera,
+	// startup, whose rules stay the family's) and a repeat. It is read on
+	// every request and must not block.
+	DiagnoseKinds() []string
+}
+
+// goFabricKinds are go-fabric's report kinds (diagreport.Kind) and its
+// on-demand diagnoses' names: a host cannot declare one of them.
+var goFabricKinds = []string{
+	"pairing", DiagnoseReachability, DiagnoseComposition, DiagnoseCommand,
+	DiagnoseUpdate, "ota", "camera", DiagnoseStartup,
+}
+
+// hostDiagnoseKinds is the host's kinds src declares, cleaned as
+// [HostDiagnoser] says; nil when src declares none.
+func hostDiagnoseKinds(src DiagnosticReportSource) []string {
+	hd, ok := src.(HostDiagnoser)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, k := range hd.DiagnoseKinds() {
+		if reportKindPattern.MatchString(k) && !slices.Contains(goFabricKinds, k) && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // ErrNoRecord is a diagnosis with nothing recorded to cut a report from
