@@ -585,8 +585,33 @@ pages as `Options.NodeReports` (the default node) or `NodeEntry.Reports`
 (every other node, the registry's included). The wrapper lists, reads
 and cuts the host's kind beside the node's; the pages show a kind
 go-fabric does not keep by its catalogue label (`server` has one) or as
-written, and offer it in the kind filter once the list holds one. The
-pages cut on demand only go-fabric's kinds (`DiagnoseRequest.kind`).
+written, and offer it in the kind filter once the list holds one.
+
+A wrapper that also cuts its kind on demand (0.25.0) implements the
+optional port `fabricui.HostDiagnoser`:
+
+```go
+type HostDiagnoser interface {
+	DiagnoseKinds() []string
+}
+```
+
+The handler asserts it on the source it serves (`Options.NodeReports`,
+`NodeEntry.Reports`, `ControllerSource.DiagnosticReports`), lists the
+kinds in the report list's `diagnose_kinds`, where both Diagnostics
+pages' run-diagnosis selector offers them, and passes a `POST` of one to
+the wrapper's `Diagnose` — the `DiagnoseRequest` carries the kind and the
+members the request named, range-checked (the controller passes
+`node_id_hex` only, of a node it has commissioned). The wrapper answers
+its kind and forwards every other to the source it wraps, so go-fabric's
+kinds keep their rules; a member its kind does not take is its
+`ErrInvalidArgument` (400). The handler drops a declared kind that is not
+a report kind, one of go-fabric's (`pairing`, `reachability`,
+`composition`, `command`, `update`, `ota`, `camera`, `startup`) and a
+repeat; `DiagnoseKinds` is read on every list and diagnose request and
+must not block. A kind the wrapper does not declare is refused with 400
+before `Diagnose` is called. A host that wraps without the port changes
+nothing: its kind lists and reads, and is not cut from the pages.
 
 ### The onboarding inventory (0.13.0)
 

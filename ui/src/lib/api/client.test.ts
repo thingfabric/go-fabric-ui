@@ -44,6 +44,7 @@ const cases: [string, Call][] = [
   ["node-events.200", (c) => c.events()],
   // The diagnostic reports (0.24.0).
   ["node-diagnostic-reports.200", (c) => c.diagnosticReports()],
+  ["node-diagnostic-reports.200-host-kinds", (c) => c.diagnosticReports()],
   ["node-diagnostic-report.200", (c) => c.diagnosticReport("00000000000000a1", "public")],
   ["node-diagnostic-report.404", (c) => c.diagnosticReport("00000000000000ff")],
   ["node-diagnose.200", (c, b) => c.diagnose(b as DiagnoseRequest)],

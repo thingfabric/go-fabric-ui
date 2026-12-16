@@ -319,7 +319,7 @@ func TestDiagnoseOf(t *testing.T) {
 			if err := json.Unmarshal([]byte(c.body), &b); err != nil {
 				t.Fatal(err)
 			}
-			req, err := diagnoseOf(&b, c.node)
+			req, err := diagnoseOf(&b, c.node, nil)
 			if (err == nil) != c.ok {
 				t.Fatalf("err %v, want ok %v", err, c.ok)
 			}

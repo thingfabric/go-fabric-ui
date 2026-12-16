@@ -5,7 +5,8 @@
      and the on-demand diagnoses, each of which opens the report it cut. A
      host that keeps no reports (the list answers 501) shows an empty
      state. The list reloads when the stream reports a kept report (the
-     store's report epoch). -->
+     store's report epoch). The host's own kinds the source cuts on demand
+     (the list's diagnose_kinds, contract 0.25.0) reach the family's form. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { onMount, untrack } from "svelte";
@@ -47,8 +48,12 @@
     issueTemplate?: string;
     /** What the peer column shows for a report; empty for none. */
     peer: (s: DiagnosticReportSummary) => string;
-    /** The family's on-demand diagnoses: a form that calls run with the report it cut. */
-    runs?: Snippet<[(cut: () => Promise<DiagnosticReport>) => Promise<void>, boolean]>;
+    /**
+     * The family's on-demand diagnoses: a form that calls run with the
+     * report it cut; hostKinds are the host's own kinds the source cuts
+     * (diagnose_kinds, 0.25.0).
+     */
+    runs?: Snippet<[(cut: () => Promise<DiagnosticReport>) => Promise<void>, boolean, string[]]>;
   } = $props();
 
   const { t, toast } = useFabricUI();
@@ -62,6 +67,9 @@
   // own (Options.NodeReports, ControllerSource.DiagnosticReports), which
   // the filter offers from then on.
   let seen = $state<string[]>([]);
+  // hostKinds are the host's own kinds the source cuts on demand, as the
+  // last list declared them.
+  let hostKinds = $state<string[]>([]);
   let open = $state<DiagnosticReport | null>(null);
   let opening = $state(false);
   let running = $state(false);
@@ -75,12 +83,16 @@
       const l = await list(kind);
       if (mine !== seq) return;
       reports = l.reports;
+      hostKinds = l.diagnose_kinds ?? [];
       const fresh = l.reports.map((s) => s.kind).filter((k, i, all) => all.indexOf(k) === i && !seen.includes(k));
       if (fresh.length > 0) seen = [...seen, ...fresh];
       notServed = false;
     } catch (err) {
       if (mine !== seq) return;
-      if (err instanceof ApiError && err.status === 501) notServed = true;
+      if (err instanceof ApiError && err.status === 501) {
+        notServed = true;
+        hostKinds = [];
+      }
       else error = errorText(err);
     } finally {
       if (mine === seq) loading = false;
@@ -159,7 +171,7 @@
     <EmptyState message={t("report.not_served")} description={t("report.not_served_hint")} />
   {:else}
     {#if runs}
-      <div class="mb-3" data-testid="reports-runs">{@render runs(run, running)}</div>
+      <div class="mb-3" data-testid="reports-runs">{@render runs(run, running, hostKinds)}</div>
     {/if}
     {#if loading}
       <LoadingState />

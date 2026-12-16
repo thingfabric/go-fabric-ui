@@ -990,6 +990,7 @@
   "report.run.own_update": "Eigenes Software-Update",
   "report.run.reachability": "Erreichbarkeit",
   "report.run.running": "Diagnose läuft…",
+  "report.run.server": "Server und Host",
   "report.run.start": "Diagnose starten",
   "report.run.startup": "Start",
   "report.run.update": "Software-Update",

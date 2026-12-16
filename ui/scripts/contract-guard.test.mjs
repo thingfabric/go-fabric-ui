@@ -165,6 +165,10 @@ describe("contract guard", () => {
   it("names the keywords that narrow a value", () => {
     expect(narrowed({ maximum: 10 }, { maximum: 9, minLength: 1 })).toEqual(["maximum", "minLength"]);
     expect(narrowed({ maximum: 10, pattern: "x" }, { maximum: 11, pattern: "x" })).toEqual([]);
+    // An enum widened to a pattern its every value matches is wider; one
+    // value outside the pattern is narrower.
+    expect(narrowed({ type: "string", enum: ["a", "b-c"] }, { type: "string", pattern: "^[a-z][a-z-]*$" })).toEqual([]);
+    expect(narrowed({ type: "string", enum: ["a", "B"] }, { type: "string", pattern: "^[a-z]+$" })).toEqual(["pattern"]);
   });
 
   it("keeps every response schema open to unknown fields (issue #27)", () => {

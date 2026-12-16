@@ -8,13 +8,24 @@ import { createClient } from "../../api/client";
 import { createTranslator } from "../../i18n";
 import { body } from "../../../test/support";
 import type { DiagnosticReport } from "../../api/client";
-import { ISSUE_URL_MAX, KINDS, diagnosisText, hintText, issueText, issueTitle, issueUrl, kindChoices, kindLabel, responsibilityLabel, summaryText } from "./report";
+import { ISSUE_URL_MAX, KINDS, diagnosisText, hintText, issueText, issueTitle, issueUrl, kindChoices, kindLabel, responsibilityLabel, runChoices, summaryText } from "./report";
 
 const en = createTranslator(() => "en");
 const de = createTranslator(() => "de");
 const pairing = body<DiagnosticReport>("controller-diagnostic-report.200-pairing");
 
 describe("report texts", () => {
+  it("offer the host's kinds after the family's own, by their run label or as written (0.25.0)", () => {
+    const own = [{ value: "startup", label: "Start" }];
+    expect(runChoices(en, own, ["server", "host-check", "startup"])).toEqual([
+      { value: "startup", label: "Start" },
+      { value: "server", label: "Server and host" },
+      { value: "host-check", label: "host-check" },
+    ]);
+    expect(runChoices(de, own, ["server"])[1].label).toBe("Server und Host");
+    expect(runChoices(en, own, [])).toEqual(own);
+  });
+
   it("translate a code and a step the catalogue has, and keep go-fabric's text for one it lacks", () => {
     const d = pairing.diagnosis;
     expect(d.code).toBe("device-not-found");

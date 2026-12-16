@@ -30,19 +30,21 @@
   import { formatDate } from "../../kit/dates";
   import Select from "../../kit/Select.svelte";
   import ReportsCard from "../reports/ReportsCard.svelte";
+  import { runChoices } from "../reports/report";
 
   const { t, client, controller, routes } = useFabricUI();
 
-  // The on-demand diagnosis: its kind and, for a node's, the node.
-  let diagnoseKind = $state<"startup" | "reachability" | "update">("reachability");
+  // The on-demand diagnosis: its kind and, for a node's, the node; a
+  // host's own kind (contract 0.25.0) takes nothing.
+  let diagnoseKind = $state<string>("reachability");
   let diagnoseNode = $state("");
-  const diagnoseKinds = $derived([
+  const ownKinds = $derived([
     { value: "reachability", label: t("report.run.reachability") },
     { value: "update", label: t("report.run.update") },
     { value: "startup", label: t("report.run.startup") },
   ]);
   const nodeOptions = $derived(controller.nodes.map((n) => ({ value: n.node_id_hex, label: nodeName(n) })));
-  const needsNode = $derived(diagnoseKind !== "startup");
+  const needsNode = $derived(diagnoseKind === "reachability" || diagnoseKind === "update");
   // A report's peer: the node it concerns, by name when listed.
   function reportPeer(s: { node_id_hex?: string }): string {
     if (!s.node_id_hex) return "";
@@ -319,7 +321,7 @@
       issueTemplate={controller.status?.issue_url}
       peer={reportPeer}
     >
-      {#snippet runs(run, busy)}
+      {#snippet runs(run, busy, hostKinds)}
         <form
           class="flex flex-wrap items-center gap-3"
           onsubmit={(e) => {
@@ -327,7 +329,7 @@
             void run(() => client.diagnoseController(needsNode ? { kind: diagnoseKind, node_id_hex: diagnoseNode } : { kind: diagnoseKind }));
           }}
         >
-          <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v as typeof diagnoseKind)} options={diagnoseKinds} />
+          <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v)} options={runChoices(t, ownKinds, hostKinds)} />
           {#if needsNode}
             <Select class="w-auto" ariaLabel={t("report.run.node")} placeholder={t("report.run.node")} value={diagnoseNode} onValueChange={(v) => (diagnoseNode = v)} options={nodeOptions} />
           {/if}

@@ -990,6 +990,15 @@ event `diagnostic_report`), `Problem.report_id`,
 optional `ControllerCapabilities.diagnostic_reports`. No problem code is
 new. See [Diagnostic reports](#diagnostic-reports-v0240).
 
+Contract 0.25.0 is additive over 0.24.0, which `contract/previous/`
+holds as release 0.25.0 shipped it: `DiagnoseRequest.kind` is the
+pattern `^[a-z][a-z0-9-]{0,31}$` instead of go-fabric's enum (every value
+of the old enum matches it, so the guard reads it as wider), and
+`DiagnosticReportList.diagnose_kinds` names the host's own kinds a report
+source cuts on demand. A kind neither go-fabric's nor declared is still
+400. No route, fixture shape or problem code is removed; the fixture
+`node-diagnostic-reports.200-host-kinds` is new.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1252,6 +1261,21 @@ in one shape: the node family under `/node/diagnostic-reports` and
   members, a requestor's with `node_id_hex` and `fabric_index`. A member
   the kind does not take is 400; a node, fabric or endpoint the side does
   not know is 404; an update with nothing recorded is 404.
+- **A host's own kinds on demand (0.25.0).** `DiagnoseRequest.kind` is a
+  pattern: beside go-fabric's kinds it takes a kind of the host's own
+  that the family's report source declares (`fabricui.HostDiagnoser`,
+  `docs/embedding.md`). Both lists name the declared kinds as
+  `diagnose_kinds` (absent when there are none; go-fabric's kinds are
+  never listed), and the run-diagnosis selector on both Diagnostics pages
+  offers them after go-fabric's, labelled `report.run.<kind>` (`server`
+  has one) or else as the report kind is. A declared kind reaches the
+  source with its members range-checked: on the node family every
+  member, on the controller `node_id_hex` alone (a node it has not
+  commissioned is 404; `fabric_index`, `endpoint` and `since` stay 400);
+  which members the host's kind takes is the source's to refuse (400 for
+  `ErrInvalidArgument`). The pages send `{kind}` alone. A kind neither
+  go-fabric's nor declared is refused with 400 before the source sees
+  it, as in 0.24.0.
 - **`diagnostic_report`** on both streams carries the head of every kept
   report (admin streams only).
 - A failed **`POST /controller/commission`** names its report:
