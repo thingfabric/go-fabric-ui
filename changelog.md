@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.26.0 over 0.25.0, additive.
+
+### Added
+
+- `ReportSection.ref` (`id`, `path`): the host's own report a section of
+  a diagnostic report refers to (go-fabric `diagreport.SectionRef`,
+  thingfabric/go-fabric#807). The path is relative to the host's base.
+  The report view does not render host sections yet.
+
 ## [0.26.0] - 2026-12-16
 
 Contract 0.25.0 over 0.24.0, additive. Additive in Go: `fabricui.HostDiagnoser`.

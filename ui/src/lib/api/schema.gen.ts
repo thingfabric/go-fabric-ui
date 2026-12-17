@@ -4209,6 +4209,11 @@ export interface components {
                 value: string;
             }[];
             text?: string;
+            /** @description (0.26.0) The host's own report about the same operation (go-fabric diagreport.SectionRef). path is relative to the host's base: no scheme, no leading slash, no dot segment, no query; segments of letters, digits and ._~- (go-fabric drops any other path). In the public variant an id shaped like a random report id stays and any other is hashed, and the path keeps the segments that are the id or carry no digit. */
+            ref?: {
+                id: string;
+                path?: string;
+            };
         };
         /** @description commissioning_progress (0.7.1): whether a commissioning from a code searches over Bluetooth LE and, if not, why — once, before the first step, while the event's phase stays started. no_central: the host has no central; network_only: the request ruled BLE out; code_without_ble: the QR code's discovery capabilities do not name BLE; no_network: the request names no credential, and a device on BLE has no network yet. A commissioning of a discovered device carries none. */
         BLEDecision: {

@@ -2112,6 +2112,12 @@ type ReportSection struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"attrs,omitempty"`
+
+	// Ref (0.26.0) The host's own report about the same operation (go-fabric diagreport.SectionRef). path is relative to the host's base: no scheme, no leading slash, no dot segment, no query; segments of letters, digits and ._~- (go-fabric drops any other path). In the public variant an id shaped like a random report id stays and any other is hashed, and the path keeps the segments that are the id or carry no digit.
+	Ref *struct {
+		ID   string  `json:"id"`
+		Path *string `json:"path,omitempty"`
+	} `json:"ref,omitempty"`
 	Source string  `json:"source"`
 	Text   *string `json:"text,omitempty"`
 	Title  string  `json:"title"`
