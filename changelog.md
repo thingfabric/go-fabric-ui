@@ -16,6 +16,12 @@ Contract 0.26.0 over 0.25.0, additive.
   thingfabric/go-fabric#807). The path is relative to the host's base.
   The report view does not render host sections yet.
 
+### Fixed
+
+- `createClient` trims the base URL's trailing slashes without a regex:
+  `/\/+$/` took quadratic time on a base with many inner slashes (CodeQL
+  `js/polynomial-redos`).
+
 ## [0.26.0] - 2026-12-16
 
 Contract 0.25.0 over 0.24.0, additive. Additive in Go: `fabricui.HostDiagnoser`.
