@@ -156,6 +156,21 @@ describe("client against the contract fixtures", () => {
     expect(client.streamUrl()).toBe("/api/v1/node/stream");
   });
 
+  it("drops every trailing slash of the base and keeps the inner ones", () => {
+    const client = createClient("/api/v1///", fixtureFetch([]).fetch);
+    expect(client.streamUrl()).toBe("/api/v1/node/stream");
+    expect(createClient("/a//b", fixtureFetch([]).fetch).streamUrl()).toBe("/a//b/node/stream");
+  });
+
+  it("trims the base in linear time, whatever its slashes", () => {
+    // A regex /\/+$/ is quadratic on many inner slashes: ~11 s here.
+    const base = "a" + "/".repeat(200_000) + "x";
+    const start = performance.now();
+    const client = createClient(base, fixtureFetch([]).fetch);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(client.streamUrl()).toBe(`${base}/node/stream`);
+  });
+
   it("sends since and limit as the event routes' query", async () => {
     const ff = fixtureFetch([]);
     const client = createClient("/api/v1", ff.fetch);

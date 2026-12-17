@@ -451,7 +451,11 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
  * host's fetch — its authentication, its base path.
  */
 export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fetch(i, init)): FabricClient {
-  const base = baseUrl.replace(/\/+$/, "");
+  // Trailing slashes off without a regex: /\/+$/ is quadratic on many inner
+  // slashes (CodeQL js/polynomial-redos).
+  let end = baseUrl.length;
+  while (end > 0 && baseUrl[end - 1] === "/") end--;
+  const base = baseUrl.slice(0, end);
   // One token for every node's client: the handler issues one per process.
   // secret: the server takes the host's admin secret (a status said
   // admin_secret, 0.18.0); the token is then the user's entry, never one
