@@ -7,7 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Contract 0.26.0 over 0.25.0, additive.
+Contract 0.26.0 over 0.25.0, additive. Breaking in Go: every callback
+of the Go API takes a context first (go-fabric v0.44.0, issue 811).
 
 ### Added
 
@@ -26,6 +27,50 @@ Contract 0.26.0 over 0.25.0, additive.
 
 ### Changed
 
+- go-fabric v0.44.0 (from v0.41.0): host callbacks and host entry points
+  take `ctx context.Context` first (go-fabric issue 811), the tracing
+  port (issue 812), `fabrictest.TB`.
+- **Break (Go API): callbacks take a context** (go-fabric issue 811). The
+  context go-fabric hands its callback is passed on, so a host's values
+  and a tracer's span reach the host's own work; a host entry that
+  changes fabricui state takes the caller's context and hands it to the
+  subscribers. Migration: add `ctx context.Context` as the first
+  parameter of every callback below and pass a context to every call:
+  - `NodeSource` (forced by `*node.Node`): `OnHealthSample(fn
+    func(ctx context.Context, s node.HealthSample))`,
+    `OnDiagnosticEvent(fn func(ctx context.Context, e
+    node.DiagnosticEvent))`, `OnDiagnosticReport(fn func(ctx
+    context.Context, s node.DiagnosticReportSummary))`, and so
+    `NodeSwitch`'s; `DiagnosticReportKeeper.OnDiagnosticReport(fn
+    func(ctx context.Context, s diagreport.Summary))` and
+    `MemoryReports`'. A wrapper that forwards them changes its signature
+    only.
+  - `NodeObservers(push func(ctx context.Context, e Event), open bool)`
+    and `ObserveNode(n NodeSource, push func(ctx context.Context, e
+    Event))`: push receives the context of the go-fabric callback the
+    event came from.
+  - `EventSource.Subscribe(fn func(ctx context.Context, e Event))`,
+    `Events.Subscribe` likewise, and `Events.Publish(ctx
+    context.Context, ev Event)`: a host passes the context of the change
+    it publishes (its request's, its rebuild's).
+  - `ControllerSource.Observe(fn func(ctx context.Context, e
+    ControllerEvent))` and `ControllerSource.OnDiagnosticEvent(fn
+    func(ctx context.Context, e DiagnosticEvent))`;
+    `DiagnosticReportSource.OnReport(fn func(ctx context.Context, s
+    ReportSummary))`; `PairOptions.Progress func(ctx context.Context,
+    step PairingStep)` and `PairOptions.Transport func(ctx
+    context.Context, d BLEDecision)`. `gofabric.ControllerOf` passes
+    go-fabric's contexts on; a coalesced `node_updated` carries the
+    values of the change that armed it, without its cancellation.
+  - `Operations.SetLogLevel(ctx context.Context, l slog.Level) error`
+    (the request's context) and `Operations.ObserveLog(fn func(ctx
+    context.Context, r LogRecord))` (the context the record was logged
+    with, `slog.Handler.Handle`'s); `MemoryOperations.Record(ctx
+    context.Context, t time.Time, l slog.Level, msg string, attrs
+    map[string]string)`; `MemoryReports.Keep(ctx context.Context, r
+    *diagreport.Report)`.
+  The routes publish their own events under the request's context
+  without its cancellation. No behaviour change beyond the context.
 - A pending node whose host set a report source (`Options.NodeReports`,
   `NodeEntry.Reports`) serves that source on `GET`/`POST
   …/diagnostic-reports` and `GET …/diagnostic-reports/{report}` instead

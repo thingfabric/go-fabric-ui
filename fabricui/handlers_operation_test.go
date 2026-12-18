@@ -21,11 +21,11 @@ func sampleOperations() *MemoryOperations {
 		Version: "0.5.0", GoFabric: "v0.16.1-0.20261104133901-894adbcd4cd3", StartedAt: testNow.Add(-90 * time.Minute),
 	})
 	ops.Now = func() time.Time { return testNow }
-	ops.Record(testNow.Add(-4*time.Second), slog.LevelInfo, "node started", map[string]string{"port": "5540"})
-	ops.Record(testNow.Add(-3*time.Second), slog.LevelWarn, "mdns: only a link-local address", nil)
-	ops.Record(testNow.Add(-2*time.Second), slog.LevelDebug, "dropped below the level", nil)
-	ops.Record(testNow.Add(-2*time.Second), slog.LevelInfo, "session opened", map[string]string{"peer.node": "000000000001B669", "fabric": "1"})
-	ops.Record(testNow.Add(-time.Second), slog.LevelError, "subscription failed", map[string]string{"error": "timeout"})
+	ops.Record(context.Background(), testNow.Add(-4*time.Second), slog.LevelInfo, "node started", map[string]string{"port": "5540"})
+	ops.Record(context.Background(), testNow.Add(-3*time.Second), slog.LevelWarn, "mdns: only a link-local address", nil)
+	ops.Record(context.Background(), testNow.Add(-2*time.Second), slog.LevelDebug, "dropped below the level", nil)
+	ops.Record(context.Background(), testNow.Add(-2*time.Second), slog.LevelInfo, "session opened", map[string]string{"peer.node": "000000000001B669", "fabric": "1"})
+	ops.Record(context.Background(), testNow.Add(-time.Second), slog.LevelError, "subscription failed", map[string]string{"error": "timeout"})
 	return ops
 }
 
@@ -119,7 +119,7 @@ func TestOperation_LogStream(t *testing.T) {
 		t.Fatalf("first line %q", line)
 	}
 	waitFor(t, func() bool { return ops.observers() == 1 })
-	ops.Record(testNow, slog.LevelWarn, "window opened", map[string]string{"discriminator": "1234"})
+	ops.Record(t.Context(), testNow, slog.LevelWarn, "window opened", map[string]string{"discriminator": "1234"})
 	if a, b := next(), next(); a != "event: log_record" ||
 		b != `data: {"seq":5,"time":"2026-10-25T12:00:00Z","level":"warn","msg":"window opened","attrs":{"discriminator":"1234"}}` {
 		t.Fatalf("event lines %q %q", a, b)
@@ -133,11 +133,11 @@ func TestMemoryOperations(t *testing.T) {
 	if ops.capacity != DefaultMemoryLogCapacity || ops.LogLevel() != slog.LevelInfo {
 		t.Fatalf("defaults: %d %v", ops.capacity, ops.LogLevel())
 	}
-	if _, ok := ops.Record(testNow, slog.LevelDebug, "below", nil); ok {
+	if _, ok := ops.Record(t.Context(), testNow, slog.LevelDebug, "below", nil); ok {
 		t.Fatal("a record below the level was taken")
 	}
-	_ = ops.SetLogLevel(slog.LevelDebug)
-	rec, ok := ops.Record(testNow, slog.LevelDebug, "now taken", map[string]string{"k": "v"})
+	_ = ops.SetLogLevel(t.Context(), slog.LevelDebug)
+	rec, ok := ops.Record(t.Context(), testNow, slog.LevelDebug, "now taken", map[string]string{"k": "v"})
 	if !ok || rec.Seq != 1 {
 		t.Fatalf("record %+v %v", rec, ok)
 	}

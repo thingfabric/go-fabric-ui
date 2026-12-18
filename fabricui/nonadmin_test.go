@@ -113,10 +113,10 @@ func TestNodeStream_NonAdminFilter(t *testing.T) {
 	var plain, full recorder
 	defer h.subscribeAs(false, plain.add)()
 	defer h.subscribeAs(true, full.add)()
-	h.publish(Event{Type: EventWindowClosed, Data: WindowEvent{}})
-	h.publish(Event{Type: EventFabricAdded, Data: FabricEvent{FabricIndex: 1}})
-	host.Publish(Event{Type: EventWindowOpened, Data: WindowEvent{}})
-	host.Publish(Event{Type: EventExposureChanged, Data: ExposureEvent{}})
+	h.publish(t.Context(), Event{Type: EventWindowClosed, Data: WindowEvent{}})
+	h.publish(t.Context(), Event{Type: EventFabricAdded, Data: FabricEvent{FabricIndex: 1}})
+	host.Publish(t.Context(), Event{Type: EventWindowOpened, Data: WindowEvent{}})
+	host.Publish(t.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{}})
 	if got := plain.types(); !slices.Equal(got, []string{EventWindowClosed}) {
 		t.Fatalf("non-admin received %v", got)
 	}
@@ -155,8 +155,8 @@ func TestNodeStream_RouteFiltersARequestWithoutAdminRights(t *testing.T) {
 			t.Fatalf("%s: %d", c.name, res.StatusCode)
 		}
 		waitFor(t, func() bool { return subsOf(h.hub) == 1 })
-		h.publish(Event{Type: EventFabricAdded, Data: FabricEvent{FabricIndex: 1}})
-		h.publish(Event{Type: EventWindowClosed, Data: WindowEvent{}})
+		h.publish(t.Context(), Event{Type: EventFabricAdded, Data: FabricEvent{FabricIndex: 1}})
+		h.publish(t.Context(), Event{Type: EventWindowClosed, Data: WindowEvent{}})
 		var types []string
 		sc := bufio.NewScanner(res.Body)
 		for sc.Scan() {
@@ -182,7 +182,7 @@ func TestNodeStream_HostEventsAreNotTheHandlersHub(t *testing.T) {
 	h, _ := newTestHandler(t, testOptions{events: host})
 	var seen recorder
 	defer host.Subscribe(seen.add)()
-	h.publish(Event{Type: EventWindowClosed, Data: WindowEvent{}})
+	h.publish(t.Context(), Event{Type: EventWindowClosed, Data: WindowEvent{}})
 	if got := seen.types(); len(got) != 0 {
 		t.Fatalf("the host's source received %v", got)
 	}

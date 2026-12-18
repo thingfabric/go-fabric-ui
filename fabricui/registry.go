@@ -302,7 +302,7 @@ func (h *handler) createNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.log.InfoContext(r.Context(), "fabricui.registry.created", slog.String("key", e.Key))
-	h.publishNodesChanged(e.Key)
+	h.publishNodesChanged(r.Context(), e.Key)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(summaryOf(entryOf(&e, true)))
@@ -322,7 +322,7 @@ func (h *handler) renameNode(w http.ResponseWriter, r *http.Request) {
 		h.registryError(w, r, "Failed to rename the node", err)
 		return
 	}
-	h.publishNodesChanged(key)
+	h.publishNodesChanged(r.Context(), key)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -353,14 +353,15 @@ func (h *handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 	}
 	h.regMu.Unlock()
 	h.log.InfoContext(r.Context(), "fabricui.registry.deleted", slog.String("key", key))
-	h.publishNodesChanged(key)
+	h.publishNodesChanged(r.Context(), key)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// publishNodesChanged hands nodes_changed to every node's stream.
-func (h *handler) publishNodesChanged(keys ...string) {
+// publishNodesChanged hands nodes_changed to every node's stream, under
+// the request's context without its cancellation.
+func (h *handler) publishNodesChanged(ctx context.Context, keys ...string) {
 	if h.nodesHub != nil {
-		h.nodesHub.Publish(Event{Type: EventNodesChanged, Data: NodesChangedEvent{Keys: keys}})
+		h.nodesHub.Publish(context.WithoutCancel(ctx), Event{Type: EventNodesChanged, Data: NodesChangedEvent{Keys: keys}})
 	}
 }
 

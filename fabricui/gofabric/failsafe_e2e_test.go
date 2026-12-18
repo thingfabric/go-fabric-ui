@@ -30,7 +30,7 @@ func TestPair_ACancelledCommissioningLeavesNoFailSafeArmed(t *testing.T) {
 	_ = s.site.Run(ctx, func(ctx context.Context) error {
 		cut, abort := context.WithCancel(ctx)
 		defer abort()
-		_, first = s.src.Pair(cut, sp.Manual, fabricui.PairOptions{Progress: func(st fabricui.PairingStep) {
+		_, first = s.src.Pair(cut, sp.Manual, fabricui.PairOptions{Progress: func(_ context.Context, st fabricui.PairingStep) {
 			if st.Number == 18 && st.Sub == 1 && st.Phase == "started" {
 				abort() // the request ends here
 			}

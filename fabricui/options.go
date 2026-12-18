@@ -72,8 +72,8 @@ type NodeSource interface {
 	// stream carries them as health_sample and diagnostic_event (contract
 	// 0.5.0). Both run on the goroutine that produced the value and must
 	// not block.
-	OnHealthSample(fn func(node.HealthSample)) (unsubscribe func())
-	OnDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscribe func())
+	OnHealthSample(fn func(ctx context.Context, s node.HealthSample)) (unsubscribe func())
+	OnDiagnosticEvent(fn func(ctx context.Context, e node.DiagnosticEvent)) (unsubscribe func())
 	// AttestationError is why the node's attestation files did not load
 	// under Attestation.BlockCommissioningOnError — the node runs on the
 	// test chain and refuses every commissioning — nil when they loaded
@@ -101,7 +101,7 @@ type NodeSource interface {
 	// diagnostic_report (contract 0.24.0).
 	DiagnosticReports(kind node.DiagnosticReportKind) []node.DiagnosticReportSummary
 	DiagnosticReport(id string) (*node.DiagnosticReport, bool)
-	OnDiagnosticReport(fn func(node.DiagnosticReportSummary)) (unsubscribe func())
+	OnDiagnosticReport(fn func(ctx context.Context, s node.DiagnosticReportSummary)) (unsubscribe func())
 	DiagnoseReachability(ctx context.Context, fabricIndex datatype.FabricIndex) (*node.DiagnosticReport, error)
 	DiagnoseComposition(ctx context.Context) (*node.DiagnosticReport, error)
 	DiagnoseCommand(ctx context.Context, ep datatype.EndpointNumber, since time.Time) (*node.DiagnosticReport, error)

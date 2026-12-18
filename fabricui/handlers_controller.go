@@ -1585,22 +1585,22 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 	if b.CommissioningID != nil {
 		cid = *b.CommissioningID
 	}
-	progress := func(d controllerEventData) {
+	progress := func(ctx context.Context, d controllerEventData) {
 		d.CommissioningID = &cid
-		s.h.ctrlHub.Publish(Event{Type: EventCommissioningProgress, Data: d})
+		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventCommissioningProgress, Data: d})
 	}
 	// Each step the source reports is a started commissioning_progress
 	// with the step: a client that reads the phase alone sees "started".
-	opts.Progress = func(st PairingStep) {
-		progress(controllerEventData{Phase: ptr("started"), Step: pairingStepOf(st)})
+	opts.Progress = func(ctx context.Context, st PairingStep) {
+		progress(ctx, controllerEventData{Phase: ptr("started"), Step: pairingStepOf(st)})
 	}
 	// The source's BLE decision is a started commissioning_progress with
 	// ble, once, before the first step (contract 0.7.1): a reason word,
 	// nothing from the request.
-	opts.Transport = func(d BLEDecision) {
-		progress(controllerEventData{Phase: ptr("started"), BLE: &bleDecision{Used: d.Used, Reason: string(d.Reason)}})
+	opts.Transport = func(ctx context.Context, d BLEDecision) {
+		progress(ctx, controllerEventData{Phase: ptr("started"), BLE: &bleDecision{Used: d.Used, Reason: string(d.Reason)}})
 	}
-	progress(controllerEventData{Phase: ptr("started")})
+	progress(ctx, controllerEventData{Phase: ptr("started")})
 	var n ControllerNode
 	var err error
 	if hasCode {
@@ -1620,10 +1620,10 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 		if id, ok := reportIDOf(err); ok {
 			d.ReportID = &id
 		}
-		progress(d)
+		progress(ctx, d)
 		return nil, err
 	}
-	progress(controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID()))})
+	progress(ctx, controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID()))})
 	return api.CommissionNode200JSONResponse(nodeDetail(n)), nil
 }
 
@@ -2061,18 +2061,18 @@ func (s *controllerServer) ControllerStream(ctx context.Context, _ api.Controlle
 // subscribeController registers fn for the controller's events and the
 // handler's own (commissioning progress) and returns the function
 // that unregisters both.
-func (h *handler) subscribeController(fn func(Event)) (unsubscribe func()) {
+func (h *handler) subscribeController(fn func(context.Context, Event)) (unsubscribe func()) {
 	unsubs := []func(){h.ctrlHub.Subscribe(fn)}
 	if h.ctrl != nil {
-		unsubs = append(unsubs, h.ctrl.Observe(func(e ControllerEvent) { fn(controllerEvent(e)) }))
+		unsubs = append(unsubs, h.ctrl.Observe(func(ctx context.Context, e ControllerEvent) { fn(ctx, controllerEvent(e)) }))
 		if h.ctrl.Capabilities().Diagnostics {
-			if u := h.ctrl.OnDiagnosticEvent(func(e DiagnosticEvent) { fn(controllerTraceEvent(e)) }); u != nil {
+			if u := h.ctrl.OnDiagnosticEvent(func(ctx context.Context, e DiagnosticEvent) { fn(ctx, controllerTraceEvent(e)) }); u != nil {
 				unsubs = append(unsubs, u)
 			}
 		}
 		if rs := h.ctrl.DiagnosticReports(); rs != nil {
-			if u := rs.OnReport(func(s ReportSummary) {
-				fn(Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
+			if u := rs.OnReport(func(ctx context.Context, s ReportSummary) {
+				fn(ctx, Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
 			}); u != nil {
 				unsubs = append(unsubs, u)
 			}

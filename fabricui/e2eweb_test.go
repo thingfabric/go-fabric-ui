@@ -58,7 +58,7 @@ func TestServeE2EWeb(t *testing.T) {
 	waitingPending := NodePending{Reason: e2eWaitingReason, ReportID: pendingStartReport}
 	waiting := NewPendingNodeSwitch(waitingPending)
 	waitingReports := NewMemoryReports()
-	waitingReports.Keep(failedStart())
+	waitingReports.Keep(t.Context(), failedStart())
 	second := secondNode()
 	reg.nodes = []NodeEntry{{
 		Key: "second", Label: "Second bridge", Kind: "bridge", Source: portSource{fakeNode: second},
@@ -109,7 +109,7 @@ func TestServeE2EWeb(t *testing.T) {
 			case <-ctx.Done():
 				return
 			case now := <-tick.C:
-				ops.Record(now, slog.LevelInfo, "heartbeat of the e2e server", nil)
+				ops.Record(t.Context(), now, slog.LevelInfo, "heartbeat of the e2e server", nil)
 			}
 		}
 	}()

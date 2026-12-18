@@ -101,16 +101,16 @@ func reportNode() *fakeNode {
 	reach.Diagnosis = diagreport.Describe(diagreport.CodeControllerSilent)
 	reach.Diagnosis.Evidence = []string{"The fabric's last subscription ended 12 min ago; no Sigma1 followed."}
 	reach.Fabrics = []diagreport.Fabric{{Index: 1, FabricID: "0000000000000001", AdminVendorID: 0x1349, Ecosystem: "Apple Home"}}
-	n.diag.Keep(reach)
+	n.diag.Keep(context.Background(), reach)
 	cmd := deviceReport(0xa2, diagreport.KindCommand)
 	cmd.Command = &diagreport.CommandRecord{Trigger: diagreport.TriggerHostFailure, Endpoint: 3}
 	cmd.Diagnosis = diagreport.Describe(diagreport.CodeHostRefused)
-	n.diag.Keep(cmd)
+	n.diag.Keep(context.Background(), cmd)
 	n.cut = func(_ context.Context, req DiagnoseRequest) (*diagreport.Report, error) {
 		r := deviceReport(0xa3, diagreport.KindReachability)
 		r.Outcome = diagreport.OutcomeSucceeded
 		r.Reachability = &diagreport.Reachability{Trigger: diagreport.TriggerOnDemand, FabricIndex: uint8(req.FabricIndex), Reachable: true, FabricPresent: true}
-		n.diag.Keep(r)
+		n.diag.Keep(context.Background(), r)
 		return r, nil
 	}
 	return n
@@ -192,7 +192,7 @@ func TestReport_VariantsAndFormats(t *testing.T) {
 func TestCommission_FailedProgressCarriesTheReport(t *testing.T) {
 	h, mux, _ := controllerHandler(t, nil)
 	var got []controllerEventData
-	unsub := h.subscribeController(func(ev Event) {
+	unsub := h.subscribeController(func(_ context.Context, ev Event) {
 		if d, ok := ev.Data.(controllerEventData); ok && ev.Type == EventCommissioningProgress {
 			got = append(got, d)
 		}
@@ -212,7 +212,7 @@ func TestCommission_FailedProgressCarriesTheReport(t *testing.T) {
 func TestStream_DiagnosticReport(t *testing.T) {
 	h, mux, _ := controllerHandler(t, nil)
 	var got []Event
-	unsub := h.subscribeController(func(ev Event) {
+	unsub := h.subscribeController(func(_ context.Context, ev Event) {
 		if ev.Type == EventDiagnosticReport {
 			got = append(got, ev)
 		}
@@ -450,9 +450,9 @@ func TestPendingNode_Reports(t *testing.T) {
 // and another kind's reports stay.
 func TestMemoryReports_BoundedPerKind(t *testing.T) {
 	m := NewMemoryReports()
-	m.Keep(memoryReport(1, diagreport.KindStartup, diagreport.OutcomeSucceeded))
+	m.Keep(t.Context(), memoryReport(1, diagreport.KindStartup, diagreport.OutcomeSucceeded))
 	for i := 2; i <= 26; i++ {
-		m.Keep(memoryReport(i, diagreport.KindPairing, diagreport.OutcomeFailed))
+		m.Keep(t.Context(), memoryReport(i, diagreport.KindPairing, diagreport.OutcomeFailed))
 	}
 	if got := len(m.DiagnosticReports(diagreport.KindPairing)); got != memoryReportsPerKind {
 		t.Fatalf("pairing reports %d, want %d", got, memoryReportsPerKind)

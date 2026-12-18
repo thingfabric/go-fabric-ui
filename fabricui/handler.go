@@ -916,12 +916,16 @@ func (h *handler) statusAuth(admin bool) (csrfToken string, adminField *bool, ad
 	return "", &admin, h.secret
 }
 
-// publish hands ev to the stream's subscribers.
-func (h *handler) publish(ev Event) { h.hub.Publish(ev) }
+// publish hands ev to the stream's subscribers under the request's
+// context without its cancellation: the change is made when ev is
+// published.
+func (h *handler) publish(ctx context.Context, ev Event) {
+	h.hub.Publish(context.WithoutCancel(ctx), ev)
+}
 
 // subscribe registers fn for every event from now on as an admin request
 // receives them (subscribeAs).
-func (h *handler) subscribe(fn func(Event)) (unsubscribe func()) {
+func (h *handler) subscribe(fn func(context.Context, Event)) (unsubscribe func()) {
 	return h.subscribeAs(true, fn)
 }
 
@@ -933,12 +937,12 @@ func (h *handler) subscribe(fn func(Event)) (unsubscribe func()) {
 // itself: the node reports it through the observer, once. Without admin
 // rights fn receives the types nodeStreamEvents allows and nothing of the
 // host's source.
-func (h *handler) subscribeAs(admin bool, fn func(Event)) (unsubscribe func()) {
+func (h *handler) subscribeAs(admin bool, fn func(context.Context, Event)) (unsubscribe func()) {
 	if !admin {
 		all := fn
-		fn = func(ev Event) {
+		fn = func(ctx context.Context, ev Event) {
 			if nodeStreamEvents[ev.Type] {
-				all(ev)
+				all(ctx, ev)
 			}
 		}
 	}

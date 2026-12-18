@@ -158,9 +158,9 @@ func availableOf(found []softwareupdate.PeerUpdate) []fabricui.AvailableUpdate {
 // transfer's bytes; withdrawn (go-fabric v0.37.0, contract 0.21.0) the
 // withdrawn update's version; status stays off the stream.
 func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
-	unobserve := m.Observe(func(e softwareupdate.UpdateEvent) {
+	unobserve := m.Observe(func(ctx context.Context, e softwareupdate.UpdateEvent) {
 		if streamedUpdateKind(e.Kind) {
-			s.publish(updateEvent(&e))
+			s.publish(ctx, updateEvent(&e))
 		}
 	})
 	s.topoMu.Lock()

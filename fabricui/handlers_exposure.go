@@ -214,7 +214,7 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	for i := range updates {
 		keys = append(keys, updates[i].Key)
 	}
-	h.publish(Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: keys}})
+	h.publish(r.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: keys}})
 	out := appliedResponse{Applied: applied}
 	if reassemble := h.reassembleFn(); reassemble != nil {
 		// The provider has persisted the change: a client that leaves now
@@ -227,7 +227,7 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			h.log.WarnContext(r.Context(), "fabricui.exposure.reassemble_failed", slog.String("error", err.Error()))
 		} else {
-			h.publish(Event{Type: EventEndpointsChanged, Data: struct{}{}})
+			h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
 		}
 	}
 	h.log.InfoContext(r.Context(), "fabricui.exposure.applied", slog.Int("applied", applied))

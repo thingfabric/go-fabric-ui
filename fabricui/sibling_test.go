@@ -52,8 +52,8 @@ func TestSibling_StreamUnfilteredUnderAListedOrigin(t *testing.T) {
 		if l, _ := br.ReadString('\n'); !strings.HasPrefix(l, ": connected") {
 			t.Fatalf("%s: first line %q", tc.path, l)
 		}
-		tc.hub.publish(Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{}}})
-		tc.hub.publish(Event{Type: EventWindowClosed, Data: WindowEvent{}})
+		tc.hub.publish(t.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{}}})
+		tc.hub.publish(t.Context(), Event{Type: EventWindowClosed, Data: WindowEvent{}})
 		var got []string
 		for {
 			l, err := br.ReadString('\n')

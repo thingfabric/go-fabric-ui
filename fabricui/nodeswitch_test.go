@@ -118,7 +118,7 @@ func TestNodeSwitch_PendingRunningPending(t *testing.T) {
 		t.Fatal("a pending switch answers as a node")
 	}
 	sw.Observe(node.Observers{})()
-	sw.OnHealthSample(func(node.HealthSample) {})()
+	sw.OnHealthSample(func(context.Context, node.HealthSample) {})()
 
 	a := &stubSource{addr: "[::]:5540"}
 	sw.Set(a)

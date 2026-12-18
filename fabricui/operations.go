@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -27,15 +28,17 @@ const EventLogRecord = "log_record"
 type Operations interface {
 	// LogLevel is the level in force: a record below it is not logged.
 	LogLevel() slog.Level
-	// SetLogLevel changes it until the daemon restarts.
-	SetLogLevel(l slog.Level) error
+	// SetLogLevel changes it until the daemon restarts. ctx is the
+	// request's.
+	SetLogLevel(ctx context.Context, l slog.Level) error
 	// Log are the records the ring holds with a sequence number of since
 	// or more, oldest first; with limit > 0 only the newest limit of them.
 	Log(since uint64, limit int) []LogRecord
 	// ObserveLog registers fn for every record the ring takes from now
 	// on and returns the function that unregisters it. fn runs on the
-	// logging goroutine and must not block.
-	ObserveLog(fn func(LogRecord)) (unsubscribe func())
+	// logging goroutine, under the context the record was logged with
+	// (slog.Handler.Handle's), and must not block.
+	ObserveLog(fn func(ctx context.Context, r LogRecord)) (unsubscribe func())
 	// Info is the daemon's version and uptime.
 	Info() OperationInfo
 }
@@ -215,7 +218,7 @@ func (h *handler) setLogLevel(w http.ResponseWriter, r *http.Request) {
 			"level "+strconv.Quote(body.Level)+" is not one of debug, info, warn, error")
 		return
 	}
-	if err := h.ops.SetLogLevel(l); err != nil {
+	if err := h.ops.SetLogLevel(r.Context(), l); err != nil {
 		h.serverError(w, r, "Setting the log level failed", err)
 		return
 	}
@@ -279,9 +282,9 @@ func (h *handler) logStream(w http.ResponseWriter, r *http.Request) {
 	if streamHead(w, r) {
 		return
 	}
-	h.serveSSE(r.Context(), w, nil, func(fn func(Event)) func() {
-		return h.ops.ObserveLog(func(rec LogRecord) {
-			fn(Event{Type: EventLogRecord, Data: logRecordOf(&rec)})
+	h.serveSSE(r.Context(), w, nil, func(fn func(context.Context, Event)) func() {
+		return h.ops.ObserveLog(func(ctx context.Context, rec LogRecord) {
+			fn(ctx, Event{Type: EventLogRecord, Data: logRecordOf(&rec)})
 		})
 	})
 }
@@ -307,7 +310,7 @@ type MemoryOperations struct {
 	seq      uint64
 	info     OperationInfo
 	nextObs  int
-	obs      map[int]func(LogRecord)
+	obs      map[int]func(context.Context, LogRecord)
 }
 
 var _ Operations = (*MemoryOperations)(nil)
@@ -319,12 +322,13 @@ func NewMemoryOperations(capacity int, info OperationInfo) *MemoryOperations {
 	if capacity < 1 {
 		capacity = DefaultMemoryLogCapacity
 	}
-	return &MemoryOperations{level: slog.LevelInfo, capacity: capacity, info: info, obs: map[int]func(LogRecord){}}
+	return &MemoryOperations{level: slog.LevelInfo, capacity: capacity, info: info, obs: map[int]func(context.Context, LogRecord){}}
 }
 
 // Record appends a record at t unless l is below the level, and hands it
-// to the observers; it returns the record and whether it was taken.
-func (m *MemoryOperations) Record(t time.Time, l slog.Level, msg string, attrs map[string]string) (LogRecord, bool) {
+// to the observers under ctx; it returns the record and whether it was
+// taken.
+func (m *MemoryOperations) Record(ctx context.Context, t time.Time, l slog.Level, msg string, attrs map[string]string) (LogRecord, bool) {
 	m.mu.Lock()
 	if l < m.level {
 		m.mu.Unlock()
@@ -336,13 +340,13 @@ func (m *MemoryOperations) Record(t time.Time, l slog.Level, msg string, attrs m
 	if len(m.ring) > m.capacity {
 		m.ring = append([]LogRecord(nil), m.ring[len(m.ring)-m.capacity:]...)
 	}
-	fns := make([]func(LogRecord), 0, len(m.obs))
+	fns := make([]func(context.Context, LogRecord), 0, len(m.obs))
 	for _, fn := range m.obs {
 		fns = append(fns, fn)
 	}
 	m.mu.Unlock()
 	for _, fn := range fns {
-		fn(rec)
+		fn(ctx, rec)
 	}
 	return rec, true
 }
@@ -363,7 +367,7 @@ func (m *MemoryOperations) LogLevel() slog.Level {
 }
 
 // SetLogLevel implements [Operations].
-func (m *MemoryOperations) SetLogLevel(l slog.Level) error {
+func (m *MemoryOperations) SetLogLevel(_ context.Context, l slog.Level) error {
 	m.mu.Lock()
 	m.level = l
 	m.mu.Unlock()
@@ -389,7 +393,7 @@ func (m *MemoryOperations) Log(since uint64, limit int) []LogRecord {
 }
 
 // ObserveLog implements [Operations].
-func (m *MemoryOperations) ObserveLog(fn func(LogRecord)) (unsubscribe func()) {
+func (m *MemoryOperations) ObserveLog(fn func(ctx context.Context, r LogRecord)) (unsubscribe func()) {
 	m.mu.Lock()
 	id := m.nextObs
 	m.nextObs++

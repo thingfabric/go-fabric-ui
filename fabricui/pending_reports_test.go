@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -32,7 +33,7 @@ func failedStart() *diagreport.Report {
 // pending) and the host's kind host-check.
 func pendingSource(sw *NodeSwitch) (*MemoryReports, hostKindSource) {
 	mem := NewMemoryReports()
-	mem.Keep(failedStart())
+	mem.Keep(context.Background(), failedStart())
 	return mem, newHostKindSource(DiagnosticReportsOf(mem, nodeDiagnose(sw)), "host-check")
 }
 
@@ -159,7 +160,7 @@ func TestPendingReports_Stream(t *testing.T) {
 	rec := record(h)
 	r := failedStart()
 	r.ID = "00000000000000c2"
-	mem.Keep(r)
+	mem.Keep(t.Context(), r)
 	if !slices.Contains(rec.types(), EventDiagnosticReport) {
 		t.Fatalf("pending node's stream %v lacks diagnostic_report", rec.types())
 	}

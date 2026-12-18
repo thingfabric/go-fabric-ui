@@ -4,6 +4,7 @@
 package gofabric
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -102,27 +103,27 @@ func (h *Hooks) bind(s *source) {
 // observe registers the hooks on every node of reg and returns the
 // registrations' stops.
 func (h *Hooks) observe(reg *client.Registry) []func() {
-	updated := func(n *client.Node) { h.updated(n.ID()) }
+	updated := func(ctx context.Context, n *client.Node) { h.updated(ctx, n.ID()) }
 	return []func(){
-		reg.OnNodeEndpointInstalled(func(n *client.Node, _ *client.Endpoint) { updated(n) }),
-		reg.OnNodeClusterInstalled(func(n *client.Node, _ *client.Endpoint, _ *client.Cluster) { updated(n) }),
-		reg.OnNodeClusterReplaced(func(n *client.Node, _ *client.Endpoint, _ *client.Cluster) { updated(n) }),
-		reg.OnNodeClusterDeleted(func(n *client.Node, _ *client.Endpoint, _ *client.Cluster) { updated(n) }),
+		reg.OnNodeEndpointInstalled(func(ctx context.Context, n *client.Node, _ *client.Endpoint) { updated(ctx, n) }),
+		reg.OnNodeClusterInstalled(func(ctx context.Context, n *client.Node, _ *client.Endpoint, _ *client.Cluster) { updated(ctx, n) }),
+		reg.OnNodeClusterReplaced(func(ctx context.Context, n *client.Node, _ *client.Endpoint, _ *client.Cluster) { updated(ctx, n) }),
+		reg.OnNodeClusterDeleted(func(ctx context.Context, n *client.Node, _ *client.Endpoint, _ *client.Cluster) { updated(ctx, n) }),
 		reg.OnNodeChanged(updated),
 		reg.OnNodeSeeded(updated),
-		reg.OnNodeConfigurationVersionChanged(func(n *client.Node, _ *client.Endpoint) { updated(n) }),
-		reg.OnNodeEvent(func(n *client.Node, _ client.RecordedEvent) { updated(n) }),
-		reg.OnNodeConnectionStateChanged(func(n *client.Node, s client.ConnectionState) {
-			h.emit(n.ID(), fabricui.ControllerEvent{Type: fabricui.EventConnection, Connection: connectionOf(s)})
+		reg.OnNodeConfigurationVersionChanged(func(ctx context.Context, n *client.Node, _ *client.Endpoint) { updated(ctx, n) }),
+		reg.OnNodeEvent(func(ctx context.Context, n *client.Node, _ client.RecordedEvent) { updated(ctx, n) }),
+		reg.OnNodeConnectionStateChanged(func(ctx context.Context, n *client.Node, s client.ConnectionState) {
+			h.emit(ctx, n.ID(), fabricui.ControllerEvent{Type: fabricui.EventConnection, Connection: connectionOf(s)})
 		}),
-		reg.OnNodeSubscriptionStatusChanged(func(n *client.Node, active bool) {
-			h.emit(n.ID(), fabricui.ControllerEvent{Type: fabricui.EventSubscription, Active: active})
+		reg.OnNodeSubscriptionStatusChanged(func(ctx context.Context, n *client.Node, active bool) {
+			h.emit(ctx, n.ID(), fabricui.ControllerEvent{Type: fabricui.EventSubscription, Active: active})
 		}),
-		reg.OnNodeCommissioned(func(n *client.Node) { h.added(n.ID()) }),
-		reg.OnNodeDecommissioned(func(n *client.Node) { h.removed(n.ID()) }),
+		reg.OnNodeCommissioned(func(ctx context.Context, n *client.Node) { h.added(ctx, n.ID()) }),
+		reg.OnNodeDecommissioned(func(ctx context.Context, n *client.Node) { h.removed(ctx, n.ID()) }),
 		// Forget, Erase and a failed commissioning run Deleted only
 		// (UR-P4-adpt-201).
-		reg.OnNodeDeleted(func(n *client.Node) { h.removed(n.ID()) }),
+		reg.OnNodeDeleted(func(ctx context.Context, n *client.Node) { h.removed(ctx, n.ID()) }),
 	}
 }
 
@@ -164,13 +165,13 @@ func (h *Hooks) stop(local string) {
 // removed emits node_removed, once per node, and forgets the node: its
 // id and its pending node_updated, which would otherwise follow the
 // removal.
-func (h *Hooks) removed(local string) {
+func (h *Hooks) removed(ctx context.Context, local string) {
 	h.mu.Lock()
 	first := !h.gone[local]
 	h.gone[local] = true
 	h.mu.Unlock()
 	if first {
-		h.emit(local, fabricui.ControllerEvent{Type: fabricui.EventNodeRemoved})
+		h.emit(ctx, local, fabricui.ControllerEvent{Type: fabricui.EventNodeRemoved})
 	}
 	h.mu.Lock()
 	delete(h.ids, local)
@@ -180,11 +181,11 @@ func (h *Hooks) removed(local string) {
 
 // added emits node_added for a node the registry commissioned, which
 // may hold the local id of a node removed before.
-func (h *Hooks) added(local string) {
+func (h *Hooks) added(ctx context.Context, local string) {
 	h.mu.Lock()
 	delete(h.gone, local)
 	h.mu.Unlock()
-	h.emit(local, fabricui.ControllerEvent{Type: fabricui.EventNodeAdded})
+	h.emit(ctx, local, fabricui.ControllerEvent{Type: fabricui.EventNodeAdded})
 }
 
 // source is the bound source, nil while unbound or closed.
@@ -227,7 +228,7 @@ func (h *Hooks) nodeID(local string) (datatype.NodeID, bool) {
 	return id, known
 }
 
-func (h *Hooks) emit(local string, e fabricui.ControllerEvent) {
+func (h *Hooks) emit(ctx context.Context, local string, e fabricui.ControllerEvent) {
 	id, ok := h.nodeID(local)
 	if !ok {
 		return
@@ -237,16 +238,20 @@ func (h *Hooks) emit(local string, e fabricui.ControllerEvent) {
 		return
 	}
 	e.Node = id
-	s.publish(e)
+	s.publish(ctx, e)
 }
 
-// updated schedules one node_updated for the node.
-func (h *Hooks) updated(local string) {
+// updated schedules one node_updated for the node. The event is
+// published under the values of the change that armed the timer, without
+// its cancellation (go-fabric's rule for a timer's observer, issue 811);
+// a change coalesced into a pending timer adds none.
+func (h *Hooks) updated(ctx context.Context, local string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed || h.src == nil || h.pending[local] != nil {
 		return
 	}
+	armed := context.WithoutCancel(ctx)
 	var t *time.Timer
 	h.running.Add(1)
 	t = time.AfterFunc(h.delay, func() {
@@ -262,7 +267,7 @@ func (h *Hooks) updated(local string) {
 			if h.fired != nil {
 				h.fired()
 			}
-			h.emit(local, fabricui.ControllerEvent{Type: fabricui.EventNodeUpdated})
+			h.emit(armed, local, fabricui.ControllerEvent{Type: fabricui.EventNodeUpdated})
 		}
 	})
 	h.pending[local] = t

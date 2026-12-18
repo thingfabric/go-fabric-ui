@@ -89,7 +89,7 @@ func TestStream_UnflushableWriterIsLogged(t *testing.T) {
 	h.heartbeat = 5 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	h.serveSSE(ctx, plainWriter{httptest.NewRecorder()}, nil, func(func(Event)) func() { return func() {} })
+	h.serveSSE(ctx, plainWriter{httptest.NewRecorder()}, nil, func(func(context.Context, Event)) func() { return func() {} })
 	if !strings.Contains(log.String(), "level=WARN") || !strings.Contains(log.String(), "fabricui.stream.flush_failed") {
 		t.Fatalf("no warn record for a writer that cannot flush; log:\n%s", log.String())
 	}
@@ -103,8 +103,8 @@ func TestStream_InvalidTypeIsLoggedBounded(t *testing.T) {
 	h.heartbeat = time.Hour
 	ctx, cancel := context.WithCancel(context.Background())
 	long := strings.Repeat("A", 10000)
-	h.serveSSE(ctx, httptest.NewRecorder(), nil, func(fn func(Event)) func() {
-		fn(Event{Type: long})
+	h.serveSSE(ctx, httptest.NewRecorder(), nil, func(fn func(context.Context, Event)) func() {
+		fn(ctx, Event{Type: long})
 		go func() { time.Sleep(50 * time.Millisecond); cancel() }()
 		return func() {}
 	})
@@ -143,7 +143,7 @@ func TestStream_StalledReaderIsReaped(t *testing.T) {
 	// From here on the client reads nothing.
 	big := strings.Repeat("x", 64<<10)
 	for stop := time.Now().Add(time.Second); time.Now().Before(stop); {
-		ev.Publish(Event{Type: "host_note", Data: big})
+		ev.Publish(t.Context(), Event{Type: "host_note", Data: big})
 		time.Sleep(time.Millisecond)
 	}
 	waitFor(t, func() bool { return subsOf(ev) == 0 })
@@ -200,10 +200,10 @@ func TestStream_DataStaysOnOneLine(t *testing.T) {
 	defer res.Body.Close()
 	waitFor(t, func() bool { return src.subscribers() == 1 })
 	forged := "x\n\nevent: fabric_removed\ndata: {\"fabric_index\":1}\n\n\r\revent: y "
-	src.publish(Event{Type: EventEndpointsChanged, Data: map[string]string{"k": forged}})
-	src.publish(Event{Type: EventEndpointsChanged, Data: json.RawMessage("{\n\"a\":\n1\n}")})
-	src.publish(Event{Type: EventEndpointsChanged, Data: json.RawMessage("{}\n\nevent: fabric_removed\ndata: {}")})
-	src.publish(Event{Type: EventExposureChanged, Data: struct{}{}})
+	src.publish(t.Context(), Event{Type: EventEndpointsChanged, Data: map[string]string{"k": forged}})
+	src.publish(t.Context(), Event{Type: EventEndpointsChanged, Data: json.RawMessage("{\n\"a\":\n1\n}")})
+	src.publish(t.Context(), Event{Type: EventEndpointsChanged, Data: json.RawMessage("{}\n\nevent: fabric_removed\ndata: {}")})
+	src.publish(t.Context(), Event{Type: EventExposureChanged, Data: struct{}{}})
 	// Every line is an event line, one data line of valid JSON, a comment
 	// or the empty line that ends a frame; a frame has exactly one data
 	// line (UR-P3-test-34).

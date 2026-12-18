@@ -138,8 +138,8 @@ func TestNodeEndpointEvents_Query(t *testing.T) {
 // hex, never a value.
 func TestNodeObservers_AttributeChanged(t *testing.T) {
 	var got []Event
-	o := NodeObservers(func(e Event) { got = append(got, e) }, false)
-	o.OnAttributeChanged(node.AttributeChange{Endpoint: 2, Cluster: 0x0006, Change: contract.Change{Attributes: []datatype.AttributeID{0x0000, 0x4003}}})
+	o := NodeObservers(func(_ context.Context, e Event) { got = append(got, e) }, false)
+	o.OnAttributeChanged(t.Context(), node.AttributeChange{Endpoint: 2, Cluster: 0x0006, Change: contract.Change{Attributes: []datatype.AttributeID{0x0000, 0x4003}}})
 	want := []Event{{Type: EventAttributeChanged, Data: AttributeChangedEvent{Endpoint: 2, ClusterHex: "0x0006", Attributes: []string{"0x0000", "0x4003"}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)

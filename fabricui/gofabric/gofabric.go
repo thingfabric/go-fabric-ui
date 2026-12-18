@@ -187,8 +187,8 @@ type source struct {
 	push func(ctx context.Context, label string) error
 }
 
-func (s *source) publish(e fabricui.ControllerEvent) {
-	s.events.Publish(fabricui.Event{Type: e.Type, Data: e})
+func (s *source) publish(ctx context.Context, e fabricui.ControllerEvent) {
+	s.events.Publish(ctx, fabricui.Event{Type: e.Type, Data: e})
 }
 
 func (s *source) Fabric() fabricui.ControllerFabric {
@@ -358,7 +358,7 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 		s.log.Info("fabricui.pair.ble_skipped", slog.String("reason", string(d.Reason)))
 	}
 	if o.Transport != nil {
-		o.Transport(d)
+		o.Transport(context.WithoutCancel(ctx), d)
 	}
 	var started atomic.Bool
 	opts.Progress = markSubscribe(progressFor(opts.Progress, o.Progress), &started)
@@ -391,15 +391,15 @@ func commissionBound(port, template time.Duration) time.Duration {
 // v0.18.0; the phases commissioner.StepStarted…StepSkipped,
 // controller/commissioner/progress.go:15-32). The step's error stays here:
 // the port's step carries none. Nil when neither is set.
-func progressFor(host func(controller.PairingStep), port func(fabricui.PairingStep)) func(controller.PairingStep) {
+func progressFor(host func(context.Context, controller.PairingStep), port func(context.Context, fabricui.PairingStep)) func(context.Context, controller.PairingStep) {
 	if port == nil {
 		return host
 	}
-	return func(st controller.PairingStep) {
+	return func(ctx context.Context, st controller.PairingStep) {
 		if host != nil {
-			host(st)
+			host(ctx, st)
 		}
-		port(fabricui.PairingStep{Number: st.Number, Sub: st.Sub, Name: st.Name, Phase: st.Phase.String()})
+		port(ctx, fabricui.PairingStep{Number: st.Number, Sub: st.Sub, Name: st.Name, Phase: st.Phase.String()})
 	}
 }
 
@@ -407,13 +407,13 @@ func progressFor(host func(controller.PairingStep), port func(fabricui.PairingSt
 // commissioning reports step Subscribe 21.1 started: go-fabric reports it
 // once the commissioning completed and the node starts
 // (commissioner.ReportSubscribe).
-func markSubscribe(progress func(controller.PairingStep), started *atomic.Bool) func(controller.PairingStep) {
-	return func(st controller.PairingStep) {
+func markSubscribe(progress func(context.Context, controller.PairingStep), started *atomic.Bool) func(context.Context, controller.PairingStep) {
+	return func(ctx context.Context, st controller.PairingStep) {
 		if st.Number == 21 && st.Sub == 1 && st.Phase == commissioner.StepStarted {
 			started.Store(true)
 		}
 		if progress != nil {
-			progress(st)
+			progress(ctx, st)
 		}
 	}
 }
@@ -793,10 +793,10 @@ func (s *source) SoftwareUpdates() fabricui.SoftwareUpdateSource {
 	return newUpdates(s, m)
 }
 
-func (s *source) Observe(fn func(fabricui.ControllerEvent)) (unsubscribe func()) {
-	return s.events.Subscribe(func(e fabricui.Event) {
+func (s *source) Observe(fn func(ctx context.Context, e fabricui.ControllerEvent)) (unsubscribe func()) {
+	return s.events.Subscribe(func(ctx context.Context, e fabricui.Event) {
 		if ce, ok := e.Data.(fabricui.ControllerEvent); ok {
-			fn(ce)
+			fn(ctx, ce)
 		}
 	})
 }

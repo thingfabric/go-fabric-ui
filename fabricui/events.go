@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -170,30 +171,32 @@ func healthSampleEvent(s node.HealthSample, at time.Time) HealthSampleEvent {
 // verdicts and the diagnostic trace's entries (health_sample,
 // diagnostic_event) through n.OnHealthSample and n.OnDiagnosticEvent,
 // which node.Observers does not hold — and returns the function that
-// unregisters all three. A host carrying the family's events over a
-// channel of its own calls it once:
+// unregisters all three. push receives the context go-fabric handed the
+// callback the event came from (go-fabric v0.44.0, issue 811), so the
+// host's values and a tracer's span reach the host's own work. A host
+// carrying the family's events over a channel of its own calls it once:
 //
 //	unobserve := fabricui.ObserveNode(n, push)
-func ObserveNode(n NodeSource, push func(Event)) (unsubscribe func()) {
+func ObserveNode(n NodeSource, push func(ctx context.Context, e Event)) (unsubscribe func()) {
 	p := nodeAdapter{n: n}
 	return observeNode(p, p.reports(), push)
 }
 
 // observeNode is ObserveNode on the handler's port, with rs the node's
 // report source as its routes serve it.
-func observeNode(p nodePort, rs DiagnosticReportSource, push func(Event)) (unsubscribe func()) {
+func observeNode(p nodePort, rs DiagnosticReportSource, push func(context.Context, Event)) (unsubscribe func()) {
 	unsubs := []func(){
 		p.observe(nodeObservers(push, p.window())),
-		p.onHealthSample(func(s node.HealthSample) {
-			push(Event{Type: EventHealthSample, Data: healthSampleEvent(s, p.now())})
+		p.onHealthSample(func(ctx context.Context, s node.HealthSample) {
+			push(ctx, Event{Type: EventHealthSample, Data: healthSampleEvent(s, p.now())})
 		}),
-		p.onDiagnosticEvent(func(e node.DiagnosticEvent) {
-			push(Event{Type: EventDiagnosticEvent, Data: traceEventOf(&e)})
+		p.onDiagnosticEvent(func(ctx context.Context, e node.DiagnosticEvent) {
+			push(ctx, Event{Type: EventDiagnosticEvent, Data: traceEventOf(&e)})
 		}),
 	}
 	if rs != nil {
-		unsubs = append(unsubs, rs.OnReport(func(s ReportSummary) {
-			push(Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
+		unsubs = append(unsubs, rs.OnReport(func(ctx context.Context, s ReportSummary) {
+			push(ctx, Event{Type: EventDiagnosticReport, Data: reportSummaryOf(&s)})
 		}))
 	}
 	return func() {
@@ -223,9 +226,10 @@ type SessionEvent struct {
 
 // EventSource is where the stream reads events from beside the handler's
 // own: Subscribe registers fn for every event from now on and returns the
-// unsubscribe function. fn must not block.
+// unsubscribe function. fn receives the context the event was published
+// under and must not block.
 type EventSource interface {
-	Subscribe(fn func(Event)) (unsubscribe func())
+	Subscribe(fn func(ctx context.Context, e Event)) (unsubscribe func())
 }
 
 // Events is an in-process [EventSource]. A host publishes its own changes
@@ -235,14 +239,14 @@ type EventSource interface {
 type Events struct {
 	mu   sync.Mutex
 	next uint64
-	subs map[uint64]func(Event)
+	subs map[uint64]func(context.Context, Event)
 }
 
 // NewEvents returns an empty event source.
-func NewEvents() *Events { return &Events{subs: map[uint64]func(Event){}} }
+func NewEvents() *Events { return &Events{subs: map[uint64]func(context.Context, Event){}} }
 
 // Subscribe implements [EventSource].
-func (e *Events) Subscribe(fn func(Event)) (unsubscribe func()) {
+func (e *Events) Subscribe(fn func(ctx context.Context, e Event)) (unsubscribe func()) {
 	e.mu.Lock()
 	id := e.next
 	e.next++
@@ -255,16 +259,19 @@ func (e *Events) Subscribe(fn func(Event)) (unsubscribe func()) {
 	}
 }
 
-// Publish hands ev to every subscriber, on the caller's goroutine.
-func (e *Events) Publish(ev Event) {
+// Publish hands ev and ctx to every subscriber, on the caller's
+// goroutine. ctx is the host's context of the change (go-fabric's rule
+// for host callbacks, issue 811): a subscriber's follow-on work runs
+// under its values.
+func (e *Events) Publish(ctx context.Context, ev Event) {
 	e.mu.Lock()
-	fns := make([]func(Event), 0, len(e.subs))
+	fns := make([]func(context.Context, Event), 0, len(e.subs))
 	for _, fn := range e.subs {
 		fns = append(fns, fn)
 	}
 	e.mu.Unlock()
 	for _, fn := range fns {
-		fn(ev)
+		fn(ctx, ev)
 	}
 }
 
@@ -297,13 +304,14 @@ func (e *Events) Publish(ev Event) {
 // transitions reach those streams alone, never [Events]. A host that
 // carries the node page family's events over a channel of its own (a
 // WebSocket hub, an audit log) registers it the same way — or, for the
-// health samples and the trace entries too, with [ObserveNode]:
+// health samples and the trace entries too, with [ObserveNode]. push
+// receives the context go-fabric handed the observer:
 //
 //	unobserve := n.Observe(fabricui.NodeObservers(push, n.Window().Open))
 //
 // Publishing the transitions into the [Events] the handler reads instead
 // would hand every stream each one twice.
-func NodeObservers(push func(Event), open bool) node.Observers {
+func NodeObservers(push func(ctx context.Context, e Event), open bool) node.Observers {
 	return nodeObservers(push, node.WindowSnapshot{Open: open})
 }
 
@@ -321,27 +329,27 @@ type windowID struct {
 // nodeObservers is NodeObservers from the window the subscriber last saw;
 // the handler's streams pass the node's snapshot (observeNode), so a
 // replacement of the window open at the subscription is seen too.
-func nodeObservers(push func(Event), last node.WindowSnapshot) node.Observers {
+func nodeObservers(push func(context.Context, Event), last node.WindowSnapshot) node.Observers {
 	var mu sync.Mutex
 	open := last.Open
 	id := windowID{last.Kind, last.OpenedAt, last.Generation}
 	return node.Observers{
-		OnFabricAdded: func(f node.FabricInfo) {
-			push(Event{Type: EventFabricAdded, Data: fabricEvent(f)})
+		OnFabricAdded: func(ctx context.Context, f node.FabricInfo) {
+			push(ctx, Event{Type: EventFabricAdded, Data: fabricEvent(f)})
 		},
-		OnFabricRemoved: func(f node.FabricInfo) {
-			push(Event{Type: EventFabricRemoved, Data: FabricEvent{FabricIndex: f.FabricIndex}})
+		OnFabricRemoved: func(ctx context.Context, f node.FabricInfo) {
+			push(ctx, Event{Type: EventFabricRemoved, Data: FabricEvent{FabricIndex: f.FabricIndex}})
 		},
-		OnFabricUpdated: func(f node.FabricInfo) {
-			push(Event{Type: EventFabricUpdated, Data: fabricEvent(f)})
+		OnFabricUpdated: func(ctx context.Context, f node.FabricInfo) {
+			push(ctx, Event{Type: EventFabricUpdated, Data: fabricEvent(f)})
 		},
-		OnCommissioningComplete: func(fabricIndex datatype.FabricIndex) {
-			push(Event{Type: EventCommissioningComplete, Data: FabricEvent{FabricIndex: fabricIndex}})
+		OnCommissioningComplete: func(ctx context.Context, fabricIndex datatype.FabricIndex) {
+			push(ctx, Event{Type: EventCommissioningComplete, Data: FabricEvent{FabricIndex: fabricIndex}})
 		},
-		OnEvent: func(e node.Event) {
-			push(Event{Type: EventClusterEvent, Data: clusterEventOf(&e)})
+		OnEvent: func(ctx context.Context, e node.Event) {
+			push(ctx, Event{Type: EventClusterEvent, Data: clusterEventOf(&e)})
 		},
-		OnWindowTransition: func(w node.WindowSnapshot) {
+		OnWindowTransition: func(ctx context.Context, w node.WindowSnapshot) {
 			mu.Lock()
 			next := windowID{w.Kind, w.OpenedAt, w.Generation}
 			changed := open != w.Open
@@ -353,25 +361,25 @@ func nodeObservers(push func(Event), last node.WindowSnapshot) node.Observers {
 			switch {
 			case !changed:
 			case w.Open:
-				push(Event{Type: EventWindowOpened, Data: windowEvent(w)})
+				push(ctx, Event{Type: EventWindowOpened, Data: windowEvent(w)})
 			default:
-				push(Event{Type: EventWindowClosed, Data: WindowEvent{}})
+				push(ctx, Event{Type: EventWindowClosed, Data: WindowEvent{}})
 			}
 		},
-		OnSurfaceChanged: func(c surface.SurfaceChange) {
-			push(Event{Type: EventSurfaceChanged, Data: surfaceChangedEvent(c)})
+		OnSurfaceChanged: func(ctx context.Context, c surface.SurfaceChange) {
+			push(ctx, Event{Type: EventSurfaceChanged, Data: surfaceChangedEvent(c)})
 		},
-		OnSessionOpened: func(s node.SessionInfo) {
-			push(Event{Type: EventSessionOpened, Data: SessionEvent(sessionOf(&s))})
+		OnSessionOpened: func(ctx context.Context, s node.SessionInfo) {
+			push(ctx, Event{Type: EventSessionOpened, Data: SessionEvent(sessionOf(&s))})
 		},
-		OnSessionClosed: func(s node.SessionInfo) {
-			push(Event{Type: EventSessionClosed, Data: SessionEvent(sessionOf(&s))})
+		OnSessionClosed: func(ctx context.Context, s node.SessionInfo) {
+			push(ctx, Event{Type: EventSessionClosed, Data: SessionEvent(sessionOf(&s))})
 		},
-		OnSubscriptionsChanged: func(s node.SessionInfo) {
-			push(Event{Type: EventSubscriptionsChanged, Data: SessionEvent(sessionOf(&s))})
+		OnSubscriptionsChanged: func(ctx context.Context, s node.SessionInfo) {
+			push(ctx, Event{Type: EventSubscriptionsChanged, Data: SessionEvent(sessionOf(&s))})
 		},
-		OnAttributeChanged: func(c node.AttributeChange) {
-			push(Event{Type: EventAttributeChanged, Data: attributeChangedEvent(c)})
+		OnAttributeChanged: func(ctx context.Context, c node.AttributeChange) {
+			push(ctx, Event{Type: EventAttributeChanged, Data: attributeChangedEvent(c)})
 		},
 	}
 }

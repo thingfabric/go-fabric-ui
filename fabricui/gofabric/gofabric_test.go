@@ -50,8 +50,8 @@ func TestThreadDatasetName(t *testing.T) {
 // Unbound hooks drop their events.
 func TestHooks_UnboundResolveNoNode(t *testing.T) {
 	h := NewHooks()
-	h.updated("n1")
-	h.added("n1")
+	h.updated(t.Context(), "n1")
+	h.added(t.Context(), "n1")
 	if _, ok := h.nodeID("n1"); ok {
 		t.Fatal("an unbound hook resolved a node")
 	}
@@ -285,10 +285,10 @@ func TestBLEFor(t *testing.T) {
 func TestProgressFor(t *testing.T) {
 	var host []controller.PairingStep
 	var port []fabricui.PairingStep
-	fn := progressFor(func(s controller.PairingStep) { host = append(host, s) }, func(s fabricui.PairingStep) { port = append(port, s) })
-	fn(controller.PairingStep{Number: 2, Sub: 2, Name: commissioner.StepPASE, Phase: commissioner.StepStarted})
-	fn(controller.PairingStep{Number: 2, Sub: 2, Name: commissioner.StepPASE, Phase: commissioner.StepFailed, Err: errors.New("refused")})
-	fn(controller.PairingStep{Number: 8, Sub: 3, Name: "GeneralCommissioning.ConfigureTCAcknowledgements", Phase: commissioner.StepSkipped})
+	fn := progressFor(func(_ context.Context, s controller.PairingStep) { host = append(host, s) }, func(_ context.Context, s fabricui.PairingStep) { port = append(port, s) })
+	fn(t.Context(), controller.PairingStep{Number: 2, Sub: 2, Name: commissioner.StepPASE, Phase: commissioner.StepStarted})
+	fn(t.Context(), controller.PairingStep{Number: 2, Sub: 2, Name: commissioner.StepPASE, Phase: commissioner.StepFailed, Err: errors.New("refused")})
+	fn(t.Context(), controller.PairingStep{Number: 8, Sub: 3, Name: "GeneralCommissioning.ConfigureTCAcknowledgements", Phase: commissioner.StepSkipped})
 	want := []fabricui.PairingStep{
 		{Number: 2, Sub: 2, Name: "PASE", Phase: "started"},
 		{Number: 2, Sub: 2, Name: "PASE", Phase: "failed"},
