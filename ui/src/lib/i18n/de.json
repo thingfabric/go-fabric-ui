@@ -998,6 +998,8 @@
   "report.run.startup": "Start",
   "report.run.update": "Software-Update",
   "report.schema_unknown": "Dieser Bericht hat das Schema {schema}, das diese Seite nicht liest.",
+  "report.section_ref": "Bericht des Hosts",
+  "report.section_source": "Quelle",
   "report.show": "Bericht zeigen",
   "report.step.accept_terms": "Lies und akzeptiere die Nutzungsbedingungen des Geräts und kopple es dann erneut.",
   "report.step.allow_uncertified": "Das ist ein Entwicklungs- oder Testgerät: Erlaube in den Einstellungen nicht zertifizierte Geräte, um es zu koppeln.",

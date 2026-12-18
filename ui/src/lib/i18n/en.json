@@ -959,6 +959,8 @@
   "report.run.startup": "Start",
   "report.run.update": "Software update",
   "report.schema_unknown": "This report has the schema {schema}, which this page does not read.",
+  "report.section_ref": "Host report",
+  "report.section_source": "Source",
   "report.show": "Show report",
   "report.steps": "What to do",
   "report.timeline": "Timeline",
