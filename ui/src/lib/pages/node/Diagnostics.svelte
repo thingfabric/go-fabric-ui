@@ -12,10 +12,13 @@
      runs on demand — the start, the composition, a fabric's reachability,
      an endpoint's commands, the node's own update — each opening the
      report it cut — and the host's own kinds its report source cuts
-     (contract 0.25.0). -->
+     (contract 0.25.0). While the node is pending (contract 0.26.0) there is
+     no node to read: the page names the reason and shows the reports the
+     host keeps for it (a failed start's, say), with the host's own kinds
+     as the only diagnoses; report opens one report (a link to it). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import type { Compatibility, DiagnosticEvent, Mdns, Occupancy, Session, SessionParameters } from "../../api/client";
@@ -34,7 +37,12 @@
   import { runChoices } from "../reports/report";
   import type { DiagnoseRequest, DiagnosticReportSummary } from "../../api/client";
 
+  let { report }: { report?: string } = $props();
+
   const { t, toast, client, node } = useFabricUI();
+  // A pending node (0.23.0) has nothing to read but the host's reports
+  // (0.26.0).
+  const pending = $derived(node.status?.state === "pending");
   const isAdmin = $derived(!!node.status?.csrf_token || node.status?.admin === true);
 
   // The on-demand diagnosis: its kind and what that kind needs — a fabric
@@ -54,12 +62,12 @@
     node.fabrics.map((f) => ({ value: String(f.fabric_index), label: `#${f.fabric_index} · ${f.label || f.vendor_name || `0x${f.vendor_id.toString(16)}`}` })),
   );
   const endpointValue = $derived(/^\d{1,5}$/.test(diagnoseEndpoint.trim()) && Number(diagnoseEndpoint) <= 65534 ? Number(diagnoseEndpoint) : null);
-  // The request, or null while what the kind needs is missing.
-  const diagnoseRequest = $derived.by((): DiagnoseRequest | null => {
-    if (diagnoseKind === "reachability") return diagnoseFabric ? { kind: "reachability", fabric_index: Number(diagnoseFabric) } : null;
-    if (diagnoseKind === "command") return endpointValue === null ? null : { kind: "command", endpoint: endpointValue };
-    return { kind: diagnoseKind };
-  });
+  // The request of kind, or null while what the kind needs is missing.
+  function requestFor(kind: string): DiagnoseRequest | null {
+    if (kind === "reachability") return diagnoseFabric ? { kind: "reachability", fabric_index: Number(diagnoseFabric) } : null;
+    if (kind === "command") return endpointValue === null ? null : { kind: "command", endpoint: endpointValue };
+    return { kind };
+  }
   // A report's peer: its fabric, its endpoint or the requestor of an update.
   function reportPeer(s: DiagnosticReportSummary): string {
     if (s.node_id_hex) return `0x${s.node_id_hex}`;
@@ -92,6 +100,10 @@
   // stream's reloads must not blank the page.
   async function load(quiet = false) {
     const mine = ++seq;
+    if (node.status?.state === "pending") {
+      loading = false;
+      return;
+    }
     if (!quiet) loading = true;
     error = null;
     try {
@@ -111,6 +123,15 @@
   }
 
   onMount(() => void load());
+
+  // The node started: read it. The first run only records the state.
+  let wasPending = untrack(() => pending);
+  $effect(() => {
+    const p = pending;
+    if (p === wasPending) return;
+    wasPending = p;
+    if (!p) void load();
+  });
 
   async function reannounce() {
     announcing = true;
@@ -210,10 +231,18 @@
 <div class="space-y-6">
   <div class="flex items-center justify-between">
     <h2 class="text-lg font-semibold text-[var(--ha-primary-text-color)]">{t("node.diag.title")}</h2>
-    <Button variant="outline" onclick={() => void load()} disabled={loading}>{t("common.refresh")}</Button>
+    {#if !pending}
+      <Button variant="outline" onclick={() => void load()} disabled={loading}>{t("common.refresh")}</Button>
+    {/if}
   </div>
 
-  {#if loading}
+  {#if pending}
+    <Card class="p-4" data-testid="node-diag-pending">
+      <Badge variant="warning">{t("node.status.pending")}</Badge>
+      <p class="mt-2 text-sm text-[var(--ha-primary-text-color)]">{node.status?.pending_reason || t("node.status.pending_hint")}</p>
+      <p class="mt-1 text-xs text-[var(--ha-secondary-text-color)]">{t("node.diag.pending")}</p>
+    </Card>
+  {:else if loading}
     <LoadingState />
   {:else if error}
     <ErrorState message={error} onRetry={() => void load()} />
@@ -341,26 +370,32 @@
     epoch={node.reportEpoch}
     issueTemplate={node.status?.issue_url}
     peer={reportPeer}
+    initial={report}
   >
     {#snippet runs(run, busy, hostKinds)}
-      <form
-        class="flex flex-wrap items-center gap-3"
-        onsubmit={(e) => {
-          e.preventDefault();
-          const req = diagnoseRequest;
-          if (req) void run(() => client.diagnose(req));
-        }}
-      >
-        <Select class="w-auto" ariaLabel={t("report.run.kind")} value={diagnoseKind} onValueChange={(v) => (diagnoseKind = v)} options={runChoices(t, ownKinds, hostKinds)} />
-        {#if diagnoseKind === "reachability"}
-          <Select class="w-auto" ariaLabel={t("report.run.fabric")} placeholder={t("report.run.fabric")} value={diagnoseFabric} onValueChange={(v) => (diagnoseFabric = v)} options={fabricOptions} />
-        {:else if diagnoseKind === "command"}
-          <Input class="w-28 font-mono" inputmode="numeric" autocomplete="off" aria-label={t("report.run.endpoint")} placeholder={t("report.run.endpoint")} bind:value={diagnoseEndpoint} />
-        {/if}
-        <Button type="submit" size="sm" disabled={busy || !diagnoseRequest} data-testid="report-run">
-          {busy ? t("report.run.running") : t("report.run.start")}
-        </Button>
-      </form>
+      <!-- A pending node cuts none of go-fabric's kinds: only the host's own remain (0.26.0). -->
+      {@const choices = runChoices(t, pending ? [] : ownKinds, hostKinds)}
+      {#if choices.length > 0}
+        {@const kind = choices.some((c) => c.value === diagnoseKind) ? diagnoseKind : choices[0].value}
+        {@const request = requestFor(kind)}
+        <form
+          class="flex flex-wrap items-center gap-3"
+          onsubmit={(e) => {
+            e.preventDefault();
+            if (request) void run(() => client.diagnose(request));
+          }}
+        >
+          <Select class="w-auto" ariaLabel={t("report.run.kind")} value={kind} onValueChange={(v) => (diagnoseKind = v)} options={choices} />
+          {#if kind === "reachability"}
+            <Select class="w-auto" ariaLabel={t("report.run.fabric")} placeholder={t("report.run.fabric")} value={diagnoseFabric} onValueChange={(v) => (diagnoseFabric = v)} options={fabricOptions} />
+          {:else if kind === "command"}
+            <Input class="w-28 font-mono" inputmode="numeric" autocomplete="off" aria-label={t("report.run.endpoint")} placeholder={t("report.run.endpoint")} bind:value={diagnoseEndpoint} />
+          {/if}
+          <Button type="submit" size="sm" disabled={busy || !request} data-testid="report-run">
+            {busy ? t("report.run.running") : t("report.run.start")}
+          </Button>
+        </form>
+      {/if}
     {/snippet}
   </ReportsCard>
 </div>

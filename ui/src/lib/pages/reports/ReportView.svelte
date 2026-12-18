@@ -1,7 +1,9 @@
 <!-- One diagnostic report (contract 0.24.0): the diagnosis — its sentence,
      who acts on it, the guided steps in order and the evidence —, the
-     active probes' findings, the fabrics it concerns and the operation's
-     timeline. The diagnosis is translated by its code and each step by
+     active probes' findings, the fabrics it concerns, the operation's
+     timeline and the sections the host added (#141; a section's reference
+     to the host's own report is shown as text: the page knows no host
+     base to resolve its relative path against). The diagnosis is translated by its code and each step by
      its id where the catalogue has them, else go-fabric's English text is
      shown (report.ts). compact shows the diagnosis only: the pairing
      dialog's error panel. A report of another schema is not read as one. -->
@@ -31,6 +33,7 @@
   const steps = $derived(report.steps ?? []);
   const findings = $derived(report.findings ?? []);
   const fabrics = $derived(report.fabrics ?? []);
+  const sections = $derived(report.sections ?? []);
 
   const resultVariant = (r: string) => (r === "succeeded" ? "success" : r === "failed" ? "danger" : r === "running" ? "warning" : "muted");
 </script>
@@ -136,6 +139,40 @@
           </ol>
         {/if}
       </div>
+      {#each sections as sec, i (i)}
+        <div data-testid="report-section">
+          <h4 class="mb-1 flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-[var(--ha-secondary-text-color)]">
+            <span data-testid="report-section-title">{sec.title}</span>
+            <span class="font-mono normal-case" title={t("report.section_source")} data-testid="report-section-source">{sec.source}</span>
+          </h4>
+          {#if sec.attrs && sec.attrs.length > 0}
+            <dl class="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs" data-testid="report-section-attrs">
+              {#each sec.attrs as a, j (j)}
+                <dt class="font-mono text-[var(--ha-secondary-text-color)]">{a.key}</dt>
+                <dd class="break-all text-[var(--ha-primary-text-color)]">{a.value}</dd>
+              {/each}
+            </dl>
+          {/if}
+          {#if sec.text}
+            {#if sec.text.includes("\n")}
+              <pre class="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs text-[var(--ha-primary-text-color)]" data-testid="report-section-text">{sec.text}</pre>
+            {:else}
+              <p class="mt-1 text-xs text-[var(--ha-primary-text-color)]" data-testid="report-section-text">{sec.text}</p>
+            {/if}
+          {/if}
+          {#if sec.ref}
+            <!-- The host's own report (contract 0.26.0). Its path is relative
+                 to the host's base, which this page is not told: the id and
+                 the path are shown as text, never as a guessed link (#141). -->
+            <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="report-section-ref">
+              <span>{t("report.section_ref")}:</span>
+              <span class="font-mono" data-testid="report-section-ref-id">{sec.ref.id}</span>
+              {#if sec.ref.path}<span class="font-mono" data-testid="report-section-ref-path">{sec.ref.path}</span>{/if}
+            </p>
+          {/if}
+        </div>
+      {/each}
+
       {#if report.compact}
         <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("report.compact")}</p>
       {/if}

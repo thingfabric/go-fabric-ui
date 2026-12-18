@@ -38,6 +38,10 @@ type statusResponse struct {
 	// host names none.
 	PendingReason string `json:"pending_reason,omitempty"`
 	PendingSince  string `json:"pending_since,omitempty"`
+	// PendingReport is the report that explains why the node is pending
+	// (0.26.0, NodePending.ReportID); absent unless pending and the host
+	// names a report id.
+	PendingReport string `json:"pending_report,omitempty"`
 	Listening     bool   `json:"listening"`
 	ListenAddr    string `json:"listen_addr,omitempty"`
 	Healthy       *bool  `json:"healthy,omitempty"`
@@ -242,6 +246,9 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		// A pending node has nothing to read; the page shows the reason
 		// and reads again when the node starts (NodeSwitch).
 		res.PendingReason, res.PendingSince = pending.Reason, pendingSince(pending)
+		if reportIDPattern.MatchString(pending.ReportID) {
+			res.PendingReport = pending.ReportID
+		}
 		writeJSON(w, res)
 		return
 	}

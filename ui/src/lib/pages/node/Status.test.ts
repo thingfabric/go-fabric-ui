@@ -167,6 +167,15 @@ describe("Status", () => {
     expect(screen.queryByTestId("node-pending")).toBeNull();
   });
 
+  it("links a pending node's report on the diagnostics page (0.26.0)", async () => {
+    const s = body<StatusT>("node-status.200-pending");
+    expect(s.pending_report).toBeUndefined();
+    s.pending_report = "00000000000000c1";
+    render(Harness, { ui: testUI({ answers: { "GET /node/status": { status: 200, body: s } } }), page: Status });
+    const link = await screen.findByTestId("node-pending-report");
+    expect(link).toHaveAttribute("href", "#/node/diagnostics?report=00000000000000c1");
+  });
+
   it("names a pending node without a reason by the state alone (0.23.0)", async () => {
     const s = body<StatusT>("node-status.200-pending");
     delete s.pending_reason;

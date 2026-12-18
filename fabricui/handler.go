@@ -981,6 +981,27 @@ func (h *handler) nodeServes(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// nodeReportsServe is nodeServes for the three report routes, and the
+// source the route serves, read once per request: while the node is a
+// pending [NodeSwitch] and the host set a report source
+// ([Options].NodeReports, [NodeEntry].Reports), that source (issue 139:
+// a node that failed to start keeps the start's report there); without
+// one, 503 node_pending as every node route.
+func (h *handler) nodeReportsServe(w http.ResponseWriter, r *http.Request) (DiagnosticReportSource, bool) {
+	if h.node == nil {
+		nodeUnready(w, r)
+		return nil, false
+	}
+	if p, ok := pendingOf(h.node); ok {
+		if k := h.hooks.Load(); k != nil && k.reports != nil {
+			return k.reports, true
+		}
+		writeNodePending(w, r, p)
+		return nil, false
+	}
+	return h.nodeReports(), true
+}
+
 // pendingOf reports whether p is a pending [NodeSwitch], and why.
 func pendingOf(p nodePort) (NodePending, bool) {
 	if a, ok := p.(nodeAdapter); ok {

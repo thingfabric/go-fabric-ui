@@ -326,7 +326,8 @@ func (h *handler) nodeReportError(w http.ResponseWriter, r *http.Request, err er
 
 // diagnosticReports serves GET /node/diagnostic-reports.
 func (h *handler) diagnosticReports(w http.ResponseWriter, r *http.Request) {
-	if !h.nodeServes(w, r) {
+	src, ok := h.nodeReportsServe(w, r)
+	if !ok {
 		return
 	}
 	q := r.URL.Query()
@@ -356,12 +357,13 @@ func (h *handler) diagnosticReports(w http.ResponseWriter, r *http.Request) {
 		}
 		f.endpoint = &ep
 	}
-	writeJSON(w, reportList(h.nodeReports(), f))
+	writeJSON(w, reportList(src, f))
 }
 
 // diagnosticReport serves GET /node/diagnostic-reports/{report}.
 func (h *handler) diagnosticReport(w http.ResponseWriter, r *http.Request) {
-	if !h.nodeServes(w, r) {
+	src, ok := h.nodeReportsServe(w, r)
+	if !ok {
 		return
 	}
 	id := r.PathValue("report")
@@ -369,7 +371,7 @@ func (h *handler) diagnosticReport(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusBadRequest, codeBadRequest, "Invalid request parameter", "report: not a report id")
 		return
 	}
-	doc, ok := h.nodeReports().Report(id)
+	doc, ok := src.Report(id)
 	if !ok {
 		h.nodeReportError(w, r, noReport(id))
 		return
@@ -385,7 +387,8 @@ func (h *handler) diagnosticReport(w http.ResponseWriter, r *http.Request) {
 
 // diagnose serves POST /node/diagnostic-reports.
 func (h *handler) diagnose(w http.ResponseWriter, r *http.Request) {
-	if !h.nodeServes(w, r) {
+	src, ok := h.nodeReportsServe(w, r)
+	if !ok {
 		return
 	}
 	var body api.DiagnoseRequest
@@ -393,7 +396,6 @@ func (h *handler) diagnose(w http.ResponseWriter, r *http.Request) {
 		badBody(w, r, err)
 		return
 	}
-	src := h.nodeReports()
 	req, err := diagnoseOf(&body, true, hostDiagnoseKinds(src))
 	if err != nil {
 		h.nodeReportError(w, r, err)

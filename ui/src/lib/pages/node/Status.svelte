@@ -19,7 +19,9 @@
      administrator sees the host's secrets under them, each hidden until
      revealed, with a copy button (HostSecrets, contract 0.17.0). A node
      the host has not started yet (state pending, contract 0.23.0) shows
-     the host's reason and since when, and nothing of the node; the store
+     the host's reason and since when — with a link to the report that
+     explains it when the host names one (pending_report, 0.26.0) — and
+     nothing of the node; the store
      reads the status again when the node stream ends at the start, so
      the page turns to the running node without a reload. -->
 <script lang="ts">
@@ -38,7 +40,7 @@
   import NodeManage from "./NodeManage.svelte";
   import { levelOrigin } from "./surface";
 
-  const { t, node } = useFabricUI();
+  const { t, node, routes } = useFabricUI();
 
   let now = $state(Date.now());
 
@@ -86,6 +88,12 @@
     <p class="mt-2 text-sm text-[var(--ha-primary-text-color)]" data-testid="node-pending-reason">
       {s.pending_reason || t("node.status.pending_hint")}
     </p>
+    {#if s.pending_report}
+      <!-- The report that explains the state (0.26.0), on the diagnostics page. -->
+      <a class="mt-2 inline-block text-sm font-medium text-[var(--fui-primary-text)] hover:underline" href={`${routes.diagnostics}?report=${encodeURIComponent(s.pending_report)}`} data-testid="node-pending-report">
+        {t("node.status.pending_report")}
+      </a>
+    {/if}
   </Card>
 {:else if s}
   <HostWarnings warnings={s.warnings ?? []} />

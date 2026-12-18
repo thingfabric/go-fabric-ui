@@ -90,6 +90,12 @@ type NodePending struct {
 	// Since is when the node became pending, as the host counts it; a
 	// zero Since is the time of the call that set it.
 	Since time.Time
+	// ReportID names the diagnostic report that explains why the node is
+	// pending (a failed start's, say), one the host's report source
+	// ([Options].NodeReports, [NodeEntry].Reports) serves; the status
+	// names it as pending_report and the status page links to it. Empty,
+	// or not a report id (^[A-Za-z0-9_-]{1,64}$), names none.
+	ReportID string
 }
 
 // ErrNodePending is what a pending [NodeSwitch]'s methods return in place

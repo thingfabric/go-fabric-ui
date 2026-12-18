@@ -37,7 +37,9 @@ const e2eWebSecret = "FABRIC_UI_E2E_ADMIN_SECRET"
 // (contract 0.7.1). A third node of the registry, "waiting", is a pending
 // NodeSwitch (contract 0.23.0); POST /e2e/waiting/start sets a running
 // node into it and POST /e2e/waiting/pending makes it pending again, so
-// a smoke watches an open page follow. It is not a test of its own.
+// a smoke watches an open page follow; its host keeps one report for it,
+// a failed start the pending state names (contract 0.26.0). It is not a
+// test of its own.
 func TestServeE2EWeb(t *testing.T) {
 	addr := os.Getenv(e2eWebAddr)
 	if addr == "" {
@@ -53,12 +55,15 @@ func TestServeE2EWeb(t *testing.T) {
 	// The second node is registry state without a selection, as the
 	// selector's and the second node's smokes expect it.
 	reg := newMemoryRegistry(0)
-	waiting := NewPendingNodeSwitch(NodePending{Reason: e2eWaitingReason})
+	waitingPending := NodePending{Reason: e2eWaitingReason, ReportID: pendingStartReport}
+	waiting := NewPendingNodeSwitch(waitingPending)
+	waitingReports := NewMemoryReports()
+	waitingReports.Keep(failedStart())
 	second := secondNode()
 	reg.nodes = []NodeEntry{{
 		Key: "second", Label: "Second bridge", Kind: "bridge", Source: portSource{fakeNode: second},
 		Config: &NodeConfigView{Listen: second.addr, Discriminator: 3541, VendorID: 0xFFF1, VendorName: "go-fabric", ProductID: 0x8000, ProductName: "Bridge", Store: "bridge-second.db"},
-	}, {Key: "waiting", Label: "Waiting bridge", Kind: "bridge", Source: waiting}}
+	}, {Key: "waiting", Label: "Waiting bridge", Kind: "bridge", Source: waiting, Reports: DiagnosticReportsOf(waitingReports, nodeDiagnose(waiting))}}
 	def := sampleNode()
 	def.attestationErr = errors.New("node: attestation files: open /data/dac.pem: no such file or directory")
 	def.boot = 5
@@ -79,7 +84,7 @@ func TestServeE2EWeb(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /e2e/waiting/pending", func(w http.ResponseWriter, _ *http.Request) {
-		waiting.SetPending(NodePending{Reason: e2eWaitingReason})
+		waiting.SetPending(waitingPending)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	ln, err := net.Listen("tcp", addr)

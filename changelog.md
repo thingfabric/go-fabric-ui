@@ -14,7 +14,28 @@ Contract 0.26.0 over 0.25.0, additive.
 - `ReportSection.ref` (`id`, `path`): the host's own report a section of
   a diagnostic report refers to (go-fabric `diagreport.SectionRef`,
   thingfabric/go-fabric#807). The path is relative to the host's base.
-  The report view does not render host sections yet.
+- `fabricui.NodePending.ReportID` and `Status.pending_report`: the
+  diagnostic report that explains why a node is pending (a failed start's,
+  say). The status page links it on the node's Diagnostics page
+  (`#/node/diagnostics?report=<id>`), which opens it (#139).
+- The report view renders a report's host sections (#141): title, source,
+  the attributes as a key/value list in the order the host gave them, and
+  the text, preformatted when it spans lines. A section's `ref` is shown as
+  its id and path in text, not as a link: the page is told no host base to
+  resolve the relative path against.
+
+### Changed
+
+- A pending node whose host set a report source (`Options.NodeReports`,
+  `NodeEntry.Reports`) serves that source on `GET`/`POST
+  …/diagnostic-reports` and `GET …/diagnostic-reports/{report}` instead
+  of answering 503 `node_pending` (the node stream already carried the
+  source's `diagnostic_report` while pending; a test pins it now);
+  `POST` is the source's to decide, and its `ErrNodePending` refusal of
+  go-fabric's kinds stays 503 `node_pending`. Without a host source a
+  pending node answers as before. The Diagnostics page shows the host's
+  reports while pending, with the host's own kinds as the only
+  diagnoses, and a notice in place of the node's sections (#139).
 
 ### Fixed
 

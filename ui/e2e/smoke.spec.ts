@@ -289,6 +289,13 @@ test("a pending node shows its reason and turns to running without a reload", as
   await page.goto("/#/node/waiting/status");
   await expect(page.getByTestId("node-pending-reason")).toHaveText("Waiting for the first device list.");
   await expect(page.getByTestId("node-status")).toHaveCount(0);
+  // The host keeps the failed start's report (0.26.0): the status links
+  // it, and the Diagnostics page lists and opens it while pending.
+  await page.getByTestId("node-pending-report").click();
+  await expect(page.getByTestId("node-diag-pending")).toContainText("Waiting for the first device list.");
+  await expect(page.getByTestId("report-open")).toBeVisible();
+  await page.goto("/#/node/waiting/status");
+  await expect(page.getByTestId("node-pending-reason")).toHaveText("Waiting for the first device list.");
   await w.settled();
   let reloaded = false;
   page.on("framenavigated", (f) => {
