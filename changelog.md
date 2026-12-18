@@ -69,6 +69,11 @@ of the Go API takes a context first (go-fabric v0.44.0, issue 811).
     context.Context, t time.Time, l slog.Level, msg string, attrs
     map[string]string)`; `MemoryReports.Keep(ctx context.Context, r
     *diagreport.Report)`.
+  - `gofabric.Credentials.WiFi(ctx context.Context, id string) (ssid,
+    passphrase string, ok bool)` and `Thread(ctx context.Context, id
+    string) (dataset []byte, ok bool)`, and `MemoryCredentials`': a
+    port the host may answer with I/O, called with the pairing's context
+    (cancellation included).
   The routes publish their own events under the request's context
   without its cancellation. No behaviour change beyond the context.
 - A pending node whose host set a report source (`Options.NodeReports`,

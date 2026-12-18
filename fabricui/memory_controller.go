@@ -119,7 +119,7 @@ func (m *MemoryCredentials) Remove(_ context.Context, kind CredentialKind, id st
 }
 
 // WiFi is the stored Wi-Fi credential id names, for a commissioning.
-func (m *MemoryCredentials) WiFi(id string) (ssid, passphrase string, ok bool) {
+func (m *MemoryCredentials) WiFi(_ context.Context, id string) (ssid, passphrase string, ok bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, ok := m.wifi[id]
@@ -127,7 +127,7 @@ func (m *MemoryCredentials) WiFi(id string) (ssid, passphrase string, ok bool) {
 }
 
 // Thread is the stored Thread dataset id names, for a commissioning.
-func (m *MemoryCredentials) Thread(id string) (dataset []byte, ok bool) {
+func (m *MemoryCredentials) Thread(_ context.Context, id string) (dataset []byte, ok bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, ok := m.thread[id]

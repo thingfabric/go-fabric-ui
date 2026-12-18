@@ -282,8 +282,9 @@ module handed its own callback first (go-fabric issue 811): `NodeSource`'s
 `push` of `NodeObservers` and `ObserveNode`, `EventSource.Subscribe` and
 `Events.Publish`, `ControllerSource.Observe` and `OnDiagnosticEvent`,
 `DiagnosticReportSource.OnReport`, `DiagnosticReportKeeper.OnDiagnosticReport`,
-`PairOptions.Progress` and `Transport`, and `Operations.SetLogLevel` and
-`ObserveLog`. A host passes that context on to its own work, so its values
+`PairOptions.Progress` and `Transport`, `Operations.SetLogLevel` and
+`ObserveLog`, and `gofabric.Credentials.WiFi` and `Thread` (called with
+the pairing's context, cancellation included). A host passes that context on to its own work, so its values
 and a tracer's span reach it.
 
 0.7.0 adds four methods of the facade the same way: `AttestationError`

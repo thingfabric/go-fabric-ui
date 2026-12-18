@@ -54,10 +54,12 @@ import (
 // Credentials is the host's credential store as a commissioning reads it:
 // the routes' [fabricui.CredentialStore] and the secrets a pairing that
 // names a credential needs. *fabricui.MemoryCredentials satisfies it.
+// WiFi and Thread run under the pairing's context, cancellation included:
+// a store that reads with I/O ends its read with the pairing.
 type Credentials interface {
 	fabricui.CredentialStore
-	WiFi(id string) (ssid, passphrase string, ok bool)
-	Thread(id string) (dataset []byte, ok bool)
+	WiFi(ctx context.Context, id string) (ssid, passphrase string, ok bool)
+	Thread(ctx context.Context, id string) (dataset []byte, ok bool)
 }
 
 // ControllerOptions configure [ControllerOf].
@@ -277,7 +279,7 @@ func (s *source) Node(id datatype.NodeID) (fabricui.ControllerNode, bool) {
 
 // networkOf is the network a commissioning provisions, from the stored
 // credentials the request names.
-func (s *source) networkOf(o fabricui.PairOptions) (*commissioner.WiFiNetwork, *commissioner.ThreadNetwork, error) {
+func (s *source) networkOf(ctx context.Context, o fabricui.PairOptions) (*commissioner.WiFiNetwork, *commissioner.ThreadNetwork, error) {
 	if o.WiFiID == "" && o.ThreadID == "" {
 		return nil, nil, nil
 	}
@@ -287,14 +289,14 @@ func (s *source) networkOf(o fabricui.PairOptions) (*commissioner.WiFiNetwork, *
 	var wifi *commissioner.WiFiNetwork
 	var th *commissioner.ThreadNetwork
 	if o.WiFiID != "" {
-		ssid, pass, ok := s.opts.Credentials.WiFi(o.WiFiID)
+		ssid, pass, ok := s.opts.Credentials.WiFi(ctx, o.WiFiID)
 		if !ok {
 			return nil, nil, fmt.Errorf("%w: wifi %q", fabricui.ErrUnknownCredential, o.WiFiID)
 		}
 		wifi = &commissioner.WiFiNetwork{SSID: ssid, Credentials: pass}
 	}
 	if o.ThreadID != "" {
-		ds, ok := s.opts.Credentials.Thread(o.ThreadID)
+		ds, ok := s.opts.Credentials.Thread(ctx, o.ThreadID)
 		if !ok {
 			return nil, nil, fmt.Errorf("%w: thread %q", fabricui.ErrUnknownCredential, o.ThreadID)
 		}
@@ -343,7 +345,7 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 	if err != nil {
 		return nil, fmt.Errorf("%w: not a QR payload or a manual pairing code", fabricui.ErrInvalidArgument)
 	}
-	wifi, th, err := s.networkOf(o)
+	wifi, th, err := s.networkOf(ctx, o)
 	if err != nil {
 		return nil, err
 	}
@@ -638,7 +640,7 @@ func (s *source) CommissionDiscovered(ctx context.Context, d fabricui.Discovered
 		}
 		dev = found[i]
 	}
-	wifi, th, err := s.networkOf(o)
+	wifi, th, err := s.networkOf(ctx, o)
 	if err != nil {
 		return nil, err
 	}
