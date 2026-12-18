@@ -1,11 +1,12 @@
 // The shell's hash routes: #/node/<page>, #/node/endpoint/<number>, the
 // same under a node's key (#/node/<key>/<page>, #/node/<key>/endpoint/<n>,
-// contract 0.5.0), #/controller/<page>[?tab=<tab>],
+// contract 0.5.0), #/node[/<key>]/diagnostics?report=<id> (contract 0.26.0),
+// #/controller/<page>[?tab=<tab>],
 // #/controller/node/<id>[?tab=<tab>[&endpoint=<n>]] and #/operation. A segment after
 // #/node/ that is no page name is a node's key; the Go side refuses a key
 // that is one (fabricui reservedNodeKeys). Anything else is the default
 // node's first page, as before the controller family.
-import { ENDPOINT_MAX } from "../lib/api/client";
+import { ENDPOINT_MAX, REPORT_ID_PATTERN } from "../lib/api/client";
 import { NODE_ROUTES } from "../lib/context";
 
 export type Route = {
@@ -16,6 +17,8 @@ export type Route = {
   endpoint?: number;
   /** The node's key; absent for the default node. */
   nodeKey?: string;
+  /** The report the node's diagnostics page opens (?report=<id>, contract 0.26.0). */
+  report?: string;
 };
 
 const NODE_PAGES: readonly string[] = NODE_ROUTES;
@@ -64,5 +67,9 @@ export function routeOf(hash: string): Route {
       ? { family: "node", page: "endpoint", endpoint: n, ...keyed }
       : { family: "node", page: "endpoints", ...keyed };
   }
-  return { family: "node", page: rest[0] ?? "status", ...keyed };
+  const page = rest[0] ?? "status";
+  const report = new URLSearchParams(query).get("report") ?? "";
+  return page === "diagnostics" && REPORT_ID_PATTERN.test(report)
+    ? { family: "node", page, ...keyed, report }
+    : { family: "node", page, ...keyed };
 }

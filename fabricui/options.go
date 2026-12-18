@@ -165,7 +165,10 @@ type NodeEntry struct {
 	// and refusals, and serves the same source on its other surfaces.
 	// Nil serves NodeReports(Source); without a Source it is not read. A
 	// registry node reads it on every lookup, as Config. For the default
-	// node the Options-level field wins.
+	// node the Options-level field wins. While Source is a pending
+	// [NodeSwitch] the routes and the stream serve it in place of 503
+	// node_pending (contract 0.26.0): a failed start's report, kept here,
+	// reaches the Diagnostics page, and [NodePending].ReportID names it.
 	Reports DiagnosticReportSource
 }
 
@@ -254,7 +257,8 @@ type Options struct {
 	NodeConfig *NodeConfigView
 	// NodeReports is the default node's diagnostic reports as its pages
 	// serve them, as [NodeEntry].Reports is another node's: nil serves
-	// [NodeReports](Node).
+	// [NodeReports](Node). It is served while Node is a pending
+	// [NodeSwitch] as well (contract 0.26.0).
 	NodeReports DiagnosticReportSource
 	// Controller is the controller the controller family reads and
 	// drives (gofabric.ControllerOf over a *controller.Controller); nil

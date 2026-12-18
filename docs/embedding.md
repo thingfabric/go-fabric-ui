@@ -378,7 +378,20 @@ state per request:
   `events`, `factory-reset`, `erase`) answers 503 `node_pending` with the
   reason as the problem's `detail`. The selection routes, `reassemble` and
   the node stream are served: they are the host's.
-- The status page names pending, the reason and since when; the pairing
+- The report routes (`…/diagnostic-reports`, contract 0.26.0) serve the
+  host's report source (`Options.NodeReports`, `NodeEntry.Reports`) when
+  it set one, and the stream carries its `diagnostic_report`; without
+  one they answer 503 `node_pending` too. A node that failed to start
+  stays pending with the reason: the host keeps the failed `New` or
+  `Start`'s report (go-fabric `diagreport.ReportOf(err)`) in a
+  `fabricui.MemoryReports` served through `DiagnosticReportsOf`, and
+  names it as `NodePending.ReportID`. `POST` is the source's to decide:
+  over `NodeReports(switch)` go-fabric's kinds refuse with
+  `ErrNodePending` (503 `node_pending`), a `HostDiagnoser` kind may
+  still be cut.
+- The status page names pending, the reason and since when, and links
+  the report `NodePending.ReportID` names (`pending_report`); the
+  Diagnostics page shows the host's reports while pending; the pairing
   page offers no window and no codes.
 
 Every transition ends the node streams the switch serves: `Set` (running),

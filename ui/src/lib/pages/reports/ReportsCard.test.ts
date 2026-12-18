@@ -2,12 +2,13 @@
 // The diagnostic reports card on both Diagnostics pages (contract 0.24.0):
 // the kept reports newest first, a report opened with its diagnosis and
 // the actions on it, a diagnosis run on demand that opens its report, the
-// reload on diagnostic_report, and a host that keeps none (501).
+// reload on diagnostic_report, and a host that keeps none (501); a pending
+// node's host reports, or its notice without them (0.26.0).
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { body, fixture, testUI } from "../../../test/support";
-import type { ControllerStatus, DiagnosticReportSummary } from "../../api/client";
+import type { ControllerStatus, DiagnosticReportSummary, Status } from "../../api/client";
 import ControllerDiagnostics from "../controller/Diagnostics.svelte";
 import NodeDiagnostics from "../node/Diagnostics.svelte";
 
@@ -153,5 +154,43 @@ describe("Reports card", () => {
     // go-fabric's kinds first, then the host's in the order listed.
     expect(values.slice(-2)).toEqual(["server", "host-check"]);
     expect(values.indexOf("startup")).toBeLessThan(values.indexOf("server"));
+  });
+
+  it("shows a pending node's reports from its host, opens the linked one and offers the host's kinds only (0.26.0)", async () => {
+    const st = body<Status>("node-status.200-pending");
+    st.pending_report = "00000000000000c1";
+    const ui = testUI({
+      fixtures: ["node-diagnostic-reports.200-pending"],
+      answers: {
+        "GET /node/status": { status: 200, body: st },
+        "GET /node/diagnostic-reports/00000000000000c1?variant=full": fixture("node-diagnostic-report.200").response,
+      },
+    });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: NodeDiagnostics, pageProps: { report: "00000000000000c1" } });
+    expect(await screen.findByTestId("node-diag-pending")).toHaveTextContent("Waiting for the first device list.");
+    const card = await screen.findByTestId("reports-card");
+    expect(await within(card).findByTestId("report-open")).toBeInTheDocument();
+    const kind = within(card).getByLabelText("report.run.kind") as HTMLSelectElement;
+    await waitFor(() => expect([...kind.options].map((o) => o.value)).toEqual(["host-check"]));
+    expect(listCalls(ui, "/node")).toBe(1);
+    // Nothing of the node is read while it is pending.
+    for (const p of ["/node/sessions", "/node/mdns", "/node/compatibility", "/node/events"]) expect(ui.sent.some((x) => x.path === `/api/v1${p}`)).toBe(false);
+  });
+
+  it("says so when a pending node's host keeps no reports for it (0.26.0)", async () => {
+    const ui = testUI({
+      fixtures: ["node-status.200-pending"],
+      answers: {
+        // Every node route answers a pending node alike: the fabrics' answer stands for the list's.
+        "GET /node/diagnostic-reports": fixture("node-fabrics.503-pending").response,
+      },
+    });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: NodeDiagnostics });
+    const card = await screen.findByTestId("reports-card");
+    expect(await within(card).findByText("report.pending")).toBeInTheDocument();
+    expect(within(card).queryByTestId("reports-runs")).toBeNull();
+    expect(screen.queryByText("common.refresh")).toBeNull();
   });
 });

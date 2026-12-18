@@ -6,7 +6,10 @@
      host that keeps no reports (the list answers 501) shows an empty
      state. The list reloads when the stream reports a kept report (the
      store's report epoch). The host's own kinds the source cuts on demand
-     (the list's diagnose_kinds, contract 0.25.0) reach the family's form. -->
+     (the list's diagnose_kinds, contract 0.25.0) reach the family's form.
+     A pending node without a host report source (503 node_pending,
+     contract 0.26.0) shows a notice; with one, its reports as a running
+     node's. initial opens one report when the card mounts (a link to it). -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { onMount, untrack } from "svelte";
@@ -35,6 +38,7 @@
     issueTemplate,
     peer,
     runs,
+    initial,
   }: {
     /** The family's list, narrowed to kind ("" every kind). */
     list: (kind: string) => Promise<DiagnosticReportList>;
@@ -54,6 +58,8 @@
      * (diagnose_kinds, 0.25.0).
      */
     runs?: Snippet<[(cut: () => Promise<DiagnosticReport>) => Promise<void>, boolean, string[]]>;
+    /** The report opened when the card mounts (contract 0.26.0: the status's pending_report). */
+    initial?: string;
   } = $props();
 
   const { t, toast } = useFabricUI();
@@ -61,6 +67,9 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let notServed = $state(false);
+  // pending: the node is pending and its host keeps no reports for it
+  // (503 node_pending, contract 0.26.0).
+  let pending = $state(false);
   let reports = $state<DiagnosticReportSummary[]>([]);
   let kind = $state("");
   // seen are the kinds outside go-fabric's that a list held: a host's
@@ -87,10 +96,14 @@
       const fresh = l.reports.map((s) => s.kind).filter((k, i, all) => all.indexOf(k) === i && !seen.includes(k));
       if (fresh.length > 0) seen = [...seen, ...fresh];
       notServed = false;
+      pending = false;
     } catch (err) {
       if (mine !== seq) return;
       if (err instanceof ApiError && err.status === 501) {
         notServed = true;
+        hostKinds = [];
+      } else if (err instanceof ApiError && err.problem?.code === "node_pending") {
+        pending = true;
         hostKinds = [];
       }
       else error = errorText(err);
@@ -99,7 +112,10 @@
     }
   }
 
-  onMount(() => void load());
+  onMount(() => {
+    void load();
+    if (initial) void show(initial);
+  });
 
   // The first run only records the epoch.
   let seenEpoch = untrack(() => epoch);
@@ -162,13 +178,15 @@
 <Card class="p-4" data-testid="reports-card">
   <div class="mb-3 flex flex-wrap items-center gap-3">
     <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("report.title")}</h3>
-    {#if !notServed}
+    {#if !notServed && !pending}
       <Select class="w-auto" ariaLabel={t("report.kind_filter")} value={kind} onValueChange={(v) => { kind = v; void load(); }} options={kindOptions} />
       <Button variant="outline" size="sm" onclick={() => void load()}>{t("common.refresh")}</Button>
     {/if}
   </div>
   {#if notServed}
     <EmptyState message={t("report.not_served")} description={t("report.not_served_hint")} />
+  {:else if pending}
+    <EmptyState message={t("report.pending")} />
   {:else}
     {#if runs}
       <div class="mb-3" data-testid="reports-runs">{@render runs(run, running, hostKinds)}</div>

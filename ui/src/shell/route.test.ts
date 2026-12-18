@@ -35,6 +35,11 @@ describe("routeOf", () => {
     expect(routeOf("#/controller/commission")).toEqual({ family: "controller", page: "commission" });
     expect(routeOf("#/controller")).toEqual({ family: "controller", page: "nodes" });
     expect(routeOf("#/controller/nodes?tab=network")).toEqual({ family: "controller", page: "nodes", tab: "network" });
+    // A link to one report on a node's diagnostics page (0.26.0); a malformed id or another page drops it.
+    expect(routeOf("#/node/diagnostics?report=00000000000000c1")).toEqual({ family: "node", page: "diagnostics", report: "00000000000000c1" });
+    expect(routeOf("#/node/kitchen/diagnostics?report=c1")).toEqual({ family: "node", page: "diagnostics", nodeKey: "kitchen", report: "c1" });
+    expect(routeOf("#/node/diagnostics?report=../x")).toEqual({ family: "node", page: "diagnostics" });
+    expect(routeOf("#/node/status?report=c1")).toEqual({ family: "node", page: "status" });
     expect(routeOf("#/controller/node/11?tab=acl")).toEqual({ family: "controller", page: "node", nodeId: "0000000000000011", tab: "acl" });
     expect(routeOf("#/controller/node/not-hex")).toEqual({ family: "controller", page: "node" });
     // The endpoint a match in the nodes list opens the inventory at (#120).

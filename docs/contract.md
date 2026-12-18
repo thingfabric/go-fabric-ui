@@ -205,7 +205,14 @@ or `running`; a pending node carries `pending_reason`, the host's text,
 absent when it names none, and `pending_since`. Every node route that
 reads the node answers `503 node_pending` with the reason as `detail`;
 the status, the selection routes, `maintenance/reassemble` and the node
-stream are served. The stream ends at every transition of the node's
+stream are served. From 0.26.0 the three report routes
+(`…/diagnostic-reports`) serve the host's report source while the node is
+pending when the host set one (`Options.NodeReports`,
+`NodeEntry.Reports`) — a failed start's report, say — and the stream
+carries its `diagnostic_report`; `POST` is the source's to decide, and its
+refusal of go-fabric's kinds answers `503 node_pending`. Without a host
+source they answer `503 node_pending` as before. `Status.pending_report`
+names the report that explains the state (`NodePending.ReportID`). The stream ends at every transition of the node's
 state (pending to running, running to pending, a new reason), and the
 page reads the status again on its reconnection. A node may go back from
 running to pending (an erase, until the new node started).
@@ -629,7 +636,8 @@ A dependency is not wired, or the node is not ready for the action.
 503 on a node route while the node is pending (0.23.0): the host has not
 started it yet. `detail` is the host's reason, or "the host has not
 started the node yet" when it names none; `GET /node/status` says the
-same in `state`, `pending_reason` and `pending_since`.
+same in `state`, `pending_reason` and `pending_since`. The report routes
+answer it only when the host set no report source for the node (0.26.0).
 
 ### problem-internal
 The node or the provider failed; the log has the cause.
@@ -998,6 +1006,13 @@ of the old enum matches it, so the guard reads it as wider), and
 source cuts on demand. A kind neither go-fabric's nor declared is still
 400. No route, fixture shape or problem code is removed; the fixture
 `node-diagnostic-reports.200-host-kinds` is new.
+
+Contract 0.26.0 is additive over 0.25.0: `ReportSection.ref`, the host's
+own report a section refers to; the optional `Status.pending_report`,
+the report that explains a pending node's state; and the three node
+report routes serve the host's report source while the node is pending
+(issue #139), where 0.25.0 answered `503 node_pending`. No route, fixture shape or problem code is removed; the
+fixture `node-diagnostic-reports.200-pending` is new.
 
 ## Controller routes (v0.2.0)
 

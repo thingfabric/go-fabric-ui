@@ -42,6 +42,11 @@
     {#key route.endpoint}
       <NodeEndpoint endpoint={route.endpoint} />
     {/key}
+  {:else if page === "diagnostics" && route.report}
+    <!-- A link to one report (the status page's pending_report, contract 0.26.0). -->
+    {#key route.report}
+      <Current report={route.report} />
+    {/key}
   {:else}
     <Current />
   {/if}

@@ -1,0 +1,32 @@
+{
+  "route": "GET /node/diagnostic-reports",
+  "request": {
+    "method": "GET",
+    "path": "/node/diagnostic-reports",
+    "headers": {
+      "X-Fabric-UI": "1"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "diagnose_kinds": [
+        "host-check"
+      ],
+      "reports": [
+        {
+          "code": "port-in-use",
+          "end": "2026-10-20T08:03:14.5Z",
+          "id": "00000000000000c1",
+          "kind": "startup",
+          "outcome": "failed",
+          "responsibility": "environment",
+          "role": "device",
+          "start": "2026-10-20T08:03:13Z",
+          "summary": "The configured port is in use by another process.",
+          "trigger": "start"
+        }
+      ]
+    }
+  }
+}

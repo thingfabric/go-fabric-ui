@@ -380,6 +380,10 @@ export interface paths {
          *     endpoint. An unknown kind lists nothing. `diagnose_kinds` (0.25.0)
          *     names the host's own kinds the node's report source cuts on
          *     demand beside go-fabric's (`POST`); absent when it cuts none.
+         *     (0.26.0) While the node is pending, the host's report source
+         *     (`Options.NodeReports`, `NodeEntry.Reports`) is listed when the
+         *     host set one — a failed start's report, say; without one, 503
+         *     `node_pending` as every node route.
          */
         get: operations["listDiagnosticReports"];
         put?: never;
@@ -399,7 +403,11 @@ export interface paths {
          *     stream reports the new report as `diagnostic_report`. 400 for a
          *     kind the node does not cut or a member its kind does not take; 404 for a fabric, endpoint or
          *     requestor the node neither serves nor recorded; 501 when the node
-         *     keeps no recorder for the kind.
+         *     keeps no recorder for the kind. (0.26.0) While the node is
+         *     pending, the host's report source decides when the host set one:
+         *     it may cut a kind of its own, and its refusal of go-fabric's kinds
+         *     (the pending node's) answers 503 `node_pending`; without one, 503
+         *     `node_pending`.
          */
         post: operations["diagnoseNode"];
         delete?: never;
@@ -430,7 +438,9 @@ export interface paths {
          *     as recorded: no secret, but every identifier, for the operator and
          *     an assistant they trust. The answer carries `Content-Disposition:
          *     attachment` with a file name of the kind, the id and the variant.
-         *     404 for an id the node does not keep.
+         *     404 for an id the node does not keep. (0.26.0) While the node is
+         *     pending, read from the host's report source when the host set one;
+         *     without one, 503 `node_pending`.
          */
         get: operations["getDiagnosticReport"];
         put?: never;
@@ -608,7 +618,9 @@ export interface paths {
          *     The stream is served while the node is pending (0.23.0) and ends
          *     when the node's state moves (pending to running, running to
          *     pending, a new pending reason) or the host swaps the node: a page
-         *     reconnects and reads the status again.
+         *     reconnects and reads the status again. While pending it carries
+         *     `diagnostic_report` from the host's report source when the host
+         *     set one (0.26.0).
          */
         get: operations["stream"];
         put?: never;
@@ -2385,6 +2397,8 @@ export interface components {
              * @description Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending.
              */
             pending_since?: string;
+            /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one. */
+            pending_report?: string;
             listening: boolean;
             listen_addr?: string;
             /** @description Absent when the node runs no health probe. */
@@ -2825,7 +2839,9 @@ export interface components {
          *     yet (a pending `NodeSwitch`), for `pending_reason` since
          *     `pending_since`; the node routes that read the node answer 503
          *     `node_pending` with the reason, the selection routes and the node
-         *     stream are served, and the stream ends when the node starts, so a
+         *     stream are served, and (0.26.0) the three report routes serve the
+         *     host's report source when it set one (`pending_report` names the
+         *     report that explains the state), and the stream ends when the node starts, so a
          *     page reads the status again on its reconnection. `running`: the
          *     node is served. A node may go from running back to pending (an
          *     erase, until the new node started).
