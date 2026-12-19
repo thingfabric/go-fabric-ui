@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-19
+
 Contract 0.26.0 over 0.25.0, additive. Breaking in Go: every callback
 of the Go API takes a context first (go-fabric v0.44.0, issue 811).
 
