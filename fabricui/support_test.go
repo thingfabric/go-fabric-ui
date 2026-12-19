@@ -209,8 +209,8 @@ type fakeNode struct {
 	nextObs   int
 	// healthFns and diagFns are what onHealthSample and onDiagnosticEvent
 	// registered.
-	healthFns map[int]func(node.HealthSample)
-	diagFns   map[int]func(node.DiagnosticEvent)
+	healthFns map[int]func(context.Context, node.HealthSample)
+	diagFns   map[int]func(context.Context, node.DiagnosticEvent)
 
 	// attestationErr, boot and params are what AttestationError,
 	// BootReason and SessionParameters report; reannounced counts
@@ -263,11 +263,11 @@ func (f *fakeNode) reannounceCount() int {
 	return f.reannounced
 }
 
-func (f *fakeNode) onHealthSample(fn func(node.HealthSample)) (unsubscribe func()) {
+func (f *fakeNode) onHealthSample(fn func(context.Context, node.HealthSample)) (unsubscribe func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.healthFns == nil {
-		f.healthFns = map[int]func(node.HealthSample){}
+		f.healthFns = map[int]func(context.Context, node.HealthSample){}
 	}
 	id := f.nextObs
 	f.nextObs++
@@ -279,11 +279,11 @@ func (f *fakeNode) onHealthSample(fn func(node.HealthSample)) (unsubscribe func(
 	}
 }
 
-func (f *fakeNode) onDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscribe func()) {
+func (f *fakeNode) onDiagnosticEvent(fn func(context.Context, node.DiagnosticEvent)) (unsubscribe func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.diagFns == nil {
-		f.diagFns = map[int]func(node.DiagnosticEvent){}
+		f.diagFns = map[int]func(context.Context, node.DiagnosticEvent){}
 	}
 	id := f.nextObs
 	f.nextObs++
@@ -298,26 +298,26 @@ func (f *fakeNode) onDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscribe
 // sample hands s to every health callback, as the probe does.
 func (f *fakeNode) sample(s node.HealthSample) {
 	f.mu.Lock()
-	fns := make([]func(node.HealthSample), 0, len(f.healthFns))
+	fns := make([]func(context.Context, node.HealthSample), 0, len(f.healthFns))
 	for _, fn := range f.healthFns {
 		fns = append(fns, fn)
 	}
 	f.mu.Unlock()
 	for _, fn := range fns {
-		fn(s)
+		fn(context.Background(), s)
 	}
 }
 
 // trace hands e to every diagnostic callback, as the trace does.
 func (f *fakeNode) trace(e node.DiagnosticEvent) {
 	f.mu.Lock()
-	fns := make([]func(node.DiagnosticEvent), 0, len(f.diagFns))
+	fns := make([]func(context.Context, node.DiagnosticEvent), 0, len(f.diagFns))
 	for _, fn := range f.diagFns {
 		fns = append(fns, fn)
 	}
 	f.mu.Unlock()
 	for _, fn := range fns {
-		fn(e)
+		fn(context.Background(), e)
 	}
 }
 
@@ -369,7 +369,7 @@ func (f *fakeNode) transition() {
 	w := f.window()
 	f.notify(func(o node.Observers) {
 		if o.OnWindowTransition != nil {
-			o.OnWindowTransition(w)
+			o.OnWindowTransition(context.Background(), w)
 		}
 	})
 }
@@ -410,7 +410,7 @@ func (f *fakeNode) removeFabric(ctx context.Context, idx datatype.FabricIndex) e
 	}
 	f.notify(func(o node.Observers) {
 		if o.OnFabricRemoved != nil {
-			o.OnFabricRemoved(node.FabricInfo{FabricIndex: idx})
+			o.OnFabricRemoved(context.Background(), node.FabricInfo{FabricIndex: idx})
 		}
 	})
 	return nil
@@ -931,7 +931,7 @@ type recorder struct {
 	events []Event
 }
 
-func (r *recorder) add(ev Event) {
+func (r *recorder) add(_ context.Context, ev Event) {
 	r.mu.Lock()
 	r.events = append(r.events, ev)
 	r.mu.Unlock()

@@ -717,10 +717,10 @@ func TestUpdates_EventsComeFromTheSource(t *testing.T) {
 type tracingController struct {
 	*MemoryController
 	mu  sync.Mutex
-	fns []func(DiagnosticEvent)
+	fns []func(context.Context, DiagnosticEvent)
 }
 
-func (c *tracingController) OnDiagnosticEvent(fn func(DiagnosticEvent)) (unsubscribe func()) {
+func (c *tracingController) OnDiagnosticEvent(fn func(context.Context, DiagnosticEvent)) (unsubscribe func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.fns = append(c.fns, fn)
@@ -736,7 +736,7 @@ func (c *tracingController) record(e DiagnosticEvent) {
 	fns := slices.Clone(c.fns)
 	c.mu.Unlock()
 	for _, fn := range fns {
-		fn(e)
+		fn(context.Background(), e)
 	}
 }
 
@@ -747,7 +747,7 @@ func TestControllerStream_DiagnosticEvent(t *testing.T) {
 	src := &tracingController{MemoryController: NewMemoryController()}
 	h, _ := newTestHandler(t, testOptions{noNode: true, controller: src})
 	var got []Event
-	unsubscribe := h.subscribeController(func(e Event) { got = append(got, e) })
+	unsubscribe := h.subscribeController(func(_ context.Context, e Event) { got = append(got, e) })
 	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
 	src.record(DiagnosticEvent{At: at, Kind: "reachability", Severity: "warning", Message: "Node 11 answered no probe.", Detail: map[string]string{"node_id": "0000000000000011"}})
 	unsubscribe()

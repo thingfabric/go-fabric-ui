@@ -187,7 +187,7 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	}
 	s.srv = httptest.NewServer(fabricui.Handler(opts))
 	t.Cleanup(s.srv.Close)
-	src.Observe(func(e fabricui.ControllerEvent) {
+	src.Observe(func(_ context.Context, e fabricui.ControllerEvent) {
 		select {
 		case s.events <- e.Type:
 		default:
@@ -763,7 +763,7 @@ func (d *endpointDetail) value(cluster, attr int) string {
 func TestEndToEnd_DetailsAndEvents(t *testing.T) {
 	s := newCtrlSite(t)
 	changes := make(chan fabricui.AttributeChangedEvent, 64)
-	defer s.dev.Node().Observe(fabricui.NodeObservers(func(e fabricui.Event) {
+	defer s.dev.Node().Observe(fabricui.NodeObservers(func(_ context.Context, e fabricui.Event) {
 		if c, ok := e.Data.(fabricui.AttributeChangedEvent); ok {
 			select {
 			case changes <- c:
@@ -1239,7 +1239,7 @@ func TestPair_ACommissioningThatHappenedIsNoFailure(t *testing.T) {
 	_ = s.site.Run(ctx, func(ctx context.Context) error {
 		ctx, abort := context.WithCancel(ctx)
 		defer abort()
-		n, perr = s.src.Pair(ctx, sp.Manual, fabricui.PairOptions{Progress: func(st fabricui.PairingStep) {
+		n, perr = s.src.Pair(ctx, sp.Manual, fabricui.PairOptions{Progress: func(_ context.Context, st fabricui.PairingStep) {
 			if st.Number == 21 && st.Sub == 1 && st.Phase == "started" {
 				abort() // the request ends here
 			}
@@ -1328,7 +1328,7 @@ type countingMetrics struct {
 	counters map[string]int64
 }
 
-func (m *countingMetrics) Counter(name string, delta int64) {
+func (m *countingMetrics) Counter(_ context.Context, name string, delta int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.counters == nil {
@@ -1337,7 +1337,7 @@ func (m *countingMetrics) Counter(name string, delta int64) {
 	m.counters[name] += delta
 }
 
-func (*countingMetrics) Gauge(string, int64) {}
+func (*countingMetrics) Gauge(context.Context, string, int64) {}
 
 func (m *countingMetrics) counter(name string) int64 {
 	m.mu.Lock()

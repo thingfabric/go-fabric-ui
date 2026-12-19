@@ -177,7 +177,7 @@ func newSwitchSite(t *testing.T) *ctrlSite {
 	s := &ctrlSite{t: t, site: site, dev: dev, ctrl: ctrl, src: src, events: make(chan string, 256)}
 	s.srv = httptest.NewServer(fabricui.Handler(fabricui.Options{Controller: src, Node: dev.Node()}))
 	t.Cleanup(s.srv.Close)
-	src.Observe(func(e fabricui.ControllerEvent) {
+	src.Observe(func(_ context.Context, e fabricui.ControllerEvent) {
 		select {
 		case s.events <- e.Type:
 		default:

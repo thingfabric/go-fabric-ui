@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"slices"
@@ -130,7 +131,7 @@ func wireOf(data any) string {
 func TestCommission_CommissioningIDOnEveryEvent(t *testing.T) {
 	h, mux, _ := controllerHandler(t, nil)
 	var got []controllerEventData
-	defer h.ctrlHub.Subscribe(func(ev Event) {
+	defer h.ctrlHub.Subscribe(func(_ context.Context, ev Event) {
 		if d, ok := ev.Data.(controllerEventData); ok && ev.Type == EventCommissioningProgress {
 			got = append(got, d)
 		}
@@ -148,7 +149,7 @@ func TestCommission_CommissioningIDOnEveryEvent(t *testing.T) {
 	}
 	got = nil
 	h, mux, _ = controllerHandler(t, nil)
-	defer h.ctrlHub.Subscribe(func(ev Event) {
+	defer h.ctrlHub.Subscribe(func(_ context.Context, ev Event) {
 		if d, ok := ev.Data.(controllerEventData); ok && ev.Type == EventCommissioningProgress {
 			got = append(got, d)
 		}

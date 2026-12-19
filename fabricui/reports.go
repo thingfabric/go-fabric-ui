@@ -126,8 +126,10 @@ type DiagnosticReportSource interface {
 	Diagnose(ctx context.Context, req DiagnoseRequest) (ReportDocument, error)
 	// OnReport registers fn for every report kept from now on and
 	// returns the function that unregisters it. fn runs on the
-	// recorder's goroutine and must not block.
-	OnReport(fn func(ReportSummary)) (unsubscribe func())
+	// recorder's goroutine, under the context the recorder handed its
+	// callback (go-fabric's OnDiagnosticReport, issue 811), and must not
+	// block.
+	OnReport(fn func(ctx context.Context, s ReportSummary)) (unsubscribe func())
 }
 
 // HostDiagnoser is the optional port of a [DiagnosticReportSource] that
@@ -186,7 +188,7 @@ var ErrNoRecord = errors.New("fabricui: nothing recorded")
 type DiagnosticReportKeeper interface {
 	DiagnosticReports(kind diagreport.Kind) []diagreport.Summary
 	DiagnosticReport(id string) (*diagreport.Report, bool)
-	OnDiagnosticReport(fn func(diagreport.Summary)) (unsubscribe func())
+	OnDiagnosticReport(fn func(ctx context.Context, s diagreport.Summary)) (unsubscribe func())
 }
 
 // DiagnosticReportsOf is the [DiagnosticReportSource] over k, with
@@ -259,11 +261,11 @@ func (s keeperReports) Diagnose(ctx context.Context, req DiagnoseRequest) (Repor
 	return reportDoc{r: r}, nil
 }
 
-func (s keeperReports) OnReport(fn func(ReportSummary)) (unsubscribe func()) {
+func (s keeperReports) OnReport(fn func(context.Context, ReportSummary)) (unsubscribe func()) {
 	if fn == nil {
 		return func() {}
 	}
-	u := s.k.OnDiagnosticReport(func(h diagreport.Summary) { fn(s.summary(&h)) })
+	u := s.k.OnDiagnosticReport(func(ctx context.Context, h diagreport.Summary) { fn(ctx, s.summary(&h)) })
 	if u == nil {
 		return func() {}
 	}

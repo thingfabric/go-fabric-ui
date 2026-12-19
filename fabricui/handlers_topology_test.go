@@ -139,10 +139,10 @@ func TestStream_SessionEvents(t *testing.T) {
 	rec := &recorder{}
 	defer h.subscribe(rec.add)()
 	s := n.sess.Sessions[0]
-	n.notify(func(o node.Observers) { o.OnSessionOpened(s) })
+	n.notify(func(o node.Observers) { o.OnSessionOpened(t.Context(), s) })
 	s.Subscriptions = 3
-	n.notify(func(o node.Observers) { o.OnSubscriptionsChanged(s) })
-	n.notify(func(o node.Observers) { o.OnSessionClosed(s) })
+	n.notify(func(o node.Observers) { o.OnSubscriptionsChanged(t.Context(), s) })
+	n.notify(func(o node.Observers) { o.OnSessionClosed(t.Context(), s) })
 	if got, want := rec.types(), []string{EventSessionOpened, EventSubscriptionsChanged, EventSessionClosed}; !slices.Equal(got, want) {
 		t.Fatalf("events %v, want %v", got, want)
 	}

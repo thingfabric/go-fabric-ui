@@ -423,7 +423,7 @@ func TestNodes_EntryServesItsOwnSelection(t *testing.T) {
 		t.Fatalf("second's rebuild: %d, %d rebuilds", rec.Code, rebuilt)
 	}
 	r := record(h.keyed["second"])
-	ev.Publish(Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{"lamp"}}})
+	ev.Publish(t.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{"lamp"}}})
 	if got := r.types(); !slices.Equal(got, []string{EventExposureChanged}) {
 		t.Fatalf("second's stream: %v", got)
 	}

@@ -64,8 +64,10 @@ type ControllerSource interface {
 	// none.
 	SoftwareUpdates() SoftwareUpdateSource
 	// Observe registers fn for every controller event from now on and
-	// returns the function that unregisters it. fn must not block.
-	Observe(fn func(ControllerEvent)) (unsubscribe func())
+	// returns the function that unregisters it. fn receives the context
+	// of the change (the go-fabric callback's, issue 811) and must not
+	// block.
+	Observe(fn func(ctx context.Context, e ControllerEvent)) (unsubscribe func())
 	// NetworkTopology is the controller's network as a graph: the
 	// controller, its nodes and the links between them. refresh re-reads
 	// the nodes' network diagnostics first. [ErrNotImplemented] when the
@@ -90,8 +92,8 @@ type ControllerSource interface {
 	// OnDiagnosticEvent registers fn for every entry the trace records
 	// from now on (the stream's controller_diagnostic_event) and returns
 	// the function that unregisters it; nil when the source serves no
-	// diagnostics. fn must not block.
-	OnDiagnosticEvent(fn func(DiagnosticEvent)) (unsubscribe func())
+	// diagnostics. fn receives the recorder's context and must not block.
+	OnDiagnosticEvent(fn func(ctx context.Context, e DiagnosticEvent)) (unsubscribe func())
 	// OnboardingInventory is every commissioned node with the onboarding
 	// code kept for it, by node id (GET /controller/inventory, contract
 	// 0.13.0). The codes are secrets: [SecretText] keeps them out of
@@ -888,9 +890,11 @@ type PairOptions struct {
 	TermsAndConditions *TermsAcknowledgement
 	// Progress, when set, is called on the commissioning's goroutine as
 	// each step starts and ends (go-fabric controller.PairOptions.Progress,
-	// controller/controller.go:720-727 at v0.22.2); it must not block. The handler
-	// sets it to report commissioning_progress with the step.
-	Progress func(PairingStep)
+	// controller/controller.go:720-727 at v0.22.2), with the
+	// commissioning's context without its cancellation (go-fabric
+	// v0.44.0); it must not block. The handler sets it to report
+	// commissioning_progress with the step.
+	Progress func(ctx context.Context, step PairingStep)
 	// Transport, when set, is called once on the commissioning's
 	// goroutine, before the first Progress report, with whether the
 	// search runs over Bluetooth LE and, if not, why; it must not block.
@@ -898,7 +902,7 @@ type PairOptions struct {
 	// [BLESkipNoCentral]. Pair reports it; CommissionDiscovered does not
 	// (the device came from a DNS-SD discovery). The handler sets it to
 	// report commissioning_progress with ble (contract 0.7.1).
-	Transport func(BLEDecision)
+	Transport func(ctx context.Context, d BLEDecision)
 	// CommissionTimeout, when positive, bounds the commissioning of a
 	// device once it is reached, apart from the search for it (go-fabric
 	// controller.PairOptions.CommissionTimeout, controller/controller.go:

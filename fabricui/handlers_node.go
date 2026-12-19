@@ -451,7 +451,7 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 		h.serverError(w, r, "Failed to reassemble the endpoints", err)
 		return
 	}
-	h.publish(Event{Type: EventEndpointsChanged, Data: struct{}{}})
+	h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	w.WriteHeader(http.StatusNoContent)
 }
 

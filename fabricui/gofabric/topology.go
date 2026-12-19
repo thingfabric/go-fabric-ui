@@ -64,8 +64,8 @@ func (s *source) NetworkTopology(ctx context.Context, refresh bool) (fabricui.Ne
 // The callback only publishes, it never calls Refresh (the service's
 // rule for its observers).
 func (s *source) watchTopology(svc *topology.Service) {
-	unsubscribe := svc.OnChanged(func(topology.Topology) {
-		s.publish(fabricui.ControllerEvent{Type: fabricui.EventTopologyChanged})
+	unsubscribe := svc.OnChanged(func(ctx context.Context, _ topology.Topology) {
+		s.publish(ctx, fabricui.ControllerEvent{Type: fabricui.EventTopologyChanged})
 	})
 	s.topoMu.Lock()
 	s.unwatch = unsubscribe

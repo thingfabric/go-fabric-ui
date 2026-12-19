@@ -21,7 +21,7 @@ import (
 type MemoryReports struct {
 	mu      sync.Mutex
 	reports []*diagreport.Report
-	fns     map[int]func(diagreport.Summary)
+	fns     map[int]func(context.Context, diagreport.Summary)
 	next    int
 }
 
@@ -58,23 +58,23 @@ func (m *MemoryReports) trim(kind diagreport.Kind) {
 
 // NewMemoryReports returns an empty keeper.
 func NewMemoryReports() *MemoryReports {
-	return &MemoryReports{fns: map[int]func(diagreport.Summary){}}
+	return &MemoryReports{fns: map[int]func(context.Context, diagreport.Summary){}}
 }
 
 // Keep keeps a copy of r and tells every OnDiagnosticReport callback of
-// it, as go-fabric's keeper does once a report is final.
-func (m *MemoryReports) Keep(r *diagreport.Report) {
+// it under ctx, as go-fabric's keeper does once a report is final.
+func (m *MemoryReports) Keep(ctx context.Context, r *diagreport.Report) {
 	c := r.Clone()
 	m.mu.Lock()
 	m.reports = append(m.reports, c)
 	m.trim(c.Kind)
-	fns := make([]func(diagreport.Summary), 0, len(m.fns))
+	fns := make([]func(context.Context, diagreport.Summary), 0, len(m.fns))
 	for _, fn := range m.fns {
 		fns = append(fns, fn)
 	}
 	m.mu.Unlock()
 	for _, fn := range fns {
-		fn(c.Summary())
+		fn(ctx, c.Summary())
 	}
 }
 
@@ -111,7 +111,7 @@ func (m *MemoryReports) DiagnosticReport(id string) (*diagreport.Report, bool) {
 }
 
 // OnDiagnosticReport implements [DiagnosticReportKeeper].
-func (m *MemoryReports) OnDiagnosticReport(fn func(diagreport.Summary)) (unsubscribe func()) {
+func (m *MemoryReports) OnDiagnosticReport(fn func(ctx context.Context, s diagreport.Summary)) (unsubscribe func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id := m.next
@@ -234,7 +234,7 @@ func (m *MemoryController) reportNumber() int {
 }
 
 // diagnose cuts the in-memory controller's on-demand reports.
-func (m *MemoryController) diagnose(_ context.Context, req DiagnoseRequest) (*diagreport.Report, error) {
+func (m *MemoryController) diagnose(ctx context.Context, req DiagnoseRequest) (*diagreport.Report, error) {
 	var r *diagreport.Report
 	switch req.Kind {
 	case DiagnoseStartup:
@@ -257,6 +257,6 @@ func (m *MemoryController) diagnose(_ context.Context, req DiagnoseRequest) (*di
 	default:
 		return nil, fmt.Errorf("%w: the controller does not cut %q on demand", ErrInvalidArgument, req.Kind)
 	}
-	m.reports.Keep(r)
+	m.reports.Keep(ctx, r)
 	return r, nil
 }

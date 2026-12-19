@@ -28,7 +28,7 @@ func hooksOnClosedController(t *testing.T) (*Hooks, *atomic.Int32) {
 	h.delay = time.Millisecond
 	src := ControllerOf(&controller.Controller{}, ControllerOptions{Hooks: h})
 	var events atomic.Int32
-	src.Observe(func(fabricui.ControllerEvent) { events.Add(1) })
+	src.Observe(func(_ context.Context, _ fabricui.ControllerEvent) { events.Add(1) })
 	return h, &events
 }
 
@@ -37,9 +37,9 @@ func hooksOnClosedController(t *testing.T) (*Hooks, *atomic.Int32) {
 // Close stops the pending timers so none fires.
 func TestHooks_TimerAfterCloseDropsTheEvent(t *testing.T) {
 	h, events := hooksOnClosedController(t)
-	h.updated("n1")
+	h.updated(t.Context(), "n1")
 	h.Close()
-	h.updated("n1") // after Close: not scheduled
+	h.updated(t.Context(), "n1") // after Close: not scheduled
 	time.Sleep(20 * time.Millisecond)
 	if n := events.Load(); n != 0 {
 		t.Fatalf("%d events after Close", n)
@@ -57,9 +57,9 @@ func TestHooks_TimerAfterCloseDropsTheEvent(t *testing.T) {
 // the event; so does every direct event.
 func TestHooks_NoRegistryDropsEvents(t *testing.T) {
 	h, events := hooksOnClosedController(t)
-	h.updated("n1")
-	h.added("n1")
-	h.emit("n1", fabricui.ControllerEvent{Type: fabricui.EventSubscription, Active: true})
+	h.updated(t.Context(), "n1")
+	h.added(t.Context(), "n1")
+	h.emit(t.Context(), "n1", fabricui.ControllerEvent{Type: fabricui.EventSubscription, Active: true})
 	time.Sleep(20 * time.Millisecond)
 	if n := events.Load(); n != 0 {
 		t.Fatalf("%d events without a registry", n)
@@ -74,8 +74,8 @@ func TestHooks_ConcurrentCloseAndUpdates(t *testing.T) {
 		wg.Go(func() {
 			id := string(rune('a' + i))
 			for range 50 {
-				h.updated(id)
-				h.emit(id, fabricui.ControllerEvent{Type: fabricui.EventConnection, Connection: connectionOf(0)})
+				h.updated(t.Context(), id)
+				h.emit(t.Context(), id, fabricui.ControllerEvent{Type: fabricui.EventConnection, Connection: connectionOf(0)})
 			}
 		})
 	}
@@ -95,8 +95,8 @@ func TestHooks_DecommissionedForgetsTheNode(t *testing.T) {
 	h.mu.Lock()
 	h.ids["n1"] = 0x11
 	h.mu.Unlock()
-	h.updated("n1")
-	h.removed("n1")
+	h.updated(t.Context(), "n1")
+	h.removed(t.Context(), "n1")
 	h.mu.Lock()
 	ids, pending := len(h.ids), len(h.pending)
 	h.mu.Unlock()
@@ -163,7 +163,7 @@ func TestHooks_CloseWaitsForARunningTimer(t *testing.T) {
 		<-release
 		done.Store(true)
 	}
-	h.updated("n1")
+	h.updated(t.Context(), "n1")
 	<-entered
 	closed := make(chan struct{})
 	go func() { h.Close(); close(closed) }()
@@ -221,7 +221,7 @@ func TestHooks_AReaddedLocalIDIsRemovedAgain(t *testing.T) {
 	})
 	var mu sync.Mutex
 	var events []fabricui.ControllerEvent
-	src.Observe(func(e fabricui.ControllerEvent) {
+	src.Observe(func(_ context.Context, e fabricui.ControllerEvent) {
 		mu.Lock()
 		events = append(events, e)
 		mu.Unlock()
@@ -251,14 +251,14 @@ func TestHooks_AReaddedLocalIDIsRemovedAgain(t *testing.T) {
 		t.Fatal("the hooks registered nothing on the registry")
 	}
 	learn()
-	h.removed("n1") // Decommissioned
-	h.removed("n1") // Deleted
+	h.removed(t.Context(), "n1") // Decommissioned
+	h.removed(t.Context(), "n1") // Deleted
 	if got := removed(); got != 1 {
 		t.Fatalf("after Decommissioned and Deleted: %d node_removed, want 1", got)
 	}
 	learn()
-	h.added("n1")   // Commissioned
-	h.removed("n1") // Deleted
+	h.added(t.Context(), "n1")   // Commissioned
+	h.removed(t.Context(), "n1") // Deleted
 	if got := removed(); got != 2 {
 		t.Fatalf("after the local id was commissioned again and deleted: %d node_removed, want 2", got)
 	}

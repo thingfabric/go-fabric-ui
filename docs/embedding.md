@@ -268,9 +268,24 @@ two callbacks are new in 0.5.0 and break such a wrapper until it forwards
 them:
 
 ```go
-func (w wrapped) OnHealthSample(fn func(node.HealthSample)) func()       { return w.n.OnHealthSample(fn) }
-func (w wrapped) OnDiagnosticEvent(fn func(node.DiagnosticEvent)) func() { return w.n.OnDiagnosticEvent(fn) }
+func (w wrapped) OnHealthSample(fn func(context.Context, node.HealthSample)) func() {
+	return w.n.OnHealthSample(fn)
+}
+func (w wrapped) OnDiagnosticEvent(fn func(context.Context, node.DiagnosticEvent)) func() {
+	return w.n.OnDiagnosticEvent(fn)
+}
 ```
+
+With go-fabric v0.44.0 every callback takes the context the
+module handed its own callback first (go-fabric issue 811): `NodeSource`'s
+`OnHealthSample`, `OnDiagnosticEvent` and `OnDiagnosticReport`, the
+`push` of `NodeObservers` and `ObserveNode`, `EventSource.Subscribe` and
+`Events.Publish`, `ControllerSource.Observe` and `OnDiagnosticEvent`,
+`DiagnosticReportSource.OnReport`, `DiagnosticReportKeeper.OnDiagnosticReport`,
+`PairOptions.Progress` and `Transport`, `Operations.SetLogLevel` and
+`ObserveLog`, and `gofabric.Credentials.WiFi` and `Thread` (called with
+the pairing's context, cancellation included). A host passes that context on to its own work, so its values
+and a tracer's span reach it.
 
 0.7.0 adds four methods of the facade the same way: `AttestationError`
 (the status's `attestation_error`), `BootReason` (`boot_reason`),
@@ -444,9 +459,9 @@ port is five methods:
 ```go
 type Operations interface {
 	LogLevel() slog.Level
-	SetLogLevel(slog.Level) error
+	SetLogLevel(ctx context.Context, l slog.Level) error
 	Log(since uint64, limit int) []LogRecord
-	ObserveLog(fn func(LogRecord)) (unsubscribe func())
+	ObserveLog(fn func(ctx context.Context, r LogRecord)) (unsubscribe func())
 	Info() OperationInfo
 }
 ```

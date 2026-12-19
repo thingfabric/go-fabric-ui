@@ -46,7 +46,9 @@ func TestSubscribe_SurfaceChangedFromTheObserver(t *testing.T) {
 		// The node reports the change after it recorded it, once the
 		// assembly's locks are released (go-fabric node/observers.go:99-118
 		// at v0.30.0).
-		n.notify(func(o node.Observers) { o.OnSurfaceChanged(surface.SurfaceChange{Endpoint: "lamp-1", At: testNow}) })
+		n.notify(func(o node.Observers) {
+			o.OnSurfaceChanged(t.Context(), surface.SurfaceChange{Endpoint: "lamp-1", At: testNow})
+		})
 		return nil
 	}
 	h, mux := newTestHandler(t, testOptions{node: n, exposure: newMemoryProvider(), reassemble: assemble})

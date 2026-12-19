@@ -274,12 +274,12 @@ func (s *NodeSwitch) Events(q node.EventQuery) []node.Event { return s.src().Eve
 func (s *NodeSwitch) Endpoints() []node.EndpointInfo { return s.src().Endpoints() }
 
 // OnHealthSample implements [NodeSource] on the current target.
-func (s *NodeSwitch) OnHealthSample(fn func(node.HealthSample)) (unsubscribe func()) {
+func (s *NodeSwitch) OnHealthSample(fn func(ctx context.Context, s node.HealthSample)) (unsubscribe func()) {
 	return s.src().OnHealthSample(fn)
 }
 
 // OnDiagnosticEvent implements [NodeSource] on the current target.
-func (s *NodeSwitch) OnDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscribe func()) {
+func (s *NodeSwitch) OnDiagnosticEvent(fn func(ctx context.Context, e node.DiagnosticEvent)) (unsubscribe func()) {
 	return s.src().OnDiagnosticEvent(fn)
 }
 
@@ -308,7 +308,7 @@ func (s *NodeSwitch) DiagnosticReport(id string) (*node.DiagnosticReport, bool) 
 }
 
 // OnDiagnosticReport implements [NodeSource] on the current target.
-func (s *NodeSwitch) OnDiagnosticReport(fn func(node.DiagnosticReportSummary)) (unsubscribe func()) {
+func (s *NodeSwitch) OnDiagnosticReport(fn func(ctx context.Context, r node.DiagnosticReportSummary)) (unsubscribe func()) {
 	return s.src().OnDiagnosticReport(fn)
 }
 
@@ -391,11 +391,11 @@ func (pendingNode) ReadAttribute(context.Context, datatype.EndpointNumber, datat
 }
 func (pendingNode) Events(node.EventQuery) []node.Event { return nil }
 func (pendingNode) Endpoints() []node.EndpointInfo      { return nil }
-func (pendingNode) OnHealthSample(func(node.HealthSample)) (unsubscribe func()) {
+func (pendingNode) OnHealthSample(func(context.Context, node.HealthSample)) (unsubscribe func()) {
 	return func() {}
 }
 
-func (pendingNode) OnDiagnosticEvent(func(node.DiagnosticEvent)) (unsubscribe func()) {
+func (pendingNode) OnDiagnosticEvent(func(context.Context, node.DiagnosticEvent)) (unsubscribe func()) {
 	return func() {}
 }
 func (pendingNode) AttestationError() error                   { return nil }
@@ -406,7 +406,7 @@ func (pendingNode) DiagnosticReports(node.DiagnosticReportKind) []node.Diagnosti
 	return nil
 }
 func (pendingNode) DiagnosticReport(string) (*node.DiagnosticReport, bool) { return nil, false }
-func (pendingNode) OnDiagnosticReport(func(node.DiagnosticReportSummary)) (unsubscribe func()) {
+func (pendingNode) OnDiagnosticReport(func(context.Context, node.DiagnosticReportSummary)) (unsubscribe func()) {
 	return func() {}
 }
 

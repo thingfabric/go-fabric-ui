@@ -51,8 +51,8 @@ type nodePort interface {
 	eventLog(q node.EventQuery) []EventRecord
 	// onHealthSample and onDiagnosticEvent register fn until the returned
 	// function runs (Node.OnHealthSample, Node.OnDiagnosticEvent).
-	onHealthSample(fn func(node.HealthSample)) (unsubscribe func())
-	onDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscribe func())
+	onHealthSample(fn func(context.Context, node.HealthSample)) (unsubscribe func())
+	onDiagnosticEvent(fn func(context.Context, node.DiagnosticEvent)) (unsubscribe func())
 	// attestationError, bootReason, sessionParameters and reannounce are
 	// Node.AttestationError, BootReason, SessionParameters and
 	// TriggerReannounce (contract 0.7.0).
@@ -170,11 +170,11 @@ func (a nodeAdapter) endpointDetail(ctx context.Context, ep datatype.EndpointNum
 	return readEndpointDetail(ctx, a.n, ep)
 }
 
-func (a nodeAdapter) onHealthSample(fn func(node.HealthSample)) (unsubscribe func()) {
+func (a nodeAdapter) onHealthSample(fn func(context.Context, node.HealthSample)) (unsubscribe func()) {
 	return a.n.OnHealthSample(fn)
 }
 
-func (a nodeAdapter) onDiagnosticEvent(fn func(node.DiagnosticEvent)) (unsubscribe func()) {
+func (a nodeAdapter) onDiagnosticEvent(fn func(context.Context, node.DiagnosticEvent)) (unsubscribe func()) {
 	return a.n.OnDiagnosticEvent(fn)
 }
 

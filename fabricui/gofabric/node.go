@@ -693,7 +693,7 @@ func (w *node) Interview(ctx context.Context) error {
 	if _, err := w.n.Read(ctx, req); err != nil {
 		return nodeError(err)
 	}
-	w.s.publish(fabricui.ControllerEvent{Type: fabricui.EventNodeUpdated, Node: w.id})
+	w.s.publish(context.WithoutCancel(ctx), fabricui.ControllerEvent{Type: fabricui.EventNodeUpdated, Node: w.id})
 	return nil
 }
 

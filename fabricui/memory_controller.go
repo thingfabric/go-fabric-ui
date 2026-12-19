@@ -119,7 +119,7 @@ func (m *MemoryCredentials) Remove(_ context.Context, kind CredentialKind, id st
 }
 
 // WiFi is the stored Wi-Fi credential id names, for a commissioning.
-func (m *MemoryCredentials) WiFi(id string) (ssid, passphrase string, ok bool) {
+func (m *MemoryCredentials) WiFi(_ context.Context, id string) (ssid, passphrase string, ok bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, ok := m.wifi[id]
@@ -127,7 +127,7 @@ func (m *MemoryCredentials) WiFi(id string) (ssid, passphrase string, ok bool) {
 }
 
 // Thread is the stored Thread dataset id names, for a commissioning.
-func (m *MemoryCredentials) Thread(id string) (dataset []byte, ok bool) {
+func (m *MemoryCredentials) Thread(_ context.Context, id string) (dataset []byte, ok bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c, ok := m.thread[id]
@@ -244,7 +244,7 @@ func NewMemoryController() *MemoryController {
 		reports: NewMemoryReports(),
 	}
 	m.updates = &memoryUpdates{m: m}
-	m.reports.Keep(memoryStartupReport(m.reportNumber(), diagreport.TriggerStart))
+	m.reports.Keep(context.Background(), memoryStartupReport(m.reportNumber(), diagreport.TriggerStart))
 	_ = m.creds.SetWiFi(context.Background(), "home", "HomeNet", "secret-passphrase")
 	_ = m.creds.SetThread(context.Background(), "mesh", []byte{0x03, 0x04, 'M', 'e', 's', 'h'})
 	m.creds.MarkDefault(CredentialThread, "mesh")
@@ -272,8 +272,8 @@ func NewMemoryController() *MemoryController {
 	return m
 }
 
-func (m *MemoryController) publish(e ControllerEvent) {
-	m.subs.Publish(Event{Type: e.Type, Data: e})
+func (m *MemoryController) publish(ctx context.Context, e ControllerEvent) {
+	m.subs.Publish(ctx, Event{Type: e.Type, Data: e})
 }
 
 // Fabric implements [ControllerSource].
@@ -311,16 +311,16 @@ func (m *MemoryController) Node(id datatype.NodeID) (ControllerNode, bool) {
 // or QR code commissions it once; another code that reads as a code finds
 // no device; anything else is an invalid code. A code that reads as one
 // reports the BLE decision through o.Transport first (memoryBLE).
-func (m *MemoryController) Pair(_ context.Context, code string, o PairOptions) (ControllerNode, error) {
+func (m *MemoryController) Pair(ctx context.Context, code string, o PairOptions) (ControllerNode, error) {
 	code = strings.ReplaceAll(strings.TrimSpace(code), "-", "")
 	if !strings.HasPrefix(code, "MT:") && !isDigits(code) {
 		return nil, fmt.Errorf("%w: not a QR payload or a manual pairing code", ErrInvalidArgument)
 	}
 	m.record(o)
 	if o.Transport != nil {
-		o.Transport(memoryBLE(m.BLE, o))
+		o.Transport(context.WithoutCancel(ctx), memoryBLE(m.BLE, o))
 	}
-	report := progressOf(o)
+	report := progressOf(context.WithoutCancel(ctx), o)
 	report(memoryStepDiscovery, "started")
 	if code != memoryManualCode && code != memoryQRCode {
 		report(memoryStepDiscovery, "failed")
@@ -331,11 +331,11 @@ func (m *MemoryController) Pair(_ context.Context, code string, o PairOptions) (
 			kind = "qr"
 		}
 		r := memoryPairingReport(m.reportNumber(), kind)
-		m.reports.Keep(r)
+		m.reports.Keep(ctx, r)
 		return nil, &diagreport.Error{ReportID: r.ID, Err: ErrNoDevice}
 	}
 	report(memoryStepDiscovery, "succeeded")
-	n, err := m.commission(o, report)
+	n, err := m.commission(ctx, o, report)
 	if err == nil {
 		// Kept as go-fabric's Config.KeepOnboardingCodes keeps it: the
 		// device accepted the code's passcode.
@@ -386,11 +386,11 @@ func (m *MemoryController) record(o PairOptions) {
 }
 
 // progressOf reports a step in a phase through o.Progress, if set.
-func progressOf(o PairOptions) func(st PairingStep, phase string) {
+func progressOf(ctx context.Context, o PairOptions) func(st PairingStep, phase string) {
 	return func(st PairingStep, phase string) {
 		if o.Progress != nil {
 			st.Phase = phase
-			o.Progress(st)
+			o.Progress(ctx, st)
 		}
 	}
 }
@@ -409,7 +409,7 @@ func isDigits(s string) bool {
 
 // commission commissions the commissionable device once, reporting PASE
 // and Subscribe.
-func (m *MemoryController) commission(o PairOptions, report func(PairingStep, string)) (ControllerNode, error) {
+func (m *MemoryController) commission(ctx context.Context, o PairOptions, report func(PairingStep, string)) (ControllerNode, error) {
 	m.mu.Lock()
 	if m.paired {
 		m.mu.Unlock()
@@ -432,7 +432,7 @@ func (m *MemoryController) commission(o PairOptions, report func(PairingStep, st
 	m.mu.Unlock()
 	report(memoryStepPASE, "started")
 	report(memoryStepPASE, "succeeded")
-	m.publish(ControllerEvent{Type: EventNodeAdded, Node: n.id})
+	m.publish(ctx, ControllerEvent{Type: EventNodeAdded, Node: n.id})
 	report(memoryStepSubscribe, "started")
 	report(memoryStepSubscribe, "succeeded")
 	return n, nil
@@ -477,9 +477,9 @@ func (m *MemoryController) Discover(_ context.Context, f DiscoverFilter, _ time.
 }
 
 // CommissionDiscovered implements [ControllerSource].
-func (m *MemoryController) CommissionDiscovered(_ context.Context, d Discovered, passcode uint32, o PairOptions) (ControllerNode, error) {
+func (m *MemoryController) CommissionDiscovered(ctx context.Context, d Discovered, passcode uint32, o PairOptions) (ControllerNode, error) {
 	m.record(o)
-	report := progressOf(o)
+	report := progressOf(context.WithoutCancel(ctx), o)
 	if d.InstanceName != memoryInstance {
 		return nil, ErrNoDevice
 	}
@@ -488,11 +488,11 @@ func (m *MemoryController) CommissionDiscovered(_ context.Context, d Discovered,
 		report(memoryStepPASE, "failed")
 		return nil, fmt.Errorf("%w: PASE failed: the device refused the passcode", ErrNodeFailed)
 	}
-	return m.commission(o, report)
+	return m.commission(ctx, o, report)
 }
 
 // Decommission implements [ControllerSource].
-func (m *MemoryController) Decommission(_ context.Context, id datatype.NodeID) error {
+func (m *MemoryController) Decommission(ctx context.Context, id datatype.NodeID) error {
 	m.mu.Lock()
 	if _, ok := m.nodes[id]; !ok {
 		m.mu.Unlock()
@@ -501,7 +501,7 @@ func (m *MemoryController) Decommission(_ context.Context, id datatype.NodeID) e
 	delete(m.nodes, id)
 	delete(m.codes, id)
 	m.mu.Unlock()
-	m.publish(ControllerEvent{Type: EventNodeRemoved, Node: id})
+	m.publish(ctx, ControllerEvent{Type: EventNodeRemoved, Node: id})
 	return nil
 }
 
@@ -616,10 +616,10 @@ func (m *MemoryController) Credentials() CredentialStore { return m.creds }
 func (m *MemoryController) SoftwareUpdates() SoftwareUpdateSource { return m.updates }
 
 // Observe implements [ControllerSource].
-func (m *MemoryController) Observe(fn func(ControllerEvent)) (unsubscribe func()) {
-	return m.subs.Subscribe(func(e Event) {
+func (m *MemoryController) Observe(fn func(ctx context.Context, e ControllerEvent)) (unsubscribe func()) {
+	return m.subs.Subscribe(func(ctx context.Context, e Event) {
 		if ce, ok := e.Data.(ControllerEvent); ok {
-			fn(ce)
+			fn(ctx, ce)
 		}
 	})
 }
@@ -721,7 +721,7 @@ func (m *MemoryController) DiagnosticEvents() []DiagnosticEvent {
 
 // OnDiagnosticEvent implements [ControllerSource]: the in-memory trace
 // does not grow, so fn is never called; nil without diagnostics.
-func (m *MemoryController) OnDiagnosticEvent(func(DiagnosticEvent)) (unsubscribe func()) {
+func (m *MemoryController) OnDiagnosticEvent(func(context.Context, DiagnosticEvent)) (unsubscribe func()) {
 	if m.NoDiagnostics {
 		return nil
 	}
@@ -765,8 +765,8 @@ func (u *memoryUpdates) Images(context.Context) ([]StoredImage, error) {
 
 // Check finds the light's update and emits check_finished, as go-fabric's
 // manager does after a check (softwareupdate.UpdateCheckFinished).
-func (u *memoryUpdates) Check(context.Context) ([]AvailableUpdate, error) {
-	u.m.publish(ControllerEvent{Type: EventUpdate, UpdateKind: "check_finished"})
+func (u *memoryUpdates) Check(ctx context.Context) ([]AvailableUpdate, error) {
+	u.m.publish(ctx, ControllerEvent{Type: EventUpdate, UpdateKind: "check_finished"})
 	return []AvailableUpdate{{NodeID: 0x11, VendorID: 0xFFF1, ProductID: 0x8001, SoftwareVersion: 2, SoftwareVersionString: "1.1.0"}}, nil
 }
 
@@ -775,14 +775,14 @@ func (u *memoryUpdates) Check(context.Context) ([]AvailableUpdate, error) {
 // UpdateConsentChanged). A known node whose vendor or product differs is
 // an invalid argument, as the adapter answers go-fabric's
 // softwareupdate.ErrMismatch.
-func (u *memoryUpdates) Consent(_ context.Context, node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error {
+func (u *memoryUpdates) Consent(ctx context.Context, node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error {
 	if n, ok := u.m.Node(node); ok {
 		if b := n.Basic(); b.VendorID != vendorID || b.ProductID != productID {
 			return fmt.Errorf("%w: node %016X is vendor %#04x, product %#04x", ErrInvalidArgument, node, b.VendorID, b.ProductID)
 		}
 	}
 	u.consent(node, vendorID, productID, version)
-	u.m.publish(ControllerEvent{Type: EventUpdate, Node: node, UpdateKind: "consent_changed", UpdateVersion: &version})
+	u.m.publish(ctx, ControllerEvent{Type: EventUpdate, Node: node, UpdateKind: "consent_changed", UpdateVersion: &version})
 	return nil
 }
 
@@ -1215,7 +1215,7 @@ func (n *memoryNode) Read(_ context.Context, paths []AttributePath, _ bool) ([]A
 	return out, nil
 }
 
-func (n *memoryNode) Write(_ context.Context, p AttributePath, value any, _ time.Duration) (WriteStatus, error) {
+func (n *memoryNode) Write(ctx context.Context, p AttributePath, value any, _ time.Duration) (WriteStatus, error) {
 	var raw json.RawMessage
 	switch v := value.(type) {
 	case json.RawMessage:
@@ -1236,7 +1236,7 @@ func (n *memoryNode) Write(_ context.Context, p AttributePath, value any, _ time
 	if !ok {
 		return WriteStatus{Status: statusUnsupportedAttribute}, nil
 	}
-	n.m.publish(ControllerEvent{Type: EventNodeUpdated, Node: n.id})
+	n.m.publish(ctx, ControllerEvent{Type: EventNodeUpdated, Node: n.id})
 	return WriteStatus{}, nil
 }
 
@@ -1343,11 +1343,11 @@ func (n *memoryNode) OpenCommissioningWindow(_ context.Context, timeout time.Dur
 
 func (n *memoryNode) RevokeCommissioningWindow(context.Context) error { return nil }
 
-func (n *memoryNode) Interview(context.Context) error {
+func (n *memoryNode) Interview(ctx context.Context) error {
 	if n.Disabled() {
 		return fmt.Errorf("%w: the node is disabled", ErrNodeFailed)
 	}
-	n.m.publish(ControllerEvent{Type: EventNodeUpdated, Node: n.id})
+	n.m.publish(ctx, ControllerEvent{Type: EventNodeUpdated, Node: n.id})
 	return nil
 }
 
@@ -1388,28 +1388,28 @@ func (n *memoryNode) Ping(context.Context) (PingResult, error) {
 	return res, nil
 }
 
-func (n *memoryNode) Enable(context.Context) error {
-	n.setDisabled(false)
+func (n *memoryNode) Enable(ctx context.Context) error {
+	n.setDisabled(ctx, false)
 	return nil
 }
 
-func (n *memoryNode) Disable(context.Context) error {
-	n.setDisabled(true)
+func (n *memoryNode) Disable(ctx context.Context) error {
+	n.setDisabled(ctx, true)
 	return nil
 }
 
-func (n *memoryNode) setDisabled(d bool) {
+func (n *memoryNode) setDisabled(ctx context.Context, d bool) {
 	n.mu.Lock()
 	n.disabled = d
 	n.mu.Unlock()
-	n.m.publish(ControllerEvent{Type: EventConnection, Node: n.id, Connection: n.ConnectionState()})
+	n.m.publish(ctx, ControllerEvent{Type: EventConnection, Node: n.id, Connection: n.ConnectionState()})
 }
 
-func (n *memoryNode) SetAutoSubscribe(_ context.Context, on bool) error {
+func (n *memoryNode) SetAutoSubscribe(ctx context.Context, on bool) error {
 	n.mu.Lock()
 	n.subscribed = on
 	n.mu.Unlock()
-	n.m.publish(ControllerEvent{Type: EventSubscription, Node: n.id, Active: n.SubscriptionActive()})
+	n.m.publish(ctx, ControllerEvent{Type: EventSubscription, Node: n.id, Active: n.SubscriptionActive()})
 	return nil
 }
 

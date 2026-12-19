@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -386,7 +387,7 @@ func (h *handler) forgetOnClose(eph *ephemeralWindow) {
 			go u()
 		}
 	}
-	u := h.node.observe(node.Observers{OnWindowTransition: func(w node.WindowSnapshot) {
+	u := h.node.observe(node.Observers{OnWindowTransition: func(_ context.Context, w node.WindowSnapshot) {
 		h.mu.Lock()
 		gone := h.ephemeral != eph
 		if !gone && !h.servesEphemeral(w, eph) {

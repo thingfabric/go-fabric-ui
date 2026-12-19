@@ -38,7 +38,7 @@ func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
 	swapped := h.nodeSwapped()
 	// The admin test runs once, when the stream opens.
 	admin := h.requestAdmin(r)
-	h.serveSSE(r.Context(), w, swapped, func(fn func(Event)) func() { return h.subscribeAs(admin, fn) })
+	h.serveSSE(r.Context(), w, swapped, func(fn func(context.Context, Event)) func() { return h.subscribeAs(admin, fn) })
 }
 
 // nodeSwapped is closed when the host sets another node into the
@@ -80,7 +80,7 @@ func writeStreamHeaders(w http.ResponseWriter) {
 // swapped is closed, with a comment line every heartbeat: the node stream
 // and the controller stream (GET /controller/stream) alike. swapped is
 // the node stream's NodeSwitch.Set (nodeSwapped); nil for the others.
-func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <-chan struct{}, subscribe func(func(Event)) func()) {
+func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <-chan struct{}, subscribe func(func(context.Context, Event)) func()) {
 	// Every stream of the handler counts against Options.MaxStreams, the
 	// node's, the controller's and the log's alike.
 	if !h.streams.acquire() {
@@ -92,7 +92,7 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 	defer h.streams.release()
 	rc := http.NewResponseController(w)
 	ch := make(chan Event, streamBuffer)
-	push := func(ev Event) {
+	push := func(_ context.Context, ev Event) {
 		select {
 		case ch <- ev:
 		default:

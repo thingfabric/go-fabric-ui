@@ -119,15 +119,15 @@ func TestStream_DeliversEventsAndHeartbeats(t *testing.T) {
 		t.Fatalf("first line %q", line)
 	}
 	waitFor(t, func() bool { return h.hub.subscribers() == base+1 && host.subscribers() == 1 && n.observerCount() == 1 })
-	h.publish(Event{Type: EventFabricAdded, Data: FabricEvent{FabricIndex: 3, Label: "Home"}})
+	h.publish(t.Context(), Event{Type: EventFabricAdded, Data: FabricEvent{FabricIndex: 3, Label: "Home"}})
 	if a, b := next(), next(); a != "event: fabric_added" || b != `data: {"fabric_index":3,"label":"Home"}` {
 		t.Fatalf("event lines %q %q", a, b)
 	}
-	host.publish(Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{"lamp-1"}}})
+	host.publish(t.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{"lamp-1"}}})
 	if a, b := next(), next(); a != "event: exposure_changed" || b != `data: {"keys":["lamp-1"]}` {
 		t.Fatalf("event lines %q %q", a, b)
 	}
-	n.notify(func(o node.Observers) { o.OnFabricRemoved(node.FabricInfo{FabricIndex: 2}) })
+	n.notify(func(o node.Observers) { o.OnFabricRemoved(t.Context(), node.FabricInfo{FabricIndex: 2}) })
 	if a, b := next(), next(); a != "event: fabric_removed" || b != `data: {"fabric_index":2}` {
 		t.Fatalf("event lines %q %q", a, b)
 	}
@@ -141,14 +141,14 @@ func TestStream_DeliversEventsAndHeartbeats(t *testing.T) {
 // recordingSource is a host EventSource that is not an *Events.
 type recordingSource struct{ ev Events }
 
-func (s *recordingSource) Subscribe(fn func(Event)) func() {
+func (s *recordingSource) Subscribe(fn func(context.Context, Event)) func() {
 	if s.ev.subs == nil {
-		s.ev.subs = map[uint64]func(Event){}
+		s.ev.subs = map[uint64]func(context.Context, Event){}
 	}
 	return s.ev.Subscribe(fn)
 }
-func (s *recordingSource) publish(ev Event) { s.ev.Publish(ev) }
-func (s *recordingSource) subscribers() int { return s.ev.subscribers() }
+func (s *recordingSource) publish(ctx context.Context, ev Event) { s.ev.Publish(ctx, ev) }
+func (s *recordingSource) subscribers() int                      { return s.ev.subscribers() }
 
 func (e *Events) subscribers() int {
 	e.mu.Lock()
@@ -181,10 +181,14 @@ func TestSubscribe_ObservesTheNodeOnce(t *testing.T) {
 		t.Fatalf("%d observers registered, want 1", n.observerCount())
 	}
 	n.notify(func(o node.Observers) {
-		o.OnFabricAdded(node.FabricInfo{FabricIndex: 4, VendorID: 0x1349, Label: "Home"})
+		o.OnFabricAdded(t.Context(), node.FabricInfo{FabricIndex: 4, VendorID: 0x1349, Label: "Home"})
 	})
-	n.notify(func(o node.Observers) { o.OnWindowTransition(node.WindowSnapshot{Open: true, Discriminator: 77}) })
-	n.notify(func(o node.Observers) { o.OnWindowTransition(node.WindowSnapshot{Open: true, Discriminator: 77}) })
+	n.notify(func(o node.Observers) {
+		o.OnWindowTransition(t.Context(), node.WindowSnapshot{Open: true, Discriminator: 77})
+	})
+	n.notify(func(o node.Observers) {
+		o.OnWindowTransition(t.Context(), node.WindowSnapshot{Open: true, Discriminator: 77})
+	})
 	do(t, mux, http.MethodPost, "/node/pairing/window/close", "")
 	do(t, mux, http.MethodDelete, "/node/fabrics/1", "")
 	want := []string{EventFabricAdded, EventWindowOpened, EventWindowClosed, EventFabricRemoved}
@@ -215,15 +219,17 @@ func TestNodeObservers_YieldWhatTheStreamYields(t *testing.T) {
 	defer n.observe(NodeObservers(host.add, n.window().Open))()
 
 	n.notify(func(o node.Observers) {
-		o.OnFabricAdded(node.FabricInfo{FabricIndex: 4, VendorID: 0x1349, Label: "Home"})
+		o.OnFabricAdded(t.Context(), node.FabricInfo{FabricIndex: 4, VendorID: 0x1349, Label: "Home"})
 	})
 	n.notify(func(o node.Observers) {
-		o.OnWindowTransition(node.WindowSnapshot{Open: true, Discriminator: 77, Timeout: 300 * time.Second})
+		o.OnWindowTransition(t.Context(), node.WindowSnapshot{Open: true, Discriminator: 77, Timeout: 300 * time.Second})
 	})
 	n.notify(func(o node.Observers) {
-		o.OnWindowTransition(node.WindowSnapshot{Open: true, Discriminator: 77, Timeout: 300 * time.Second})
+		o.OnWindowTransition(t.Context(), node.WindowSnapshot{Open: true, Discriminator: 77, Timeout: 300 * time.Second})
 	})
-	n.notify(func(o node.Observers) { o.OnSurfaceChanged(surface.SurfaceChange{Endpoint: "", At: testNow}) })
+	n.notify(func(o node.Observers) {
+		o.OnSurfaceChanged(t.Context(), surface.SurfaceChange{Endpoint: "", At: testNow})
+	})
 	do(t, mux, http.MethodPost, "/node/pairing/window/close", "")
 	do(t, mux, http.MethodDelete, "/node/fabrics/1", "")
 
@@ -262,7 +268,7 @@ func TestNodeObservers_AReplacedWindowIsWindowOpened(t *testing.T) {
 	adminCleared.Administrator = node.WindowStatus{}
 	admin.Administrator = node.WindowStatus{AdminFabricIndex: 1}
 	for _, w := range []node.WindowSnapshot{fresh, fresh, admin, adminCleared} {
-		n.notify(func(o node.Observers) { o.OnWindowTransition(w) })
+		n.notify(func(o node.Observers) { o.OnWindowTransition(t.Context(), w) })
 	}
 	want := []Event{
 		{Type: EventWindowOpened, Data: WindowEvent{Discriminator: 77, DurationSeconds: 300}},
@@ -408,15 +414,15 @@ func TestStream_FabricUpdatedCommissioningCompleteClusterEvent(t *testing.T) {
 	defer n.observe(NodeObservers(host.add, n.window().Open))()
 
 	n.notify(func(o node.Observers) {
-		o.OnFabricAdded(node.FabricInfo{FabricIndex: 3, VendorID: 0xFFF1})
+		o.OnFabricAdded(t.Context(), node.FabricInfo{FabricIndex: 3, VendorID: 0xFFF1})
 	})
 	n.notify(func(o node.Observers) {
-		o.OnFabricUpdated(node.FabricInfo{FabricIndex: 3, VendorID: 0xFFF1, Label: "Kitchen"})
+		o.OnFabricUpdated(t.Context(), node.FabricInfo{FabricIndex: 3, VendorID: 0xFFF1, Label: "Kitchen"})
 	})
-	n.notify(func(o node.Observers) { o.OnCommissioningComplete(3) })
+	n.notify(func(o node.Observers) { o.OnCommissioningComplete(t.Context(), 3) })
 	at := testNow.Add(-time.Second)
 	n.notify(func(o node.Observers) {
-		o.OnEvent(node.Event{Number: 12, Priority: 1, Endpoint: 2, Cluster: 0x0039, Event: 0x03, Time: at})
+		o.OnEvent(t.Context(), node.Event{Number: 12, Priority: 1, Endpoint: 2, Cluster: 0x0039, Event: 0x03, Time: at})
 	})
 
 	ms := at.UnixMilli()
@@ -475,9 +481,9 @@ func TestStream_DropsAnEventWithAnInvalidType(t *testing.T) {
 	}
 	waitFor(t, func() bool { return host.subscribers() == 1 })
 	for _, typ := range []string{"x\nevent: fabric_removed\ndata: {}", "Exposure", "", "a-b"} {
-		host.publish(Event{Type: typ, Data: ExposureEvent{Keys: []string{"secret-payload"}}})
+		host.publish(t.Context(), Event{Type: typ, Data: ExposureEvent{Keys: []string{"secret-payload"}}})
 	}
-	host.publish(Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{"lamp-1"}}})
+	host.publish(t.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: []string{"lamp-1"}}})
 	if a, b := next(), next(); a != "event: exposure_changed" || b != `data: {"keys":["lamp-1"]}` {
 		t.Fatalf("event lines %q %q", a, b)
 	}

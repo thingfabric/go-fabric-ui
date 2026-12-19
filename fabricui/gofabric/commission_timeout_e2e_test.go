@@ -45,7 +45,7 @@ func TestCommissionTimeout_ReachesGoFabric(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var once sync.Once
-			o := fabricui.PairOptions{CommissionTimeout: c.port, Progress: func(st fabricui.PairingStep) {
+			o := fabricui.PairOptions{CommissionTimeout: c.port, Progress: func(_ context.Context, st fabricui.PairingStep) {
 				if st.Name == "PASE" && st.Phase == "succeeded" {
 					once.Do(func() { s.site.Net().Set(fabrictest.NetOptions{Loss: 1}) })
 				}

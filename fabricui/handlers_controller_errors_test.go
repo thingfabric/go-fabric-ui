@@ -221,10 +221,10 @@ func TestController_BadRequests(t *testing.T) {
 			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)
 		}
 	}
-	if ssid, _, ok := m.creds.WiFi("home"); !ok || ssid != "HomeNet" {
+	if ssid, _, ok := m.creds.WiFi(t.Context(), "home"); !ok || ssid != "HomeNet" {
 		t.Fatal("wifi secret")
 	}
-	if ds, ok := m.creds.Thread("t"); !ok || len(ds) != 5 {
+	if ds, ok := m.creds.Thread(t.Context(), "t"); !ok || len(ds) != 5 {
 		t.Fatal("thread secret")
 	}
 	if n.Disabled() {
