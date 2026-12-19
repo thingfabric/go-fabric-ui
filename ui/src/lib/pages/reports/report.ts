@@ -120,10 +120,27 @@ export function stepResultLabel(t: Translate, result: string): string {
   return translated(t, `report.result.${result}`, result);
 }
 
-/** The issue's title: the kind and the code, nothing that identifies the user. */
-export function issueTitle(r: Pick<DiagnosticReport, "kind" | "diagnosis">): string {
-  const code = r.diagnosis?.code;
-  return code ? `Diagnostic report: ${r.kind} (${code})` : `Diagnostic report: ${r.kind}`;
+/** The fields of a report an issue title reads ([issueTitle]). */
+export type TitleFields = Pick<DiagnosticReport, "kind" | "diagnosis" | "outcome" | "role" | "steps" | "start" | "id">;
+
+/**
+ * The issue's title (#151): what tells one report from another, nothing
+ * that identifies the installation —
+ * `Diagnostic report: <kind> (<code, else outcome>) · <role> · <failed step> · <start date> · <id>`.
+ * The part up to the failed step names the problem, so reports of one
+ * problem share it; the start date (UTC) and the id tell them apart. Every
+ * field is one the public variant carries unchanged (go-fabric's
+ * diagreport.Public replaces no kind, code, outcome, role, step name,
+ * start or id); the error text stays out. The failed step is the first
+ * whose result is "failed" (diagreport.StepFailed). A host that wants its
+ * product or version in the title puts it around {title} in its issue
+ * template (Options.IssueURL).
+ */
+export function issueTitle(r: TitleFields): string {
+  const head = `Diagnostic report: ${r.kind} (${r.diagnosis?.code || r.outcome})`;
+  const failed = (r.steps ?? []).find((s) => s.result === "failed")?.name;
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(r.start ?? "")?.[0];
+  return [head, r.role, failed, date, r.id].filter((p) => !!p).join(" · ");
 }
 
 /**

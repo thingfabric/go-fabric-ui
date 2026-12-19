@@ -68,6 +68,8 @@ describe("ReportActions", () => {
     expect(saved).toEqual([JSON_NAME]);
     const url = String(open.mock.calls[0][0]);
     expect(url.startsWith("https://example.org/issues/new?title=Diagnostic%20report%3A%20pairing")).toBe(true);
+    // The title tells the report apart (#151): its failed step, its start date and its id.
+    expect(decodeURIComponent(url)).toContain("title=Diagnostic report: pairing (device-not-found) · controller · Discovery · 2026-10-20 · 0000000000000002&");
     expect(decodeURIComponent(url)).toContain("# Public report");
   });
 

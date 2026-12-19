@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The issue title of a diagnostic report tells reports apart (#151):
+  `Diagnostic report: <kind> (<code, else outcome>) · <role> · <failed
+  step> · <start date> · <id>` instead of the kind and the code alone, so
+  two start failures no longer open as the same `Diagnostic report:
+  startup`. Every part is a field the public variant carries unchanged;
+  the error text stays out. Reports of one problem share the part before
+  the date. A host adds its product or version by writing it around
+  `{title}` in its issue template (`Options.IssueURL`); no new option.
+
 ## [0.28.0] - 2026-12-19
 
 Contract unchanged (0.26.0). The report view offers the public JSON report to attach to an issue (#146); go-fabric v0.45.0 (metric attributes, issue 824).

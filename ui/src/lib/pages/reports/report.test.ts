@@ -48,7 +48,7 @@ describe("report texts", () => {
     expect(text).toContain("Code: `device-not-found`");
     expect(text).toContain("Kind: `pairing`");
     expect(text.endsWith("# Report\n\nbody\n")).toBe(true);
-    expect(issueTitle(pairing)).toBe("Diagnostic report: pairing (device-not-found)");
+    expect(issueTitle(pairing)).toBe("Diagnostic report: pairing (device-not-found) · controller · Discovery · 2026-10-20 · 0000000000000002");
     expect(text).not.toContain("Attach the downloaded");
   });
 
@@ -103,5 +103,59 @@ describe("report download", () => {
     const c = createClient("/api/v1", fetchImpl);
     expect(() => c.diagnosticReport("../status")).toThrow(RangeError);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  describe("the issue title (#151)", () => {
+    const startup = body<DiagnosticReport>("controller-diagnostic-report.200");
+    const failedStart = (over: Partial<DiagnosticReport>): DiagnosticReport => ({
+      ...startup,
+      outcome: "failed",
+      diagnosis: { ...startup.diagnosis, code: undefined },
+      steps: [
+        { ...startup.steps![0], result: "succeeded" },
+        { ...startup.steps![1], result: "failed" },
+      ],
+      ...over,
+    });
+
+    it("names the kind, the code or else the outcome, the role, the failed step, the start date and the id", () => {
+      expect(issueTitle(startup)).toBe("Diagnostic report: startup (succeeded) · controller · 2026-10-20 · 0000000000000001");
+      expect(issueTitle(failedStart({}))).toBe("Diagnostic report: startup (failed) · controller · Network · 2026-10-20 · 0000000000000001");
+      // The first step whose result is "failed", not the last one shown.
+      const two = failedStart({ steps: [{ ...startup.steps![0], result: "failed" }, { ...startup.steps![1], result: "failed" }] });
+      expect(issueTitle(two)).toContain(" · Store · ");
+    });
+
+    it("tells two startup reports apart by outcome, failed step, start date and id, and keeps one problem's part before the date", () => {
+      const a = failedStart({ id: "startup-1", start: "2026-12-18T10:00:00Z" });
+      const b = failedStart({ id: "startup-1", start: "2026-12-19T10:00:00Z" });
+      const c = failedStart({ id: "startup-2", start: "2026-12-19T10:00:00Z" });
+      expect(new Set([issueTitle(startup), issueTitle(a), issueTitle(b), issueTitle(c)]).size).toBe(4);
+      const problem = (t: string) => t.slice(0, t.indexOf(" · 2026-"));
+      expect(problem(issueTitle(a))).toBe(problem(issueTitle(c)));
+      expect(issueTitle(failedStart({ steps: [{ ...startup.steps![0], result: "failed" }] }))).not.toBe(issueTitle(a));
+    });
+
+    it("needs the id: two reports of one day and one problem differ by it alone (the bite)", () => {
+      const a = failedStart({ id: "startup-1" });
+      const b = failedStart({ id: "startup-2" });
+      expect(issueTitle(a)).not.toBe(issueTitle(b));
+      expect(issueTitle({ ...a, id: "" })).toBe(issueTitle({ ...b, id: "" }));
+    });
+
+    it("carries no error text and no identifier of the report", () => {
+      const r = failedStart({ error: "dial udp [fe80::1%en0]:5540: node 0x00000000DEADBEEF unreachable", fabrics: [{ index: 1 } as never] });
+      const title = issueTitle(r);
+      expect(title).not.toContain("fe80");
+      expect(title).not.toContain("DEADBEEF");
+      expect(title).not.toContain("unreachable");
+      expect(title).toBe(issueTitle(failedStart({})));
+    });
+
+    it("leaves out what a report does not carry", () => {
+      expect(issueTitle({ kind: "server", diagnosis: {}, outcome: "failed", role: "", steps: null, start: "", id: "r-1" } as DiagnosticReport)).toBe(
+        "Diagnostic report: server (failed) · r-1",
+      );
+    });
   });
 });
