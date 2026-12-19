@@ -15,18 +15,18 @@
      opens no tab; the page says to copy the text and attach the file. -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { DiagnosticReport, ReportFile, ReportFormat, ReportVariant } from "../../api/client";
+  import type { ReportFile, ReportFormat, ReportVariant } from "../../api/client";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import Button from "../../kit/Button.svelte";
-  import { issueText, issueTitle, issueUrl, saveFile } from "./report";
+  import { issueText, issueTitle, issueUrl, saveFile, type TitleFields } from "./report";
 
   let {
     report,
     file,
     issueTemplate,
   }: {
-    report: Pick<DiagnosticReport, "id" | "kind" | "diagnosis"> & { schema?: string };
+    report: TitleFields & { schema?: string };
     file: (variant: ReportVariant, format: ReportFormat) => Promise<ReportFile>;
     issueTemplate?: string;
   } = $props();
