@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The report view downloads a report's public variant as JSON ("Download
+  report (JSON)"), the file go-fabric's issue rule asks to attach (#146).
+  "Copy issue text" and "Open issue" save that file too, the issue text
+  names it and asks the user to attach it, and the too-long notice names
+  it. The full variant is never offered for an issue. When the public
+  JSON cannot be fetched, copy and issue stay disabled.
+
 ## [0.27.0] - 2026-12-19
 
 Contract 0.26.0 over 0.25.0, additive. Breaking in Go: every callback

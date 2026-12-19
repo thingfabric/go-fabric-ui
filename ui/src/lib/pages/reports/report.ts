@@ -129,16 +129,25 @@ export function issueTitle(r: Pick<DiagnosticReport, "kind" | "diagnosis">): str
 /**
  * The issue text (concept v14 §I.7): the schema version and the code on
  * top, then the Markdown of the public variant as the server rendered it.
- * The public variant is the only one an issue carries.
+ * The public variant is the only one an issue carries. attachment is the
+ * file name of the public JSON the page saves with the issue (#146): a URL
+ * cannot attach a file, so the text asks the user to, naming the file as
+ * the server named it — go-fabric's issue rule wants the report as JSON.
  */
-export function issueText(markdown: string, r: Pick<DiagnosticReport, "kind" | "diagnosis" | "id"> & { schema?: string }): string {
+export function issueText(markdown: string, r: Pick<DiagnosticReport, "kind" | "diagnosis" | "id"> & { schema?: string }, attachment?: string): string {
   const head = [
     `Schema: \`${r.schema || REPORT_SCHEMA}\``,
     `Kind: \`${r.kind}\``,
     `Code: \`${r.diagnosis?.code || "none"}\``,
     `Report: \`${r.id}\``,
   ].join("  \n");
-  return `${head}\n\n${markdown.trim()}\n`;
+  const attach = attachment ? `\n\n${attachLine(attachment)}` : "";
+  return `${head}${attach}\n\n${markdown.trim()}\n`;
+}
+
+/** The issue text's request to attach the public JSON report, by its file name. */
+export function attachLine(filename: string): string {
+  return `**Attach the downloaded \`${filename}\` to this issue** (drag it into the text box). It is the public variant: every identifier is replaced.`;
 }
 
 /** The longest issue URL the page opens; past it the page opens none and says to copy the text. */
