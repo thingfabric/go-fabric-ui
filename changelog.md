@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-19
+
+Contract unchanged (0.26.0). The report view offers the public JSON report to attach to an issue (#146); go-fabric v0.45.0 (metric attributes, issue 824).
+
 ### Added
 
 - The report view downloads a report's public variant as JSON ("Download
