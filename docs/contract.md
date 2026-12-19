@@ -1299,7 +1299,8 @@ in one shape: the node family under `/node/diagnostic-reports` and
 - **`issue_url`** on `GET /node/status` and `GET /controller/status` is
   the host's issue template (`Options.IssueURL`), `{title}` and `{body}`
   as placeholders; the pages open an issue only when it is set and only
-  with the public variant's Markdown.
+  with the public variant's Markdown, and save the public variant's JSON
+  with it, which the issue text asks the user to attach (#146).
 - **`capabilities.diagnostic_reports`** says whether the controller keeps
   reports; false, its three routes answer `501 not_implemented`. A node
   without a recorder answers 501 on `POST` and an empty list on `GET`.

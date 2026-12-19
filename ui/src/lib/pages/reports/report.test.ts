@@ -49,6 +49,14 @@ describe("report texts", () => {
     expect(text).toContain("Kind: `pairing`");
     expect(text.endsWith("# Report\n\nbody\n")).toBe(true);
     expect(issueTitle(pairing)).toBe("Diagnostic report: pairing (device-not-found)");
+    expect(text).not.toContain("Attach the downloaded");
+  });
+
+  it("ask in the issue text to attach the public JSON, by the server's file name (#146)", () => {
+    const text = issueText("# Report\n", pairing, "go-fabric-pairing-x-public.json");
+    expect(text).toContain("Attach the downloaded `go-fabric-pairing-x-public.json` to this issue");
+    expect(text.indexOf("Attach")).toBeLessThan(text.indexOf("# Report"));
+    expect(text.endsWith("# Report\n")).toBe(true);
   });
 
   it("fill the host's issue template, refuse one that is not http(s), and open none for a body too long for a URL", () => {
