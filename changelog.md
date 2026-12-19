@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
   it. The full variant is never offered for an issue. When the public
   JSON cannot be fetched, copy and issue stay disabled.
 
+### Changed
+
+- go-fabric v0.44.0 → v0.45.0 (go-fabric issue 824): `contract.Metrics` takes `attrs ...slog.Attr`. The module's own code implements no metrics port, so nothing changes for the API; only the e2e test's counting fake follows the new shape.
+
 ## [0.27.0] - 2026-12-19
 
 Contract 0.26.0 over 0.25.0, additive. Breaking in Go: every callback

@@ -1328,7 +1328,7 @@ type countingMetrics struct {
 	counters map[string]int64
 }
 
-func (m *countingMetrics) Counter(_ context.Context, name string, delta int64) {
+func (m *countingMetrics) Counter(_ context.Context, name string, delta int64, _ ...slog.Attr) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.counters == nil {
@@ -1337,7 +1337,7 @@ func (m *countingMetrics) Counter(_ context.Context, name string, delta int64) {
 	m.counters[name] += delta
 }
 
-func (*countingMetrics) Gauge(context.Context, string, int64) {}
+func (*countingMetrics) Gauge(context.Context, string, int64, ...slog.Attr) {}
 
 func (m *countingMetrics) counter(name string) int64 {
 	m.mu.Lock()
