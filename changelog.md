@@ -7,6 +7,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract unchanged (0.26.0). A host's own reports follow the same issue schema (#154).
+
+### Added
+
+- `@thingfabric/fabric-ui/issue` exports the issue schema of a diagnostic
+  report for a host's own reports (#154): `issueTitleOf` (kind, code or
+  outcome, the context parts, the failed step, the start date, the id)
+  and `issueTextOf` (schema, kind, code and id on top, the attach request,
+  the public Markdown), with `attachLine`, `issueUrl`, `ISSUE_URL_MAX` and
+  `REPORT_SCHEMA`. `issueTitle` and `issueText` build a go-fabric report's
+  through them; their output is unchanged.
+- `docs/embedding.md`: an issue template for a tracker with an issue
+  guard opens the issue form and puts the text in its `report` field
+  (`…/issues/new?template=bug_report.yml&title={title}&report={body}`), so
+  a generated issue is not closed as composed outside the form.
+
 ## [0.29.0] - 2026-12-20
 
 Contract unchanged (0.26.0). The issue title of a diagnostic report tells reports apart (#151).

@@ -41,6 +41,10 @@
       "types": "./src/lib/api/index.ts",
       "default": "./src/lib/api/index.ts"
     },
+    "./issue": {
+      "types": "./src/lib/issue/index.ts",
+      "default": "./src/lib/issue/index.ts"
+    },
     "./i18n": {
       "types": "./src/lib/i18n/index.ts",
       "default": "./src/lib/i18n/index.ts"
