@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-20
+
 Contract unchanged (0.26.0). A host's own reports follow the same issue schema (#154).
 
 ### Added
