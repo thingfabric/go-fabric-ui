@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-20
+
+Contract unchanged (0.26.0). The issue title of a diagnostic report tells reports apart (#151).
+
 ### Changed
 
 - The issue title of a diagnostic report tells reports apart (#151):
