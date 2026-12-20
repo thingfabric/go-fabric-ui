@@ -137,10 +137,41 @@ export type TitleFields = Pick<DiagnosticReport, "kind" | "diagnosis" | "outcome
  * template (Options.IssueURL).
  */
 export function issueTitle(r: TitleFields): string {
-  const head = `Diagnostic report: ${r.kind} (${r.diagnosis?.code || r.outcome})`;
-  const failed = (r.steps ?? []).find((s) => s.result === "failed")?.name;
-  const date = /^\d{4}-\d{2}-\d{2}/.exec(r.start ?? "")?.[0];
-  return [head, r.role, failed, date, r.id].filter((p) => !!p).join(" · ");
+  return issueTitleOf({
+    kind: r.kind,
+    code: r.diagnosis?.code,
+    outcome: r.outcome,
+    context: [r.role],
+    failedStep: (r.steps ?? []).find((s) => s.result === "failed")?.name,
+    start: r.start,
+    id: r.id,
+  });
+}
+
+/**
+ * The parts of an issue title, for any report: a go-fabric report reads
+ * them through [issueTitle], a host's own report (one that is not a
+ * DiagnosticReport) names them itself (#154), so every report's issue
+ * follows one schema. context is what places the report — a go-fabric
+ * report's role, a host's scope — in order; empty entries drop out, as
+ * every other empty part does. failedStep is the first failed step's
+ * name; start a date-time whose date (UTC, as written) the title keeps.
+ */
+export interface IssueTitleParts {
+  kind: string;
+  code?: string | null;
+  outcome: string;
+  context?: readonly (string | null | undefined)[];
+  failedStep?: string | null;
+  start?: string | null;
+  id: string;
+}
+
+/** The issue title of [IssueTitleParts]; the schema [issueTitle] documents. */
+export function issueTitleOf(p: IssueTitleParts): string {
+  const head = `Diagnostic report: ${p.kind} (${p.code || p.outcome})`;
+  const date = /^\d{4}-\d{2}-\d{2}/.exec(p.start ?? "")?.[0];
+  return [head, ...(p.context ?? []), p.failedStep, date, p.id].filter((x): x is string => !!x).join(" · ");
 }
 
 /**
@@ -152,12 +183,24 @@ export function issueTitle(r: TitleFields): string {
  * the server named it — go-fabric's issue rule wants the report as JSON.
  */
 export function issueText(markdown: string, r: Pick<DiagnosticReport, "kind" | "diagnosis" | "id"> & { schema?: string }, attachment?: string): string {
-  const head = [
-    `Schema: \`${r.schema || REPORT_SCHEMA}\``,
-    `Kind: \`${r.kind}\``,
-    `Code: \`${r.diagnosis?.code || "none"}\``,
-    `Report: \`${r.id}\``,
-  ].join("  \n");
+  return issueTextOf(markdown, { schema: r.schema || REPORT_SCHEMA, kind: r.kind, code: r.diagnosis?.code, id: r.id }, attachment);
+}
+
+/**
+ * The head of an issue text, for any report (#154): the schema the report
+ * names itself by — the marker the issue guard recognises a generated
+ * report by —, its kind, its code and its id.
+ */
+export interface IssueHead {
+  schema: string;
+  kind: string;
+  code?: string | null;
+  id: string;
+}
+
+/** The issue text of any report: the head, the attach request, the public Markdown; the shape [issueText] documents. */
+export function issueTextOf(markdown: string, h: IssueHead, attachment?: string): string {
+  const head = [`Schema: \`${h.schema}\``, `Kind: \`${h.kind}\``, `Code: \`${h.code || "none"}\``, `Report: \`${h.id}\``].join("  \n");
   const attach = attachment ? `\n\n${attachLine(attachment)}` : "";
   return `${head}${attach}\n\n${markdown.trim()}\n`;
 }
