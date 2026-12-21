@@ -3,8 +3,8 @@
      sets it), and its log — the ring of GET /operation/log, then every
      record GET /operation/log/stream appends, with pause, a level and text
      filter and copy. A host without an operations port answers 503: the
-     page says so instead. Better than matterjs-server's dashboard, which
-     has a log-level dialog and no log view (concept U5 E). -->
+     page says so instead. matterjs-server's dashboard has a log-level
+     dialog and no log view (concept U5 E). -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";

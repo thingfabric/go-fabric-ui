@@ -140,13 +140,13 @@ entfällt wieder.
    warnings): go-hamapping-Issue, Umsetzung nach dem Alexa-/Google-Lauf des
    Owners.
 
-## E. Besser als andere, besser als vorher, Schnitt richtig?
+## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Besser als HAMH**: derselbe Fluss (anlegen, filtern, koppeln, Port
+- **Im Vergleich mit HAMH**: derselbe Fluss (anlegen, filtern, koppeln, Port
   automatisch), aber als Port im UI-Contract, den zwei Hosts tragen, mit
   Selection je Node auf der bestehenden Seite und Löschen, das Fabrics und
   Store mitnimmt. HAMH kennt nur sich selbst als Host.
-- **Besser als vorher**: ein Besitzer für die Exposure (Node und Selection
+- **Gegenüber vorher**: ein Besitzer für die Exposure (Node und Selection
   sind beide UI-Zustand), kein Neustart, kein Port von Hand, kein
   `--bridge-node` neben der UI.
 - **Schnitt**: Modul (go-fabric) unverändert — es trägt N Nodes je Prozess
