@@ -148,13 +148,13 @@ Selection-Grund „der Server hat kein Host-Modell“.
 - **D.2 logring (go-fabric, Opus, nach Phase 33):** Issue aus C.4.
 - **D.3 S-U5 (go-fabric-server, Opus, nach D.1 und D.2):** C.5.
 
-## E. Besser als andere, besser als vorher, Schnitt richtig?
+## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Besser als andere.** matterjs-servers Dashboard hat einen
+- **Im Vergleich mit anderen.** matterjs-servers Dashboard hat einen
   Log-Level-Dialog, keinen Log-Stream, keinen Ping-Aufruf, keinen Scan und
   keine Ökosystem-Hinweise; hier liegen alle fünf in der UI, der Log-Ring
   ist eine Quelle für UI und `/ws`, und der Ping sagt ehrlich, was er misst.
-- **Besser als vorher.** Status und Diagnose aktualisieren sich vom Stream;
+- **Gegenüber vorher.** Status und Diagnose aktualisieren sich vom Stream;
   Betrieb braucht kein zweites Werkzeug; der Server trägt mehrere Nodes;
   jede Seite hat einen Browser-Smoke statt nur Komponententests.
 - **Schnitt.** Der Ring und das Level liegen im Modul (jeder Host, eine

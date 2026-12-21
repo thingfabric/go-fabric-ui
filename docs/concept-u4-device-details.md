@@ -175,16 +175,16 @@ Ein gemeinsamer Typ für beide Familien (Präzedenz U3,
   `attribute_changed`, Ereignis-Routen beider Familien, Ereignis-Tab.
   Vertrag 0.4.x additiv.
 
-## E. Besser als andere, besser als vorher, Schnitt richtig?
+## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Besser als andere.** matterjs-servers Dashboard zeigt Rohwerte und
+- **Im Vergleich mit anderen.** matterjs-servers Dashboard zeigt Rohwerte und
   Feature-Chips; hier kommen Cluster-Revision, DataVersion, Namen der
   Commands und Events, Erreichbarkeit je Bridged Endpoint, die
   Surface-Entscheidung des Hosts und die Konformität des Controllers hinzu,
   und ein Ereignislog, das matterjs-server nicht hat. Die Namen liegen
   serverseitig in Go (`schema`, `cluster/spec`), nicht als generierte Tabelle
   im Bundle.
-- **Besser als vorher.** Die Endpoint-Liste zeigte weder Revisionen noch
+- **Gegenüber vorher.** Die Endpoint-Liste zeigte weder Revisionen noch
   Features; der Attribut-Leser las über die Leitung, was der Controller
   längst im Cache hielt; Scope, Tags, Labels und Attributänderungen der
   Fassade lagen brach.

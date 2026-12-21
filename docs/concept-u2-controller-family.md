@@ -130,15 +130,15 @@ go-fabric-server (`Options.Controller = fabricui.ControllerOf(ctrl, …)`,
 Ingress zeigt beide Familien, `v0.4.0`); die Add-on-Bluetooth-Option
 (`host_dbus`, Adapter) folgt nach dem manuellen BLE-Test im selben Bündel.
 
-## E. Besser als andere, besser als vorher, Schnitt richtig?
+## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Besser als andere.** matter.js und chip bieten keine Controller-Verwaltungs-
+- **Im Vergleich mit anderen.** matter.js und chip bieten keine Controller-Verwaltungs-
   oberfläche; Home Assistants Matter-Integration zeigt nur die Gerätekarten,
   keine Fabrics, Fenster, ACL, ICD oder OTA-Warteschlange; python-matter-server
   hat ein Debug-Dashboard mit Roh-Kommandos. Hier: eine Familie von Seiten,
   die jede go-fabric-Einbettung bekommt, mit Vertrag, Fixtures und Tests auf
   beiden Seiten.
-- **Besser als vorher.** Bis U1 gab es die Controller-Hälfte nur über das
+- **Gegenüber vorher.** Bis U1 gab es die Controller-Hälfte nur über das
   WS-Protokoll für HA; wer den Daemon betreibt, sieht Knoten nicht. Nach U2
   zeigt Ingress beide Familien; die Fassadenaufrufe, die der Server pro
   WS-Kommando macht, stehen einmal in `ControllerOf`.

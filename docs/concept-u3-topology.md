@@ -172,15 +172,15 @@ gelesen. `make gen-types`, `make generate` (Controller-Stubs).
 - U4 (Gerätedetails) und U5 (Betrieb, Playwright) bekommen je ein eigenes
   Konzept.
 
-## E. Besser als andere, besser als vorher, Schnitt richtig?
+## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Besser als andere.** Home Assistants Matter-Integration und
+- **Im Vergleich mit anderen.** Home Assistants Matter-Integration und
   python-matter-server zeigen keine Fabric-/Session-Sicht und keinen
   Netzgraphen; matter.js' `ws-controller` liefert den Netzgraphen als
   Daten, ohne Oberfläche. Hier: ein Vertragstyp für beide Familien, Fixtures
   auf beiden Seiten, eine Renderer-Komponente ohne Bibliothek (kein
   d3/dagre/elk im Bundle, keine Lizenz- und Größenfrage).
-- **Besser als vorher.** Die Diagnose-Seite listet Sessions, die
+- **Gegenüber vorher.** Die Diagnose-Seite listet Sessions, die
   Endpoint-Seite listet Endpoints; wer an welcher Fabric hängt und was ein
   Gerät umfasst, war nicht sichtbar. Der Netzgraph des Servers wird vom
   WS-Nebenprodukt zum Vertragsbestandteil jeder Einbettung.
