@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.46.0 (was v0.45.0). Routes and contract are unchanged. A host
+  that fills `ControllerOptions.Pair` states its attestation policy as a value:
+  `attestation.Policy{On: attestation.Accept}` for `attestation.Accept()`; the
+  zero policy rejects, as before.
+- `DELETE /controller/nodes/{id}` answers 500 when the controller's store
+  refuses the removal, which go-fabric now stores before it tells the device;
+  it was answered as the node's failure (502).
+
 ## [0.30.0] - 2026-12-20
 
 Contract unchanged (0.26.0). A host's own reports follow the same issue schema (#154).

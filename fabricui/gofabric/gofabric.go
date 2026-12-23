@@ -408,10 +408,10 @@ func progressFor(host func(context.Context, controller.PairingStep), port func(c
 // markSubscribe wraps progress so that started is set when this
 // commissioning reports step Subscribe 21.1 started: go-fabric reports it
 // once the commissioning completed and the node starts
-// (commissioner.ReportSubscribe).
+// (commissioner.SubscribeStep).
 func markSubscribe(progress func(context.Context, controller.PairingStep), started *atomic.Bool) func(context.Context, controller.PairingStep) {
 	return func(ctx context.Context, st controller.PairingStep) {
-		if st.Number == 21 && st.Sub == 1 && st.Phase == commissioner.StepStarted {
+		if step := commissioner.SubscribeStep; st.Number == step.Number && st.Sub == step.Sub && st.Phase == commissioner.StepStarted {
 			started.Store(true)
 		}
 		if progress != nil {
@@ -673,10 +673,16 @@ func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	if reg == nil {
 		return fabricui.ErrNodeNotFound
 	}
-	if err := reg.Decommission(ctx, n.n); err != nil {
-		return nodeError(err)
+	return decommissionError(reg.Decommission(ctx, n.n))
+}
+
+// decommissionError is nodeError, but for a removal the controller's store
+// did not take: that is the controller's failure, no node's (500).
+func decommissionError(err error) error {
+	if errors.Is(err, client.ErrNotPersisted) {
+		return err
 	}
-	return nil
+	return nodeError(err)
 }
 
 // labelPushTimeout bounds the background push of a new fabric label to

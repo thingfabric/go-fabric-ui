@@ -152,7 +152,7 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	})
 	creds := fabricui.NewMemoryCredentials(gofabric.ThreadDatasetName)
 	// The site's device carries the module's test attestation.
-	pair := controller.PairOptions{OnAttestationFailure: attestation.Accept()}
+	pair := controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}}
 	if o.unsetPolicy {
 		pair = controller.PairOptions{}
 	}

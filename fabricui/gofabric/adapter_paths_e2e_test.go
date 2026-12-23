@@ -172,7 +172,7 @@ func newSwitchSite(t *testing.T) *ctrlSite {
 	})
 	src := gofabric.ControllerOf(ctrl, gofabric.ControllerOptions{
 		Hooks: hooks, Credentials: fabricui.NewMemoryCredentials(gofabric.ThreadDatasetName),
-		Pair: controller.PairOptions{OnAttestationFailure: attestation.Accept()},
+		Pair: controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
 	})
 	s := &ctrlSite{t: t, site: site, dev: dev, ctrl: ctrl, src: src, events: make(chan string, 256)}
 	s.srv = httptest.NewServer(fabricui.Handler(fabricui.Options{Controller: src, Node: dev.Node()}))
