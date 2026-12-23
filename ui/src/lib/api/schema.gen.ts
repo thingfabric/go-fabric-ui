@@ -1477,6 +1477,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/nodes/{id}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+         * @description Only for a node with `decommission_unfinished`; 409 `conflict` for any
+         *     other, which `DELETE /controller/nodes/{id}` decommissions. For a
+         *     device that does not answer because it left the fabric already. A
+         *     device that was only switched off still holds the fabric and needs a
+         *     factory reset.
+         */
+        post: operations["forgetNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/nodes/{id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+         * @description Only for a node with `decommission_unfinished`; 409 `conflict` for any
+         *     other. The device is not asked: one that left the fabric already
+         *     stays unreachable.
+         */
+        post: operations["keepNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/nodes/{id}/onboarding-code": {
         parameters: {
             query?: never;
@@ -3353,6 +3405,8 @@ export interface components {
             auto_subscribe?: boolean;
             /** @description An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it. */
             has_onboarding_code?: boolean;
+            /** @description The node's decommissioning was interrupted — the controller stopped before the device's answer was stored (0.27.0, go-fabric `client.Node.DecommissionUnfinished`): the device may have left the fabric, and the controller does not connect to it. `DELETE /controller/nodes/{id}` decommissions it again, `…/forget` drops it, `…/keep` takes the decommissioning back. Absent when false. */
+            decommission_unfinished?: boolean;
             /** @description The node's software version as its Basic Information names it (0.19.0); absent when unknown. */
             software_version?: string;
             /** @description The node's serial number as its Basic Information names it (0.22.0); absent when unknown. */
@@ -3388,6 +3442,8 @@ export interface components {
             product_id?: number;
             product_name?: string;
             serial_number?: string;
+            /** @description As the node's `ControllerNodeSummary.decommission_unfinished` (0.27.0); absent when false. */
+            decommission_unfinished?: boolean;
             /** @description A code is stored; the fields below are absent without one. */
             has_code: boolean;
             /** @description Secret. The QR code's text (`MT:…`), drawn by the page; absent when the stored code is a manual pairing code, from which no QR code is made up. */
@@ -6184,6 +6240,58 @@ export interface operations {
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+        };
+    };
+    forgetNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    keepNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     setNodeOnboardingCode: {

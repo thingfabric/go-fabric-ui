@@ -7,9 +7,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.27.0 over 0.26.0, additive.
+
+### Added
+
+- **A removal that was interrupted can be settled.** A controller that stopped
+  while it told a device to leave lists the node at its next start as
+  "Removal interrupted" (`decommission_unfinished`, on the node list, the
+  node's page and the onboarding inventory) and does not connect to it. The
+  node list offers to remove it again, to forget it without reaching the
+  device (`POST /controller/nodes/{id}/forget`) or to keep it
+  (`POST /controller/nodes/{id}/keep`); it came back as an ordinary node
+  before, whether or not its device had left the fabric.
+
 ### Changed
 
-- go-fabric v0.46.0 (was v0.45.0). Routes and contract are unchanged. A host
+- **Break** for a host with a controller port of its own: `ControllerSource`
+  has `Forget`, `ControllerNode` has `DecommissionUnfinished` and
+  `KeepCommissioned`. A port without interrupted removals answers false and
+  `ErrConflict`. `fabricui/gofabric` implements them.
+- go-fabric v0.46.0 (was v0.45.0). A host
   that fills `ControllerOptions.Pair` states its attestation policy as a value:
   `attestation.Policy{On: attestation.Accept}` for `attestation.Accept()`; the
   zero policy rejects, as before.

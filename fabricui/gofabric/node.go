@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/netip"
 	"slices"
@@ -137,6 +138,9 @@ func (w *node) ConnectionState() fabricui.ConnectionState { return connectionOf(
 
 func (w *node) SubscriptionActive() bool { return w.n.SubscriptionActive() }
 func (w *node) Disabled() bool           { return w.n.Disabled() }
+
+// DecommissionUnfinished is client.Node.DecommissionUnfinished.
+func (w *node) DecommissionUnfinished() bool { return w.n.DecommissionUnfinished() }
 
 func (w *node) Endpoints() []fabricui.NodeEndpoint {
 	eps := w.n.Endpoints()
@@ -814,6 +818,29 @@ func (w *node) pingSession(ctx context.Context) (fabricui.PingResult, error) {
 
 func (w *node) Enable(ctx context.Context) error  { return nodeError(w.n.Enable(ctx)) }
 func (w *node) Disable(ctx context.Context) error { return nodeError(w.n.Disable(ctx)) }
+
+// KeepCommissioned is client.Registry.KeepCommissioned and the start the
+// registry left out. A start that fails is logged: the decommissioning is
+// taken back, and the node reconnects as any other.
+func (w *node) KeepCommissioned(ctx context.Context) error {
+	if !w.n.DecommissionUnfinished() {
+		return fmt.Errorf("%w: the node's decommissioning was not interrupted", fabricui.ErrConflict)
+	}
+	reg := w.s.ctrl.Registry()
+	if reg == nil {
+		return fabricui.ErrNodeNotFound
+	}
+	if err := registryError(reg.KeepCommissioned(ctx, w.n)); err != nil {
+		return err
+	}
+	if w.n.Disabled() {
+		return nil
+	}
+	if err := w.n.Start(ctx); err != nil {
+		w.s.log.Warn("fabricui.keep.start_failed", slog.String("node", w.n.ID()), slog.String("error", err.Error()))
+	}
+	return nil
+}
 
 func (w *node) SetAutoSubscribe(ctx context.Context, on bool) error {
 	return nodeError(w.n.SetAutoSubscribe(ctx, on))

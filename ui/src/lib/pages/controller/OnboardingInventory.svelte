@@ -270,6 +270,7 @@
 {#snippet cell(e: Entry, col: DataColumn<Entry>)}
   {#if col.key === "name"}
     <a class="text-[var(--fui-primary-text)] hover:underline" href={routes.controllerNode + e.node_id_hex}>{name(e)}</a>
+    {#if e.decommission_unfinished}<Badge variant="warning" title={t("controller.nodes.unfinished_hint")}>{t("controller.nodes.unfinished")}</Badge>{/if}
   {:else if col.key === "vendor"}
     {vendorLabel(e.vendor_name, e.vendor_id) || "—"}
   {:else if col.key === "product"}

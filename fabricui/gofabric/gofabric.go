@@ -676,6 +676,33 @@ func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	return decommissionError(reg.Decommission(ctx, n.n))
 }
 
+// Forget drops a node whose decommissioning was interrupted —
+// client.Registry.Forget, which does not reach the device. go-fabric forgets
+// any node; the port keeps it to those Decommission may never finish.
+func (s *source) Forget(ctx context.Context, id datatype.NodeID) error {
+	n, ok := s.lookup(id)
+	if !ok {
+		return fabricui.ErrNodeNotFound
+	}
+	if !n.n.DecommissionUnfinished() {
+		return fmt.Errorf("%w: the node's decommissioning was not interrupted", fabricui.ErrConflict)
+	}
+	reg := s.ctrl.Registry()
+	if reg == nil {
+		return fabricui.ErrNodeNotFound
+	}
+	return registryError(reg.Forget(ctx, n.n))
+}
+
+// registryError maps an error of a registry call that reaches no node: a
+// conflict for an operation under way, any other the controller's own (500).
+func registryError(err error) error {
+	if errors.Is(err, client.ErrFabricOperationInProgress) {
+		return fmt.Errorf("%w: %w", fabricui.ErrConflict, err)
+	}
+	return err
+}
+
 // decommissionError is nodeError, but for a removal the controller's store
 // did not take: that is the controller's failure, no node's (500).
 func decommissionError(err error) error {

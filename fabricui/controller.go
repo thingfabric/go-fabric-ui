@@ -51,6 +51,12 @@ type ControllerSource interface {
 	// Decommission removes our fabric from the node and forgets it. The
 	// handler runs it detached from the request, bounded by two minutes.
 	Decommission(ctx context.Context, id datatype.NodeID) error
+	// Forget drops a node whose decommissioning was interrupted
+	// ([ControllerNode].DecommissionUnfinished) without reaching its
+	// device; [ErrConflict] (409) for any other node. [ErrNodeNotFound] is
+	// 404; any other kind is 500 with the cause in the log. The handler
+	// runs it as Decommission (contract 0.27.0).
+	Forget(ctx context.Context, id datatype.NodeID) error
 	// SetFabricLabel sets the fabric label; the nodes get it in the
 	// background. An error wrapping [ErrConflict] says the host refuses
 	// the change, a label it pins: 409 conflict (contract 0.15.0).
@@ -275,6 +281,11 @@ type ControllerNode interface {
 	ConnectionState() ConnectionState
 	SubscriptionActive() bool
 	Disabled() bool
+	// DecommissionUnfinished reports that a Decommission of the node was
+	// interrupted, so its device may have left the fabric. The controller
+	// does not connect to such a node; Decommission, Forget or
+	// KeepCommissioned settles it (contract 0.27.0).
+	DecommissionUnfinished() bool
 	// Endpoints are the image's endpoints in number order.
 	Endpoints() []NodeEndpoint
 	// EndpointDetail is one endpoint of the image with its inventory,
@@ -327,6 +338,11 @@ type ControllerNode interface {
 	Ping(ctx context.Context) (PingResult, error)
 	Enable(ctx context.Context) error
 	Disable(ctx context.Context) error
+	// KeepCommissioned takes an interrupted decommissioning back and
+	// starts the node; [ErrConflict] (409) without one. Any other kind is
+	// 500 with the cause in the log. The handler runs it as Decommission
+	// (contract 0.27.0).
+	KeepCommissioned(ctx context.Context) error
 	SetAutoSubscribe(ctx context.Context, on bool) error
 	// ICD is the node's ICD state; false for a node without ICD
 	// Management.
@@ -460,6 +476,8 @@ type OnboardingEntry struct {
 	// VendorID and ProductID are 0 when unknown.
 	VendorID  datatype.VendorID
 	ProductID uint16
+	// DecommissionUnfinished is [ControllerNode].DecommissionUnfinished.
+	DecommissionUnfinished bool
 	// HasCode reports a stored code; the fields below are zero without
 	// one.
 	HasCode bool

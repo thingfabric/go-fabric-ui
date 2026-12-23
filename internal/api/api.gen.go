@@ -1272,7 +1272,10 @@ type ControllerNodeSummary struct {
 	BridgedDevices *[]BridgedDeviceSummary `json:"bridged_devices,omitempty"`
 	CommissionedAt *time.Time              `json:"commissioned_at,omitempty"`
 	Connection     ConnectionState         `json:"connection"`
-	Disabled       bool                    `json:"disabled"`
+
+	// DecommissionUnfinished The node's decommissioning was interrupted — the controller stopped before the device's answer was stored (0.27.0, go-fabric `client.Node.DecommissionUnfinished`): the device may have left the fabric, and the controller does not connect to it. `DELETE /controller/nodes/{id}` decommissions it again, `…/forget` drops it, `…/keep` takes the decommissioning back. Absent when false.
+	DecommissionUnfinished *bool `json:"decommission_unfinished,omitempty"`
+	Disabled               bool  `json:"disabled"`
 
 	// HasOnboardingCode An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it.
 	HasOnboardingCode *bool `json:"has_onboarding_code,omitempty"`
@@ -1928,6 +1931,9 @@ type OnboardingInventory struct {
 type OnboardingInventoryEntry struct {
 	// Checks The identity checks an attached code passed; a check runs only when the node's side of it is known. All false for a paired code. No check proves the passcode or the unit.
 	Checks *OnboardingChecks `json:"checks,omitempty"`
+
+	// DecommissionUnfinished As the node's `ControllerNodeSummary.decommission_unfinished` (0.27.0); absent when false.
+	DecommissionUnfinished *bool `json:"decommission_unfinished,omitempty"`
 
 	// HasCode A code is stored; the fields below are absent without one.
 	HasCode bool `json:"has_code"`
@@ -3573,6 +3579,9 @@ type ServerInterface interface {
 	// RemoveNodeFabric Remove another administrator's fabric from the node (RemoveFabric).
 	// (DELETE /controller/nodes/{id}/fabrics/{index})
 	RemoveNodeFabric(w http.ResponseWriter, r *http.Request, id NodeID, index int)
+	// ForgetNode Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+	// (POST /controller/nodes/{id}/forget)
+	ForgetNode(w http.ResponseWriter, r *http.Request, id NodeID)
 	// GetNodeIcd The node's intermittently-connected-device state.
 	// (GET /controller/nodes/{id}/icd)
 	GetNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID)
@@ -3585,6 +3594,9 @@ type ServerInterface interface {
 	// InterviewNode Read the whole node again, without data version filters.
 	// (POST /controller/nodes/{id}/interview)
 	InterviewNode(w http.ResponseWriter, r *http.Request, id NodeID)
+	// KeepNode Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+	// (POST /controller/nodes/{id}/keep)
+	KeepNode(w http.ResponseWriter, r *http.Request, id NodeID)
 	// ClearNodeOnboardingCode Remove the node's stored onboarding code (0.13.0); 204 also when it had none.
 	// (DELETE /controller/nodes/{id}/onboarding-code)
 	ClearNodeOnboardingCode(w http.ResponseWriter, r *http.Request, id NodeID)
@@ -4498,6 +4510,32 @@ func (siw *ServerInterfaceWrapper) RemoveNodeFabric(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ForgetNode operation middleware
+func (siw *ServerInterfaceWrapper) ForgetNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ForgetNode(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetNodeIcd operation middleware
 func (siw *ServerInterfaceWrapper) GetNodeIcd(w http.ResponseWriter, r *http.Request) {
 
@@ -4593,6 +4631,32 @@ func (siw *ServerInterfaceWrapper) InterviewNode(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.InterviewNode(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// KeepNode operation middleware
+func (siw *ServerInterfaceWrapper) KeepNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KeepNode(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4974,6 +5038,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/inventory", wrapper.GetOnboardingInventory)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/nodes/{id}", wrapper.DecommissionNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}", wrapper.GetControllerNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/nodes/{id}/forget", wrapper.ForgetNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/nodes/{id}/keep", wrapper.KeepNode)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/nodes/{id}/onboarding-code", wrapper.ClearNodeOnboardingCode)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/controller/nodes/{id}/onboarding-code", wrapper.SetNodeOnboardingCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}/endpoints/{ep}", wrapper.GetNodeEndpoint)
@@ -8147,6 +8213,94 @@ func (response RemoveNodeFabric502ApplicationProblemPlusJSONResponse) VisitRemov
 	return err
 }
 
+type ForgetNodeRequestObject struct {
+	ID NodeID `json:"id"`
+}
+
+type ForgetNodeResponseObject interface {
+	VisitForgetNodeResponse(w http.ResponseWriter) error
+}
+
+type ForgetNode204Response struct {
+}
+
+func (response ForgetNode204Response) VisitForgetNodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ForgetNode400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ForgetNode400ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode403ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode403ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode404ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode404ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode409ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode409ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode500ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode500ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetNodeIcdRequestObject struct {
 	ID NodeID `json:"id"`
 }
@@ -8599,6 +8753,94 @@ func (response InterviewNode502ApplicationProblemPlusJSONResponse) VisitIntervie
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNodeRequestObject struct {
+	ID NodeID `json:"id"`
+}
+
+type KeepNodeResponseObject interface {
+	VisitKeepNodeResponse(w http.ResponseWriter) error
+}
+
+type KeepNode204Response struct {
+}
+
+func (response KeepNode204Response) VisitKeepNodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type KeepNode400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response KeepNode400ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode403ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode403ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode404ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode404ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode409ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode409ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode500ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode500ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9811,6 +10053,9 @@ type StrictServerInterface interface {
 	// RemoveNodeFabric Remove another administrator's fabric from the node (RemoveFabric).
 	// (DELETE /controller/nodes/{id}/fabrics/{index})
 	RemoveNodeFabric(ctx context.Context, request RemoveNodeFabricRequestObject) (RemoveNodeFabricResponseObject, error)
+	// ForgetNode Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+	// (POST /controller/nodes/{id}/forget)
+	ForgetNode(ctx context.Context, request ForgetNodeRequestObject) (ForgetNodeResponseObject, error)
 	// GetNodeIcd The node's intermittently-connected-device state.
 	// (GET /controller/nodes/{id}/icd)
 	GetNodeIcd(ctx context.Context, request GetNodeIcdRequestObject) (GetNodeIcdResponseObject, error)
@@ -9823,6 +10068,9 @@ type StrictServerInterface interface {
 	// InterviewNode Read the whole node again, without data version filters.
 	// (POST /controller/nodes/{id}/interview)
 	InterviewNode(ctx context.Context, request InterviewNodeRequestObject) (InterviewNodeResponseObject, error)
+	// KeepNode Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+	// (POST /controller/nodes/{id}/keep)
+	KeepNode(ctx context.Context, request KeepNodeRequestObject) (KeepNodeResponseObject, error)
 	// ClearNodeOnboardingCode Remove the node's stored onboarding code (0.13.0); 204 also when it had none.
 	// (DELETE /controller/nodes/{id}/onboarding-code)
 	ClearNodeOnboardingCode(ctx context.Context, request ClearNodeOnboardingCodeRequestObject) (ClearNodeOnboardingCodeResponseObject, error)
@@ -10762,6 +11010,32 @@ func (sh *strictHandler) RemoveNodeFabric(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ForgetNode operation middleware
+func (sh *strictHandler) ForgetNode(w http.ResponseWriter, r *http.Request, id NodeID) {
+	var request ForgetNodeRequestObject
+
+	request.ID = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ForgetNode(ctx, request.(ForgetNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ForgetNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ForgetNodeResponseObject); ok {
+		if err := validResponse.VisitForgetNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetNodeIcd operation middleware
 func (sh *strictHandler) GetNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID) {
 	var request GetNodeIcdRequestObject
@@ -10879,6 +11153,32 @@ func (sh *strictHandler) InterviewNode(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(InterviewNodeResponseObject); ok {
 		if err := validResponse.VisitInterviewNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// KeepNode operation middleware
+func (sh *strictHandler) KeepNode(w http.ResponseWriter, r *http.Request, id NodeID) {
+	var request KeepNodeRequestObject
+
+	request.ID = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.KeepNode(ctx, request.(KeepNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "KeepNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KeepNodeResponseObject); ok {
+		if err := validResponse.VisitKeepNodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

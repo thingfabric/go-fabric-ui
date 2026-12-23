@@ -505,6 +505,18 @@ func (m *MemoryController) Decommission(ctx context.Context, id datatype.NodeID)
 	return nil
 }
 
+// Forget implements [ControllerSource].
+func (m *MemoryController) Forget(ctx context.Context, id datatype.NodeID) error {
+	n, ok := m.Node(id)
+	if !ok {
+		return ErrNodeNotFound
+	}
+	if !n.DecommissionUnfinished() {
+		return ErrConflict
+	}
+	return m.Decommission(ctx, id)
+}
+
 // memoryCode is a node's kept onboarding code.
 type memoryCode struct {
 	qr, manual string
@@ -535,6 +547,7 @@ func (m *MemoryController) entryLocked(id datatype.NodeID) OnboardingEntry {
 	e := OnboardingEntry{
 		NodeID: id, Label: b.NodeLabel, VendorName: b.VendorName, ProductName: b.ProductName,
 		SerialNumber: b.SerialNumber, VendorID: b.VendorID, ProductID: b.ProductID,
+		DecommissionUnfinished: m.nodes[id].DecommissionUnfinished(),
 	}
 	if c, ok := m.codes[id]; ok {
 		e.HasCode, e.QRCode, e.ManualCode = true, NewSecretText(c.qr), NewSecretText(c.manual)
@@ -844,6 +857,8 @@ type memoryNode struct {
 	spec memorySpec
 	// disabled and subscribed are the node's management state.
 	disabled, subscribed bool
+	// unfinished: a decommissioning of the node was interrupted.
+	unfinished bool
 }
 
 func newMemoryNode(m *MemoryController, id datatype.NodeID, s memorySpec) *memoryNode {
@@ -1395,6 +1410,24 @@ func (n *memoryNode) Enable(ctx context.Context) error {
 
 func (n *memoryNode) Disable(ctx context.Context) error {
 	n.setDisabled(ctx, true)
+	return nil
+}
+
+func (n *memoryNode) DecommissionUnfinished() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.unfinished
+}
+
+func (n *memoryNode) KeepCommissioned(ctx context.Context) error {
+	n.mu.Lock()
+	was := n.unfinished
+	n.unfinished = false
+	n.mu.Unlock()
+	if !was {
+		return ErrConflict
+	}
+	n.m.publish(ctx, ControllerEvent{Type: EventConnection, Node: n.id, Connection: n.ConnectionState()})
 	return nil
 }
 

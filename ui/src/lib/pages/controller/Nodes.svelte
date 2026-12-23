@@ -2,8 +2,9 @@
      connection, vendor and ICD, and the actions an administrator takes on
      a node — rename (its NodeLabel, issue #115), interview, open a window
      for another administrator (on the node's page), disable or enable,
-     decommission; a row opens the node's
-     page. The network: the controller's network graph (Network.svelte,
+     decommission; for a node whose decommissioning was interrupted
+     (contract 0.27.0) keep, forget or decommission again; a row opens the
+     node's page. The network: the controller's network graph (Network.svelte,
      brief U3b), linked as #/controller/nodes?tab=network. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
@@ -112,17 +113,27 @@
     }
   }
 
+  // A stored onboarding code goes with the node (0.13.0).
+  const withCode = (n: ControllerNodeSummary, body: string) => (n.has_onboarding_code ? `${body} ${t("controller.nodes.remove_confirm_code")}` : body);
+
   async function decommission(n: ControllerNodeSummary) {
     const ok = await confirm({
       title: t("controller.nodes.remove_confirm"),
-      // A stored onboarding code goes with the node (0.13.0).
-      body: n.has_onboarding_code
-        ? `${t("controller.nodes.remove_confirm_body", { name: nodeName(n) })} ${t("controller.nodes.remove_confirm_code")}`
-        : t("controller.nodes.remove_confirm_body", { name: nodeName(n) }),
+      body: withCode(n, t("controller.nodes.remove_confirm_body", { name: nodeName(n) })),
       destructive: true,
       confirmLabel: t("common.remove"),
     });
     if (ok) await act(n, () => client.decommissionNode(n.node_id_hex), "controller.nodes.removed");
+  }
+
+  async function forget(n: ControllerNodeSummary) {
+    const ok = await confirm({
+      title: t("controller.nodes.forget_confirm"),
+      body: withCode(n, t("controller.nodes.forget_confirm_body", { name: nodeName(n) })),
+      destructive: true,
+      confirmLabel: t("controller.nodes.forget"),
+    });
+    if (ok) await act(n, () => client.forgetNode(n.node_id_hex), "controller.nodes.forgotten");
   }
 
   const columns: DataColumn<ControllerNodeSummary>[] = $derived([
@@ -187,6 +198,7 @@
                 {nodeName(n)}
                 {#if n.icd}<Badge variant="muted">{t("controller.nodes.icd")}</Badge>{/if}
                 {#if n.disabled}<Badge variant="warning">{t("controller.nodes.disabled")}</Badge>{/if}
+                {#if n.decommission_unfinished}<Badge variant="warning" title={t("controller.nodes.unfinished_hint")}>{t("controller.nodes.unfinished")}</Badge>{/if}
               </span>
               {#each bridgedMatches(n) as b, i (i)}
                 <a
@@ -210,21 +222,31 @@
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{n.addresses.join(", ")}</span>
             {:else if col.key === "action"}
               <span class="inline-flex flex-wrap justify-end gap-1">
-                <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
-                  {t("controller.rename.action")}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.interviewNode(n.node_id_hex), "controller.nodes.interviewed")}>
-                  {t("controller.nodes.interview")}
-                </Button>
-                <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>
-                {#if n.disabled}
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.enableNode(n.node_id_hex), "controller.nodes.enabled")}>
-                    {t("controller.nodes.enable")}
+                {#if n.decommission_unfinished}
+                  <!-- The controller does not connect to the node: nothing that reads or writes it. -->
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.keepNode(n.node_id_hex), "controller.nodes.kept")}>
+                    {t("controller.nodes.keep")}
+                  </Button>
+                  <Button size="sm" variant="ghost" class="text-[var(--fui-error-text)]" disabled={busy.has(n.node_id_hex)} onclick={() => void forget(n)}>
+                    {t("controller.nodes.forget")}
                   </Button>
                 {:else}
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.disableNode(n.node_id_hex), "controller.nodes.disabled_done")}>
-                    {t("controller.nodes.disable")}
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
+                    {t("controller.rename.action")}
                   </Button>
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.interviewNode(n.node_id_hex), "controller.nodes.interviewed")}>
+                    {t("controller.nodes.interview")}
+                  </Button>
+                  <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>
+                  {#if n.disabled}
+                    <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.enableNode(n.node_id_hex), "controller.nodes.enabled")}>
+                      {t("controller.nodes.enable")}
+                    </Button>
+                  {:else}
+                    <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.disableNode(n.node_id_hex), "controller.nodes.disabled_done")}>
+                      {t("controller.nodes.disable")}
+                    </Button>
+                  {/if}
                 {/if}
                 <Button size="sm" variant="ghost" class="text-[var(--fui-error-text)]" disabled={busy.has(n.node_id_hex)} onclick={() => void decommission(n)}>
                   {t("common.remove")}

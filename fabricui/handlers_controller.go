@@ -64,6 +64,8 @@ var controllerAdmin = map[string]bool{
 	"GET /controller/diagnostic-reports/{report}":                      true,
 	"DELETE /controller/nodes/{id}":                                    true,
 	"POST /controller/nodes/{id}/interview":                            true,
+	"POST /controller/nodes/{id}/forget":                               true,
+	"POST /controller/nodes/{id}/keep":                                 true,
 	"POST /controller/nodes/{id}/enable":                               true,
 	"POST /controller/nodes/{id}/disable":                              true,
 	"POST /controller/nodes/{id}/auto-subscribe":                       true,
@@ -514,7 +516,17 @@ func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
 		CommissionedAt:     optTime(rec.CommissionedAt),
 		SoftwareVersion:    optString(b.SoftwareVersion),
 		SerialNumber:       optString(b.SerialNumber),
+
+		DecommissionUnfinished: optTrue(n.DecommissionUnfinished()),
 	}
+}
+
+// optTrue is a flag the contract leaves out when it is false.
+func optTrue(b bool) *bool {
+	if !b {
+		return nil
+	}
+	return &b
 }
 
 // bridgedDevices is the node list's bridged_devices (0.22.0): the
@@ -759,6 +771,32 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 		return nil, err
 	}
 	return api.DecommissionNode204Response{}, nil
+}
+
+func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeRequestObject) (api.ForgetNodeResponseObject, error) {
+	n, err := s.node(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	dctx, cancel := detached(ctx)
+	defer cancel()
+	if err := s.src.Forget(dctx, n.ID()); err != nil {
+		return nil, err
+	}
+	return api.ForgetNode204Response{}, nil
+}
+
+func (s *controllerServer) KeepNode(ctx context.Context, req api.KeepNodeRequestObject) (api.KeepNodeResponseObject, error) {
+	n, err := s.node(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	dctx, cancel := detached(ctx)
+	defer cancel()
+	if err := n.KeepCommissioned(dctx); err != nil {
+		return nil, err
+	}
+	return api.KeepNode204Response{}, nil
 }
 
 // PingNode serves POST /controller/nodes/{id}/ping: the port's outcome,
@@ -2436,6 +2474,8 @@ func onboardingEntryOf(e *OnboardingEntry) api.OnboardingInventoryEntry {
 		ProductName:  optString(e.ProductName),
 		SerialNumber: optString(e.SerialNumber),
 		HasCode:      e.HasCode,
+
+		DecommissionUnfinished: optTrue(e.DecommissionUnfinished),
 	}
 	if !e.HasCode {
 		return out

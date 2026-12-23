@@ -1014,6 +1014,15 @@ report routes serve the host's report source while the node is pending
 (issue #139), where 0.25.0 answered `503 node_pending`. No route, fixture shape or problem code is removed; the
 fixture `node-diagnostic-reports.200-pending` is new.
 
+Contract 0.27.0 is additive over 0.26.0: the optional
+`ControllerNodeSummary.decommission_unfinished` and
+`OnboardingInventoryEntry.decommission_unfinished`, and the routes
+`POST /controller/nodes/{id}/forget` and `/keep`. No route, fixture shape
+or problem code is removed; the fixtures
+`controller-nodes.200-decommission-unfinished`,
+`controller-node-forget.204`, `.409`, `controller-node-keep.204` and
+`.409` are new.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1033,6 +1042,7 @@ hand-written.
 | `/controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}` | GET | yes | 200, 400, 403, 404, 500, 503 — served from 0.4.0 |
 | `/controller/nodes/{id}/events` | GET | yes | 200, 400, 403, 404, 500 — served from 0.4.1 |
 | `/controller/nodes/{id}` | DELETE | yes | 204, 400, 403, 404, 409, 500, 502 |
+| `/controller/nodes/{id}/forget`, `/keep` | POST | yes | 204, 400, 403, 404, 409, 500 — served from 0.27.0 |
 | `/controller/nodes/{id}/interview` | POST | yes | 204, 400, 403, 404, 409, 500, 502 |
 | `/controller/nodes/{id}/ping` | POST | yes | 200, 400, 403, 404, 409 (0.16.0), 500, 502 (0.16.0) — served from 0.5.0 |
 | `/controller/nodes/{id}/enable`, `/disable` | POST | yes | 204, 400, 403, 404, 409, 500, 502 |
@@ -1360,6 +1370,17 @@ anyone can commission the device. The port is
 - **The three map errors themselves, closed**: any other error of a
   source — also `ErrNodeFailed`, or `ErrConflict` on the `DELETE` — is 500,
   logged; no 502 and no undeclared status.
+- **An interrupted decommissioning (0.27.0).** A controller that stopped
+  while a device was told to leave lists the node at its next start with
+  `decommission_unfinished` and does not connect to it, because the device
+  may have left the fabric. Three calls settle it: `DELETE
+  /controller/nodes/{id}` decommissions it again and answers 502 when the
+  device does not answer; `POST …/forget` drops it here without reaching the
+  device, and a device that was only switched off then still holds the fabric
+  and needs a factory reset; `POST …/keep` takes the decommissioning back and
+  connects to the node. The last two answer 409 `conflict` for any other
+  node. go-fabric-server's `remove_node` is the first two in one: it forgets
+  such a node itself when the device is not reached.
 - **`ControllerNodeSummary.has_onboarding_code`**: whether a code is
   stored, existence only; absent while the inventory is not served.
   Decommissioning a node deletes its code (the page's confirmation says

@@ -103,6 +103,37 @@ func TestControllerFixtures(t *testing.T) {
 	}
 }
 
+// A node whose decommissioning was interrupted says so in the list, the
+// detail and the inventory, and can be forgotten or kept; any other node
+// refuses both with 409 conflict (contract 0.27.0).
+func TestControllerFixtures_DecommissionUnfinished(t *testing.T) {
+	interrupted := func() (*http.ServeMux, *MemoryController) {
+		_, mux, m := controllerHandler(t, nil)
+		m.nodes[0x12].unfinished, m.nodes[0x12].spec.conn = true, ConnectionDisconnected
+		return mux, m
+	}
+	const flag = `"decommission_unfinished":true`
+	mux, m := interrupted()
+	runFixture(t, mux, "controller-nodes.200-decommission-unfinished")
+	if body := do(t, mux, http.MethodGet, "/controller/nodes/0000000000000012", "").Body.String(); !strings.Contains(body, flag) {
+		t.Errorf("the detail does not carry the flag: %s", body)
+	}
+	if inv := m.OnboardingInventory(); len(inv) != 3 || inv[0].DecommissionUnfinished || !inv[1].DecommissionUnfinished {
+		t.Errorf("inventory %+v, want the flag on the second node alone", inv)
+	}
+	runFixture(t, mux, "controller-node-keep.204")
+	runFixture(t, mux, "controller-node-keep.409")
+	if n, ok := m.Node(0x12); !ok || n.DecommissionUnfinished() {
+		t.Errorf("after keep: the node is there %v, want it, and its decommissioning taken back", ok)
+	}
+	runFixture(t, mux, "controller-node-forget.409")
+	mux, m = interrupted()
+	runFixture(t, mux, "controller-node-forget.204")
+	if _, ok := m.Node(0x12); ok {
+		t.Error("the forgotten node is still there")
+	}
+}
+
 // A device that requires terms and conditions refuses a commissioning
 // without the acknowledgement with 409 terms_required, its version and
 // deadline in the problem (contract 0.8.0): the in-memory controller with
