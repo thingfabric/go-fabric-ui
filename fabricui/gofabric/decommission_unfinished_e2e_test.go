@@ -6,9 +6,12 @@ package gofabric_test
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/controller"
 	"thingfabric.dev/go-fabric/controller/attestation"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -98,11 +101,32 @@ func (r *interruptedRig) gone() {
 	}
 }
 
+// invokeCount is a tracer that counts the invokes that begin.
+type invokeCount struct{ n atomic.Int32 }
+
+func (c *invokeCount) StartSpan(ctx context.Context, name string, _ contract.SpanStart) (context.Context, contract.Span) {
+	if name == contract.SpanIMInvoke {
+		c.n.Add(1)
+	}
+	return ctx, noSpan{}
+}
+
+// noSpan records nothing.
+type noSpan struct{}
+
+func (noSpan) Recording() bool               { return false }
+func (noSpan) SetAttributes(...slog.Attr)    {}
+func (noSpan) AddEvent(string, ...slog.Attr) {}
+func (noSpan) Fail(error)                    {}
+func (noSpan) End()                          {}
+
 func newInterruptedRig(t *testing.T) *interruptedRig {
 	t.Helper()
 	r := &interruptedRig{t: t, site: fabrictest.NewSite(t, fabrictest.Options{})}
 	r.dev = r.site.AddDevice(fabrictest.Topology{})
 	cfg := r.site.ControllerConfig(fabrictest.ControllerOptions{})
+	invokes := &invokeCount{}
+	cfg.Tracer = invokes
 	var first *controller.Controller
 	r.run(func(ctx context.Context) (err error) { first, err = controller.New(ctx, cfg); return err })
 	payload, err := r.dev.Node().SetupPayload()
@@ -117,11 +141,15 @@ func newInterruptedRig(t *testing.T) *interruptedRig {
 		t.Fatal(err)
 	}
 	n := first.Registry().Commissioned()[0]
-	told := make(chan struct{})
-	go func() { defer close(told); _ = first.Registry().Decommission(context.WithoutCancel(t.Context()), n) }()
-	r.eventually("the decommissioning began", n.DecommissionUnfinished)
+	before := invokes.n.Load()
+	ended := make(chan struct{})
+	go func() { defer close(ended); _ = first.Registry().Decommission(context.WithoutCancel(t.Context()), n) }()
+	// Not n.DecommissionUnfinished: the node says so while its note is being
+	// stored, before the device is told, and a controller closed then takes the
+	// note back.
+	r.eventually("RemoveFabric under way", func() bool { return invokes.n.Load() > before })
 	r.run(first.Close)
-	<-told
+	<-ended
 	if err := r.dev.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}

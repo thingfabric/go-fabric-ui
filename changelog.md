@@ -30,6 +30,11 @@ Contract 0.27.0 over 0.26.0, additive.
   that fills `ControllerOptions.Pair` states its attestation policy as a value:
   `attestation.Policy{On: attestation.Accept}` for `attestation.Accept()`; the
   zero policy rejects, as before.
+- The messages of `GET /node/compatibility` and of the mDNS findings are
+  go-fabric's and worded anew: what an ecosystem does is said to be reported,
+  and an mDNS finding names the cause instead of the products it affects.
+  Codes and severities are unchanged; a client that matches on the text goes by
+  the code instead.
 - `DELETE /controller/nodes/{id}` answers 500 when the controller's store
   refuses the removal, which go-fabric now stores before it tells the device;
   it was answered as the node's failure (502).
