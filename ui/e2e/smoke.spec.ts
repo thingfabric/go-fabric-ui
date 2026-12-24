@@ -33,7 +33,7 @@ const SMOKES: Smoke[] = [
   // token mode, where the handler serves no code (owner decision Q2), so
   // the route shows its not-served state and the tab is hidden.
   { name: "controller inventory", hash: "#/controller/inventory", shows: (p) => p.getByText("This host does not serve the inventory.") },
-  ...["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "window", "icd", "fabrics", "updates"].map((tab) => ({
+  ...["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "icd", "window", "fabrics", "updates"].map((tab) => ({
     name: `controller node ${tab}`,
     hash: `#/controller/node/${L}?tab=${tab}`,
     shows: (p: Page) => p.getByTestId("node-title"),
@@ -151,10 +151,10 @@ test("the rename dialog opens with the node's label", async ({ page }) => {
 test("the pairing window opens with its ring without a policy violation", async ({ page }) => {
   const w = await watch(page);
   await page.goto("/#/node/pair");
-  await page.getByRole("button", { name: /^(Add another controller|Pairing window open)$/ }).click();
+  await page.getByRole("button", { name: /^(Share with another system|Open pairing window)$/ }).click();
   await expect(page.getByTestId("pair-qr")).toBeVisible();
   await expect(page.locator("circle[stroke-dasharray]")).toHaveCSS("transition", /stroke-dashoffset 1s linear/);
-  await page.getByRole("button", { name: "Close pairing window" }).click();
+  await page.getByRole("button", { name: /^(Stop sharing|Close pairing window)$/ }).click();
   await w.clean();
 });
 

@@ -404,6 +404,28 @@ describe("Controller Node — ACL and binding input", () => {
   });
 });
 
+// The tab is called by its task; its key stays "window", so an address with
+// ?tab=window still opens it.
+describe("Controller Node — sharing the node with another system", () => {
+  for (const [locale, tab, open, stop] of [
+    ["en", "Share", "Share with another system", "Stop sharing"],
+    ["de", "Teilen", "Mit einem anderen System teilen", "Teilen beenden"],
+  ] as const) {
+    it(`names the task, its examples and the Matter term (${locale})`, async () => {
+      renderNode(L, "window", ["controller-node-window.200"], { t: createTranslator(() => locale) });
+      const chosen = await screen.findByRole("tab", { name: tab });
+      expect(chosen).toHaveAttribute("aria-selected", "true");
+      expect(chosen.nextElementSibling).toHaveTextContent("Fabrics");
+      expect(screen.getByTestId("window-subtitle")).toHaveTextContent("Commissioning Window");
+      expect(screen.getByText(/Alexa.*Google Home.*Apple Home/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: stop })).toBeInTheDocument();
+      await fireEvent.click(screen.getByRole("button", { name: open }));
+      expect(await screen.findByTestId("node-window")).toHaveTextContent("34970112332");
+      expect(screen.getByRole("button", { name: stop })).toBeInTheDocument();
+    });
+  }
+});
+
 describe("Controller Node — the window tab (UR-P1-ui-166)", () => {
   it("offers Close after the tab was left and shown again", async () => {
     const ui = renderNode(L, "window", ["controller-node-window.200", "controller-node-window-close.204"]);

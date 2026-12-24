@@ -7,6 +7,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Sharing a node is called sharing (#163).** The controller's node tab
+  "Window" is now "Share" ("Teilen") and sits next to "Fabrics"; the node
+  list's link has the same name. Its actions are "Share with another system" and "Stop
+  sharing". Its text names Alexa, Google Home and Apple Home as examples and
+  says that ending the sharing removes no system already added. "Commissioning
+  Window" stays as the subtitle. The tab's address is unchanged
+  (`?tab=window`).
+- A tab bar wider than the screen scrolls to its active tab when the page opens
+  and when the tab changes; before, a link to a tab further right showed no
+  marked tab on a phone.
+- The node family's pairing and fabrics pages use the same words once a
+  controller holds the node. For a first pairing the English pages say "pairing
+  window" throughout, and the button that opens it reads "Open pairing window"
+  instead of "Pairing window open".
+
 ## [0.31.0] - 2026-12-24
 
 Contract 0.27.0 over 0.26.0, additive.
