@@ -83,9 +83,9 @@ type topologyGraph struct {
 // topology serves GET /node/topology: the node, its bridge and the controllers
 // talking to it as one graph, built from the three facade reads the endpoints,
 // fabrics and sessions routes already serve (node.Topology, FabricInfos,
-// SessionDiagnostics); docs/concept-u3-topology.md has the design. The graph is
-// assembled here rather than in the page so both families share one contract
-// type.
+// SessionDiagnostics); docs/contract.md, "The topology graph", describes it.
+// The graph is assembled here rather than in the page so both families share
+// one contract type.
 func (h *handler) topology(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return

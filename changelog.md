@@ -444,9 +444,10 @@ go-fabric is lifted to v0.37.0, over v0.36.0; the Go toolchain to 1.27.5.
   trimmed label, at most 32 bytes of UTF-8, as BasicInformation.NodeLabel
   (endpoint 0, cluster `0x0028`, attribute `0x0005`) through the attribute
   write. A status other than success stays in the dialog as an error. The
-  label is the name every controller reads for the node. The behaviour
-  follows matterjs-server's dashboard (`util/node-label.ts`,
-  `components/dialogs/node-label-dialog/` at `0bd06f2`).
+  label is the name every controller reads for the node. The path and
+  the trimming follow matterjs-server's dashboard (`util/node-label.ts`,
+  `components/dialogs/node-label-dialog/` at `0bd06f2`); its limit there is
+  32 characters, the one here 32 bytes.
 
 ### Changed
 
@@ -1384,7 +1385,7 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
 
 ### Changed
 
-- go-fabric `v0.23.0` (go-fabric's review II; breaking upstream, with
+- go-fabric `v0.23.0` (breaking upstream, with
   its migration guide): the pages build on it unchanged but for two
   error branches. `POST /node/pairing/window` no longer tests
   `node.ErrCommissioningWindowAlreadyOpen` and
@@ -1465,7 +1466,7 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
 ### Changed
 
 - Built with Go 1.27.4: `GO-2026-6859` (`net/http`, fixed in 1.27.4); `go.mod`, the workflows and the Dockerfiles move together.
-- go-fabric `v0.22.1` (`v0.22.0`: milestone 7, phase 28, BLE and Wi-Fi
+- go-fabric `v0.22.1` (`v0.22.0`: BLE and Wi-Fi
   commissioning on the device side). Nothing these pages read changes; the end-to-end
   test's BLE site migrates from the removed
   `fabrictest.UseWiFiCommissioning` to `node.Network.WiFi.Driver` and gives
@@ -1668,7 +1669,7 @@ over 0.6.0.
 
 ### Changed
 
-- go-fabric `v0.18.0` (milestone 10 phases 36–39 and the matter.js pin lift
+- go-fabric `v0.18.0` (with the matter.js pin lift
   862ad75f → db021da0). What these pages read moves with it: the node's UTC
   is an offset over its clock (`cluster/core`, `node`; SetUTCTime sets it,
   the host clock never); the projected OccupancySensing's default selection
@@ -1683,8 +1684,8 @@ over 0.6.0.
 
 ## [0.6.0] - 2026-11-05
 
-Several nodes per host, created in the page (issue #47,
-`docs/concept-u6-nodes.md`); contract 0.6.0, additive over 0.5.0. The
+Several nodes per host, created in the page (issue #47);
+contract 0.6.0, additive over 0.5.0. The
 first node stays the host's configuration; every further node is registry
 state the operator creates, renames and deletes. A host without
 `Options.Registry` serves 0.5.0's routes as before.
@@ -1737,10 +1738,10 @@ state the operator creates, renames and deletes. A host without
 
 ## [0.5.0] - 2026-11-05
 
-The controller family's device details (`docs/concept-u4-device-details.md`); contract 0.4.0, additive
+The controller family's device details; contract 0.4.0, additive
 over 0.3.1. The node family's device details and the event log of both
 families; contract 0.4.1, additive over 0.4.0.
-Operation — the UI half (`docs/concept-u5-operation.md`); contract 0.5.0, additive over 0.4.1.
+Operation — the UI half; contract 0.5.0, additive over 0.4.1.
 
 ### Added
 
@@ -1872,8 +1873,8 @@ Operation — the UI half (`docs/concept-u5-operation.md`); contract 0.5.0, addi
 
 - **Breaking** for a host with its own `NodeSource`: the interface gains
   `OnHealthSample(func(node.HealthSample)) func()` and
-  `OnDiagnosticEvent(func(node.DiagnosticEvent)) func()` (owner decision
-  U5 F.3). `*node.Node` satisfies both; a wrapper forwards them to its
+  `OnDiagnosticEvent(func(node.DiagnosticEvent)) func()` (a
+  required method, not an optional interface). `*node.Node` satisfies both; a wrapper forwards them to its
   node. Likewise `ControllerNode` gains `Ping(ctx) (PingResult, error)`;
   `gofabric.ControllerOf` and `MemoryController` implement it.
 - The selection page loads the selection only once the status says the
@@ -1928,7 +1929,7 @@ Operation — the UI half (`docs/concept-u5-operation.md`); contract 0.5.0, addi
 
 ## [0.4.1] - 2026-11-03
 
-The topology view of the controller family (`docs/concept-u3-topology.md`); contract 0.3.1, additive over 0.3.0.
+The topology view of the controller family; contract 0.3.1, additive over 0.3.0.
 
 ### Added
 
@@ -1959,7 +1960,7 @@ The topology view of the controller family (`docs/concept-u3-topology.md`); cont
 
 ## [0.4.0] - 2026-11-03
 
-The topology view of the node family (`docs/concept-u3-topology.md`); contract 0.3.0, additive over 0.2.0.
+The topology view of the node family; contract 0.3.0, additive over 0.2.0.
 
 ### Added
 

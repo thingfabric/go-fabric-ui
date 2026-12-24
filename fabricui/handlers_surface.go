@@ -10,8 +10,8 @@ import (
 
 // surfaceReport serves GET /node/surface: the node's surface report in
 // go-fabric's own JSON encoding (surface.Report.MarshalJSON, go-fabric
-// surface/policy.go:400-432) — the effective surface per endpoint, the
-// decision ledger, the withheld elements and the announced changes. The
+// surface/policy.go:400-432 at v0.22.2) — the effective surface per endpoint,
+// the decision ledger, the withheld elements and the announced changes. The
 // page reads the shape go-fabric writes; this handler adds nothing.
 func (h *handler) surfaceReport(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {

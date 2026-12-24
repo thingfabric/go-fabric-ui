@@ -70,7 +70,7 @@ func spaHandlerFS(sub fs.FS, frameAncestors []string) http.Handler {
 }
 
 // cacheControlFor caches a hashed asset for a year and anything else for an
-// hour with revalidation (loom spa.go:73-85).
+// hour with revalidation (loom spa.go:73-85 at b40b289a).
 func cacheControlFor(path string) string {
 	if strings.HasPrefix(path, hashedAssetDir) {
 		return "public, max-age=31536000, immutable"

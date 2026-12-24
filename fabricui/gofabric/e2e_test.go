@@ -924,7 +924,7 @@ var commissioningIDMember = regexp.MustCompile(`,"commissioning_id":"[^"]*"`)
 
 // termsRow is the register row of GeneralCommissioning's TC feature, the
 // extension a node serves its terms behind (go-fabric node/config.go:
-// 402-411 at v0.18.0, cluster/core/ahead.go:47).
+// 402-411 at v0.18.0, cluster/core/ahead.go:47 at v0.18.0).
 const termsRow = "BD-chip-GeneralCommissioning-TermsAndConditions"
 
 // termsPolicies serve the terms row; requireTerms makes the device
@@ -1111,7 +1111,7 @@ func TestEndToEnd_ConsentMismatchIsABadRequest(t *testing.T) {
 // wifiDriver is the device's Wi-Fi interface for a BLE commissioning: every
 // scan finds the network asked for, every connect succeeds
 // (contract.WiFiDriver, contract/wifi.go:17-25 at v0.18.0; the pattern of
-// go-fabric's controller/ble_test.go:24-38).
+// go-fabric's controller/ble_test.go:24-38 at v0.18.0).
 type wifiDriver struct{}
 
 func (wifiDriver) ScanNetworks(_ context.Context, ssid []byte) (status uint8, debugText string, results []contract.WiFiScanResult) {

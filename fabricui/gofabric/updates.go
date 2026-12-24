@@ -176,8 +176,10 @@ func streamedUpdateKind(k softwareupdate.UpdateEventKind) bool {
 // updateEvent is a manager's event as the port's update event. Target
 // is the found version of UpdateAvailable, the withdrawn one of
 // UpdateWithdrawn, the consent's of UpdateConsentChanged and the queued
-// entry's otherwise; a check of
-// every node carries none (observe.go:99-103).
+// entry's otherwise (go-fabric controller/softwareupdate/events.go:186-189 at
+// v0.46.0). A check that ended carries none
+// (controller/internal/updates/manager_check.go:240-244 at v0.46.0), and no
+// node either when it was of every node.
 func updateEvent(e *softwareupdate.UpdateEvent) fabricui.ControllerEvent {
 	out := fabricui.ControllerEvent{Type: fabricui.EventUpdate, Node: e.Peer.NodeID, UpdateKind: e.Kind.String()}
 	if e.Kind != softwareupdate.UpdateCheckFinished && e.Target.TargetSoftwareVersion != 0 {

@@ -40,8 +40,9 @@ func (s *source) DiagnosticReports() fabricui.DiagnosticReportSource {
 
 // controllerDiagnose cuts one of ctrl's on-demand reports:
 // Controller.DiagnoseReachability and DiagnoseUpdate of a commissioned
-// node (controller/diagreport_reach_report.go:41 and
-// diagreport_ota.go:218), DiagnoseStartup (diagreport_startup.go:93).
+// node (go-fabric controller/diagreport_reach_report.go:41 and
+// controller/diagreport_ota.go:219 at v0.46.0), DiagnoseStartup
+// (controller/diagreport_startup.go:92 at v0.46.0).
 // go-fabric's ErrNoRecorder and ErrNoRecord pass through:
 // fabricui.DiagnosticReportsOf maps them.
 func controllerDiagnose(ctrl *controller.Controller) func(context.Context, fabricui.DiagnoseRequest) (*diagreport.Report, error) {

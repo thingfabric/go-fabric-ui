@@ -152,9 +152,9 @@ type surfaceLevelOrigin struct {
 // summariseSurface reads the summary from a report. A profile warning is
 // a Warn decision: a controller profile's policy keeps an element a warn
 // rule matches — or a remove rule below Reproduced — with surface.Warn
-// (go-fabric surface/profile.go:259-273, profilePolicy.Judge), and the
-// verdict, not the reason's text, is what a reader counts
-// (surface/policy.go:25-30).
+// (go-fabric surface/profile.go:259-273 at v0.18.0, profilePolicy.Judge), and
+// the verdict, not the reason's text, is what a reader counts
+// (surface/policy.go:25-30 at v0.18.0).
 func summariseSurface(r *surface.Report) *surfaceSummary {
 	out := &surfaceSummary{
 		Level:         string(r.Level),
@@ -179,7 +179,7 @@ const attestationErrorNonAdmin = "The node's attestation files did not load."
 
 // status serves GET /node/status. A host without a node is answered with
 // 200 and enabled false, not 503: the status is what tells a page the
-// family is off (loom matter_exposures.go:363-372).
+// family is off (loom matter_exposures.go:363-372 at b40b289a).
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL}
 	admin := h.requestAdmin(r)
@@ -342,9 +342,9 @@ func remainingSeconds(win node.WindowSnapshot, now time.Time) *int {
 }
 
 // fabricResponse is one entry of GET /node/fabrics. Mirrors loom's
-// MatterFabricResponse (internal/north/rest/handlers/matter.go:234-256):
-// a JSON number carries 53 bits, so the 64-bit ids travel exactly as
-// 16-digit uppercase hex, and the numeric fields are informational only.
+// MatterFabricResponse (internal/north/rest/handlers/matter.go:234-256 at
+// b40b289a): a JSON number carries 53 bits, so the 64-bit ids travel exactly
+// as 16-digit uppercase hex, and the numeric fields are informational only.
 type fabricResponse struct {
 	FabricIndex   datatype.FabricIndex `json:"fabric_index"`
 	FabricID      datatype.FabricID    `json:"fabric_id"`
@@ -362,7 +362,7 @@ type fabricList struct {
 	Fabrics []fabricResponse `json:"fabrics"`
 }
 
-// fabrics serves GET /node/fabrics. Mirrors loom matter.go:266-296
+// fabrics serves GET /node/fabrics. Mirrors loom matter.go:266-296 at b40b289a
 // (MatterFabrics) on node.FabricInfos.
 func (h *handler) fabrics(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
@@ -393,8 +393,8 @@ func (h *handler) fabrics(w http.ResponseWriter, r *http.Request) {
 
 // removeFabric serves DELETE /node/fabrics/{index}: node.RemoveFabric is
 // the RemoveFabric command's own path (the fabric's rows, sessions,
-// subscriptions and records go). Mirrors loom matter_exposures.go:383-410
-// (MatterFabricRevoke).
+// subscriptions and records go). Mirrors loom matter_exposures.go:383-410 at
+// b40b289a (MatterFabricRevoke).
 func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -430,7 +430,7 @@ func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
 
 // maintenanceReassemble serves POST /node/maintenance/reassemble: it
 // rebuilds the endpoints from the host's current selection without
-// touching a pairing. Mirrors loom matter_maintenance.go:27-48
+// touching a pairing. Mirrors loom matter_maintenance.go:27-48 at b40b289a
 // (MatterForceSync).
 func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) {
 	reassemble := h.reassembleFn()
@@ -453,13 +453,14 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 
 // factoryResetConfirmation is the word the body has to carry. It names the
 // action rather than agreeing with it, so a client replaying a generic
-// {"confirm":"yes"} cannot unpair a house (loom matter_maintenance.go:54-57).
+// {"confirm":"yes"} cannot unpair a house (loom matter_maintenance.go:54-57
+// at b40b289a).
 const factoryResetConfirmation = "remove-all-fabrics"
 
 // factoryReset serves POST /node/maintenance/factory-reset: every fabric
 // is removed and each controller has to commission the node again. The
 // written confirmation is part of the contract. Mirrors loom
-// matter_maintenance.go:67-116 (MatterFactoryReset).
+// matter_maintenance.go:67-116 at b40b289a (MatterFactoryReset).
 func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return

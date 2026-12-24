@@ -380,7 +380,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   // hydrateCommissioning re-syncs the pairing flow from the node, so a
   // reload or a window opened elsewhere shows the codes and the countdown
-  // instead of the empty form (loom matter.svelte.ts:282-318). Without
+  // instead of the empty form (loom matter.svelte.ts:282-318 at b40b289a). Without
   // admin rights it reads no codes (GET /pairing is admin-only): the Pair
   // page shows the window from the status.
   async function hydrateCommissioning() {

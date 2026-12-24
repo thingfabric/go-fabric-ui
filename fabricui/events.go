@@ -141,7 +141,8 @@ type HealthSampleEvent struct {
 }
 
 // TraceEvent is one entry of the node's diagnostic trace: an element of GET
-// /node/events and the payload of diagnostic_event (loom matter.go:558-565).
+// /node/events and the payload of diagnostic_event (loom matter.go:558-565 at
+// b40b289a).
 type TraceEvent struct {
 	At       string            `json:"at"`
 	Kind     string            `json:"kind"`

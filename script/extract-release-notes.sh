@@ -6,6 +6,8 @@
 # "## [X.Y.Z] - date") as the release notes, with a compare link to the
 # previous version. Shared by `make release` and release-on-tag.yml.
 # Fails when the section is missing, so a release never has an empty body.
+# The awk program that cuts the section is that of go-fabric's
+# script/release-notes.sh:32-38 at v0.46.0, of the same owner.
 #
 # Usage: script/extract-release-notes.sh <version>
 set -euo pipefail

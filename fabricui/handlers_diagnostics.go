@@ -56,7 +56,7 @@ func sessionOf(s *node.SessionInfo) sessionResponse {
 
 // occupancyResponse is how much of the session-id space is in use,
 // including ids staked by handshakes that never completed (loom
-// matter.go:333-347).
+// matter.go:333-347 at b40b289a).
 type occupancyResponse struct {
 	Live     int `json:"live"`
 	Reserved int `json:"reserved"`
@@ -89,7 +89,7 @@ type sessionParameters struct {
 }
 
 // sessionParametersOf is p on the wire; max_tcp_message_size only with
-// TCP, as the structure encodes it (sessionparams.go:59-63).
+// TCP, as the structure encodes it (sessionparams.go:59-63 at v0.18.0).
 func sessionParametersOf(p *node.SessionParameters) *sessionParameters {
 	out := &sessionParameters{
 		IdleIntervalMS: p.SessionIdleInterval, ActiveIntervalMS: p.SessionActiveInterval,
@@ -108,7 +108,7 @@ func sessionParametersOf(p *node.SessionParameters) *sessionParameters {
 // sessions serves GET /node/sessions: whether a commissioned controller is
 // still talking to the node. A controller that vanished without closing
 // its session only stops sending, so the peer idle age is the load-bearing
-// field. Mirrors loom matter.go:374-400 (MatterSessions), on
+// field. Mirrors loom matter.go:374-400 at b40b289a (MatterSessions), on
 // node.SessionDiagnostics: the idle ages are measured on the node's clock,
 // 0 for a session that has not carried traffic yet.
 func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +127,7 @@ func (h *handler) sessions(w http.ResponseWriter, r *http.Request) {
 	}, Parameters: sessionParametersOf(&params)})
 }
 
-// mdnsService is one advertised record (loom matter.go:404-413).
+// mdnsService is one advertised record (loom matter.go:404-413 at b40b289a).
 type mdnsService struct {
 	ServiceType  string            `json:"service_type"`
 	InstanceName string            `json:"instance_name"`
@@ -139,7 +139,7 @@ type mdnsService struct {
 }
 
 // mdnsFinding explains one reason a controller might not discover the
-// node (loom matter.go:415-422).
+// node (loom matter.go:415-422 at b40b289a).
 type mdnsFinding struct {
 	Severity string `json:"severity"`
 	Code     string `json:"code"`
@@ -147,7 +147,8 @@ type mdnsFinding struct {
 	Service  string `json:"service,omitempty"`
 }
 
-// mdnsResponse is the body of GET /node/mdns (loom matter.go:424-429).
+// mdnsResponse is the body of GET /node/mdns (loom matter.go:424-429 at
+// b40b289a).
 type mdnsResponse struct {
 	Advertising bool          `json:"advertising"`
 	Services    []mdnsService `json:"services"`
@@ -156,7 +157,7 @@ type mdnsResponse struct {
 
 // mdns serves GET /node/mdns: what is actually announced, and the
 // conditions that keep a controller from listing the node. Mirrors loom
-// matter.go:445-457 (MatterMdns).
+// matter.go:445-457 at b40b289a (MatterMdns).
 func (h *handler) mdns(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -187,9 +188,9 @@ type clusterResponse struct {
 }
 
 // endpointResponse is one bridged endpoint of GET /node/endpoints. Mirrors
-// loom's MatterEndpointInfo (matter.go:465-477) without its host fields:
-// the host's name for the endpoint is name, and its identity travels as
-// the opaque source map ({"key": the stable key}).
+// loom's MatterEndpointInfo (matter.go:465-477 at b40b289a) without its host
+// fields: the host's name for the endpoint is name, and its identity travels
+// as the opaque source map ({"key": the stable key}).
 type endpointResponse struct {
 	EndpointID       datatype.EndpointNumber `json:"endpoint_id"`
 	ParentEndpointID datatype.EndpointNumber `json:"parent_endpoint_id"`
@@ -220,8 +221,8 @@ type structuralEndpoint struct {
 }
 
 // endpoints serves GET /node/endpoints: what a controller sees, without
-// commissioning one first. Mirrors loom matter.go:496-506
-// (MatterEndpoints) and cmd/openccu-loom/daemon_matter.go:1307-1360
+// commissioning one first. Mirrors loom matter.go:496-506 at b40b289a
+// (MatterEndpoints) and cmd/openccu-loom/daemon_matter.go:1307-1360 at b40b289a
 // (matterEndpointInspector), on node.Topology; the root and the
 // Aggregator from node.Endpoints.
 func (h *handler) endpoints(w http.ResponseWriter, r *http.Request) {
@@ -302,7 +303,7 @@ func clustersOf(infos []node.ClusterInfo) []clusterResponse {
 }
 
 // ecosystemResponse is one fabric classified by its controller's vendor
-// (loom matter.go:509-515).
+// (loom matter.go:509-515 at b40b289a).
 type ecosystemResponse struct {
 	Ecosystem   string               `json:"ecosystem"`
 	VendorID    datatype.VendorID    `json:"vendor_id"`
@@ -311,7 +312,7 @@ type ecosystemResponse struct {
 }
 
 // compatFinding warns about one ecosystem and device type (loom
-// matter.go:517-523).
+// matter.go:517-523 at b40b289a).
 type compatFinding struct {
 	Ecosystem  string                `json:"ecosystem"`
 	Code       string                `json:"code"`
@@ -327,7 +328,7 @@ type compatibilityResponse struct {
 
 // compatibility serves GET /node/compatibility: the commissioned fabrics
 // joined with the exposed endpoints, the one place both halves are known.
-// Mirrors loom cmd/openccu-loom/daemon_matter.go:1362-1418
+// Mirrors loom cmd/openccu-loom/daemon_matter.go:1362-1418 at b40b289a
 // (matterCompatibilityReporter) on eligibility.Compat.
 func (h *handler) compatibility(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
@@ -371,7 +372,7 @@ type diagnosticEventList struct {
 // diagnosticEvents serves GET /node/events: the pairing, session and
 // discovery trace, newest first. A host without a node answers 503 rather
 // than an empty list — an empty trace on a disabled node would read as
-// "nothing happened" (loom matter.go:572-600).
+// "nothing happened" (loom matter.go:572-600 at b40b289a).
 func (h *handler) diagnosticEvents(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return

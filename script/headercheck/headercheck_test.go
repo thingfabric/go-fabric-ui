@@ -570,7 +570,7 @@ func TestGuardRefuses(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]int{
-		"(SR-P1-sup-19)": 1, "decision 74": 1, "brief S13 §2": 1, "concept v8 B.1": 1, "docs/concept-u2-controller.md": 0, "see docs/reports/S1.md": 1, "`notes/reads/read-x.md`": 1, "docs/reports/": 0, "`notes/reads/read-*.md`": 0, "HR-P3-sup-47": 1, "UR-P4-test-322": 1,
+		"(SR-P1-sup-19)": 1, "decision 74": 1, "brief S13 §2": 1, "concept v8 B.1": 1, "docs/concept-pages.md": 0, "see docs/reports/S1.md": 1, "`notes/reads/read-x.md`": 1, "docs/reports/": 0, "`notes/reads/read-*.md`": 0, "HR-P3-sup-47": 1, "UR-P4-test-322": 1,
 		"the report says so": 0, "decision of the device": 0, "schema version 15": 0, "notes/parity/by_design.md": 0,
 	} {
 		tr := &tree{files: map[string]string{"a.md": text, "b/c.md": "decision 1"}, labelled: []row{{path: "b/"}}}

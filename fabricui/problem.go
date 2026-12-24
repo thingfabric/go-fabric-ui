@@ -59,8 +59,8 @@ const problemTypeBase = "https://thingfabric.dev/go-fabric-ui/problems#problem-"
 const maxBodyBytes = 1 << 20
 
 // problem is an RFC 9457 problem+json body. Mirrors loom's
-// internal/north/rest/problem/problem.go:78-89 (Details) at b40b289a,
-// without its host-specific members.
+// internal/north/rest/problem/problem.go:78-89 (Details) at
+// b40b289a, without its host-specific members.
 type problem struct {
 	Type     string `json:"type"`
 	Title    string `json:"title"`
@@ -78,7 +78,8 @@ type problem struct {
 type reportIDKey struct{}
 
 // writeProblem writes a problem with the code, title and detail; the
-// instance is the request path. Mirrors loom problem.go:91-118 (Write, New).
+// instance is the request path. Mirrors loom problem.go:91-118 at b40b289a
+// (Write, New).
 func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, title, detail string) {
 	writeProblemBody(w, status, code, newProblem(r, status, code, title, detail))
 }
@@ -165,7 +166,7 @@ func (h *handler) detachedError(w http.ResponseWriter, r *http.Request, title st
 // serverError logs err and answers 500 internal with an empty detail: an
 // error's text can carry store paths or socket detail, which is for the
 // operator's log, not for a caller. Mirrors loom
-// internal/north/rest/handlers/write.go:59-81 (writeServerError).
+// internal/north/rest/handlers/write.go:59-81 at b40b289a (writeServerError).
 //
 // ErrNodePending is not a failure: a call that reached a NodeSwitch the
 // host made pending after the route's nodeServes answers 503
@@ -196,7 +197,7 @@ func unready(w http.ResponseWriter, r *http.Request, title, detail string) {
 }
 
 // writeJSON answers 200 with v as the JSON body. Mirrors loom
-// write.go:96-100.
+// write.go:96-100 at b40b289a.
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
@@ -204,7 +205,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 // decodeJSON reads the body into v strictly (decodeStrict), refusing a
-// body over maxBodyBytes. Mirrors loom write.go:109-114 (DecodeJSON).
+// body over maxBodyBytes. Mirrors loom write.go:109-114 at b40b289a
+// (DecodeJSON).
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	data, err := readBody(w, r)
 	if err != nil {
@@ -214,7 +216,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 }
 
 // badBody answers a body decodeJSON refused: 413 for one too large, 400
-// otherwise. Mirrors loom write.go:44-49 (DecodeJSONStatus).
+// otherwise. Mirrors loom write.go:44-49 at b40b289a (DecodeJSONStatus).
 func badBody(w http.ResponseWriter, r *http.Request, err error) {
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		writeProblem(w, r, http.StatusRequestEntityTooLarge, codeTooLarge, "Request body too large", err.Error())

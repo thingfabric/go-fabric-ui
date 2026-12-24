@@ -25,12 +25,12 @@ import (
 // manager goes on with the next product
 // (controller/softwareupdate/manager.go:1980-1981 and :1907-1911 at v0.30.0);
 // offline — NewImages without a ledger — it fails when no valid image is
-// stored (images.go:1105-1106). Which stored image does that for one product
-// alone was not read; this test establishes it: two commissioned nodes of two
-// products, a newer local image of each stored, and one product's image
-// corrupted in the store afterwards (its last payload byte flipped, the header
-// intact). The route lists the good product's update, names the other node in
-// errors, and the stream carries one check_finished.
+// stored (images.go:1105-1106 at v0.30.0). Which stored image does that for
+// one product alone was not read; this test establishes it: two commissioned
+// nodes of two products, a newer local image of each stored, and one
+// product's image corrupted in the store afterwards (its last payload byte
+// flipped, the header intact). The route lists the good product's update,
+// names the other node in errors, and the stream carries one check_finished.
 func TestEndToEnd_UpdateCheckFailsOneProduct(t *testing.T) {
 	blobs := &softwareupdate.MemoryBlobs{}
 	images := softwareupdate.NewImages(softwareupdate.ImagesConfig{Blobs: blobs})

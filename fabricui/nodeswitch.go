@@ -27,8 +27,8 @@ import (
 // back keeps the old target in place, or makes the switch pending, and the
 // pages read what a stopped node answers: its last health verdict
 // (go-fabric node/health.go:74-84 at v0.18.0) and the erased store's
-// errors (node.go:1119-1121; factory_reset.go:66-67 closes it); what the
-// host says about the failure is the host's.
+// errors (node/node.go:1119-1121 at v0.18.0; node/factory_reset.go:66-67 at
+// v0.18.0 closes it); what the host says about the failure is the host's.
 //
 // Pending (NewPendingNodeSwitch, SetPending), the switch has no target:
 // the host's node is not started yet, for the reason it names. Every
@@ -45,7 +45,7 @@ import (
 // Every transition — Set, SetPending — ends every node stream (GET
 // /node/stream and its per-node form) a handler serves while the switch
 // is its Options.Node or a NodeEntry.Source: a stream's observers were
-// registered on the node it was opened on (events.go:152-166), so the
+// registered on the node it was opened on (ObserveNode), so the
 // page's stream subscription reconnects, its new stream observes the new
 // target, and the page reads the node again on that reconnection — which
 // is how an open page leaves pending without a reload. The node stream is
@@ -53,7 +53,7 @@ import (
 // The page's erase flow polls the status, which reads through the switch,
 // until the node answers. As a registry node's NodeEntry.Source the same
 // *NodeSwitch is the same value across every transition, so the node
-// keeps its handler (registry.go:168-190); listing a new *node.Node as
+// keeps its handler (managedHandler); listing a new *node.Node as
 // Source instead gets a fresh handler and is the contract's other path.
 //
 // A NodeSource that gains a method fails this package's build until

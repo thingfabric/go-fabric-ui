@@ -795,7 +795,7 @@ func (h *handler) listNodes(w http.ResponseWriter, _ *http.Request) {
 
 // adminOnly refuses a request the host's Admin does not admit, or, in
 // token mode, one without the token. Mirrors loom's admin-gated route
-// group (router.go:1336-1353, `pr.With(admin)`).
+// group (router.go:1336-1353 at b40b289a, `pr.With(admin)`).
 func (h *handler) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return h.adminOnlyBecause(next, "this route needs admin rights")
 }

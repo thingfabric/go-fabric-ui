@@ -66,8 +66,9 @@ const (
 
 // pairing serves GET /node/pairing (admin): the codes of the window this
 // handler opened while it is open, else the node's configured setup
-// payload (node.SetupPayload). Mirrors loom matter.go:51-85 (MatterSetupPayload),
-// whose 503 for a node without commissioning credentials it keeps.
+// payload (node.SetupPayload). Mirrors loom matter.go:51-85 at b40b289a
+// (MatterSetupPayload), whose 503 for a node without commissioning
+// credentials it keeps.
 func (h *handler) pairing(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -173,12 +174,12 @@ type windowResponse struct {
 }
 
 // openWindow serves POST /node/pairing/window (admin). Mirrors loom
-// matter.go:158-226 (matterOpenCommissioningWindow) and the opener behind
-// it (cmd/openccu-loom/matter_window_adapter.go:95-200): the duration
-// bounds, 409 when a window is open or commissioning is blocked, 503 with
-// Retry-After while no endpoint is exposed, and fresh credentials unless
-// [Options].ConfiguredWindow. The passcode is in the response only — never
-// in an event, never in a log.
+// matter.go:158-226 at b40b289a (matterOpenCommissioningWindow) and the
+// opener behind it (cmd/openccu-loom/matter_window_adapter.go:95-200 at
+// b40b289a): the duration bounds, 409 when a window is open or commissioning
+// is blocked, 503 with Retry-After while no endpoint is exposed, and fresh
+// credentials unless [Options].ConfiguredWindow. The passcode is in the
+// response only — never in an event, never in a log.
 func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -200,8 +201,8 @@ func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	const title = "Failed to open commissioning window"
 	if !h.allowEmpty && len(h.node.topology().Devices) == 0 {
 		// A controller that subscribes before the first endpoint is in the
-		// topology caches an empty parts list (loom matter.go:134-140,
-		// ErrBridgeTopologyNotReady).
+		// topology caches an empty parts list (loom matter.go:134-140 at
+		// b40b289a, ErrBridgeTopologyNotReady).
 		w.Header().Set("Retry-After", "30")
 		unready(w, r, title, "the node exposes no endpoint yet; retry once the host has assembled its endpoints")
 		return
@@ -296,7 +297,7 @@ func (h *handler) openConfigured(r *http.Request, timeout time.Duration) (window
 
 // openFresh opens the node's own window on credentials drawn for it by
 // node.NewWindowCredentials: a fresh discriminator, passcode and salt.
-// Mirrors loom matter_window_adapter.go:143-200 (openEphemeral).
+// Mirrors loom matter_window_adapter.go:143-200 at b40b289a (openEphemeral).
 func (h *handler) openFresh(r *http.Request, timeout time.Duration) (windowResponse, error) {
 	creds, err := h.fresh(timeout)
 	if err != nil {
@@ -323,8 +324,8 @@ func (h *handler) openFresh(r *http.Request, timeout time.Duration) (windowRespo
 
 // closeWindow serves POST /node/pairing/window/close (admin): it closes
 // whatever window is open; a PASE session already established and an armed
-// fail-safe stay with their commissioner (node.CloseWindow). Mirrors loom matter_exposures.go:422-444
-// (MatterCommissioningClose).
+// fail-safe stay with their commissioner (node.CloseWindow). Mirrors loom
+// matter_exposures.go:422-444 at b40b289a (MatterCommissioningClose).
 func (h *handler) closeWindow(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return

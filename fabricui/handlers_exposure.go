@@ -114,8 +114,9 @@ func (h *handler) exposureSchema(w http.ResponseWriter, r *http.Request) {
 }
 
 // exposureList serves GET /node/exposure. Mirrors loom
-// internal/north/rest/handlers/matter_exposures.go:86-150 (MatterExposable)
-// with the host's merge of candidates and stored rows behind the provider.
+// internal/north/rest/handlers/matter_exposures.go:86-150 at b40b289a
+// (MatterExposable) with the host's merge of candidates and stored rows
+// behind the provider.
 func (h *handler) exposureList(w http.ResponseWriter, r *http.Request) {
 	if h.exposure == nil {
 		exposureUnready(w, r)
@@ -189,8 +190,8 @@ type appliedResponse struct {
 // exposureApply serves PUT /node/exposure (admin): the host applies the
 // updates, the node's endpoints are reassembled so the change takes effect
 // before the response, and exposure_changed names the keys. Mirrors loom
-// matter_exposures.go:253-311 (MatterExposeBulk): an empty batch is 204, a
-// failed reassembly is logged, and the change stays.
+// matter_exposures.go:253-311 at b40b289a (MatterExposeBulk): an empty batch
+// is 204, a failed reassembly is logged, and the change stays.
 func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	if h.exposure == nil {
 		exposureUnready(w, r)

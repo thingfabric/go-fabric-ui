@@ -313,9 +313,9 @@ const capabilityBLE = 1 << 1
 // allows every transport; a QR code allows BLE with bit 1, go-fabric
 // client/discovery/session.go:73-93 at v0.18.0), network_only and a named
 // credential — go-fabric refuses BLE without a network
-// (controller/controller.go:674-676). The switch is the reasons' precedence:
-// the operator's network_only before the device's code before the missing
-// network.
+// (controller/controller.go:674-676 at v0.18.0). The switch is the reasons'
+// precedence: the operator's network_only before the device's code before the
+// missing network.
 func bleFor(central bool, pc controller.PairingCode, networkOnly, network bool) fabricui.BLEDecision {
 	switch {
 	case !central:
@@ -389,8 +389,8 @@ func commissionBound(port, template time.Duration) time.Duration {
 // the port's with the step in the port's shape (go-fabric
 // controller.PairOptions.Progress, controller/controller.go:611-618 at
 // v0.18.0; the phases commissioner.StepStarted…StepSkipped,
-// controller/commissioner/progress.go:15-32). The step's error stays here:
-// the port's step carries none. Nil when neither is set.
+// controller/commissioner/progress.go:15-32 at v0.18.0). The step's error
+// stays here: the port's step carries none. Nil when neither is set.
 func progressFor(host func(context.Context, controller.PairingStep), port func(context.Context, fabricui.PairingStep)) func(context.Context, controller.PairingStep) {
 	if port == nil {
 		return host
@@ -421,9 +421,9 @@ func markSubscribe(progress func(context.Context, controller.PairingStep), start
 // termsOf is the request's Terms and Conditions acknowledgement as
 // go-fabric's (controller.PairOptions.TermsAndConditions, controller/
 // controller.go:654-663 at v0.19.1; commissioner.Options.TermsAndConditions,
-// controller/commissioner/commissioner.go:154-167), else the host
+// controller/commissioner/commissioner.go:154-167 at v0.19.1), else the host
 // template's. The host's Edit runs after it, as go-fabric's Pair runs it
-// (controller/controller.go:752-768): what the host edits stays the
+// (controller/controller.go:752-768 at v0.19.1): what the host edits stays the
 // host's.
 func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndConditionsAcknowledgement) *commissioner.TermsAndConditionsAcknowledgement {
 	if tc == nil {
@@ -443,12 +443,14 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // answer 500 with the cause in the log. A closed controller answers ErrClosed
 // on both paths since go-fabric v0.38.0, no longer ErrConfiguration; what
 // ErrConfiguration still carries is, on the code path, the host's Pair
-// template — its Address beside a used BLE (controller.go:1214) or one without
-// IP or port (DeviceAt, :1417). PairDiscovered's own refusals (:1269-1280) do
-// not arrive: CommissionDiscovered clears BLE and Address, Discover reports a
-// device only once it has an address (client/discovery/session.go:58-65), and
-// the handler refuses an invalid passcode first. discoverDevices answers the
-// same closed controller 500.
+// template — its Address beside a used BLE (go-fabric
+// controller/controller.go:1492-1494 at v0.46.0) or one without IP or port
+// (DeviceAt, :1736-1743 at v0.46.0). PairDiscovered's own refusals
+// (:1547-1560 at v0.46.0) do not arrive: CommissionDiscovered clears BLE and
+// Address, Discover reports a device only once it has an address
+// (client/discovery/session.go:58-65 at v0.18.0), and the handler refuses an
+// invalid passcode first. discoverDevices answers the same closed controller
+// 500.
 //
 // The error keeps the id of the diagnostic report go-fabric kept of the
 // attempt (a *diagreport.Error in err's chain, go-fabric v0.40.0): the

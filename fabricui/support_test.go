@@ -668,7 +668,7 @@ func sampleSurface() surface.Report {
 	}.Report()
 	r.Assembled = true
 	r.Effective = surface.Surface{Root: surface.Endpoint{
-		// The root's key is "" (go-fabric surface/surface.go:24).
+		// The root's key is "" (go-fabric surface/surface.go:24 at v0.22.2).
 		DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0016, Revision: 5}},
 		Clusters: []surface.Cluster{
 			{ID: 0x001D, Revision: 3, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0x0002, 0x0003, 0xFFFD}},
