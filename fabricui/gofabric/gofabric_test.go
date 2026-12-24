@@ -42,7 +42,7 @@ func TestThreadDatasetName(t *testing.T) {
 		}
 	}
 	store := fabricui.NewMemoryCredentials(ThreadDatasetName)
-	if err := store.SetThread(t.Context(), "t", []byte{0x03}); !errors.Is(err, fabricui.ErrInvalidCredential) {
+	if _, err := store.SetThread(t.Context(), "t", []byte{0x03}); !errors.Is(err, fabricui.ErrInvalidCredential) {
 		t.Fatalf("store accepted a broken dataset: %v", err)
 	}
 }

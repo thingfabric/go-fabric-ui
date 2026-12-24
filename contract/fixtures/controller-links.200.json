@@ -1,0 +1,148 @@
+{
+  "route": "GET /controller/links",
+  "request": {
+    "method": "GET",
+    "path": "/controller/links",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "grants": [
+        {
+          "clusters": [
+            {
+              "cluster_hex": "0x0008",
+              "name": "LevelControl"
+            }
+          ],
+          "state": "orphan",
+          "subject_hex": "0000000000000021",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "clusters": [
+            {
+              "cluster_hex": "0x0006",
+              "name": "OnOff"
+            }
+          ],
+          "state": "subject_unread",
+          "subject_hex": "0000000000000024",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "clusters": [
+            {}
+          ],
+          "state": "subject_unknown",
+          "subject_hex": "0000000000000098",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        }
+      ],
+      "links": [
+        {
+          "clusters": [
+            {
+              "cluster_hex": "0x0006",
+              "name": "OnOff",
+              "state": "grant_missing"
+            }
+          ],
+          "source": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000011"
+          },
+          "state": "grant_missing",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000012"
+          }
+        },
+        {
+          "clusters": [
+            {
+              "cluster_hex": "0x0006",
+              "name": "OnOff",
+              "state": "ok"
+            }
+          ],
+          "source": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000021"
+          },
+          "state": "ok",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "clusters": [
+            {
+              "cluster_hex": "0x0006",
+              "name": "OnOff",
+              "state": "target_unknown"
+            }
+          ],
+          "source": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000021"
+          },
+          "state": "target_unknown",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000099"
+          }
+        },
+        {
+          "clusters": [
+            {
+              "cluster_hex": "0x0006",
+              "name": "OnOff",
+              "state": "not_read"
+            }
+          ],
+          "source": {
+            "endpoint": 2,
+            "node_id_hex": "0000000000000021"
+          },
+          "state": "not_read",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000024"
+          }
+        }
+      ],
+      "other_bindings": [
+        {
+          "count": 1,
+          "endpoint": 2,
+          "node_id_hex": "0000000000000021"
+        }
+      ],
+      "unread": [
+        {
+          "endpoint": 1,
+          "list": "binding",
+          "node_id_hex": "0000000000000024"
+        },
+        {
+          "list": "access_control",
+          "node_id_hex": "0000000000000024"
+        }
+      ]
+    }
+  }
+}

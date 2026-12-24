@@ -10,6 +10,7 @@ import type {
   DiagnosticReportSummary,
   EventRecord,
   ExposureEvent,
+  LinkProgress,
   FabricEvent,
   HealthSampleEvent,
   LogRecord,
@@ -405,19 +406,22 @@ export const CONTROLLER_STREAM_EVENTS = [
   "topology_changed",
   "controller_diagnostic_event",
   "diagnostic_report",
+  "link_progress",
 ] as const;
 
 export type ControllerStreamEventType = (typeof CONTROLLER_STREAM_EVENTS)[number];
 
 /**
  * One controller stream event; controller_diagnostic_event (0.9.0) carries
- * a trace entry, diagnostic_report (0.24.0) a kept report's head, every
- * other a ControllerEvent.
+ * a trace entry, diagnostic_report (0.24.0) a kept report's head,
+ * link_progress (0.28.0) a link operation's progress, every other a
+ * ControllerEvent.
  */
 export type ControllerStreamEvent =
-  | { type: Exclude<ControllerStreamEventType, "controller_diagnostic_event" | "diagnostic_report">; data: ControllerEvent }
+  | { type: Exclude<ControllerStreamEventType, "controller_diagnostic_event" | "diagnostic_report" | "link_progress">; data: ControllerEvent }
   | { type: "controller_diagnostic_event"; data: DiagnosticEvent }
-  | { type: "diagnostic_report"; data: DiagnosticReportSummary };
+  | { type: "diagnostic_report"; data: DiagnosticReportSummary }
+  | { type: "link_progress"; data: LinkProgress };
 
 /**
  * Subscribes to the controller stream at `url`, as subscribeStream does

@@ -1,0 +1,98 @@
+{
+  "route": "POST /controller/links/remove",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/remove",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 1
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        },
+        {
+          "node_id_hex": "0000000000000099",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ],
+      "grants": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "all_clusters": true,
+          "subject_hex": "0000000000000098"
+        }
+      ],
+      "operation": "page-0002"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "changes": [
+        {
+          "action": "remove",
+          "cluster_hex": "0x0006",
+          "kind": "binding",
+          "name": "OnOff",
+          "node_id_hex": "0000000000000021",
+          "source_endpoint": 1,
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "action": "remove",
+          "cluster_hex": "0x0006",
+          "kind": "binding",
+          "name": "OnOff",
+          "node_id_hex": "0000000000000021",
+          "source_endpoint": 1,
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000099"
+          }
+        },
+        {
+          "action": "remove",
+          "cluster_hex": "0x0006",
+          "kind": "grant",
+          "name": "OnOff",
+          "node_id_hex": "0000000000000022",
+          "subject_hex": "0000000000000021",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "action": "remove",
+          "kind": "grant",
+          "node_id_hex": "0000000000000022",
+          "subject_hex": "0000000000000098",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        }
+      ],
+      "retries": 0,
+      "unknown_nodes": [
+        "0000000000000099"
+      ]
+    }
+  }
+}

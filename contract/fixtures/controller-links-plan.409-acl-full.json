@@ -1,0 +1,39 @@
+{
+  "route": "POST /controller/links/plan",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/plan",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 2
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000011",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "link_acl_full",
+      "detail": "fabricui: the node has no room for another access-control entry (node 0000000000000011)",
+      "instance": "/api/v1/controller/links/plan",
+      "limit": 1,
+      "needed": 2,
+      "node_id_hex": "0000000000000011",
+      "status": 409,
+      "title": "No room for the grant",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_acl_full"
+    }
+  }
+}

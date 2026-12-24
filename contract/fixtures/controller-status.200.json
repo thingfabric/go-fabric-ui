@@ -15,6 +15,7 @@
         "credentials": true,
         "diagnostic_reports": true,
         "diagnostics": true,
+        "links": true,
         "onboarding_codes": false,
         "ota": true,
         "update_images": true

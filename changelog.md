@@ -7,8 +7,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.28.0 over 0.27.0, additive. Needs the go-fabric release that has
+`Operator.Image`, `Removal` and `MatchClusters` in `controller/link`.
+
+### Added
+
+- **Links: a switch controls a light without the controller (#161).** The
+  controller family lists every link of the fabric with its state, plans, writes
+  and removes the Binding and the grant as one operation, waits for a sleeping
+  switch and reports each step, and takes back what a failed creation wrote:
+  `GET` and `POST /controller/links`, `GET …/links/endpoints`, `POST
+  …/links/plan`, `…/links/remove` and `…/links/check`, `DELETE
+  …/links/operations/{operation}`, the stream event `link_progress`,
+  `capabilities.links`. The node list says in `link_source` which node can
+  control others, and an endpoint's `client_clusters` what it is a client of.
+  A failure's problem names in `link_outcome` what stands on which device and
+  the action that follows. `docs/contract.md`, section "Links". The npm client
+  has a method per route.
+- **A stored Thread dataset says which network version it is
+  (thingfabric/go-fabric-server#168).** `Credential.dataset` carries channel,
+  PAN ID, Extended PAN ID and active timestamp, never a key; `PUT
+  /controller/credentials` answers a stored dataset with 200 and an optional
+  `warning`, where it answered 204.
+
 ### Changed
 
+- **Break** for a host with a controller port of its own: `ControllerSource`
+  has `Links`; return nil for none. A host that uses or embeds the `gofabric`
+  adapter changes nothing and serves links.
+- **Break** for a host with a credential store of its own:
+  `CredentialStore.SetThread` returns `(warning string, err error)`; return `""`
+  for none. `Credential.Dataset` is optional.
 - The source files name the go-fabric-ui authors ([`AUTHORS`](AUTHORS)) in their
   copyright line, and a file with portions of another project names it there.
   [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists these works;

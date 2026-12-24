@@ -78,6 +78,9 @@ const cases: [string, Call][] = [
   ["controller-discovery.400", (c) => c.discover({ filter: "vendor" })],
   ["controller-credentials.200", (c) => c.credentials()],
   ["controller-credentials-set.204", (c, x) => c.setCredential(b(x))],
+  ["controller-credentials-set.200", (c, x) => c.setCredential(b(x))],
+  // A dataset the host doubts (0.28.0).
+  ["controller-credentials-set.200-warning", (c, x) => c.setCredential(b(x))],
   ["controller-credentials-set.400", (c, x) => c.setCredential(b(x))],
   ["controller-credentials-remove.204", (c) => c.removeCredential("thread", "mesh")],
   ["controller-credentials-remove.404", (c) => c.removeCredential("wifi", "none")],
@@ -94,6 +97,35 @@ const cases: [string, Call][] = [
   ["controller-topology.200", (c) => c.controllerTopology()],
   ["controller-topology.403", (c) => c.controllerTopology(true)],
   ["controller-topology.501", (c) => c.controllerTopology()],
+  // The links (0.28.0).
+  ["controller-links.200", (c) => c.links()],
+  ["controller-links.501", (c) => c.links()],
+  ["controller-links-endpoints.200", (c) => c.linkEndpoints()],
+  ["controller-links-plan.200", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.200-empty", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.400", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.404", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.409-acl-full", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.409-limits-unknown", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.409-not-bindable", (c, x) => c.planLinks(b(x))],
+  ["controller-links-plan.409-not-read", (c, x) => c.planLinks(b(x))],
+  ["controller-links-create.200", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.409-plan-changed", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.409-binding-full", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.409-cancelled", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.409-conflict", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.502-asleep", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.502-failed", (c, x) => c.createLinks(b(x))],
+  ["controller-links-create.502-stands", (c, x) => c.createLinks(b(x))],
+  ["controller-links-remove.200", (c, x) => c.removeLinks(b(x))],
+  ["controller-links-remove.409-grant-needed", (c, x) => c.removeLinks(b(x))],
+  ["controller-links-remove.409-changed", (c, x) => c.removeLinks(b(x))],
+  ["controller-links-remove.502-unconfirmed", (c, x) => c.removeLinks(b(x))],
+  ["controller-links-cancel.204", (c) => c.cancelLinkOperation("page-0001")],
+  ["controller-links-cancel.404", (c) => c.cancelLinkOperation("page-0001")],
+  ["controller-links-check.200", (c, x) => c.checkLinks(b(x))],
+  ["controller-links-check.200-silent", (c, x) => c.checkLinks(b(x))],
+  ["controller-links-check.200-not-observable", (c, x) => c.checkLinks(b(x))],
   // The controller's diagnostics (0.9.0).
   ["controller-diagnostics.200", (c) => c.controllerDiagnostics()],
   ["controller-diagnostics.501", (c) => c.controllerDiagnostics()],
@@ -169,6 +201,18 @@ describe("controller client against the contract fixtures", () => {
     await client.interviewNode(L);
     expect(ff.sent[1].headers[TOKEN_HEADER]).toBe("test-token");
     expect(client.controllerStreamUrl()).toBe("/api/v1/controller/stream");
+  });
+
+  it("carries what stands after a failed link operation on the error's problem", async () => {
+    const outcome = async (name: string, call: (c: FabricClient) => Promise<unknown>) => {
+      const err = await call(createClient("/api/v1", fixtureFetch([name]).fetch)).catch((e: unknown) => e);
+      return (err as ApiError).problem?.link_outcome;
+    };
+    const create = (name: string) => outcome(name, (c) => c.createLinks(b(fixture(name).request.body)));
+    expect(await create("controller-links-create.502-failed")).toMatchObject({ changed: false, recovery: "retry" });
+    expect(await create("controller-links-create.502-stands")).toMatchObject({ changed: true, recovery: "undo", grants: [{ state: "stands" }] });
+    const name = "controller-links-remove.502-unconfirmed";
+    expect(await outcome(name, (c) => c.removeLinks(b(fixture(name).request.body)))).toMatchObject({ changed: true, recovery: "retry", binding: "written" });
   });
 
   it("asks for a refreshed topology and a plain one, each with the headers of every request", async () => {

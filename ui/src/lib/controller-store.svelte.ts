@@ -17,6 +17,7 @@ import {
   type ControllerStatus,
   type Credential,
   type FabricClient,
+  type LinkProgress,
   type PairingStep,
   type UpdateQueue,
 } from "./api/client";
@@ -94,6 +95,11 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // nodeSetEpoch moves on every node_added and node_removed: the onboarding
   // inventory (0.13.0), which the store does not hold, reloads.
   let nodeSetEpoch = $state(0);
+  // linkEpoch moves when a link operation ended, whoever ran it (0.28.0):
+  // the link list reloads.
+  let linkEpoch = $state(0);
+  // The pages that follow a link operation; each gets every event, in order.
+  const linkListeners = new Set<(p: LinkProgress) => void>();
 
   let unsub: (() => void) | null = null;
   // Whether the stream was connected before: connecting again resyncs.
@@ -329,12 +335,25 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // A report was kept: the reports card and the offline hint reload.
         reportEpoch++;
         break;
+      case "link_progress":
+        for (const fn of [...linkListeners]) fn(ev.data);
+        if (ev.data.phase === "succeeded" || ev.data.phase === "failed") linkEpoch++;
+        break;
       default:
         if (ev.type === "node_added" || ev.type === "node_removed") nodeSetEpoch++;
         changed = ev.data.node_id_hex ?? null;
         revision++;
         scheduleReload();
     }
+  }
+
+  /**
+   * Calls fn with every link_progress of any operation (0.28.0) until the
+   * returned function is called; the caller compares `operation` with its own.
+   */
+  function onLinkProgress(fn: (p: LinkProgress) => void): () => void {
+    linkListeners.add(fn);
+    return () => linkListeners.delete(fn);
   }
 
   function resetProgress() {
@@ -443,6 +462,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get reportEpoch() { return reportEpoch; },
     /** Moves on every node_added and node_removed; the onboarding inventory reloads when it does (0.13.0). */
     get nodeSetEpoch() { return nodeSetEpoch; },
+    /** Moves when a link operation ended, here or elsewhere (0.28.0); the link list reloads when it does. */
+    get linkEpoch() { return linkEpoch; },
+    onLinkProgress,
     loadStatus,
     loadNodes,
     loadCredentials,

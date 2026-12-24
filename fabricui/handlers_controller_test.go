@@ -82,6 +82,7 @@ func TestControllerFixtures(t *testing.T) {
 		"controller-discovery.200",
 		"controller-discovery.400",
 		"controller-credentials.200",
+		"controller-credentials-set.200",
 		"controller-credentials-set.204",
 		"controller-credentials-set.400",
 		"controller-credentials-remove.204",
@@ -688,7 +689,7 @@ func TestMemoryCredentials_MarkDefault(t *testing.T) {
 	ctx := context.Background()
 	c := NewMemoryCredentials(nil)
 	_ = c.SetWiFi(ctx, "home", "HomeNet", "pass")
-	_ = c.SetThread(ctx, "mesh", []byte{1})
+	_, _ = c.SetThread(ctx, "mesh", []byte{1})
 	c.MarkDefault(CredentialWiFi, "home")
 	c.MarkDefault(CredentialThread, "absent")
 	list, _ := c.List(ctx)

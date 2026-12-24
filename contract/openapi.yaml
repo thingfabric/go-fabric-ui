@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.27.0
+  version: 0.28.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -2279,6 +2279,212 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+  /controller/links:
+    get:
+      tags: [controller]
+      operationId: listLinks
+      x-admin: true
+      summary: Every link of the controller's nodes, and the grants no link needs.
+      description: |
+        A link (0.28.0) is the Bindings of one source endpoint onto one
+        target endpoint together with the grants on the target's node that
+        let the source control it. Nothing is stored for one and no node is
+        asked: the list is what the controller's images of its nodes hold,
+        so it answers at once while switches sleep, and also shows links
+        made elsewhere. What an image does not hold is named in `unread`,
+        never taken for empty.
+      responses:
+        "200":
+          description: The links, the grants no link needs, and what could not be looked at.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkList" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [controller]
+      operationId: createLinks
+      x-admin: true
+      summary: Write the links a plan names; answers when the operation ends.
+      description: |
+        Writes the grants on every target first, then the source's Bindings
+        (0.28.0). `plan` is the value `planLinks` answered for the same
+        source and targets: when the plan made now differs from it, or a
+        device's lists changed since, nothing the user did not see is
+        written and the answer is 409 `link_plan_changed`. Asking for a
+        link that stands without its grant writes the grant alone, which is
+        its repair. An operation that fails takes back what it wrote; the
+        problem's `link_outcome` says what stands.
+
+        The operation runs on when the client leaves, so a phone that locks
+        while the user walks to the switch does not end it;
+        `cancelLinkOperation` ends it. One that shares a node with a running
+        operation waits until that has ended. The stream reports `link_progress`
+        meanwhile, whose last event repeats this answer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkRequest" }
+      responses:
+        "200":
+          description: The links stand; `changes` is what was written, empty when nothing was missing.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /controller/links/endpoints:
+    get:
+      tags: [controller]
+      operationId: listLinkEndpoints
+      x-admin: true
+      summary: Every endpoint of every node, as a possible source or target of a link.
+      description: |
+        From the images (0.28.0); no node is asked. A link from a source to
+        a target can name the clusters that stand in the source's
+        `client_clusters` and in the target's `server_clusters`; `propose`
+        marks those to select unless the user says otherwise.
+      responses:
+        "200":
+          description: The endpoints, by node id and endpoint number.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkEndpointList" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+  /controller/links/plan:
+    post:
+      tags: [controller]
+      operationId: planLinks
+      x-admin: true
+      summary: What creating links would write; writes nothing.
+      description: |
+        Planned on the images (0.28.0). A list an image does not hold, or
+        that refuses the plan, is read from its node first, for at most
+        30 s; otherwise no node is asked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkPlanRequest" }
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkPlan" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /controller/links/remove:
+    post:
+      tags: [controller]
+      operationId: removeLinks
+      x-admin: true
+      summary: Remove links of one source endpoint, and grants no link needs; answers when the operation ends.
+      description: |
+        One operation for any number of them (0.28.0): the Bindings go off
+        the source first, then the grants nothing needs any more, judged
+        once against every Binding that stays. What does not stand is no
+        error, so the same request finishes a removal that failed half-way,
+        and takes back what a failed `createLinks` left. A target the
+        controller holds no node of loses the Binding only;
+        `unknown_nodes` names it, since its grants could not be looked at.
+        A grant a Binding rests on is refused with 409
+        `link_grant_needed`: remove the link instead. When a list changes
+        while the removal runs, it ends with 409 `link_plan_changed`, which
+        may be after the Bindings went; asked for again it finishes. Runs on
+        and reports as `createLinks` does.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkRemovalRequest" }
+      responses:
+        "200":
+          description: None of them stands; `changes` is what was taken off, empty when nothing stood.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkResult" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /controller/links/operations/{operation}:
+    delete:
+      tags: [controller]
+      operationId: cancelLinkOperation
+      x-admin: true
+      summary: Cancel a running createLinks or removeLinks.
+      description: |
+        204 once the operation is told to end (0.28.0); a creation then
+        takes back what it wrote, and its request and last `link_progress`
+        answer `link_cancelled` with what stands. An operation that was
+        past its last write ends as it would have. 404 when none with the
+        id runs.
+      parameters:
+        - name: operation
+          in: path
+          required: true
+          description: The operation's id, as its request named it (0.28.0).
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$" }
+      responses:
+        "204": { description: The operation is ending. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
+  /controller/links/check:
+    post:
+      tags: [controller]
+      operationId: checkLinks
+      x-admin: true
+      summary: Watch targets for a reaction while the user tries a link.
+      description: |
+        Answers at the first change of a linked cluster on one of the
+        targets, or after `timeout_seconds` (0.28.0). The nodes' own
+        reports are watched, nothing is sent. A change does not say who
+        caused it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkCheckRequest" }
+      responses:
+        "200":
+          description: What was seen.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkCheck" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
   /controller/credentials:
     get:
       tags: [controller]
@@ -2305,7 +2511,12 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/CredentialRequest" }
       responses:
-        "204": { description: Stored. }
+        "200":
+          description: "A Thread dataset is stored (0.28.0; before, 204)."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialStored" }
+        "204": { description: "Stored; from 0.28.0 a Wi-Fi credential only." }
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
@@ -2656,7 +2867,9 @@ paths:
       description: |
         `event:` is one of node_added, node_updated, node_removed,
         connection, subscription, commissioning_progress, update,
-        topology_changed, controller_diagnostic_event, diagnostic_report;
+        topology_changed, controller_diagnostic_event, diagnostic_report,
+        link_progress; link_progress (0.28.0) carries a `LinkProgress`: the
+        start, the steps and the end of every createLinks and removeLinks;
         diagnostic_report (0.24.0) carries a `DiagnosticReportSummary`:
         every report the controller keeps from now on (go-fabric
         `Controller.OnDiagnosticReport`), absent when the source keeps no
@@ -2800,7 +3013,7 @@ components:
         instance: { type: string }
         code:
           type: string
-          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending]
+          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending, link_plan_changed, link_acl_full, link_limits_unknown, link_not_bindable, link_not_read, link_grant_needed, link_binding_full, link_cancelled, link_node_asleep, link_failed]
         version:
           type: integer
           minimum: 0
@@ -2831,6 +3044,10 @@ components:
           minimum: 0
           maximum: 65535
           description: "onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one."
+        node_id_hex: { type: string, description: "A `link_*` problem (0.28.0): the node it is about; absent when none is named." }
+        needed: { type: integer, minimum: 0, description: "link_acl_full (0.28.0): the access-control entries the plan needs on the node." }
+        limit: { type: integer, minimum: 0, description: "link_acl_full (0.28.0): the access-control entries the node allows the fabric." }
+        link_outcome: { $ref: "#/components/schemas/LinkOutcome" }
     Status:
       type: object
       required: [enabled, state, listening, endpoint_count, advertising, commissioning_window_open, exposure]
@@ -3663,6 +3880,7 @@ components:
       type: object
       required: [ota, credentials, ble, diagnostics, onboarding_codes, update_images]
       properties:
+        links: { type: boolean, description: "The source serves links (0.28.0): the `/controller/links` routes answer. False or absent: they answer 501." }
         diagnostic_reports: { type: boolean, description: "The source keeps diagnostic reports (0.24.0): `…/controller/diagnostic-reports` answer and the stream carries diagnostic_report. False or absent: the three routes answer 501." }
         update_images: { type: boolean, description: "The source serves the OTA provider's stored images (0.19.0): `GET /controller/updates/images` answers. False: the route answers 501." }
         onboarding_codes: { type: boolean, description: "The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501." }
@@ -3736,6 +3954,7 @@ components:
         has_onboarding_code: { type: boolean, description: "An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it." }
         decommission_unfinished: { type: boolean, description: "The node's decommissioning was interrupted — the controller stopped before the device's answer was stored (0.27.0, go-fabric `client.Node.DecommissionUnfinished`): the device may have left the fabric, and the controller does not connect to it. `DELETE /controller/nodes/{id}` decommissions it again, `…/forget` drops it, `…/keep` takes the decommissioning back. Absent when false." }
         software_version: { type: string, description: "The node's software version as its Basic Information names it (0.19.0); absent when unknown." }
+        link_source: { type: string, enum: [capable, events_only], description: "Whether the node can control others by a link (0.28.0). capable: an endpoint serves Binding and is a client of a cluster. events_only: none does, and an endpoint serves Switch, whose presses arrive as events only. Absent otherwise, and while the node's clusters are not known." }
         serial_number: { type: string, description: "The node's serial number as its Basic Information names it (0.22.0); absent when unknown." }
         bridged_devices:
           type: array
@@ -3871,6 +4090,10 @@ components:
         clusters:
           type: array
           items: { $ref: "#/components/schemas/NodeCluster" }
+        client_clusters:
+          type: array
+          description: "The clusters the endpoint is a client of, its Descriptor's ClientList, by id (0.28.0); empty when it is one of none, absent while the controller has not read the list."
+          items: { $ref: "#/components/schemas/ClientCluster" }
     EndpointDetail:
       type: object
       description: |
@@ -4322,6 +4545,348 @@ components:
         devices:
           type: array
           items: { $ref: "#/components/schemas/Discovered" }
+    ClientCluster:
+      type: object
+      required: [id, id_hex, name, propose]
+      properties:
+        id: { type: integer, format: int64 }
+        id_hex: { type: string }
+        name: { type: string, description: "The cluster's name; empty for one the schema does not know." }
+        propose: { type: boolean, description: "A link to an endpoint that serves the cluster names it unless the user says otherwise (0.28.0): an application cluster whose clients take their peers from Bindings (go-fabric link.MatchClusters), so neither Identify nor Groups." }
+    LinkEnd:
+      type: object
+      required: [node_id_hex, endpoint]
+      properties:
+        node_id_hex: { type: string }
+        endpoint: { type: integer }
+    LinkEndRef:
+      type: object
+      additionalProperties: false
+      required: [node_id_hex, endpoint]
+      properties:
+        node_id_hex: { type: string, pattern: "^[0-9A-Fa-f]{1,16}$" }
+        endpoint: { type: integer, minimum: 0, maximum: 65534 }
+    LinkCluster:
+      type: object
+      required: [state]
+      properties:
+        cluster_hex: { type: string, description: "Absent for the Binding without a cluster, which is for the whole endpoint." }
+        name: { type: string, description: "The cluster's name; absent for the whole endpoint and for one the schema does not know." }
+        state: { $ref: "#/components/schemas/LinkState" }
+    LinkState:
+      type: string
+      enum: [ok, grant_missing, target_unknown, not_read]
+      description: |
+        How a Binding stands (0.28.0). Every state can be removed.
+        ok: a grant on the target covers it, or it needs none (a target on
+        the source's own node). grant_missing: the target refuses the
+        source; `planLinks` and `createLinks` with the same source, target
+        and cluster add the grant. target_unknown: the controller holds no
+        node with the target's id — it left the fabric, or another
+        controller of the fabric has it, which the page says before it
+        removes the link. not_read: the controller does not know the
+        target's access control; `planLinks` with the same source, target
+        and cluster reads it.
+    Link:
+      type: object
+      required: [source, target, clusters, state]
+      properties:
+        source: { $ref: "#/components/schemas/LinkEnd" }
+        target: { $ref: "#/components/schemas/LinkEnd" }
+        clusters:
+          type: array
+          description: One entry per Binding, the one for the whole endpoint first, then by cluster id.
+          items: { $ref: "#/components/schemas/LinkCluster" }
+        state:
+          description: "The worst of its clusters: grant_missing, target_unknown, not_read, ok."
+          allOf: [{ $ref: "#/components/schemas/LinkState" }]
+    LinkGrant:
+      type: object
+      description: "Grants for one source node on one target endpoint that no known Binding needs (0.28.0); `removeLinks` with `grants` removes them."
+      required: [subject_hex, target, clusters, state]
+      properties:
+        subject_hex: { type: string, description: "The node that is granted control." }
+        target: { $ref: "#/components/schemas/LinkEnd" }
+        clusters:
+          type: array
+          items: { $ref: "#/components/schemas/LinkGrantCluster" }
+        state:
+          type: string
+          enum: [orphan, subject_unknown, subject_unread]
+          description: |
+            orphan: the subject's Bindings are all known and none needs
+            them. subject_unknown: the controller holds no node with the
+            subject's id; it may have left the fabric, or be a node of
+            another controller of the fabric that still needs them, which
+            the page says before it removes them. subject_unread: not all
+            of the subject's Bindings are known; `removeLinks` reads them
+            first and refuses with `link_grant_needed` when one needs them.
+    LinkGrantCluster:
+      type: object
+      properties:
+        cluster_hex: { type: string, description: Absent for the whole endpoint. }
+        name: { type: string }
+    LinkUnread:
+      type: object
+      description: "A list the controller's image of a node does not hold (0.28.0), so the links may be more than those shown. `POST /controller/nodes/{id}/interview` reads the node again."
+      required: [node_id_hex, list]
+      properties:
+        node_id_hex: { type: string }
+        list: { type: string, enum: [binding, access_control] }
+        endpoint: { type: integer, description: "binding: the endpoint whose Bindings are not known; absent when no endpoint of the node is known." }
+    OtherBindings:
+      type: object
+      required: [node_id_hex, endpoint, count]
+      properties:
+        node_id_hex: { type: string }
+        endpoint: { type: integer }
+        count: { type: integer }
+    LinkList:
+      type: object
+      required: [links, grants, unread, other_bindings]
+      properties:
+        links:
+          type: array
+          description: By source, then target.
+          items: { $ref: "#/components/schemas/Link" }
+        grants:
+          type: array
+          description: The grants no known Binding needs, by target, then subject.
+          items: { $ref: "#/components/schemas/LinkGrant" }
+        unread:
+          type: array
+          items: { $ref: "#/components/schemas/LinkUnread" }
+        other_bindings:
+          type: array
+          description: "How many Bindings of an endpoint are no links: to a group, or without a node and an endpoint. They are left as they are."
+          items: { $ref: "#/components/schemas/OtherBindings" }
+    LinkEndpoint:
+      type: object
+      required: [node_id_hex, endpoint, device_types, client_clusters, server_clusters, source, delivery, connection]
+      properties:
+        node_id_hex: { type: string }
+        endpoint: { type: integer }
+        name: { type: string }
+        node_label: { type: string, description: "A bridged device's own label; absent otherwise." }
+        device_types:
+          type: array
+          items: { $ref: "#/components/schemas/NodeDeviceType" }
+        client_clusters:
+          type: array
+          items: { $ref: "#/components/schemas/ClientCluster" }
+        server_clusters:
+          type: array
+          items: { $ref: "#/components/schemas/NodeCluster" }
+        source: { type: boolean, description: "The endpoint can be the source of a link: it serves Binding and is a client of a cluster." }
+        source_reason:
+          type: string
+          enum: [not_read, events_only, no_binding_cluster, no_client_clusters]
+          description: "Why it cannot, present when `source` is false. not_read: its Descriptor's lists are not known. events_only: it serves Switch and reports presses as events only. no_binding_cluster: it has no place for a Binding. no_client_clusters: it sends no commands."
+        delivery: { $ref: "#/components/schemas/LinkDelivery" }
+        connection: { $ref: "#/components/schemas/ConnectionState" }
+    LinkDelivery:
+      type: string
+      enum: [now, await_wake, sleepy]
+      description: "What becomes of a request to the node now (0.28.0). now: it goes out to a node that is awake as far as the controller knows. await_wake: the node sleeps, and the request waits until it reports awake. sleepy: the node sleeps between messages and gives no sign when it is awake, so the answer may come late."
+    LinkEndpointList:
+      type: object
+      required: [endpoints]
+      properties:
+        endpoints:
+          type: array
+          items: { $ref: "#/components/schemas/LinkEndpoint" }
+    LinkTarget:
+      type: object
+      additionalProperties: false
+      required: [node_id_hex, endpoint]
+      description: "A target endpoint with what the link names on it: `clusters_hex` or `all_clusters`, exactly one of them (else 400). To name both Bindings of one endpoint, list the endpoint twice."
+      properties:
+        node_id_hex: { type: string, pattern: "^[0-9A-Fa-f]{1,16}$" }
+        endpoint: { type: integer, minimum: 0, maximum: 65534 }
+        clusters_hex:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { type: string }
+          description: The clusters, each as hex; not with `all_clusters`.
+        all_clusters: { type: boolean, description: "The whole endpoint: one Binding without a cluster, granted for every cluster of the endpoint. Instead of `clusters_hex`." }
+    LinkGrantTarget:
+      type: object
+      additionalProperties: false
+      required: [subject_hex, node_id_hex, endpoint]
+      description: "Grants for one source node on one target endpoint, as a `LinkGrant` lists them: `clusters_hex` or `all_clusters`, exactly one of them (else 400)."
+      properties:
+        subject_hex: { type: string, pattern: "^[0-9A-Fa-f]{1,16}$" }
+        node_id_hex: { type: string, pattern: "^[0-9A-Fa-f]{1,16}$", description: The target node. }
+        endpoint: { type: integer, minimum: 0, maximum: 65534 }
+        clusters_hex:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { type: string }
+          description: The clusters, each as hex; not with `all_clusters`.
+        all_clusters: { type: boolean, description: "The whole endpoint: one Binding without a cluster, granted for every cluster of the endpoint. Instead of `clusters_hex`." }
+    LinkPlanRequest:
+      type: object
+      additionalProperties: false
+      required: [source, targets]
+      properties:
+        source: { $ref: "#/components/schemas/LinkEndRef" }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: { $ref: "#/components/schemas/LinkTarget" }
+    LinkRequest:
+      type: object
+      additionalProperties: false
+      required: [source, targets, plan, operation]
+      properties:
+        source: { $ref: "#/components/schemas/LinkEndRef" }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: { $ref: "#/components/schemas/LinkTarget" }
+        plan: { type: string, minLength: 1, maxLength: 64, description: "`LinkPlan.plan` of the plan the user approved." }
+        operation: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$", description: "The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` while another with it runs." }
+        wait_seconds: { type: integer, minimum: 10, maximum: 900, description: "How long a request to a sleeping node waits for it to wake; absent is 120." }
+    LinkRemovalRequest:
+      type: object
+      additionalProperties: false
+      required: [operation]
+      description: "`targets` with their one `source`, `grants`, or both."
+      properties:
+        source: { $ref: "#/components/schemas/LinkEndRef" }
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { $ref: "#/components/schemas/LinkTarget" }
+        grants:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items: { $ref: "#/components/schemas/LinkGrantTarget" }
+        operation: { type: string, pattern: "^[A-Za-z0-9_-]{8,64}$", description: "As in `LinkRequest`." }
+        wait_seconds: { type: integer, minimum: 10, maximum: 900, description: "As in `LinkRequest`." }
+    LinkChange:
+      type: object
+      required: [kind, action, node_id_hex, target]
+      properties:
+        kind: { type: string, enum: [grant, binding] }
+        action: { type: string, enum: [add, remove] }
+        node_id_hex: { type: string, description: "The node that is written: a grant's target node, a Binding's source node." }
+        subject_hex: { type: string, description: "grant: the source node it lets in." }
+        source_endpoint: { type: integer, description: "binding: the endpoint that holds it." }
+        target: { $ref: "#/components/schemas/LinkEnd" }
+        cluster_hex: { type: string, description: Absent for the whole endpoint. }
+        name: { type: string, description: "The cluster's name; absent when unknown." }
+    LinkWarning:
+      type: object
+      required: [code, node_id_hex]
+      properties:
+        code: { type: string, enum: [await_wake, sleepy, offline], description: "await_wake and sleepy as in `LinkDelivery`; offline: the node is not connected, and sleeps in neither way." }
+        node_id_hex: { type: string }
+    LinkPlan:
+      type: object
+      required: [plan, empty, changes, warnings]
+      properties:
+        plan: { type: string, description: "A digest of `changes`, which `createLinks` takes back." }
+        empty: { type: boolean, description: "Nothing is missing: every link asked for stands with its grant." }
+        changes:
+          type: array
+          description: What would be written, in order.
+          items: { $ref: "#/components/schemas/LinkChange" }
+        warnings:
+          type: array
+          description: The nodes of the request that will be slow to answer, or may not.
+          items: { $ref: "#/components/schemas/LinkWarning" }
+    LinkResult:
+      type: object
+      required: [changes, retries, unknown_nodes]
+      description: "What was written (0.28.0). The link list follows when the nodes report their change (`node_updated`)."
+      properties:
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/LinkChange" }
+        retries: { type: integer, description: "How many writes were repeated because the list changed in between." }
+        unknown_nodes:
+          type: array
+          description: "removeLinks: the target nodes the controller does not hold. Their Bindings went; whether a grant stands on them could not be looked at."
+          items: { type: string }
+    LinkOutcome:
+      type: object
+      required: [stage, binding, grants, changed, recovery]
+      description: "What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device."
+      properties:
+        stage: { type: string, enum: [check, acl, binding], description: "Where it failed: check — looking at the devices' lists before the first write; acl — a target's grants; binding — the source's Bindings." }
+        node_id_hex: { type: string, description: The node it failed on; absent when that is not known. }
+        binding:
+          type: string
+          enum: [unchanged, written, restored, partial, unknown]
+          description: "The source's Bindings: unchanged; written — as asked: a removal took them off before it failed, and its grants still have to go; restored — changed and written back; partial — changed, and writing them back failed; unknown — they could not be read after the failure."
+        grants:
+          type: array
+          description: "createLinks: the grants it had written. removeLinks: the grants it was to remove."
+          items: { $ref: "#/components/schemas/LinkGrantOutcome" }
+        changed: { type: boolean, description: "Something is, or may be, other than before the operation. False: nothing was changed, or all of it was taken back." }
+        recovery:
+          type: string
+          enum: [retry, undo]
+          description: "The action that follows. retry: the same request again — createLinks after a new plan; for removeLinks it finishes the removal. undo: `removeLinks` with the same source and targets takes off what a failed createLinks left; a retry is possible as well."
+    LinkGrantOutcome:
+      type: object
+      required: [subject_hex, target, state]
+      properties:
+        subject_hex: { type: string }
+        target: { $ref: "#/components/schemas/LinkEnd" }
+        cluster_hex: { type: string, description: Absent for the whole endpoint. }
+        name: { type: string }
+        state:
+          type: string
+          enum: [stands, gone, unconfirmed, needed]
+          description: "Whether the target holds the grant now. unconfirmed: the write that takes it off was sent, no answer came and the node could not be looked at again, so it may or may not. needed: it stands and stays, since a Binding someone else wrote meanwhile needs it."
+        detail: { type: string, description: "Why it could not be written or taken back, when that is known." }
+    LinkCheckRequest:
+      type: object
+      additionalProperties: false
+      required: [targets]
+      properties:
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: { $ref: "#/components/schemas/LinkTarget" }
+        timeout_seconds: { type: integer, minimum: 1, maximum: 60, description: "How long to watch; absent is 30." }
+    LinkCheck:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [reacted, silent, not_observable], description: "reacted: a linked cluster of a target changed. silent: none did in the time. not_observable: the controller gets no reports of the clusters, so nothing can be said." }
+        target: { $ref: "#/components/schemas/LinkEnd" }
+        cluster_hex: { type: string, description: "reacted: the cluster that changed." }
+        name: { type: string }
+    LinkProgress:
+      type: object
+      required: [operation, phase]
+      description: "The payload of link_progress (0.28.0)."
+      properties:
+        operation: { type: string }
+        phase: { type: string, enum: [started, step, succeeded, failed] }
+        step:
+          type: string
+          enum: [read, await_wake, sleepy_node, write_acl, write_binding, retry, restore_binding, withdraw]
+          description: "step: what begins on the node. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off."
+        node_id_hex: { type: string, description: "step: the node. failed: as the problem's." }
+        check_in: { type: string, format: date-time, description: "await_wake: when the node is expected to report awake; absent when nothing tells." }
+        deadline: { type: string, format: date-time, description: "await_wake: when the wait ends without the node. sleepy_node: about when the attempt is given up without an answer, not when the node wakes. Absent when nothing bounds it." }
+        remaining_seconds: { type: integer, minimum: 0, description: "The seconds until `deadline` when the event was written, for a countdown that does not rest on the client's clock." }
+        result: { $ref: "#/components/schemas/LinkResult" }
+        code: { type: string, description: "failed: the problem's `code`." }
+        needed: { type: integer, description: "failed: as the problem's." }
+        limit: { type: integer, description: "failed: as the problem's." }
+        link_outcome: { $ref: "#/components/schemas/LinkOutcome" }
     Credential:
       type: object
       required: [kind, id, name]
@@ -4330,6 +4895,7 @@ components:
         id: { type: string }
         name: { type: string, description: "The SSID of a Wi-Fi credential, the network name of a Thread dataset." }
         default: { type: boolean, description: "The host's default entry (0.7.1): the one a commissioning started without a choice would use on the host's own interfaces; the pages preselect it. Absent is false." }
+        dataset: { $ref: "#/components/schemas/ThreadDatasetIdentity" }
     CredentialList:
       type: object
       required: [credentials]
@@ -4337,6 +4903,20 @@ components:
         credentials:
           type: array
           items: { $ref: "#/components/schemas/Credential" }
+    ThreadDatasetIdentity:
+      type: object
+      description: "What a stored Thread dataset says about its network, beside the name (0.28.0): enough to tell a stale dataset from the current one, and no secret — neither the network key nor the PSKc nor the dataset. Absent for a Wi-Fi credential and from a host that does not say it. A member the dataset does not carry is absent."
+      properties:
+        channel: { type: integer, minimum: 0, maximum: 65535 }
+        pan_id: { type: string, description: "The PAN ID as four uppercase hex digits." }
+        ext_pan_id: { type: string, description: "The Extended PAN ID as uppercase hex: two datasets with the same one are of one network." }
+        active_timestamp: { type: string, pattern: "^(0|[1-9][0-9]{0,19})$", description: "The active timestamp's 64-bit value in decimal, exact; of two datasets of one network the higher is the later. Absent without a valid one." }
+        active_timestamp_seconds: { type: integer, format: int64, minimum: 0, description: "The seconds of the active timestamp, its upper 48 bits, the number OpenThread's command line prints." }
+        damaged: { type: boolean, description: "The stored bytes are no well-formed dataset; every other member is absent then, since a field could hold bytes of another one. Absent is false." }
+    CredentialStored:
+      type: object
+      properties:
+        warning: { type: string, description: "The dataset is stored, and the host doubts it (0.28.0), for example since it knows a newer one of the same network: one English sentence for the user, without a secret. Absent without a doubt." }
     CredentialRequest:
       type: object
       additionalProperties: false

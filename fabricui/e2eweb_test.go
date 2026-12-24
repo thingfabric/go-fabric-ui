@@ -34,7 +34,7 @@ const e2eWebSecret = "FABRIC_UI_E2E_ADMIN_SECRET"
 // interrupted. The default node reports a refused attestation and the boot
 // reason 5, and its erase removes its fabrics (contract 0.7.0); the
 // second node is clean. The controller has a Bluetooth LE central
-// (contract 0.7.1). A third node of the registry, "waiting", is a pending
+// (contract 0.7.1) and the nodes of AddLinkSample (contract 0.28.0). A third node of the registry, "waiting", is a pending
 // NodeSwitch (contract 0.23.0); POST /e2e/waiting/start sets a running
 // node into it and POST /e2e/waiting/pending makes it pending again, so
 // a smoke watches an open page follow; its host keeps one report for it,
@@ -52,6 +52,10 @@ func TestServeE2EWeb(t *testing.T) {
 	// A host with a central (contract 0.7.1): the Commission page
 	// preselects the default credential and states the BLE decision.
 	ctrl.BLE = true
+	// Links in every state (contract 0.28.0); the sleeping switch wakes two
+	// seconds after an operation asks for it.
+	ctrl.AddLinkSample()
+	ctrl.LinkWake = 2 * time.Second
 	// The second node is registry state without a selection, as the
 	// selector's and the second node's smokes expect it.
 	reg := newMemoryRegistry(0)

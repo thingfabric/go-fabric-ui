@@ -1,0 +1,13 @@
+{
+  "route": "DELETE /controller/links/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/links/operations/page-0001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}

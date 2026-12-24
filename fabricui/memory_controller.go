@@ -29,6 +29,9 @@ type MemoryCredentials struct {
 	thread     map[string]threadCredential
 	// defaults are the entries MarkDefault flagged, by kind and id.
 	defaults map[Credential]bool
+	// identities are what MarkDataset stated, by id; doubt is DoubtThread's.
+	identities map[string]ThreadDatasetIdentity
+	doubt      func(id string, dataset []byte) string
 }
 
 type wifiCredential struct{ ssid, passphrase string }
@@ -43,7 +46,7 @@ type threadCredential struct {
 // (gofabric.ThreadDatasetName, over go-fabric's thread); nil
 // names a dataset by its id and accepts any non-empty one.
 func NewMemoryCredentials(threadName func(dataset []byte) (string, error)) *MemoryCredentials {
-	return &MemoryCredentials{threadName: threadName, wifi: map[string]wifiCredential{}, thread: map[string]threadCredential{}, defaults: map[Credential]bool{}}
+	return &MemoryCredentials{threadName: threadName, wifi: map[string]wifiCredential{}, thread: map[string]threadCredential{}, defaults: map[Credential]bool{}, identities: map[string]ThreadDatasetIdentity{}}
 }
 
 // MarkDefault flags the entry kind and id as the host's default, the
@@ -55,6 +58,23 @@ func (m *MemoryCredentials) MarkDefault(kind CredentialKind, id string) {
 	m.defaults[Credential{Kind: kind, ID: id}] = true
 }
 
+// MarkDataset states what the Thread dataset id says about its network, the
+// Credential.Dataset List reports while the entry is stored, until SetThread
+// replaces it (contract 0.28.0): the store reads no dataset itself.
+func (m *MemoryCredentials) MarkDataset(id string, d ThreadDatasetIdentity) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.identities[id] = d
+}
+
+// DoubtThread sets what SetThread asks for its warning, "" for none (contract
+// 0.28.0): a test seam for a host that knows a newer dataset.
+func (m *MemoryCredentials) DoubtThread(fn func(id string, dataset []byte) string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.doubt = fn
+}
+
 // List implements [CredentialStore]: Wi-Fi first, each kind by id.
 func (m *MemoryCredentials) List(context.Context) ([]Credential, error) {
 	m.mu.Lock()
@@ -64,7 +84,11 @@ func (m *MemoryCredentials) List(context.Context) ([]Credential, error) {
 		out = append(out, Credential{Kind: CredentialWiFi, ID: id, Name: m.wifi[id].ssid, Default: m.defaults[Credential{Kind: CredentialWiFi, ID: id}]})
 	}
 	for _, id := range slices.Sorted(maps.Keys(m.thread)) {
-		out = append(out, Credential{Kind: CredentialThread, ID: id, Name: m.thread[id].name, Default: m.defaults[Credential{Kind: CredentialThread, ID: id}]})
+		c := Credential{Kind: CredentialThread, ID: id, Name: m.thread[id].name, Default: m.defaults[Credential{Kind: CredentialThread, ID: id}]}
+		if d, ok := m.identities[id]; ok {
+			c.Dataset = &d
+		}
+		out = append(out, c)
 	}
 	return out, nil
 }
@@ -81,22 +105,26 @@ func (m *MemoryCredentials) SetWiFi(_ context.Context, id, ssid, passphrase stri
 }
 
 // SetThread implements [CredentialStore].
-func (m *MemoryCredentials) SetThread(_ context.Context, id string, dataset []byte) error {
+func (m *MemoryCredentials) SetThread(_ context.Context, id string, dataset []byte) (warning string, err error) {
 	if id == "" || len(dataset) == 0 {
-		return fmt.Errorf("%w: a Thread dataset needs an id and a dataset", ErrInvalidCredential)
+		return "", fmt.Errorf("%w: a Thread dataset needs an id and a dataset", ErrInvalidCredential)
 	}
 	name := id
 	if m.threadName != nil {
 		n, err := m.threadName(dataset)
 		if err != nil {
-			return err
+			return "", err
 		}
 		name = n
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.thread[id] = threadCredential{name: name, dataset: slices.Clone(dataset)}
-	return nil
+	delete(m.identities, id)
+	if m.doubt != nil {
+		warning = m.doubt(id, slices.Clone(dataset))
+	}
+	return warning, nil
 }
 
 // Remove implements [CredentialStore].
@@ -112,6 +140,7 @@ func (m *MemoryCredentials) Remove(_ context.Context, kind CredentialKind, id st
 	case CredentialThread:
 		if _, ok := m.thread[id]; ok {
 			delete(m.thread, id)
+			delete(m.identities, id)
 			return nil
 		}
 	}
@@ -206,6 +235,21 @@ type MemoryController struct {
 	// capabilities.diagnostic_reports false and the report routes answer
 	// 501. Set it before the handler serves.
 	NoDiagnosticReports bool
+	// NoLinks stands for a source that serves no links (contract 0.28.0):
+	// Links is nil, capabilities.links false and the link routes answer 501.
+	// Set it before the handler serves.
+	NoLinks bool
+	// LinkEntries is the number of access-control entries a node allows the
+	// fabric, 4 when 0; a negative one stands for nodes that do not report
+	// it.
+	LinkEntries int
+	// LinkWake is how long a sleeping node sleeps on once a link operation
+	// waits for it; one longer than the wait fails the operation with
+	// ErrLinkNodeAsleep.
+	LinkWake time.Duration
+	// OnLinkStep, when set, runs before each step of a link operation; its
+	// error fails the step: a test seam for a node that refuses.
+	OnLinkStep func(ctx context.Context, st LinkStep) error
 
 	mu sync.Mutex
 	// reports are the kept diagnostic reports; reportSeq numbers them.
@@ -248,7 +292,10 @@ func NewMemoryController() *MemoryController {
 	m.updates = &memoryUpdates{m: m}
 	m.reports.Keep(context.Background(), memoryStartupReport(m.reportNumber(), diagreport.TriggerStart))
 	_ = m.creds.SetWiFi(context.Background(), "home", "HomeNet", "secret-passphrase")
-	_ = m.creds.SetThread(context.Background(), "mesh", []byte{0x03, 0x04, 'M', 'e', 's', 'h'})
+	_, _ = m.creds.SetThread(context.Background(), "mesh", []byte{0x03, 0x04, 'M', 'e', 's', 'h'})
+	m.creds.MarkDataset("mesh", ThreadDatasetIdentity{
+		Channel: ptr(uint16(15)), PANID: ptr(uint16(0xBEEF)), ExtPANID: "DEAD00BEEF00CAFE", ActiveTimestamp: ptr(uint64(1_766_500_000 << 16)),
+	})
 	m.creds.MarkDefault(CredentialThread, "mesh")
 	light := newMemoryNode(m, 0x11, memoryLight())
 	sensor := newMemoryNode(m, 0x12, memorySensor())
@@ -865,6 +912,9 @@ type memoryNode struct {
 
 func newMemoryNode(m *MemoryController, id datatype.NodeID, s memorySpec) *memoryNode {
 	s.record.FabricIndex = 1
+	for i := range s.endpoints {
+		s.endpoints[i].ClientClusters = nonNil(s.endpoints[i].ClientClusters)
+	}
 	// Every node holds our fabric and the controller's Administer entry.
 	s.values[AttributePath{0, clusterOperationalCredentials, attributeCurrentFabricIndex}] = json.RawMessage(`1`)
 	s.values[AttributePath{0, clusterOperationalCredentials, attributeFabrics}] = json.RawMessage(fmt.Sprintf(
@@ -896,7 +946,7 @@ func memoryLight() memorySpec {
 				{ID: 0x0003, Name: "Identify", Revision: 6},
 				{ID: 0x0006, Name: "OnOff", Revision: 6, Features: []string{"Lighting"}},
 				{ID: clusterBinding, Name: "Binding", Revision: 1},
-			}},
+			}, ClientClusters: []ClientCluster{{ID: 0x0406, Name: "OccupancySensing", Propose: true}}},
 		},
 		values: map[AttributePath]json.RawMessage{
 			{0, 0x0028, 0x0003}: json.RawMessage(`"Light"`),
@@ -1098,6 +1148,7 @@ func cloneEndpoint(e NodeEndpoint) NodeEndpoint {
 	}
 	e.DeviceTypes = slices.Clone(e.DeviceTypes)
 	e.Clusters = slices.Clone(e.Clusters)
+	e.ClientClusters = slices.Clone(e.ClientClusters)
 	for i := range e.Clusters {
 		e.Clusters[i].Features = slices.Clone(e.Clusters[i].Features)
 	}

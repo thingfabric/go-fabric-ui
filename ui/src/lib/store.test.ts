@@ -243,6 +243,22 @@ describe("controller store", () => {
     expect(ui.controller.progress.steps).toEqual([]);
   });
 
+  it("hands every link_progress to its listeners and counts the ends (0.28.0)", () => {
+    const ui = testUI();
+    const got: string[] = [];
+    const stop = ui.controller.onLinkProgress((p) => got.push(p.operation + " " + p.phase));
+    const revision = ui.controller.revision;
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", phase: "started" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", phase: "step", step: "write_acl", node_id_hex: "0000000000000011" } });
+    expect(ui.controller.linkEpoch).toBe(0);
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", phase: "succeeded" } });
+    stop();
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00002", phase: "failed", code: "link_failed" } });
+    expect(got).toEqual(["op-00001 started", "op-00001 step", "op-00001 succeeded"]);
+    expect(ui.controller.linkEpoch).toBe(2);
+    expect(ui.controller.revision).toBe(revision);
+  });
+
   it("keeps the BLE decision under the phase started, cleared by the next commissioning (0.7.1)", () => {
     const ui = testUI();
     const ble = { used: false, reason: "no_network" as const };

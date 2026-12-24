@@ -39,7 +39,7 @@ func contractOps(t *testing.T) []contractOperation {
 // pattern matches.
 func samplePath(p string) string {
 	return strings.NewReplacer("{node}", "second", "{id}", "0000000000000011", "{ep}", "1",
-		"{index}", "1", "{cluster_hex}", "0x0006").Replace(p)
+		"{index}", "1", "{operation}", "op-00001", "{cluster_hex}", "0x0006").Replace(p)
 }
 
 // Every contract path answers a method it does not list with 405 and an Allow

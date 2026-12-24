@@ -80,6 +80,8 @@ type ctrlSiteOptions struct {
 	// in host mode, whose admin check admits every request with the
 	// request header (contract 0.13.0: token mode serves no code).
 	onboarding bool
+	// more are endpoints the device bridges beside the plug.
+	more []node.Endpoint
 }
 
 func newCtrlSite(t *testing.T) *ctrlSite {
@@ -126,7 +128,7 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 			cfg.Network.WiFi = &node.WiFi{Driver: wifiDriver{}}
 		}
 	}
-	dev := site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{plug}, Configure: configure, BLE: o.ble})
+	dev := site.AddDevice(fabrictest.Topology{Bridged: append([]node.Endpoint{plug}, o.more...), Configure: configure, BLE: o.ble})
 	hooks := gofabric.NewHooks()
 	cfg := site.ControllerConfig(fabrictest.ControllerOptions{Label: "e2e", OTA: o.ota})
 	cfg.Metrics = o.metrics

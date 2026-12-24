@@ -126,6 +126,10 @@ type ControllerSource interface {
 	// chain — so the problem and the failed commissioning_progress carry
 	// it as report_id.
 	DiagnosticReports() DiagnosticReportSource
+	// Links is the controller's link operation (contract 0.28.0):
+	// …/controller/links serve it and capabilities.links reports it; nil
+	// serves none (the routes answer 501).
+	Links() LinkSource
 }
 
 // ControllerDiagnostics is the controller's diagnostic snapshot as GET
@@ -588,6 +592,19 @@ type NodeEndpoint struct {
 	Bridged     BridgedIdentity
 	DeviceTypes []NodeDeviceType
 	Clusters    []NodeCluster
+	// ClientClusters are the clusters the endpoint is a client of, by id
+	// (contract 0.28.0); nil while the controller has not read the list,
+	// empty for an endpoint that is a client of none.
+	ClientClusters []ClientCluster
+}
+
+// ClientCluster is a cluster an endpoint is a client of.
+type ClientCluster struct {
+	ID   datatype.ClusterID
+	Name string
+	// Propose: a link to an endpoint that serves the cluster names it unless
+	// the user says otherwise (go-fabric's link.MatchClusters).
+	Propose bool
 }
 
 // BridgedIdentity is what a bridged device's BridgedDeviceBasicInformation
@@ -1025,7 +1042,11 @@ type CredentialStore interface {
 	SetWiFi(ctx context.Context, id, ssid, passphrase string) error
 	// SetThread stores an operational dataset (MeshCoP TLVs); an
 	// invalid one wraps [ErrInvalidCredential].
-	SetThread(ctx context.Context, id string, dataset []byte) error
+	//
+	// warning is a doubt about the dataset it stored, one English sentence
+	// without a secret — that a newer dataset of the same network is known,
+	// say; "" without one (contract 0.28.0, CredentialStored.warning).
+	SetThread(ctx context.Context, id string, dataset []byte) (warning string, err error)
 	// Remove forgets a credential; one the store does not hold wraps
 	// [ErrUnknownCredential].
 	Remove(ctx context.Context, kind CredentialKind, id string) error
@@ -1051,6 +1072,28 @@ type Credential struct {
 	// host that sets none lists no default. The lookup of a commissioning
 	// stays by the id the request names: an empty id names nothing.
 	Default bool
+	// Dataset is what a Thread dataset says about its network (contract
+	// 0.28.0, Credential.dataset); nil for a Wi-Fi credential, and from a
+	// host that does not say it.
+	Dataset *ThreadDatasetIdentity
+}
+
+// ThreadDatasetIdentity tells one Thread dataset from another without a
+// secret (the contract's ThreadDatasetIdentity). A host never fills it from
+// the bytes of a dataset that is not well formed: a field could then hold
+// bytes of a key.
+type ThreadDatasetIdentity struct {
+	// Damaged: the stored bytes are no well-formed dataset; the handler
+	// leaves every other field out then.
+	Damaged bool
+	// Channel and PANID are nil when the dataset carries none.
+	Channel *uint16
+	PANID   *uint16
+	// ExtPANID is the Extended PAN ID as hex; "" when it carries none.
+	ExtPANID string
+	// ActiveTimestamp is the active timestamp's 64-bit value, whose upper 48
+	// bits are its seconds; nil when it carries none or an invalid one.
+	ActiveTimestamp *uint64
 }
 
 // SoftwareUpdateSource is the controller's OTA provider.

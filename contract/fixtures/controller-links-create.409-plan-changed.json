@@ -1,0 +1,46 @@
+{
+  "route": "POST /controller/links",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "operation": "page-0001",
+      "plan": "UvSs9U8NH2w1o6CSVAjlO8ElfOeUcCIynLs_E1Khziw",
+      "source": {
+        "endpoint": 2,
+        "node_id_hex": "0000000000000021"
+      },
+      "targets": [
+        {
+          "clusters_hex": [
+            "0x0006",
+            "0x0008"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022"
+        },
+        {
+          "clusters_hex": [
+            "0x0006"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000011"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "link_plan_changed",
+      "detail": "fabricui: the devices' lists changed since the plan",
+      "instance": "/api/v1/controller/links",
+      "status": 409,
+      "title": "The devices' lists changed",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_plan_changed"
+    }
+  }
+}

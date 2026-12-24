@@ -8,11 +8,12 @@
 // import guard (internal/arch, its adapter list) allows it exactly: the
 // controller facade controller, controller/client,
 // controller/commissioner and controller/softwareupdate, the network
-// graph controller/topology, the diagnostic shapes diag, the DNS-SD
-// identifiers client/discovery, the Thread dataset codec thread, and the
-// generated cluster definitions it encodes ACL and Binding entries with
-// (cluster/spec and its accesscontrol, basicinformation, binding,
-// icdmanagement and operationalcredentials). A host passes it in
+// graph controller/topology, the link operation controller/link, the
+// diagnostic shapes diag, the DNS-SD identifiers client/discovery, the Thread
+// dataset codec thread, and the generated cluster definitions it encodes ACL
+// and Binding entries with (cluster/spec and its accesscontrol,
+// basicinformation, binding, icdmanagement and operationalcredentials). A host
+// passes it in
 // fabricui.Options.Controller:
 //
 //	ctrl, err := controller.New(ctx, cfg)

@@ -531,6 +531,7 @@ What each route calls on the facade:
 | `PUT /controller/fabric/label` | `Fabric().SetLabel`, then `Registry().SetFabricLabel` in the background |
 | `/controller/updates…` | `SoftwareUpdates()`: `QueuedUpdates`, `QueryUpdates` over every node, its failed products' nodes (`softwareupdate.ProductCheckErrors`, go-fabric v0.24.0) the check's `errors` (0.12.0; 0.11.0 checked one node per product again), `AddUpdateConsent`; the stream's `update` events from `Observe`, subscribed in `ControllerOf` and released by `Hooks.Close` (0.7.0); `UpdateTransferProgress` (go-fabric v0.36.0) as `transfer_progress` with `update_transferred` and `update_length` (0.20.0); `AvailableUpdates` (go-fabric v0.37.0) as `available_updates` and `UpdateWithdrawn` as `withdrawn` (0.21.0) — go-fabric keeps the list in the controller's database, so it outlives a restart without a new check; `UpdateStatus` is not in the contract's `update_kind` and stays off the stream |
 | `GET /controller/updates/images` | `ControllerOptions.Images`: `Images.Find` without a filter (go-fabric `controller/softwareupdate/images.go:688`; `StoredImage` `:60-76`, `Mode` `:37-43` at v0.34.0), mapped field by field; the handler sorts. Only with `ControllerOptions.Images` and the controller's update manager (0.19.0) |
+| `/controller/links…`; `link_progress` (0.28.0) | `Controller.Links()` (go-fabric `controller/link`): `Operator.Image` and `link.Evaluate` for the list, `link.PlanLinks` and `PlanRemoval` on the image for a plan — `Operator.Read` for a list the image lacks or refuses on —, `Operator.Apply` for the writes, its `Step`s as `link_progress`, `client.WithICDAwaitTimeout` for `wait_seconds`; `link.MatchClusters` for `propose`, `client.Node.Delivery` for `delivery`; `Node.OnChanged` with the clusters' data versions for the check. Nothing to wire |
 | `GET /controller/topology` | `ControllerOptions.Topology`, the host's `*topology.Service`: `Topology()`, or `Refresh` with `refresh=true`; its `OnChanged` becomes `topology_changed`. The host wires it: `topology.New(ctrl, topology.Config{Clock: cfg.Clock})` after `controller.New` (it observes the controller's registry itself since go-fabric v0.36.0), `ControllerOf(…, ControllerOptions{Topology: svc})`, and `svc.Close()` on shutdown (the subscription goes with `Hooks.Close`). The border routers (0.8.0) need nothing more: with `topology.Config.BorderRouters` nil the service builds on the controller's own registry, `Controller.BorderRouters` (go-fabric `controller/topology/service.go:57-60`, `:163-165` at v0.19.1). Without it `NetworkTopology` answers `fabricui.ErrNotImplemented` (501) |
 | `GET /controller/diagnostics`, `/mdns`, `/events`; `controller_diagnostic_event` | `Controller.SessionDiagnostics`, `DiagnoseMDNS`, `DiagnosticEvents` and `OnDiagnosticEvent` (go-fabric `controller/diagnostics.go:46`, `:547`, `:140`, `:154` at v0.21.0), mapped one to one onto the port's types; nothing to wire. `DiagnoseMDNS` waits for the DNS-SD cache and is called from the request only; `OnDiagnosticEvent` runs on the goroutine that recorded the event, and the handler only queues it (0.9.0) |
 | `/controller/diagnostic-reports…`; `diagnostic_report` | `Controller.DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`, `DiagnoseReachability`, `DiagnoseUpdate` and `DiagnoseStartup` (go-fabric `diagreport`) through `fabricui.DiagnosticReportsOf`; nothing to wire. A failed `Pair` returns a `*diagreport.Error` whose report id the problem and the failed progress event carry (0.24.0) |
@@ -600,6 +601,29 @@ methods (`DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`,
 `DiagnoseUpdate`, `DiagnoseOwnUpdate`, `DiagnoseStartup`), which
 `*node.Node` has: a host that passes the node itself changes nothing, a
 wrapper of its own forwards them.
+
+The port changes of 0.28.0 (breaks of the Go API; the HTTP contract is
+additive):
+
+- `ControllerSource` gains `Links() LinkSource`, the controller's link
+  operation; nil for a source without one, whose routes answer 501 and whose
+  `capabilities.links` is false. The `gofabric` adapter has it, so a host that
+  passes or embeds the adapter serves links without a line. A source of its own
+  implements the six methods; the handler does the rest — the digest of a plan,
+  the running operations and their cancellation, the events, the problems. It
+  answers a refusal as one of the `ErrLink…` sentinels, in a `*LinkRefusal` when
+  it concerns a node, and a failure after the first word to a device as a
+  `*LinkFailure` with what stands. `MemoryController.NoLinks` stands for a
+  source without; `AddLinkSample` adds nodes that show every state.
+- `CredentialStore.SetThread` returns `(warning string, err error)`: a doubt
+  about the dataset it stored, one English sentence without a secret, "" for
+  none. A store without such a check returns `"", err`.
+- `Credential.Dataset`, optional: a `*ThreadDatasetIdentity` for a Thread entry.
+  The handler shows it as it is given, so the host checks that the dataset is
+  well formed before it fills a field, and sets `Damaged` alone when it is not;
+  it writes the hex forms itself.
+- `NodeEndpoint.ClientClusters`: the endpoint's Descriptor ClientList, nil while
+  it is not read, empty for none.
 
 One source per role, read by every surface (0.24.1 and after): the
 routes serve `fabricui.NodeReports(n)` for a node and

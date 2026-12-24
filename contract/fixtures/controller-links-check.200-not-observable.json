@@ -1,0 +1,28 @@
+{
+  "route": "POST /controller/links/check",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/check",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ],
+      "timeout_seconds": 1
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "state": "not_observable"
+    }
+  }
+}

@@ -66,6 +66,7 @@ var adapter = map[string]bool{
 	goFabric + "/controller/client":                          true,
 	goFabric + "/controller/commissioner":                    true,
 	goFabric + "/controller/softwareupdate":                  true,
+	goFabric + "/controller/link":                            true,
 	goFabric + "/controller/topology":                        true,
 	goFabric + "/diag":                                       true,
 	goFabric + "/client/discovery":                           true,
@@ -86,17 +87,19 @@ const generatedDir = "internal/api"
 var generated = map[string]bool{"github.com/oapi-codegen/runtime": true}
 
 // testOnly is what a test may import beside the facade: the site the
-// end-to-end test runs on, the device constructors it bridges, the
+// end-to-end test runs on, the device constructors it bridges with the one
+// declaration a constructor asks for (a push button's Switch features), the
 // commissioner options fabrictest's Commission edits, and the in-memory BLE
 // central a site's device is reached over (fabrictest/ble.go:18-28 at
 // v0.18.0).
 var testOnly = map[string]bool{
-	goFabric + "/fabrictest":              true,
-	goFabric + "/controller/ble/bletest":  true,
-	goFabric + "/device":                  true,
-	goFabric + "/controller/commissioner": true,
-	goFabric + "/controller":              true,
-	goFabric + "/controller/attestation":  true,
+	goFabric + "/fabrictest":                 true,
+	goFabric + "/controller/ble/bletest":     true,
+	goFabric + "/device":                     true,
+	goFabric + "/cluster/spec/switchcluster": true,
+	goFabric + "/controller/commissioner":    true,
+	goFabric + "/controller":                 true,
+	goFabric + "/controller/attestation":     true,
 }
 
 func TestImportsStayOnTheFacade(t *testing.T) {

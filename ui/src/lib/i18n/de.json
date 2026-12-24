@@ -342,6 +342,7 @@
   "controller.settings.cap.credentials": "Zugangsdaten-Speicher",
   "controller.settings.cap.diagnostic_reports": "Diagnoseberichte",
   "controller.settings.cap.diagnostics": "Diagnose",
+  "controller.settings.cap.links": "Verknüpfungen",
   "controller.settings.cap.onboarding_codes": "Onboarding-Inventar",
   "controller.settings.cap.ota": "OTA-Provider",
   "controller.settings.cap.update_images": "Gespeicherte Update-Images",

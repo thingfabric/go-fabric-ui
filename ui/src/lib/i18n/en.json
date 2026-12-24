@@ -342,6 +342,7 @@
   "controller.settings.cap.credentials": "Credential store",
   "controller.settings.cap.diagnostic_reports": "Diagnostic reports",
   "controller.settings.cap.diagnostics": "Diagnostics",
+  "controller.settings.cap.links": "Links",
   "controller.settings.cap.onboarding_codes": "Onboarding inventory",
   "controller.settings.cap.ota": "OTA provider",
   "controller.settings.cap.update_images": "Stored update images",

@@ -12,6 +12,7 @@
     "body": {
       "endpoints": [
         {
+          "client_clusters": [],
           "clusters": [
             {
               "features": [],
@@ -53,6 +54,14 @@
           "endpoint": 0
         },
         {
+          "client_clusters": [
+            {
+              "id": 1030,
+              "id_hex": "0x0406",
+              "name": "OccupancySensing",
+              "propose": true
+            }
+          ],
           "clusters": [
             {
               "features": [],
@@ -99,6 +108,7 @@
         "connection": "connected",
         "disabled": false,
         "icd": false,
+        "link_source": "capable",
         "node_id_hex": "0000000000000011",
         "node_label": "Kitchen",
         "product_id": 32769,
