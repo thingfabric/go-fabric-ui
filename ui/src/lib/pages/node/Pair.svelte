@@ -161,7 +161,8 @@
     </Card>
   {:else if phase === "idle"}
     <Card class="p-6">
-      <h2 class="mb-4 text-base font-semibold text-[var(--ha-primary-text-color)]">{t("node.pair.window_open_duration")}</h2>
+      <h2 class="text-base font-semibold text-[var(--ha-primary-text-color)]">{alreadyPaired ? t("node.pair.title_share") : t("node.pair.title")}</h2>
+      <p class="mb-4 text-xs text-[var(--ha-secondary-text-color)]" data-testid="pair-subtitle">{t("node.pair.subtitle")}</p>
       {#if alreadyPaired}
         <p class="mb-4 text-sm text-[var(--ha-secondary-text-color)]">{t("node.pair.already_paired", { count: fabricCount })}</p>
       {/if}
@@ -239,7 +240,7 @@
           </div>
         </details>
         <Button variant="outline" size="sm" disabled={closing} onclick={() => void closeWindow()}>
-          {closing ? t("common.saving") : t("node.pair.close_window")}
+          {closing ? t("common.saving") : alreadyPaired && !foreignWindow ? t("node.pair.stop_sharing") : t("node.pair.close_window")}
         </Button>
       </div>
     </Card>

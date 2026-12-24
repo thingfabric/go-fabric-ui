@@ -47,12 +47,15 @@ describe("Pair — first pairing vs. adding a controller", () => {
   it("frames the action as first-time pairing while no controller holds the node", async () => {
     await renderPair({ fabric_count: 0, commissioning_window_open: false });
     expect(await screen.findByText("node.pair.window_open")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "node.pair.title" })).toBeInTheDocument();
+    expect(screen.getByTestId("pair-subtitle")).toHaveTextContent("node.pair.subtitle");
     expect(screen.queryByText(/node\.pair\.already_paired/)).toBeNull();
   });
 
   it("says how many controllers already hold the node and offers to add one", async () => {
     await renderPair({ fabric_count: 3, commissioning_window_open: false });
     expect(await screen.findByText('node.pair.already_paired:{"count":3}')).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "node.pair.title_share" })).toBeInTheDocument();
     expect(screen.getByText("node.pair.add_controller")).toBeInTheDocument();
   });
 });
@@ -75,7 +78,8 @@ describe("Pair — the window", () => {
 
   it("closes the window and returns to the form", async () => {
     await renderPair({}, ["node-pairing.200-window", "node-pairing-window-close.204"]);
-    await fireEvent.click(await screen.findByText("node.pair.close_window"));
+    // A controller holds the node already: the open window shares it.
+    await fireEvent.click(await screen.findByText("node.pair.stop_sharing"));
     expect(await screen.findByText("node.pair.add_controller")).toBeInTheDocument();
   });
 
