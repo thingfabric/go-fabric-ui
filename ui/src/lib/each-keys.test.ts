@@ -33,6 +33,7 @@ const UNIQUE: Record<string, string> = {
   "lib/pages/controller/Links.svelte :: #each list.grants as g (grantKey(g))": "the server lists one entry per subject and target (fabricui grantRows)",
   "lib/pages/controller/Links.svelte :: #each unreadNodes as id (id)": "the values of a Set",
   "lib/pages/controller/Links.svelte :: #each list.other_bindings as o (endKey(o))": "the server counts per endpoint (fabricui otherRows)",
+  "lib/pages/controller/links/LinkRunView.svelte :: #each shown as r (r.id)": "the operation's own counter (link-run.svelte.ts)",
   "lib/pages/controller/Network.svelte :: #each kinds as k (k)": "TOPOLOGY_KINDS, filtered",
   "lib/kit/ClusterView.svelte :: #each lists as [key, items] (key)": "the four list names the component writes out",
   "lib/kit/DataTable.svelte :: #each columns as col (col.key)": "the columns the page defines",
