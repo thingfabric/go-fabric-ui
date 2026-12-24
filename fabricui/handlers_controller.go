@@ -781,7 +781,7 @@ func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeReq
 	dctx, cancel := detached(ctx)
 	defer cancel()
 	if err := s.src.Forget(dctx, n.ID()); err != nil {
-		return nil, err
+		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.ForgetNode204Response{}, nil
 }
@@ -794,7 +794,7 @@ func (s *controllerServer) KeepNode(ctx context.Context, req api.KeepNodeRequest
 	dctx, cancel := detached(ctx)
 	defer cancel()
 	if err := n.KeepCommissioned(dctx); err != nil {
-		return nil, err
+		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.KeepNode204Response{}, nil
 }
