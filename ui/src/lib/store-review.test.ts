@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The stores' life cycle and ordering (review phase 1b).
+// The stores' life cycle and ordering.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { body, createStreamClient, fixtureFetch, testUI } from "../test/support";
 import { createClient, type LogRecord, type Status } from "./api/client";
@@ -14,7 +17,7 @@ const t = (k: string) => k;
 const toast = { info: vi.fn(), success: vi.fn(), error: vi.fn() };
 const paths = (sent: { method: string; path: string }[]) => sent.map((s) => `${s.method} ${s.path.replace("/api/v1", "")}`);
 
-describe("UR-P1-conc-102: a store reloads after a gap in its stream", () => {
+describe("a store reloads after a gap in its stream", () => {
   it("node store: the stream's resync reloads status and fabrics, and moves the epochs", async () => {
     const ff = fixtureFetch(["node-status.200", "node-fabrics.200"]);
     let resync: (() => void) | undefined;
@@ -109,7 +112,7 @@ describe("UR-P1-conc-102: a store reloads after a gap in its stream", () => {
     emit("error");
     emit("open");
     await vi.advanceTimersByTimeAsync(10);
-    // The newest page of the ring, not since: see UR-P1-conc-191.
+    // The newest page of the ring, not since the last streamed record: a restarted daemon numbers from 1 again.
     expect(seen).toEqual(["/api/v1/operation/log?limit=500"]);
     expect(got).toEqual([5, 6, 7]);
     close();
@@ -130,7 +133,7 @@ function deferredClient() {
   return { client, pending };
 }
 
-describe("UR-P1-conc-109: an older answer does not overwrite a newer one", () => {
+describe("an older answer does not overwrite a newer one", () => {
   it("node store: loadStatus keeps the later call's answer", async () => {
     const { client, pending } = deferredClient();
     const store = createNodeStore(client, { t, toast, subscribe: () => () => {} });
@@ -177,7 +180,7 @@ describe("UR-P1-conc-109: an older answer does not overwrite a newer one", () =>
   });
 });
 
-describe("UR-P1-conc-110: hydrateCommissioning looks again after its awaits", () => {
+describe("hydrateCommissioning looks again after its awaits", () => {
   it("keeps the success a fabric_added brought while the codes were read", async () => {
     const st = { ...body<Status>("node-status.200"), commissioning_window_open: true };
     let release: (r: Response) => void = () => {};
@@ -197,7 +200,7 @@ describe("UR-P1-conc-110: hydrateCommissioning looks again after its awaits", ()
   });
 });
 
-describe("UR-P1-conc-192: connecting again reloads on the new stream's open, not before it", () => {
+describe("connecting again reloads on the new stream's open, not before it", () => {
   function stubSources() {
     const sources: { listeners: Map<string, ((ev: MessageEvent) => void)[]>; readyState: number; emit: (t: string) => void }[] = [];
     vi.stubGlobal(
@@ -255,7 +258,7 @@ describe("UR-P1-conc-192: connecting again reloads on the new stream's open, not
   });
 });
 
-describe("UR-P1-conc-191: the log's resync without a streamed record, and after a restart", () => {
+describe("the log's resync without a streamed record, and after a restart", () => {
   function setup(ring: number[]) {
     const sources: { listeners: Map<string, ((ev: MessageEvent) => void)[]>; readyState: number }[] = [];
     vi.stubGlobal(
@@ -311,7 +314,7 @@ describe("UR-P1-conc-191: the log's resync without a streamed record, and after 
   });
 });
 
-describe("UR-P1-err-198: a window replaced under an open flow is judged afresh", () => {
+describe("a window replaced under an open flow is judged afresh", () => {
   function ui198() {
     let st: Status = { ...body<Status>("node-status.200"), commissioning_window_open: true, window_kind: "own" };
     const ff = fixtureFetch(["node-pairing-window.200", "node-fabrics.200"]);

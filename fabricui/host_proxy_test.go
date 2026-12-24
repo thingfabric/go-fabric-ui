@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -15,13 +15,12 @@ import (
 	"testing"
 )
 
-// The Host check sees the Host the proxy sends. Behind a proxy that
-// replaces it — with the upstream's address or a name of its own the
-// host listed — a request under any name the browser used passes, the
-// token included: the check is then the proxy's. Behind a proxy that
-// forwards Host, the unlisted name is refused. This is the behaviour
-// docs/embedding.md ("Behind an Ingress", Host names) documents, held
-// here with the docs' sentence (decision 69).
+// The Host check sees the Host the proxy sends. Behind a proxy that replaces
+// it — with the upstream's address or a name of its own the host listed — a
+// request under any name the browser used passes, the token included: the
+// check is then the proxy's. Behind a proxy that forwards Host, the unlisted
+// name is refused. This is the behaviour docs/embedding.md ("Behind an
+// Ingress", Host names) documents, held here with the docs' sentence.
 func TestHostCheck_BehindAProxyThatReplacesHost(t *testing.T) {
 	h, err := newHandler(Options{AllowedHosts: []string{"ui.lan"}})
 	if err != nil {
@@ -40,8 +39,8 @@ func TestHostCheck_BehindAProxyThatReplacesHost(t *testing.T) {
 	}{
 		{"the upstream's address", func(pr *httputil.ProxyRequest) { pr.SetURL(target) }, http.StatusOK},
 		{"a listed name of its own", func(pr *httputil.ProxyRequest) { pr.SetURL(target); pr.Out.Host = "ui.lan" }, http.StatusOK},
-		// A name of its own the host did not list: refused on every
-		// request, whatever the browser used (UR-P4-doc-202).
+		// A name of its own the host did not list: refused on every request,
+		// whatever the browser used.
 		{"an unlisted name of its own", func(pr *httputil.ProxyRequest) { pr.SetURL(target); pr.Out.Host = "fabric-upstream" }, http.StatusForbidden},
 		{"Host forwarded", func(pr *httputil.ProxyRequest) { pr.SetURL(target); pr.Out.Host = pr.In.Host }, http.StatusForbidden},
 	} {
@@ -77,10 +76,10 @@ func TestHostCheck_BehindAProxyThatReplacesHost(t *testing.T) {
 }
 
 // Behind a proxy that forwards Host, AllowHost answered from the proxy's
-// source address admits every name the proxy forwards: a rebound name
-// reads the token, and its own Origin equals its Host, so its admin
-// writes pass too. The check is then the proxy's, as docs/embedding.md
-// says (the second kind of proxy; decision 61, UR-P4-doc-190).
+// source address admits every name the proxy forwards: a rebound name reads
+// the token, and its own Origin equals its Host, so its admin writes pass too.
+// The check is then the proxy's, as docs/embedding.md says (the second kind of
+// proxy).
 func TestHostCheck_AllowHostBySourceAdmitsEveryForwardedName(t *testing.T) {
 	bySource := func(r *http.Request) bool { return strings.HasPrefix(r.RemoteAddr, "192.0.2.1:") } // httptest's RemoteAddr
 	_, mux := newTestHandler(t, testOptions{allowHost: bySource})

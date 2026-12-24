@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The Interaction Model status codes an attribute read can answer with,
-// by the name go-fabric gives them (im/status.go:64-101 at 82591648,
-// Matter Core §8.10), each with its i18n key under inventory.status. A
+// by the name go-fabric gives them (contract/status.go:17-54 at v0.46.0,
+// Matter Core §8.10.1), each with its i18n key under inventory.status. A
 // status outside the map shows as hex.
 export const IM_STATUS: Readonly<Record<number, string>> = {
   0x01: "failure",

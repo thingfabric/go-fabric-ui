@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui_test
 
@@ -38,14 +38,13 @@ func (s *logBuf) String() string {
 	return s.b.String()
 }
 
-// A request without admin rights that ends its sending side right after
-// the request (or is aborted behind a proxy) has a cancelled context; a
-// node's SQLite store answers the status's fabric read with "context
-// canceled". That is an abandoned request, not a state of the node: the
-// status logs no fabrics_failed for it and no fabrics_recovered after it,
-// as serverError treats an abandoned request (UR-P1-err-12,
-// UR-P4-leak-200). The count is not fixed (how many requests the cancel
-// reaches in time varies); one pair at most may log.
+// A request without admin rights that ends its sending side right after the
+// request (or is aborted behind a proxy) has a cancelled context; a node's
+// SQLite store answers the status's fabric read with "context canceled". That
+// is an abandoned request, not a state of the node: the status logs no
+// fabrics_failed for it and no fabrics_recovered after it, as serverError
+// treats an abandoned request. The count is not fixed (how many requests the
+// cancel reaches in time varies); one pair at most may log.
 func TestStatus_AnAbandonedRequestIsNotAFabricFailure(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{StoreOnDisk: true})
 	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})

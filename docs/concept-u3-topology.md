@@ -36,8 +36,8 @@ Citations are of the day above (this repository at `ba04b8b`), not maintained.
   NetworkCommissioning-, GeneralDiagnostics-, Thread- und Wi-Fi-Diagnostik der
   verbundenen Knoten einen Graphen `{nodes[], connections[]}` mit Rolle,
   RLOC16, Ext-Address, SSID/BSSID, LQI/RSSI (`cmd_topology.go:52-91`,
-  `buildTopology :166`, nach matter.js
-  `NetworkTopologyService.ts:304-430`), und drückt
+  `buildTopology :166`, nach matterjs-server
+  `NetworkTopologyService.ts:305-432` bei 0bd06f22), und drückt
   `network_topology_updated` (`:559`). Weder der Vertrag noch
   `ControllerSource` (`fabricui/controller.go:22-56`) kennen ihn. go-fabric
   hat die typisierten Zustände dafür (`cluster/spec/threadnetworkdiagnostics`
@@ -118,7 +118,7 @@ gelesen. `make gen-types`, `make generate` (Controller-Stubs).
   Entscheidung F.2): er liest je verbundenem Knoten die Thread-/Wi-Fi-
   Diagnostik und NetworkCommissioning über `StateFrom(ep.Cluster(id))`,
   ordnet Nachbarn Knoten zu (Ext-Address, RLOC16) und stuft die Stärke, nach
-  matter.js `NetworkTopologyService.ts:304-430, 485-500` — das Matter-Wissen
+  matterjs-server `NetworkTopologyService.ts:305-432, 482-515` — das Matter-Wissen
   bleibt im Modul, mit Zitat und Fable-Review. Der Adapter
   `fabricui/gofabric` ruft ihn und mappt in die Port-Typen; der Server
   ersetzt in seiner Folgewelle `buildTopology` (`cmd_topology.go:166`) durch
@@ -160,11 +160,11 @@ gelesen. `make gen-types`, `make generate` (Controller-Stubs).
   Seite „Topology“, Doku. Unabhängig von go-fabric.
 - **M9-Modulwelle in go-fabric** (eine kleine Opus-Welle in der laufenden
   Pipeline, nach dem nächsten Merge): `controller/topology` nach
-  `NetworkTopologyService.ts` mit chip/matter.js-Zitaten, plus die
+  `NetworkTopologyService.ts` mit Zitaten aus chip und matterjs-server, plus die
   U4-Fassadenlücken aus F.4 (ein Issue, eine Welle).
 - **U3b → go-fabric-ui `v0.4.1`**: `/controller/topology` gefüllt
   (`ControllerOf` ruft `controller/topology`), Tab „Network“, Fixture 200.
-  *Gelandet* (Brief U3b, `docs/reports/U3b.md`): Vertrag 0.3.1,
+  *Gelandet*: Vertrag 0.3.1,
   `ControllerOptions.Topology`, go-fabric `c91e5b7f`.
 - **S-Welle im Server** danach: go.mod auf go-fabric und go-fabric-ui
   `v0.4.1`, `controllerSource.NetworkTopology`, `get_network_topology` als
@@ -174,10 +174,11 @@ gelesen. `make gen-types`, `make generate` (Controller-Stubs).
 
 ## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Im Vergleich mit anderen.** Home Assistants Matter-Integration und
-  python-matter-server zeigen keine Fabric-/Session-Sicht und keinen
-  Netzgraphen; matter.js' `ws-controller` liefert den Netzgraphen als
-  Daten, ohne Oberfläche. Hier: ein Vertragstyp für beide Familien, Fixtures
+- **Im Vergleich mit anderen.** matterjs-server baut den Netzgraphen im
+  Server (`packages/ws-controller`), und sein Dashboard zeichnet ihn für
+  Thread und Wi-Fi (`matter-network-view.ts`); Home Assistants Matter-Panel
+  zeichnet ihn ebenfalls. Python-matter-servers Dashboard hat keinen, und die
+  Sessions eines Nodes zeigt keine der drei Oberflächen. Hier: ein Vertragstyp für beide Familien, Fixtures
   auf beiden Seiten, eine Renderer-Komponente ohne Bibliothek (kein
   d3/dagre/elk im Bundle, keine Lizenz- und Größenfrage).
 - **Gegenüber vorher.** Die Diagnose-Seite listet Sessions, die
@@ -190,7 +191,7 @@ gelesen. `make gen-types`, `make generate` (Controller-Stubs).
   Seitenänderung, und der Server kann denselben Graphen über WS geben. Der
   Builder der Controller-Seite liegt in go-fabric (`controller/topology`):
   die Zuordnung von Nachbartabellen zu Knoten und die Stärkestufen sind
-  Matter-Wissen nach matter.js, das nach der Modellregel ins Modul gehört und
+  Matter-Wissen nach matterjs-server, das nach der Modellregel ins Modul gehört und
   dort unter Fable-Review zitiert wird; UI-Adapter und Server sind zwei
   Aufrufer einer Implementierung. Subscriptions bleiben in U3 Zähler je Session,
   weil die Fassade keine Aufzählung hat (`im/subscription/manager.go:846`

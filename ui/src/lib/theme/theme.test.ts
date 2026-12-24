@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0.
+
 // @vitest-environment happy-dom
 // Ported from openccu-loom assets/ui/src/lib/theme/ha-bridge.test.ts and
 // skin-remap.test.ts at b40b289a (the shell-frame cases are loom's own).
@@ -220,7 +223,7 @@ describe("tokens.css", () => {
   });
 });
 
-describe("UR-P1-ui-118: light or dark from any colour syntax", () => {
+describe("light or dark from any colour syntax", () => {
   // happy-dom computes no colours: the probe's computed colour is the browser's rgb() for the names used here.
   function computeNames() {
     const real = window.getComputedStyle.bind(window);

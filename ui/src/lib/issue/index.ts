@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The issue schema of a diagnostic report, for a host's own reports too
 // (#154): every issue opened from a report — a go-fabric report on these
 // pages or a report the host renders itself — carries the same title and

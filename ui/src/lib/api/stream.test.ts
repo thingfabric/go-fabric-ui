@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 import { describe, expect, it, vi } from "vitest";
 import { STREAM_EVENTS, subscribeStream, type EventSourceLike, type StreamEvent } from "./stream";
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @thingfabric/fabric-ui — the pages, the context they read, the client, the
 // translator and the theme. Subpath exports: ./pages, ./kit, ./client,
 // ./i18n, ./theme, ./theme/tokens.css.

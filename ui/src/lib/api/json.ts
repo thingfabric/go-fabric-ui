@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Lossless JSON for the generic values of the contract (an attribute's or
 // command's value, an event's data): go-fabric writes a 64-bit integer in
 // full as a plain decimal, and JSON.parse would round one above 2^53 — a

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A node's inventory from the controller's image (contract 0.4.0): per
      endpoint its device types, tags, labels, reachability and conformance,
      then its server clusters; a cluster loads its values when it is

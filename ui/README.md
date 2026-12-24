@@ -169,6 +169,11 @@ admin rights most routes answer 403 `forbidden` (contract 0.10.0): the
 shell shows the node family's status and pairing only, and a page whose
 routes are refused shows a notice (`DeniedState`) instead of an error.
 
+## Licence
+
+Apache-2.0 (`LICENSE`). A file with a portion of another project names it in
+its head; `THIRD-PARTY-NOTICES.md` lists the projects with their notices.
+
 ## Developing
 
 ```sh

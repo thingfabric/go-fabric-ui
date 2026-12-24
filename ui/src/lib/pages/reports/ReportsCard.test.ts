@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The diagnostic reports card on both Diagnostics pages (contract 0.24.0):
 // the kept reports newest first, a report opened with its diagnosis and

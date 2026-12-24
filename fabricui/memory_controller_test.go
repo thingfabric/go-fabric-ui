@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// The port's trace is newest first, as go-fabric's ring returns it; the
-// memory controller's is too (UR-P1-adpt-30).
+// The port's trace is newest first, as go-fabric's ring returns it; the memory
+// controller's is too.
 func TestMemoryController_DiagnosticEventsNewestFirst(t *testing.T) {
 	events := NewMemoryController().DiagnosticEvents()
 	if len(events) < 2 {
@@ -23,9 +23,9 @@ func TestMemoryController_DiagnosticEventsNewestFirst(t *testing.T) {
 	}
 }
 
-// A consent whose vendor or product differs from the node's is an
-// invalid argument, as go-fabric's softwareupdate.ErrMismatch through the
-// adapter (UR-P1-err-63); the matching one is recorded.
+// A consent whose vendor or product differs from the node's is an invalid
+// argument, as go-fabric's softwareupdate.ErrMismatch through the adapter; the
+// matching one is recorded.
 func TestMemoryController_ConsentRefusesAMismatch(t *testing.T) {
 	u := NewMemoryController().SoftwareUpdates()
 	if err := u.Consent(t.Context(), 0x11, 0xFFF1, 0x9999, 2); !errors.Is(err, ErrInvalidArgument) {
@@ -39,9 +39,9 @@ func TestMemoryController_ConsentRefusesAMismatch(t *testing.T) {
 	}
 }
 
-// What the memory controller hands out is the caller's own: editing it
-// in place leaves the controller's state alone, and so does editing what
-// a Write was given (UR-P1-conc-70).
+// What the memory controller hands out is the caller's own: editing it in
+// place leaves the controller's state alone, and so does editing what a Write
+// was given.
 func TestMemoryController_ReturnsNoAliases(t *testing.T) {
 	m := NewMemoryController()
 	cn, _ := m.Node(0x11)

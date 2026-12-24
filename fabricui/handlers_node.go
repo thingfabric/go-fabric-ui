@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -47,8 +47,7 @@ type statusResponse struct {
 	Healthy       *bool  `json:"healthy,omitempty"`
 	HealthNote    string `json:"health_note,omitempty"`
 	EndpointCount int    `json:"endpoint_count"`
-	// FabricCount is absent when the fabric read failed (0.10.0,
-	// UR-P1-err-07).
+	// FabricCount is absent when the fabric read failed (0.10.0).
 	FabricCount    *int   `json:"fabric_count,omitempty"`
 	EnabledCount   *int   `json:"enabled_count,omitempty"`
 	Advertising    bool   `json:"advertising"`
@@ -174,8 +173,8 @@ func summariseSurface(r *surface.Report) *surfaceSummary {
 	return out
 }
 
-// attestationErrorNonAdmin is attestation_error for a request without
-// admin rights (decision 63).
+// attestationErrorNonAdmin is attestation_error for a request without admin
+// rights.
 const attestationErrorNonAdmin = "The node's attestation files did not load."
 
 // status serves GET /node/status. A host without a node is answered with
@@ -206,7 +205,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			res.Warnings = []Warning{}
 		}
 		if !admin {
-			// Without admin rights the codes only (decision 34).
+			// Without admin rights the codes only.
 			reduced := make([]Warning, len(res.Warnings))
 			for i, w := range res.Warnings {
 				reduced[i] = Warning{Code: w.Code}
@@ -253,8 +252,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.node.attestationError(); err != nil {
-		// The loader's text names files: an administrator's only
-		// (decision 63).
+		// The loader's text names files: an administrator's only.
 		res.AttestationError = attestationErrorNonAdmin
 		if admin {
 			res.AttestationError = err.Error()
@@ -286,8 +284,8 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		res.FabricCount = ptr(len(fabrics))
 	}
-	// fabric_count is then absent; the log says why (UR-P1-err-07), once
-	// per failure, not per request: the route is open (UR-P4-leak-91).
+	// fabric_count is then absent; the log says why, once per failure, not per
+	// request: the route is open.
 	h.logFabricsState(r.Context(), err)
 	if h.exposure != nil {
 		if items, err := h.exposure.List(r.Context()); err == nil {
@@ -418,8 +416,7 @@ func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.node.removeFabric(r.Context(), idx); err != nil {
 		if errors.Is(err, node.ErrFabricNotFound) {
-			// Removed meanwhile, by another admin or the controller itself
-			// (UR-P1-err-33).
+			// Removed meanwhile, by another admin or the controller itself.
 			writeProblem(w, r, http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", idx))
 			return
 		}
@@ -441,8 +438,7 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 		unready(w, r, "Reassembly not available", "the host wires no Options.Reassemble")
 		return
 	}
-	// Run to its end once started, as the exposure apply's rebuild
-	// (UR-P1-conc-39).
+	// Run to its end once started, as the exposure apply's rebuild.
 	ctx, cancel := detached(r.Context())
 	defer cancel()
 	if err := reassemble(ctx); err != nil {
@@ -486,18 +482,17 @@ func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, "Failed to list fabrics", err)
 		return
 	}
-	// Once the first fabric goes, the reset runs to its end: a client
-	// that leaves mid-loop would leave the node paired to some
-	// controllers (UR-P1-err-08).
+	// Once the first fabric goes, the reset runs to its end: a client that
+	// leaves mid-loop would leave the node paired to some controllers.
 	ctx, cancel := detached(r.Context())
 	defer cancel()
 	removed := make([]datatype.FabricIndex, 0, len(infos))
 	for _, f := range infos {
 		err := h.node.removeFabric(ctx, f.FabricIndex)
 		if errors.Is(err, node.ErrFabricNotFound) {
-			// Removed meanwhile by its controller: gone, as the reset
-			// wants; go-fabric's own FactoryReset passes over it too
-			// (node/factory_reset.go:78 at v0.23.0, UR-P4-err-261).
+			// Removed meanwhile by its controller: gone, as the reset wants;
+			// go-fabric's own FactoryReset passes over it too
+			// (node/factory_reset.go:78 at v0.23.0).
 			continue
 		}
 		if err != nil {
@@ -547,7 +542,7 @@ func (h *handler) eraseNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Detached, as the factory reset: a client that leaves would stop the
-	// host's erase half-way (UR-P1-err-22).
+	// host's erase half-way.
 	ctx, cancel := detached(r.Context())
 	defer cancel()
 	if err := erase(ctx); err != nil {
@@ -749,9 +744,9 @@ func (h *handler) nodeEndpointEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, eventRecords(h.node.eventLog(node.EventQuery{Endpoint: &ep, MinNumber: s, Limit: l})))
 }
 
-// endpointWildcard is the endpoint number go-fabric's event log reads as
-// any endpoint (im/eventlog.go:443 at v0.22.2); the contract's
-// EndpointNumber ends below it (0.10.0, UR-P1-adpt-35).
+// endpointWildcard is the endpoint number go-fabric's event log reads as any
+// endpoint (im/eventlog.go:443 at v0.22.2); the contract's EndpointNumber ends
+// below it (0.10.0).
 const endpointWildcard = 0xFFFF
 
 // queryString is an optional query parameter; nil when absent.
@@ -796,9 +791,8 @@ func detached(ctx context.Context) (context.Context, context.CancelFunc) {
 // an abandoned request leaves the state alone.
 func (h *handler) logFabricsState(ctx context.Context, err error) {
 	if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-		// The request was abandoned, not the node's read failed: no
-		// state, no line, as serverError's abandoned rule (UR-P1-err-12,
-		// UR-P4-leak-200).
+		// The request was abandoned, not the node's read failed: no state, no
+		// line, as serverError's abandoned rule.
 		return
 	}
 	text := ""
@@ -819,10 +813,9 @@ func (h *handler) logFabricsState(ctx context.Context, err error) {
 }
 
 // windowKind is the contract's name of go-fabric's window kind: its
-// "administrator-basic" (v0.23.0) as administrator_basic (0.11.0, decision
-// 30), a kind the contract does not name — one a later go-fabric adds,
-// which its String gives as "WindowKind(n)" — as other (0.12.0,
-// UR-P4-ctr-196).
+// "administrator-basic" (v0.23.0) as administrator_basic (0.11.0), a kind the
+// contract does not name — one a later go-fabric adds, which its String gives
+// as "WindowKind(n)" — as other (0.12.0).
 func windowKind(k node.WindowKind) string {
 	switch k {
 	case node.WindowNone, node.WindowOwn, node.WindowBasic, node.WindowEnhanced, node.WindowAdministratorBasic:

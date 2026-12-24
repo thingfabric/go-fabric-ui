@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- One node: its record and properties, endpoints, the inventory from
      the controller's image, the events it delivered, a targeted attribute reader, ACL, bindings, ICD, sharing the node with another
      system (the tab "window", whose key old links carry), the fabrics on it and its pending updates — one
@@ -42,7 +45,7 @@
 
   // The route's tab, and a click on a tab (or the endpoints tab's jump to
   // the inventory) until the route names another: a new tab for the same
-  // node is followed (UR-P4-ui-293), as the nodes page does.
+  // node is followed, as the nodes page does.
   let chosen = $state<Tab | null>(null);
   const active = $derived<Tab>(chosen ?? (isTab(tab) ? tab : "overview"));
   $effect(() => {
@@ -91,7 +94,7 @@
 
   // A new nodeId on a mounted page: nothing of the previous node stays.
   // detail = null unmounts the tab, so the tab mounts again on the new
-  // node and loads its own state (UR-P1-ui-163).
+  // node and loads its own state.
   let shown = untrack(() => nodeId);
   $effect(() => {
     const id = nodeId;

@@ -1,10 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node as a graph (GET /node/topology): the node, its Aggregator,
      the bridged devices and their parts on one side, the fabrics and the
      sessions their controllers hold on the other. A node's link leads to
      the page that already lists it. The graph reloads when the stream
      reports a session, a fabric or the endpoints changing (the store's
-     graph epoch, one move per burst). New in brief U3a; no loom page
-     precedes it. -->
+     graph epoch, one move per burst). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount, untrack } from "svelte";
@@ -40,7 +42,7 @@
       if (mine === seq) graph = g;
     } catch (err) {
       // With a graph drawn, a failed reload keeps it: the failure is a
-      // toast, as on the controller's network (UR-P4-ui-305).
+      // toast, as on the controller's network.
       if (mine !== seq) return;
       if (graph) toast.error(errorText(err));
       else error = errorText(err);

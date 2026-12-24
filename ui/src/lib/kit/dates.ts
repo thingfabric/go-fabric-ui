@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Dates and times in the UI's language, not the browser's or the
-// runtime's (UR-P1-ui-182). The language comes from the active
-// catalogue's `common.locale`, a BCP 47 tag; a host that adds a catalogue
-// for another language names its tag there too.
+// runtime's. The language comes from the active catalogue's
+// `common.locale`, a BCP 47 tag; a host that adds a catalogue for another
+// language names its tag there too.
 import type { Translate } from "../i18n";
 
 /** The UI's locale for Intl; undefined (the runtime's) when the translator names none. */

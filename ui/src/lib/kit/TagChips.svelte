@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A Descriptor's TagList as chips: the tag's label where it has one,
      else namespace:tag; the numbers and a manufacturer code in the title.
      Written for both families (the controller's inventory, the node's

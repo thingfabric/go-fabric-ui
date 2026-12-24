@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
@@ -55,13 +55,13 @@ func (s *ctrlSite) nodeIDs() []string {
 	return ids
 }
 
-// G5 of brief U12 (contract 0.13.0) on go-fabric's controller with
-// KeepOnboardingCodes: a node paired by its QR code is listed paired
-// with both forms; another product's code answers
-// onboarding_code_mismatch with field product and both ids, nothing
-// stored; a text that is no code onboarding_code_invalid with go-fabric's
-// reason and without the text; the inventory is in the order of GET
-// /controller/nodes; a removed code and a decommissioned node are gone.
+// The onboarding inventory (contract 0.13.0) on go-fabric's controller with
+// KeepOnboardingCodes: a node paired by its QR code is listed paired with both
+// forms; another product's code answers onboarding_code_mismatch with field
+// product and both ids, nothing stored; a text that is no code
+// onboarding_code_invalid with go-fabric's reason and without the text; the
+// inventory is in the order of GET /controller/nodes; a removed code and a
+// decommissioned node are gone.
 func TestEndToEnd_OnboardingInventory(t *testing.T) {
 	s := newCtrlSiteWith(t, ctrlSiteOptions{onboarding: true})
 	var st struct {

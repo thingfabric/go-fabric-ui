@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The Operation page's log helpers: merging the ring with the stream,
 // filtering, and the text a copy puts on the clipboard.
 import type { LogLevelName, LogRecord } from "../../api/client";

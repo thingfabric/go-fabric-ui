@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node family's context for one node the host lists (contract
      0.5.0): without a key the shell's own context (the default node, the
      /node/* routes); with one, the same context on a client of

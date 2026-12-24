@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -334,7 +334,7 @@ func (h *handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Detached: a client that leaves would stop the node's leave of its
-	// fabrics half-way (UR-P2-err-31).
+	// fabrics half-way.
 	ctx, cancel := detached(r.Context())
 	defer cancel()
 	if err := h.registry.Delete(ctx, key); err != nil {
@@ -365,10 +365,10 @@ func (h *handler) publishNodesChanged(ctx context.Context, keys ...string) {
 	}
 }
 
-// logSkipped logs an entry left out when it is first left out, not on
-// every request that lists the registry: GET /nodes is open
-// (UR-P4-leak-91). An entry that is served again, or no longer listed,
-// is forgotten, so it is logged again when it returns.
+// logSkipped logs an entry left out when it is first left out, not on every
+// request that lists the registry: GET /nodes is open. An entry that is served
+// again, or no longer listed, is forgotten, so it is logged again when it
+// returns.
 func (h *handler) logSkipped(errs []string) {
 	now := make(map[string]bool, len(errs))
 	var fresh []string

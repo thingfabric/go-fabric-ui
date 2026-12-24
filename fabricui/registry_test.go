@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -528,9 +528,8 @@ func TestStatus_ConfigBlock(t *testing.T) {
 	}
 }
 
-// UR-P1-conc-06: a registry node's cached handler follows its entry's
-// Erase and Reassemble, which the host may set or clear while the Source
-// stays the same.
+// A registry node's cached handler follows its entry's Erase and Reassemble,
+// which the host may set or clear while the Source stays the same.
 func TestRegistry_CachedHandlerFollowsEraseAndReassemble(t *testing.T) {
 	_, mux, reg := registryHandler(t, 0)
 	reg.mu.Lock()
@@ -578,8 +577,8 @@ func (r *racingRegistry) List() []NodeEntry {
 	return list
 }
 
-// UR-P1-conc-11 (a): a lookup that a DELETE overtakes does not cache a
-// handler for the deleted node.
+// A lookup that a DELETE overtakes does not cache a handler for the deleted
+// node.
 func TestRegistry_LookupOvertakenByDeleteCachesNothing(t *testing.T) {
 	reg := &racingRegistry{memoryRegistry: newMemoryRegistry(0)}
 	e, err := reg.Create(context.Background(), NodeSpec{Label: "Kitchen"})
@@ -601,8 +600,7 @@ func TestRegistry_LookupOvertakenByDeleteCachesNothing(t *testing.T) {
 	}
 }
 
-// UR-P1-conc-11 (b): deleting a registry node ends the streams open on
-// its handler.
+// Deleting a registry node ends the streams open on its handler.
 func TestRegistry_DeleteEndsTheNodesStreams(t *testing.T) {
 	_, mux, reg := registryHandler(t, 0)
 	reg.mu.Lock()
@@ -635,8 +633,8 @@ func TestRegistry_DeleteEndsTheNodesStreams(t *testing.T) {
 	}
 }
 
-// UR-P1-conc-19: a registry entry whose Source is swapped under the same
-// key gets a new handler; the replaced one's streams end with it.
+// A registry entry whose Source is swapped under the same key gets a new
+// handler; the replaced one's streams end with it.
 func TestRegistry_SwappedSourceEndsTheOldStreams(t *testing.T) {
 	_, mux, reg := registryHandler(t, 0)
 	reg.mu.Lock()
@@ -691,9 +689,8 @@ func (r *slowDeleteRegistry) Delete(ctx context.Context, key string) error {
 	}
 }
 
-// DELETE /nodes/{node} runs the registry's Delete detached from its
-// request: a client that leaves does not stop the node's leave of its
-// fabrics half-way (UR-P2-err-31).
+// DELETE /nodes/{node} runs the registry's Delete detached from its request: a
+// client that leaves does not stop the node's leave of its fabrics half-way.
 func TestRegistry_DeleteOutlivesTheRequest(t *testing.T) {
 	reg := &slowDeleteRegistry{memoryRegistry: newMemoryRegistry(0), started: make(chan struct{})}
 	_, mux := newTestHandler(t, testOptions{registry: reg})

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Copyright (C) 2026 SukramJ.
+# Copyright (C) 2026 The go-fabric-ui Authors.
 #
 # Prints the changelog.md section of a version (Keep a Changelog form,
 # "## [X.Y.Z] - date") as the release notes, with a compare link to the

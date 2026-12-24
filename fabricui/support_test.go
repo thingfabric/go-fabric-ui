@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package fabricui
 
@@ -174,9 +174,9 @@ type fakeNode struct {
 	// node opened it but could not publish its record (go-fabric records
 	// the discriminator once published).
 	unannounced bool
-	// opens counts the windows opened; each opens one second after the
-	// last, so a replacing window has an OpenedAt of its own, as in
-	// go-fabric's snapshot (UR-P3-test-32).
+	// opens counts the windows opened; each opens one second after the last,
+	// so a replacing window has an OpenedAt of its own, as in go-fabric's
+	// snapshot.
 	opens    int
 	openedAt time.Time
 	// expired reports the open window's deadline as passed on the node's
@@ -741,8 +741,11 @@ func sampleNode() *fakeNode {
 		},
 		qr: "MT:Y.K9042C00KA0648G00", manual: "34970112332",
 		boot: 1,
-		// matter.js's defaults (SessionParameters.ts) at Matter 1.5: the
-		// intervals, the revisions, one path per invoke, no TCP.
+		// A Matter 1.5 node without TCP: the default intervals, the revisions
+		// of 1.5, one path per invoke. The intervals and the one path are
+		// matter.js's defaults too
+		// (packages/protocol/src/session/SessionIntervals.ts and
+		// SessionParameters.ts at effbe215).
 		params: node.SessionParameters{
 			SessionIdleInterval: 500, SessionActiveInterval: 300, SessionActiveThreshold: 4000,
 			DataModelRevision: 19, InteractionModelRevision: 13, SpecificationVersion: 0x01050000,

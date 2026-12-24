@@ -1,9 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A list of Matter events (contract 0.4.1, EventRecord), newest first:
      the event number, its time, the priority as a badge, the endpoint, the
      cluster and the event's name, and its data as formatted JSON. The
      routes answer oldest first; the list turns them round. Written for
      both families (the node's endpoint page, the controller's events tab).
-     Rows are keyed by position: a node may repeat a number (UR-P2-ui-90). -->
+     Rows are keyed by position: a node may repeat a number. -->
 <script lang="ts">
   import { cn, formatJson } from "./utils";
   import type { EventRecord } from "../api/client";
@@ -22,7 +25,7 @@
   const time = (ms: number) => formatDate(t, ms);
   // A node's timestamp outside the Date range (a wrong unit, a corrupt
   // value) is shown as the number it came as: toISOString would throw
-  // and take the list down (UR-P4-ui-302).
+  // and take the list down.
   const inRange = (ms: number) => Number.isFinite(new Date(ms).getTime());
   const format = (v: unknown) => formatJson(v);
 </script>

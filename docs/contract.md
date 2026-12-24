@@ -219,7 +219,7 @@ running to pending (an erase, until the new node started).
 
 Details the fixtures pin:
 
-- **Window duration** 180..900 s; 0 or absent is 900 (Matter §11.19.8.1).
+- **Window duration** 180..900 s; 0 or absent is 900 (Matter Core 11.19.8.1).
   409 when a window is open or commissioning is blocked; 503 with
   `Retry-After: 30` while the node exposes no endpoint (a controller that
   subscribes then caches an empty parts list), unless
@@ -231,7 +231,7 @@ Details the fixtures pin:
   for the preview. A provider error wrapping `fabricui.ErrUnknownItem` or
   `fabricui.ErrInvalidUpdate` is 400 with its text; any other is 500.
   After `Apply` the handler runs `Options.Reassemble`; a failed reassembly
-  is logged and does not fail the persisted change.
+  is logged, and the change stays.
 
 ## Identifiers, secrets, events
 
@@ -404,7 +404,7 @@ The controller family's graph (go-fabric's `controller/topology`, through
 - a Thread neighbour go-fabric's border-router registry knows (0.8.0,
   go-fabric `topology.KindBorderRouter`, issue #56) is
   `br_<extended address>`, `border_router`, labelled by its mDNS host
-  name without the trailing dot and `.local` (go-fabric strips it as
+  name without the trailing dot and `.local` (go-fabric strips them, as
   matterjs-server does), else by its extended address; state `ok` while
   the registry saw it within its 24-hour expiry (`brdiscovery.StaleRetention`)
   before the snapshot, else `unknown`; details `host_name`, `vendor_name`,
@@ -422,7 +422,7 @@ The controller family's graph (go-fabric's `controller/topology`, through
   differ.
 
 Subscriptions are counts per session; per-session subscription paths,
-partitions and tags wait for go-fabric (brief U3a decision 0.4).
+partitions and tags wait for go-fabric.
 
 ## Admin rights
 
@@ -733,27 +733,27 @@ release's contract to `contract/previous/` (`git show
 guard fails while `previous/` is not the newest tag's contract and the
 contract has moved past it.
 
-Contract 0.7.0 (wave U7) is additive over 0.6.0, which
+Contract 0.7.0 is additive over 0.6.0, which
 `contract/previous/` holds as release 0.6.1 shipped it: two admin routes
 per node (`mdns/reannounce`, `maintenance/erase`), three status fields,
 the sessions' `parameters`, three node stream events,
 `CommissionRequest.terms_and_conditions` and the controller events'
 `step` and `update_*` fields. No problem code is new.
 
-Contract 0.7.1 (wave U8) is additive over 0.7.0, which
+Contract 0.7.1 is additive over 0.7.0, which
 `contract/previous/` holds as release 0.7.0 shipped it:
 `ControllerEvent.ble`, `Credential.default`, two descriptions
 (`ControllerCapabilities.ble`, `CommissionRequest.network_only`). No
 problem code is new.
 
-Contract 0.8.0 (wave U9) is additive over 0.7.1, which
+Contract 0.8.0 is additive over 0.7.1, which
 `contract/previous/` holds as release 0.7.1 shipped it: the problem code
 `terms_required` (409 on `POST /controller/commission`) with its
 `version`, `acknowledgements` and `deadline` members on `Problem`, the
 `commissioning_progress` failure kind `terms_required`, `Status.counters`
 with the `Counter` schema, and the topology node kind `border_router`.
 
-Contract 0.8.1 (wave U10) is additive over 0.8.0, which
+Contract 0.8.1 is additive over 0.8.0, which
 `contract/previous/` holds as release 0.8.0 shipped it:
 `NodeRecord.operational_host`, the operational SRV target that owned the
 node's address when it was last reached (go-fabric 0.20.0's
@@ -761,7 +761,7 @@ node's address when it was last reached (go-fabric 0.20.0's
 go-fabric 0.20.0, and not `hostname`, the commissionable advertisement's
 host. No problem code is new.
 
-Contract 0.9.0 (wave U11, issue #60) is additive over 0.8.1, which
+Contract 0.9.0 (issue #60) is additive over 0.8.1, which
 `contract/previous/` holds as release 0.8.1 shipped it: three controller
 routes (`/controller/diagnostics`, `/controller/mdns`,
 `/controller/events`) with the schemas `ControllerDiagnostics`,
@@ -772,7 +772,7 @@ routes (`/controller/diagnostics`, `/controller/mdns`,
 `DiagnosticEvent` kinds `reachability`, `icd`, `ota` and `camera`. No
 problem code is new.
 
-Contract 0.10.0 (review phase 3) is over 0.9.0, which
+Contract 0.10.0 is over 0.9.0, which
 `contract/previous/` holds as release 0.9.2 shipped it. Three breaks
 are made on purpose and listed in `info.x-accepted-breaks`:
 `Status.fabric_count` is optional (absent when the fabric read
@@ -802,7 +802,7 @@ the fields `Status.window_remaining_seconds`,
 `AclEntry.privilege` and `auth_mode`. The numeric twins of the 64-bit
 ids and `EventRecord.number` are deprecated.
 
-Contract 0.11.0 (review phase 4) is additive over 0.10.0, which
+Contract 0.11.0 is additive over 0.10.0, which
 `contract/previous/` holds as release 0.10.0 shipped it; no break is
 accepted. `POST /controller/updates/check` answers the updates found when
 a node's check fails, with that node in the optional
@@ -825,7 +825,7 @@ that range over 32 bits unsigned or wider are `format: int64` and
 generated server holds them in 64 bits on a 32-bit platform; the wire is
 unchanged. No problem code is new.
 
-Contract 0.12.0 (review phase 4, run 2) is additive over 0.11.0, which
+Contract 0.12.0 is additive over 0.11.0, which
 `contract/previous/` holds as release 0.11.0 shipped it; no break is
 accepted. The problem code `icd_multi_admin` (409 on
 `POST /controller/nodes/{id}/icd/register`) tells the multi-admin refusal
@@ -845,15 +845,14 @@ which every controller operation now declares (a shared 500 response;
 29 of the 40 declared none before). Without
 `CommissionRequest.timeout_seconds`, a `code`'s commissioning of the found
 device is now bounded at 600 s, after go-fabric's one-minute search (go-fabric v0.24.0's
-`PairOptions.CommissionTimeout`; decision 80); the description says so,
+`PairOptions.CommissionTimeout`); the description says so,
 the shape is unchanged. A discovered device's commissioning now records
 its pairing in `GET /controller/events`, as a code's does. The 204 of
 `POST /controller/updates/consent` says that go-fabric v0.24.0 keeps no
-consent to a version at or below the one the node runs, while it knows
-that version; the route still answers 204 for it. A node removed between
+consent that would not raise the version it knows the node to run; the route still answers 204 for it. A node removed between
 the route's lookup and the consent is 404, as an unknown node is.
 
-Contract 0.13.0 (wave U12, issue #68) is additive over 0.12.0, which
+Contract 0.13.0 (issue #68) is additive over 0.12.0, which
 `contract/previous/` holds as release 0.12.0 shipped it; no break is
 accepted. Three admin routes serve the onboarding inventory —
 `GET /controller/inventory` and `PUT`/`DELETE
@@ -866,7 +865,7 @@ inventory"). New: the problem codes `onboarding_code_invalid` (400) and
 `ControllerCapabilities.onboarding_codes` and the optional
 `ControllerNodeSummary.has_onboarding_code`.
 
-Contract 0.14.0 (brief M1, the move to `thingfabric.dev`) changes no
+Contract 0.14.0 (the move to `thingfabric.dev`) changes no
 route, field, status or code; `contract/previous/` holds release 0.13.0.
 Every problem's `type` URI moves to the base
 `https://thingfabric.dev/go-fabric-ui/problems#problem-`, the anchor
@@ -876,7 +875,7 @@ a string (the contract guard does not see it: the schema says
 The Go module is `thingfabric.dev/go-fabric-ui` and the npm package
 `@thingfabric/fabric-ui` from this version on.
 
-Contract 0.16.0 (the #85 close-out, UR-P4-api-391) is additive over
+Contract 0.16.0 (issue #85) is additive over
 0.15.0, which `contract/previous/` holds as release 0.15.0 shipped it; no
 break is accepted. `POST /controller/nodes/{id}/ping` declares 409
 `conflict` and 502 `node_error`, as every other acting route under
@@ -968,8 +967,7 @@ and without the cluster.
 
 Contract 0.22.0 (issue #119, go-fabric v0.38.0) is over 0.21.0, which
 `contract/previous/` held as release 0.21.0 shipped it, and made the five
-breaks its `info.x-accepted-breaks` listed, one in substance: go-fabric's surface report no longer has a text form (its
-review finding #127), so the parts that were text are objects.
+breaks its `info.x-accepted-breaks` listed, one in substance: go-fabric's surface report no longer has a text form, so the parts that were text are objects.
 `level_origin`, in `SurfaceReport` and in the status's `surface`, is a
 `SurfaceLevelOrigin` (`kind` `pin`, `explicit` or `profile`, and
 `profiles` for the last); a decision's `reason` is a `SurfaceReason`
@@ -990,7 +988,7 @@ pending node. `Status` and `NodeSummary` carry the required `state`
 `nodes.200-pending` cover a pending default node, a pending registry
 node beside a running one, and a node route's answer.
 
-Contract 0.24.0 (concept v14, wave G, go-fabric v0.41.0) is additive
+Contract 0.24.0 (go-fabric v0.41.0) is additive
 over 0.23.0, which `contract/previous/` holds as release 0.23.0 shipped
 it: the diagnostic reports of both families (nine routes, the stream
 event `diagnostic_report`), `Problem.report_id`,
@@ -1014,7 +1012,7 @@ report routes serve the host's report source while the node is pending
 (issue #139), where 0.25.0 answered `503 node_pending`. No route, fixture shape or problem code is removed; the
 fixture `node-diagnostic-reports.200-pending` is new.
 
-Contract 0.27.0 is additive over 0.26.0, which `contract/previous/` holds
+Contract 0.27.0 is additive over 0.26.0, which `contract/previous/` held
 as release 0.30.0 shipped it: the optional
 `ControllerNodeSummary.decommission_unfinished` and
 `OnboardingInventoryEntry.decommission_unfinished`, and the routes
@@ -1073,13 +1071,13 @@ hand-written.
 | `/controller/events` | GET | yes | 200, 403, 500, 501 — served from 0.9.0 |
 | `/controller/stream` | GET | yes | 200 (`text/event-stream`), 403, 500, 503 |
 
-A source's error kinds (0.16.0, UR-P4-api-391): a host's
+A source's error kinds (0.16.0): a host's
 `ControllerSource`, `CredentialStore` or `SoftwareUpdateSource` error
 answers the status of its kind (404 for the not-found kinds, 400
 `ErrInvalidArgument`/`ErrInvalidCredential`, 409 `ErrConflict` and
 `ErrICDMultiAdmin`, 502 `ErrNodeFailed` and `context.DeadlineExceeded`)
 only on an operation that declares that status; any other kind is 500
-with the cause in the log, as 501 and 503 are since 0.12.0 (decision 79).
+with the cause in the log, as 501 and 503 are since 0.12.0.
 Before 0.16.0 `getNodeEndpoint`, `getNodeCluster`, `pingNode`,
 `discoverDevices`, `setFabricLabel`, `getControllerTopology`,
 `listCredentials`, `setCredential`, `removeCredential` and
@@ -1088,13 +1086,13 @@ error. `TestController_SourceKindsOnlyWhereDeclared` holds it.
 
 Details the fixtures pin:
 
-- **Reads are targeted** (owner decision 0.4): `POST …/attributes` takes
+- **Reads are targeted**: `POST …/attributes` takes
   1 to 32 concrete paths (`endpoint`, `cluster_hex`, `attribute_hex`); no
   wildcard. A path the node refuses answers its status in the entry. A
   generic write and an invoke are admin routes; a refusal by the node is
   the `status` of a 200, not a problem. A read-only inventory from the
-  controller's image is served by the endpoint and cluster routes (0.4.0,
-  owner decision U4 0.1): nothing is read from the node for them.
+  controller's image is served by the endpoint and cluster routes (0.4.0):
+  nothing is read from the node for them.
 - **The inventory** (0.4.0): `GET …/endpoints/{ep}` answers an
   `EndpointDetail` — the Descriptor's DeviceTypeList in its order with
   each revision, its TagList (empty without one), the FixedLabel then
@@ -1120,17 +1118,20 @@ Details the fixtures pin:
 - **Values** are JSON by the generated cluster definitions, a struct
   keyed by field name (`{"fabricIndex": 1}`); cluster, attribute, command
   and device type ids travel as `0x`-prefixed hex.
-- **Ping** (0.5.0): `POST …/ping` is a Matter read of the node's
-  BasicInformation DataModelRevision (0x0028/0x0000), not an ICMP echo —
-  go-fabric-server's `ping_node` measures the same. `{method:
+- **Ping** (0.5.0): `POST …/ping` is a Matter read, one of the
+  node's BasicInformation DataModelRevision (0x0028/0x0000) or an empty one
+  per address, not an ICMP echo;
+  go-fabric-server's `ping_node` measures a Matter read too. `{method:
   "matter-read", per_address, reachable, rtt_ms?, error?, addresses[]}`:
-  go-fabric's controller reads through the node's session and cannot aim a
-  read at one address, so `per_address` is false and the one outcome
-  stands for every address the record lists. A failed read is 200 with
+  where the node holds a session, go-fabric's `Node.PingAddress` sends an
+  empty read to each address the record lists, and `per_address` is true;
+  without a session or a known address one read of the attribute stands for
+  every address, and `per_address` is false. A failed read is 200 with
   `reachable: false` and the reason, not an error.
-- **ACL and bindings** are written as one list. A subject naming the node
-  itself is left out of an ACL write, and an entry left without subjects
-  dropped, as matterjs-server does. From 0.10.0 the write bodies are
+- **ACL and bindings** are written as one list. A CASE subject naming the
+  node itself is left out of an ACL write, and an entry left without
+  subjects dropped; matterjs-server leaves the node's id out whatever the
+  entry's auth mode. From 0.10.0 the write bodies are
   `AclWriteRequest` and `EndpointBindingsWrite`; a read answers
   `privilege` or `auth_mode` `unknown` for a value the node sends that
   the contract does not name, and lists an endpoint whose Binding read
@@ -1252,7 +1253,7 @@ The port is `ControllerSource.Diagnostics`, `DiagnoseMDNS`,
 
 go-fabric keeps a diagnostic report of an operation that failed or that
 someone asked to explain (package `diagreport`, schema
-`go-fabric.diagreport/v1`; concept v14). Both families serve the reports
+`go-fabric.diagreport/v1`). Both families serve the reports
 in one shape: the node family under `/node/diagnostic-reports` and
 `/nodes/{node}/diagnostic-reports`, the controller under
 `/controller/diagnostic-reports`. Every route is an admin's.

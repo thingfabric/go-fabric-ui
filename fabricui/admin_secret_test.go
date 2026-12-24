@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -239,10 +239,10 @@ func (l *attemptLimiter) forget() {
 	clear(l.sources)
 }
 
-// The secret opens the host secrets and the onboarding codes, as host
-// mode's admin check does (owner decision on issue 102); without it, or
-// with a wrong one, they stay closed, and neither the secret nor a host
-// secret reaches a log line or an open answer.
+// The secret opens the host secrets and the onboarding codes, as host mode's
+// admin check does (issue 102); without it, or with a wrong one, they stay
+// closed, and neither the secret nor a host secret reaches a log line or an
+// open answer.
 func TestAdminSecret_OpensHostSecretsAndOnboarding(t *testing.T) {
 	asked := 0
 	var logged bytes.Buffer

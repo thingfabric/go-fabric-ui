@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -165,7 +165,7 @@ func TestReport_VariantsAndFormats(t *testing.T) {
 		}
 		body := rec.Body.String()
 		if strings.Contains(c.query, "markdown") {
-			// The issue text names the schema and the code (concept v14 §I.7).
+			// The issue text names the schema and the code.
 			for _, want := range []string{diagreport.SchemaID, "`device-not-found`"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("%s: markdown lacks %q", c.query, want)

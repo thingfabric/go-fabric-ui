@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node's entries of the update queue, an available update to
      consent to, and the check. -->
 <script lang="ts">
@@ -17,7 +20,7 @@
   // The update the controller found and keeps for this node (contract
   // 0.21.0, issue #115), shared with the Updates page through the store,
   // and why its check failed, or null; another node's failure does not
-  // fail it (decision 70, contract 0.11.0).
+  // fail it (contract 0.11.0).
   const found = $derived(controller.foundFor(nodeId));
   const checkError = $derived(controller.checkErrorFor(nodeId) ?? null);
   let busy = $state(false);

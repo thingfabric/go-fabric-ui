@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from shadcn/ui, Copyright 2023 shadcn, MIT.
+
 // Class composition and text matching for the kit. Ported from
-// openccu-loom assets/ui/src/lib/utils.ts:1-65 at b40b289a.
+// openccu-loom assets/ui/src/lib/utils.ts:1-65 at b40b289a; cn is
+// shadcn/ui's (apps/www/lib/utils.ts:4-6, shadcn-ui/ui at a2abc4ad).
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { stringifyJson } from "../api/json";
@@ -14,8 +18,8 @@ export function cn(...inputs: ClassValue[]): string {
  * alternatives, each matched as a literal substring, so `lamp|light` finds
  * both and a pasted name with parentheses finds itself. The term is never
  * run as a regular expression: a backtracking pattern typed one character
- * at a time against host-supplied text froze the tab (UR-P1-ui-142).
- * Diverges from the port's source, which also tried the term as a regex.
+ * at a time against host-supplied text froze the tab. Diverges from the
+ * port's source, which also tried the term as a regex.
  */
 export function makeTextMatcher(term: string): (text: string) => boolean {
   const alternatives = term
@@ -32,9 +36,9 @@ export function makeTextMatcher(term: string): (text: string) => boolean {
 /**
  * A generic value (an attribute's, an event's data) as indented JSON, with
  * a 64-bit integer kept as its source text printed as written
- * (stringifyJson; UR-P1-ui-193). stringifyJson refuses an unsafe JS
- * number, since a request must not carry a rounded one; a display shows
- * it as JSON.stringify does rather than fail the page.
+ * (stringifyJson). stringifyJson refuses an unsafe JS number, since a
+ * request must not carry a rounded one; a display shows it as
+ * JSON.stringify does rather than fail the page.
  */
 export function formatJson(value: unknown): string {
   try {

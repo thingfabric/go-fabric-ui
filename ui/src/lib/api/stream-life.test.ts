@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The stream's life cycle (review phase 1b): a failed connection is
-// reopened, a reopen says events may have been missed, a hidden tab rests.
+// The stream's life cycle: a failed connection is reopened, a reopen says
+// events may have been missed, a hidden tab rests.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeLogStream, subscribeStream, type EventSourceLike } from "./stream";
 
@@ -48,7 +51,7 @@ const setHidden = (h: boolean) => {
   document.dispatchEvent(new Event("visibilitychange"));
 };
 
-describe("UR-P1-conc-102: a stream that fails is reopened, and a reopen resyncs", () => {
+describe("a stream that fails is reopened, and a reopen resyncs", () => {
   it("opens a second source after an error in state closed, and resyncs on its open", async () => {
     const onResync = vi.fn();
     const close = subscribeStream("/s", () => {}, open, { onResync });
@@ -94,7 +97,7 @@ describe("UR-P1-conc-102: a stream that fails is reopened, and a reopen resyncs"
   });
 });
 
-describe("UR-P1-bound-103: a hidden tab holds no stream", () => {
+describe("a hidden tab holds no stream", () => {
   it("closes the stream while hidden and reopens it, resyncing, when shown", () => {
     const onResync = vi.fn();
     const close = subscribeLogStream("/l", () => {}, open, { onResync });
@@ -112,7 +115,7 @@ describe("UR-P1-bound-103: a hidden tab holds no stream", () => {
   });
 });
 
-describe("UR-P1-web-116: the streams send credentials as the calls do", () => {
+describe("the streams send credentials as the calls do", () => {
   it("opens the default EventSource without withCredentials", () => {
     const ctor = vi.fn(function (this: unknown, url: string, init?: EventSourceInit) {
       return new FakeSource(url, init);
@@ -125,7 +128,7 @@ describe("UR-P1-web-116: the streams send credentials as the calls do", () => {
   });
 });
 
-describe("UR-P1-conc-190: a page loaded hidden resyncs on its first open", () => {
+describe("a page loaded hidden resyncs on its first open", () => {
   it("opens no stream while hidden, and the open when shown resyncs", () => {
     hidden = true;
     const onResync = vi.fn();
@@ -138,7 +141,7 @@ describe("UR-P1-conc-190: a page loaded hidden resyncs on its first open", () =>
   });
 });
 
-describe("UR-P1-bound-195: a stream that opens and drops repeatedly reloads at a bounded rate", () => {
+describe("a stream that opens and drops repeatedly reloads at a bounded rate", () => {
   it("coalesces the resyncs of opens within RESYNC_MIN_MS into one trailing call", async () => {
     const { RESYNC_MIN_MS } = await import("./stream");
     const onResync = vi.fn();

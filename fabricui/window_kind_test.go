@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -11,10 +11,10 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// window_kind carries the contract's names only: go-fabric's named kinds
-// by their names, a kind the contract does not name (one a later
-// go-fabric adds) as other, never go-fabric's own text such as
-// "WindowKind(9)" (contract 0.12.0, UR-P4-ctr-196).
+// window_kind carries the contract's names only: go-fabric's named kinds by
+// their names, a kind the contract does not name (one a later go-fabric adds)
+// as other, never go-fabric's own text such as "WindowKind(9)" (contract
+// 0.12.0).
 func TestStatus_WindowKindIsAContractName(t *testing.T) {
 	for kind, want := range map[node.WindowKind]string{
 		node.WindowOwn:                "own",

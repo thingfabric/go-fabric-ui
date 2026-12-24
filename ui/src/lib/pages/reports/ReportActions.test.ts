@@ -1,11 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The actions on a report (contract 0.24.0, review M1): the public
-// Markdown is fetched when the report is shown, so "Copy issue text"
-// writes the clipboard and "Open issue" opens the tab within the click,
-// with no await before either; an issue too long for a link opens no tab
-// and says to copy the text; without an issue URL there is no issue.
-// Copy and issue also save the public JSON the text asks to attach
-// (#146); the full variant never travels with an issue.
+// The actions on a report (contract 0.24.0): the public Markdown is
+// fetched when the report is shown, so "Copy issue text" writes the
+// clipboard and "Open issue" opens the tab within the click, with no
+// await before either; an issue too long for a link opens no tab and
+// says to copy the text; without an issue URL there is no issue. Copy
+// and issue also save the public JSON the text asks to attach (#146);
+// the full variant never travels with an issue.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";

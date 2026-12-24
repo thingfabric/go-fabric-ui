@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The shell's hash routes: #/node/<page>, #/node/endpoint/<number>, the
 // same under a node's key (#/node/<key>/<page>, #/node/<key>/endpoint/<n>,
 // contract 0.5.0), #/node[/<key>]/diagnostics?report=<id> (contract 0.26.0),

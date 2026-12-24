@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -17,11 +17,11 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-// nodeError maps an interaction's error to the port's kinds: a value that
-// does not fit its type, or a request go-fabric refuses before sending
-// it, is an invalid argument (400), an ICD refusal over
-// other administrators a conflict (409), a cancellation stays itself,
-// anything else is the node's failure (502) (UR-P3-test-30).
+// nodeError maps an interaction's error to the port's kinds: a value that does
+// not fit its type, or a request go-fabric refuses before sending it, is an
+// invalid argument (400), an ICD refusal over other administrators a conflict
+// (409), a cancellation stays itself, anything else is the node's failure
+// (502).
 func TestNodeError_MapsTheKinds(t *testing.T) {
 	multiAdmin := &client.ICDMultiAdminError{AdminVendorIDs: []datatype.VendorID{0xFFF1, 0xFFF2}}
 	for _, c := range []struct {
@@ -30,7 +30,7 @@ func TestNodeError_MapsTheKinds(t *testing.T) {
 		want error
 	}{
 		{"json value", fmt.Errorf("write: %w", client.ErrJSONValue), fabricui.ErrInvalidArgument},
-		// Refused before sending: the request's error (UR-P2-err-37).
+		// Refused before sending: the request's error.
 		{"request too large", fmt.Errorf("write: %w", client.ErrRequestTooLarge), fabricui.ErrInvalidArgument},
 		{"malformed request", fmt.Errorf("write: %w", client.ErrMalformedRequest), fabricui.ErrInvalidArgument},
 		{"icd multi-admin", fmt.Errorf("register: %w", multiAdmin), fabricui.ErrICDMultiAdmin},
@@ -55,8 +55,8 @@ func TestNodeError_MapsTheKinds(t *testing.T) {
 	}
 }
 
-// An event's epoch timestamp is the node's data: one above the int64
-// range is left out, not cast to a negative time (UR-P4-ui-302).
+// An event's epoch timestamp is the node's data: one above the int64 range is
+// left out, not cast to a negative time.
 func TestEpochMS_LeavesOutAValueOutsideInt64(t *testing.T) {
 	for _, c := range []struct {
 		in   *uint64
@@ -77,8 +77,8 @@ func TestEpochMS_LeavesOutAValueOutsideInt64(t *testing.T) {
 
 func ptrTo[T any](v T) *T { return &v }
 
-// The commissioning's bound after the search: the smaller positive of
-// the port's and the host template's (UR-P4-bound-400).
+// The commissioning's bound after the search: the smaller positive of the
+// port's and the host template's.
 func TestCommissionBound(t *testing.T) {
 	for _, c := range []struct{ port, template, want time.Duration }{
 		{0, 0, 0},

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -87,9 +87,11 @@ func (a nodeAdapter) removeFabric(ctx context.Context, fabricIndex datatype.Fabr
 }
 
 // window is node.Window: Open is true for whoever opened the window, the
-// node's own included, which the AdministratorCommissioning snapshot
-// reports as WindowNotOpen (matter.js keeps those attributes for
-// administrator windows only).
+// node's own included, which the AdministratorCommissioning snapshot reports
+// as WindowNotOpen: those attributes tell of administrator windows only, as in
+// matter.js
+// (packages/node/src/behaviors/administrator-commissioning/AdministratorCommissioningServer.ts,
+// #windowOpened :193-206 at effbe215).
 func (a nodeAdapter) window() node.WindowSnapshot { return a.n.Window() }
 
 func (a nodeAdapter) openBasicWindow(ctx context.Context, creds node.WindowCredentials) error {

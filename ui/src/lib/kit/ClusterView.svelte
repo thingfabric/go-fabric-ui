@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- One server cluster's inventory: name, id, revision, the feature map in
      hex with its features as chips (code · title, the bit in the title),
      the data version, the attribute table and the command and event lists.

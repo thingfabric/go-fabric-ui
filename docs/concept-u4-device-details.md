@@ -57,8 +57,9 @@ Citations are of the day above (this repository at `6688e11`), not maintained.
   Node → Endpoint → Cluster (`matter-dashboard-app.ts:208-229`), Rohwerte
   live über `attribute_updated`, decodierte Feature-Chips
   (`matter-cluster-view.ts:432-460`), Tag-Chips (`matter-endpoint-view.ts:89,138`);
-  Namen aus einer generierten `descriptions.ts` im Bundle. Kein
-  Ereignislog, keine Cluster-Revision, keine DataVersion, keine
+  Namen aus einer generierten `descriptions.ts` im Bundle. Die
+  Cluster-Revision steht dort als eines der Attribute, die Namen der
+  Kommandos im Entwicklermodus. Kein Ereignislog, keine DataVersion, keine
   Konformität, keine Surface-Entscheidungen.
 
 ## B. Ziel
@@ -178,8 +179,8 @@ Ein gemeinsamer Typ für beide Familien (Präzedenz U3,
 ## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
 - **Im Vergleich mit anderen.** matterjs-servers Dashboard zeigt Rohwerte und
-  Feature-Chips; hier kommen Cluster-Revision, DataVersion, Namen der
-  Commands und Events, Erreichbarkeit je Bridged Endpoint, die
+  Feature-Chips; hier kommen die Cluster-Revision im Kopf, DataVersion,
+  Namen der Events, Erreichbarkeit je Bridged Endpoint, die
   Surface-Entscheidung des Hosts und die Konformität des Controllers hinzu,
   und ein Ereignislog, das matterjs-server nicht hat. Die Namen liegen
   serverseitig in Go (`schema`, `cluster/spec`), nicht als generierte Tabelle

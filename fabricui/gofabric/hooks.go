@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -43,11 +43,10 @@ type Hooks struct {
 	// Deleted event, which runs once the peer address is gone, still names
 	// its node; the entry goes with that event.
 	ids map[string]datatype.NodeID
-	// gone marks a local id whose node_removed was emitted: a decommission
-	// and a peer's leave run Decommissioned and then Deleted, and an event
-	// between them can learn the id again, so the second emits nothing
-	// (UR-P4-adpt-201). Commissioned clears it, for a node that receives
-	// the local id later.
+	// gone marks a local id whose node_removed was emitted: a decommission and
+	// a peer's leave run Decommissioned and then Deleted, and an event between
+	// them can learn the id again, so the second emits nothing. Commissioned
+	// clears it, for a node that receives the local id later.
 	gone map[string]bool
 	// pending are the coalescing timers of node_updated, by local id. A
 	// timer's function emits only while it is still the one in pending.
@@ -121,8 +120,7 @@ func (h *Hooks) observe(reg *client.Registry) []func() {
 		}),
 		reg.OnNodeCommissioned(func(ctx context.Context, n *client.Node) { h.added(ctx, n.ID()) }),
 		reg.OnNodeDecommissioned(func(ctx context.Context, n *client.Node) { h.removed(ctx, n.ID()) }),
-		// Forget, Erase and a failed commissioning run Deleted only
-		// (UR-P4-adpt-201).
+		// Forget, Erase and a failed commissioning run Deleted only.
 		reg.OnNodeDeleted(func(ctx context.Context, n *client.Node) { h.removed(ctx, n.ID()) }),
 	}
 }
@@ -199,12 +197,11 @@ func (h *Hooks) source() *source {
 }
 
 // nodeID resolves a local id to the node id, remembering it; false while
-// unbound, closed, without a registry, or before the node is
-// commissioned and known. A node that failed to load answers its stored
-// address since go-fabric v0.24.0 but is not commissioned
-// (client.Node.IsCommissioned, controller/client/record.go:714-754 at
-// v0.24.1), so it resolves to no id here, as the routes list none for it
-// (UR-P4-adpt-405); an id remembered before stays.
+// unbound, closed, without a registry, or before the node is commissioned and
+// known. A node that failed to load answers its stored address since go-fabric
+// v0.24.0 but is not commissioned (client.Node.IsCommissioned,
+// controller/client/record.go:714-754 at v0.24.1), so it resolves to no id
+// here, as the routes list none for it; an id remembered before stays.
 func (h *Hooks) nodeID(local string) (datatype.NodeID, bool) {
 	s := h.source()
 	if s == nil {

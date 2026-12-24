@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -195,7 +195,7 @@ func memoryReachabilityReport(n int, id string, icd bool) *diagreport.Report {
 		r.Reachability.State = "waiting-for-discovery"
 		r.Reachability.ICD = &diagreport.ReachICD{LIT: true, Registered: true}
 		r.Diagnosis = diagreport.Describe(diagreport.CodeICDAsleep)
-		r.Diagnosis.Evidence = []string{"The node is a Long Idle Time ICD between its check-ins; it was not probed."}
+		r.Diagnosis.Evidence = []string{"The sensor sleeps between two check-ins (LIT ICD); it was not probed."}
 	}
 	return r
 }

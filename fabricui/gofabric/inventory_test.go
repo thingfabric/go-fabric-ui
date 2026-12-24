@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -75,8 +75,8 @@ func TestOnboarding_OffByDefault(t *testing.T) {
 	}
 }
 
-// R8 of brief U12, deterministically (U12-R-03): the inventory is sorted
-// by node id whatever order go-fabric's registry lists it in.
+// The inventory is sorted by node id whatever order go-fabric's registry lists
+// it in.
 func TestSortByNodeID(t *testing.T) {
 	entries := []fabricui.OnboardingEntry{{NodeID: 0x30}, {NodeID: 0x05}, {NodeID: 0xFFFF_FFFF_0000_0001}, {NodeID: 0x11}}
 	sortByNodeID(entries)
@@ -89,8 +89,8 @@ func TestSortByNodeID(t *testing.T) {
 	}
 }
 
-// U12-R-07: a code stored on a node a fresh inventory no longer lists is
-// no ErrNodeNotFound (the attach happened) but an error of no kind, 500.
+// A code stored on a node a fresh inventory no longer lists is no
+// ErrNodeNotFound (the attach happened) but an error of no kind, 500.
 func TestEntryOf(t *testing.T) {
 	inv := []fabricui.OnboardingEntry{{NodeID: 1}, {NodeID: 2, HasCode: true}}
 	if e, err := entryOf(inv, 2); err != nil || !e.HasCode {

@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// UR-P1-bound-134 with the cap lowered to 20: the page's paused backlog is
-// bounded by KEEP_RECORDS. Rendering the real 2000 rows took over a minute
+// The page's paused backlog is bounded by KEEP_RECORDS, here with the cap
+// lowered to 20. Rendering the real 2000 rows took over a minute
 // under a full parallel run.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -17,7 +20,7 @@ function rec(seq: number, msg: string): LogRecord {
   return { seq, level: "info", msg, attrs: {}, time: "2026-10-25T12:00:00Z" };
 }
 
-describe("Operation — paused backlog (UR-P1-bound-134)", () => {
+describe("Operation — paused backlog", () => {
   it("keeps at most the newest KEEP_RECORDS while paused and says how many it dropped", async () => {
     let push: (r: LogRecord) => void = () => {};
     const ui = testUI({

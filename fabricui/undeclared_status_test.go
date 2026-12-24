@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -90,11 +90,10 @@ func (n errNode) SetAutoSubscribe(context.Context, bool) error    { return n.err
 func (n errNode) RegisterICD(context.Context, bool) error         { return n.err }
 func (n errNode) UnregisterICD(context.Context, bool) error       { return n.err }
 
-// ErrNotImplemented and ErrNotRead are 501 and 503 only on the operations
-// that declare them; from any other route a source's error of either
-// kind is 500, as any error the handler has no kind for (decision 79,
-// UR-P4-api-267), and every controller operation declares 500 (contract
-// 0.12.0, decision 82). The requests go through the full handler, so
+// ErrNotImplemented and ErrNotRead are 501 and 503 only on the operations that
+// declare them; from any other route a source's error of either kind is 500,
+// as any error the handler has no kind for, and every controller operation
+// declares 500 (contract 0.12.0). The requests go through the full handler, so
 // TestMain's status guard checks every answer here too.
 func TestController_NotImplementedAndNotReadOnlyWhereDeclared(t *testing.T) {
 	routes := append([]struct{ method, path, body string }{
@@ -166,14 +165,13 @@ var fallibleControllerRoutes = append([]struct{ method, path, body string }{
 	{http.MethodPost, "/controller/updates/consent", `{"node_id_hex":"11","vendor_id":1,"product_id":1,"target_software_version":1}`},
 }, controllerRoutes...)
 
-// Every port kind a host's source can answer, on every fallible
-// controller route, through the full handler: an operation answers a
-// kind with its status only where it declares that status, and 500 with
-// the cause in the log elsewhere (UR-P4-api-391, contract 0.16.0;
-// pingNode declares 409 and 502). What judges each answer is TestMain's
-// status guard (internal/statusguard), which fails the run on a status
-// the operation does not declare; this test adds that no kind becomes a
-// 5xx other than 500 or a declared 502.
+// Every port kind a host's source can answer, on every fallible controller
+// route, through the full handler: an operation answers a kind with its status
+// only where it declares that status, and 500 with the cause in the log
+// elsewhere (contract 0.16.0; pingNode declares 409 and 502). What judges each
+// answer is TestMain's status guard (internal/statusguard), which fails the
+// run on a status the operation does not declare; this test adds that no kind
+// becomes a 5xx other than 500 or a declared 502.
 func TestController_SourceKindsOnlyWhereDeclared(t *testing.T) {
 	for _, kind := range []error{
 		ErrNodeNotFound, ErrNoDevice, ErrUnknownCredential, ErrConflict,

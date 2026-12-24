@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The commissioning page's camera scan (contract unchanged: the payload
      fills CommissionRequest.code). The decoder is a chunk of its own
      (lib/scan), loaded on the first click. A page outside a secure context
@@ -21,8 +24,7 @@
   let video = $state<HTMLVideoElement | null>(null);
   let stop: (() => void) | null = null;
   // Counts the scans and their ends: a scan Cancel or the page's end
-  // overtook while it started reports nothing and is stopped
-  // (UR-P1-conc-105 with -160).
+  // overtook while it started reports nothing and is stopped.
   let scanGen = 0;
   let abort: AbortController | null = null;
 

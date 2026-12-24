@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The controller's settings: its fabric label, the stored Wi-Fi and
      Thread credentials (names only; a secret is entered once and never
      shown again) and the controller's identity. -->
@@ -34,7 +37,7 @@
     if (controller.status?.capabilities.credentials) void controller.loadCredentials();
   });
 
-  // The label is at most 32 bytes of UTF-8 (UR-P1-adpt-40): a longer one is refused here.
+  // The label is at most 32 bytes of UTF-8: a longer one is refused here.
   const labelTooLong = $derived(utf8Length(label.trim()) > FABRIC_LABEL_MAX_BYTES);
 
   async function saveLabel() {

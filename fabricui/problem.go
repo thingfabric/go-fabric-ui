@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -132,7 +132,7 @@ func writeTermsRequired(w http.ResponseWriter, r *http.Request, e *ErrTermsRequi
 
 // mismatchBody is onboarding_code_mismatch (contract 0.13.0): the problem
 // and the differing field with both values as its extension members.
-// None of them is a secret (U12 decision 3).
+// None of them is a secret.
 type mismatchBody struct {
 	problem
 	Field     string `json:"field"`
@@ -177,8 +177,8 @@ func (h *handler) serverError(w http.ResponseWriter, r *http.Request, title stri
 		return
 	}
 	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
-		// The client left before the answer: nothing failed on our side,
-		// and nobody reads the 500 (UR-P1-err-12).
+		// The client left before the answer: nothing failed on our side, and
+		// nobody reads the 500.
 		h.log.DebugContext(r.Context(), "fabricui.request.abandoned", slog.String("error", err.Error()),
 			slog.String("method", r.Method), slog.String("path", r.URL.Path))
 		writeProblem(w, r, http.StatusInternalServerError, codeInternal, title, "")

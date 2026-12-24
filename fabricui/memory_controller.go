@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package fabricui
 
@@ -134,9 +134,11 @@ func (m *MemoryCredentials) Thread(_ context.Context, id string) (dataset []byte
 	return slices.Clone(c.dataset), ok
 }
 
-// The in-memory controller's fixed values. The codes are the example
-// codes of the Matter specification's onboarding chapter (passcode
-// 20202021, discriminator 3840), which no real device uses.
+// The in-memory controller's fixed values. The codes are those of the test
+// device in connectedhomeip's chip-tool guide: passcode 20202021,
+// discriminator 3840 and the codes for them
+// (docs/development_controllers/chip-tool/chip_tool_guide.md:256-257, :398 and
+// :898 at 043d5633).
 const (
 	memoryPasscode   = 20202021
 	memoryManualCode = "34970112332"
@@ -193,11 +195,11 @@ type MemoryController struct {
 	// GET /controller/updates/images answers 501. Set it before the
 	// handler serves.
 	NoUpdateImages bool
-	// OnboardingMismatch, when set, is what the next SetOnboardingCode
-	// answers (once) instead of storing: a test seam for go-fabric's
-	// identity checks, which the in-memory controller does not run. Set it
-	// before the handler serves, or between requests — never while a
-	// request may run, since the field is not guarded (U12-N-2).
+	// OnboardingMismatch, when set, is what the next SetOnboardingCode answers
+	// (once) instead of storing: a test seam for go-fabric's identity checks,
+	// which the in-memory controller does not run. Set it before the handler
+	// serves, or between requests — never while a request may run, since the
+	// field is not guarded.
 	OnboardingMismatch *OnboardingMismatch
 	// NoDiagnosticReports stands for a source that keeps no diagnostic
 	// reports (contract 0.24.0): DiagnosticReports is nil,

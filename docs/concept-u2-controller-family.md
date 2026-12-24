@@ -132,10 +132,11 @@ Ingress zeigt beide Familien, `v0.4.0`); die Add-on-Bluetooth-Option
 
 ## E. Vergleich mit anderen und mit vorher, Schnitt richtig?
 
-- **Im Vergleich mit anderen.** matter.js und chip bieten keine Controller-Verwaltungs-
-  oberfläche; Home Assistants Matter-Integration zeigt nur die Gerätekarten,
-  keine Fabrics, Fenster, ACL, ICD oder OTA-Warteschlange; python-matter-server
-  hat ein Debug-Dashboard mit Roh-Kommandos. Hier: eine Familie von Seiten,
+- **Im Vergleich mit anderen.** matter.js und chip bringen Beispiele und Kommandozeilen-
+  Werkzeuge mit, keine Verwaltungsseiten zum Einbetten; Home Assistants
+  Oberfläche hat je Gerät Dialoge für Commissioning-Fenster, Fabrics und Ping,
+  keine Seiten für ACL, ICD oder eine OTA-Warteschlange; python-matter-servers
+  Dashboard dient laut seiner README dem Debuggen und Testen. Hier: eine Familie von Seiten,
   die jede go-fabric-Einbettung bekommt, mit Vertrag, Fixtures und Tests auf
   beiden Seiten.
 - **Gegenüber vorher.** Bis U1 gab es die Controller-Hälfte nur über das

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The report texts (contract 0.24.0): a diagnosis translated by its code
 // and a step by its id where the catalogue has them, go-fabric's English
 // text otherwise; the issue text on the public Markdown with the schema

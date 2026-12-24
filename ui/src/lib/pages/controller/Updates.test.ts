@@ -1,12 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The controller's Updates page (brief U13, contract 0.19.0) on the
-// controller-nodes, -updates, -updates-check and -updates-images
-// fixtures: one row per node with its version, its queue entry and the
-// update the controller found and keeps (contract 0.21.0, issue #115),
-// "Check all" reloading that state, the per-node errors, the consent while
-// no entry is queued, the found updates on a remount without a check, the
-// withdrawn event, the reload of the node list on a done update, the stored images while the capability says so, and the
-// notices without admin rights and without an OTA provider.
+// The controller's Updates page (contract 0.19.0) on the controller-nodes, -updates, -updates-check
+// and -updates-images fixtures: one row per node with its version, its queue entry and the update
+// the controller found and keeps (contract 0.21.0, issue #115), "Check all" reloading that state,
+// the per-node errors, the consent while no entry is queued, the found updates on a remount without
+// a check, the withdrawn event, the reload of the node list on a done update, the stored images
+// while the capability says so, and the notices without admin rights and without an OTA provider.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";

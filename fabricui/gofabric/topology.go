@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package gofabric
 
@@ -219,19 +219,22 @@ func threadUnknownOf(n *topology.Node) fabricui.NetworkNode {
 	return fabricui.NetworkNode{ID: n.ID, Kind: kind, Label: hex16(n.ExtAddress), State: "unknown", Details: d.list()}
 }
 
-// borderRouterExpiry is how long the border-router registry keeps an
-// entry no mDNS instance carries any more: go-fabric's
-// brdiscovery.StaleRetention (thread/brdiscovery/registry.go:44 at
-// v0.19.1), after matter.js BorderRouterRegistry's #pruneExpired.
+// borderRouterExpiry is how long the border-router registry keeps an entry no
+// mDNS instance carries any more: go-fabric's brdiscovery.StaleRetention
+// (thread/brdiscovery/registry.go:44 at v0.19.1). matter.js's
+// BorderRouterRegistry keeps one as long
+// (packages/thread-br-client/src/discovery/BorderRouterRegistry.ts:33,
+// #pruneExpired :181-195, at effbe215).
 const borderRouterExpiry = 24 * time.Hour
 
 // borderRouterOf is a Thread neighbour the border-router registry knows
-// (topology.KindBorderRouter, go-fabric #461): labelled by its mDNS host
-// name, which go-fabric hands over without the trailing dot and ".local"
-// as matterjs-server strips it (NetworkTopologyService.ts:452-478 at
-// 0bd06f2; go-fabric controller/topology/build.go:92-101 at v0.19.1),
-// else by its extended address; state ok while the registry saw it within
-// its expiry before the snapshot, unknown otherwise.
+// (topology.KindBorderRouter, go-fabric #461): labelled by its mDNS host name,
+// which go-fabric hands over without the trailing dot and ".local"
+// (controller/topology/build.go:92-101 at v0.19.1), as matterjs-server does
+// (stripMdnsHostname,
+// packages/ws-client/src/topology/topology-utils.ts:1114-1116 at 8ceddf9a),
+// else by its extended address; state ok while the registry saw it within its
+// expiry before the snapshot, unknown otherwise.
 func borderRouterOf(n *topology.Node, at time.Time) fabricui.NetworkNode {
 	label := n.HostName
 	if label == "" {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The camera QR scan of the commissioning page, loaded on demand as a chunk
 // of its own (dynamic import from QrScan.svelte): the browser's native
 // BarcodeDetector where it reads QR codes, else jsQR (Apache-2.0) on the
@@ -46,7 +49,7 @@ function decodeFrame(video: HTMLVideoElement, canvas: HTMLCanvasElement): string
  * throws when the camera cannot be opened (no permission, no camera) or
  * the video does not play, and when `signal` aborts before the scan runs;
  * the camera is released on every such way out, and an abort after the
- * start stops the scan (UR-P1-conc-105).
+ * start stops the scan.
  */
 export async function startScan(video: HTMLVideoElement, onCode: (payload: string) => void, signal?: AbortSignal): Promise<() => void> {
   signal?.throwIfAborted();

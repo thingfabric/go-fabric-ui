@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -537,9 +537,9 @@ func Handler(o Options) http.Handler {
 	return h
 }
 
-// validPrefix accepts a clean absolute path without a trailing slash,
-// pattern characters, escapes, white space or control characters: what
-// the mux registers as given and a request can reach (UR-P1-api-02).
+// validPrefix accepts a clean absolute path without a trailing slash, pattern
+// characters, escapes, white space or control characters: what the mux
+// registers as given and a request can reach.
 func validPrefix(p string) error {
 	if !strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") || path.Clean(p) != p ||
 		strings.ContainsFunc(p, func(r rune) bool {

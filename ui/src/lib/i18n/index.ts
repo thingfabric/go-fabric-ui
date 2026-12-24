@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The catalogues and the translator. A host passes its own `t` through the
 // fabric-ui context (it may wrap `createTranslator` with catalogues of its
 // own); the standalone shell provides the default. Mirrors openccu-loom

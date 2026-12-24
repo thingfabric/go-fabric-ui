@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The token path of the web client (review phase 3, pre-merge): a status
-// answered without the token is repeated with it (UR-P3-web-190), the ACL
-// page asks when it does not know its own node id, a stream refused with a
-// stale token reloads it and reopens once (UR-P3-web-191), and the token
-// goes only to a URL the page's origin resolves to (UR-P3-web-194).
+// The token path of the web client: a status answered without the token is
+// repeated with it, the ACL page asks when it does not know its own node
+// id, a stream refused with a stale token reloads it and reopens once, and
+// the token goes only to a URL the page's origin resolves to.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import NodeHarness from "../test/NodeHarness.svelte";
@@ -19,7 +21,7 @@ afterEach(() => {
 
 const L = "0000000000000011";
 const FULL = body<ControllerStatus>("controller-status.200");
-// The controller status as the server answers it without admin rights (decision 57).
+// The controller status as the server answers it without admin rights.
 const REDUCED: ControllerStatus = {
   ...FULL,
   compressed_fabric_id_hex: "",
@@ -56,7 +58,7 @@ function tokenServer(token = "t1") {
   return { fetchImpl, seen };
 }
 
-describe("UR-P3-web-190: a status answered without the token is repeated with it", () => {
+describe("a status answered without the token is repeated with it", () => {
   it("controllerStatus and status return the admin's answer", async () => {
     const s = tokenServer();
     const client = createClient("/api/v1", s.fetchImpl);
@@ -86,7 +88,7 @@ describe("UR-P3-web-190: a status answered without the token is repeated with it
   });
 });
 
-describe("UR-P3-web-190: the ACL page without its own node id", () => {
+describe("the ACL page without its own node id", () => {
   async function saveAddedEntry(status: ControllerStatus) {
     const ui = testUI({
       fixtures: ["controller-node.200", "controller-node-acl.200", "controller-node-acl-set.200"],
@@ -119,7 +121,7 @@ function sse() {
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-describe("UR-P3-web-191: a stream refused with a stale token", () => {
+describe("a stream refused with a stale token", () => {
   function server(streamAdmits: (token: string | undefined) => boolean) {
     const seen: string[] = [];
     const fetchImpl = async (url: string, init?: RequestInit) => {
@@ -162,9 +164,8 @@ describe("UR-P3-web-191: a stream refused with a stale token", () => {
 
 // The node stream is an open route: a stale token is not refused, the
 // stream is answered as one without admin rights and stays filtered. The
-// store reopens it when a status read brings another token (UR-P3-web-191,
-// the rest carried to phase 4).
-describe("UR-P3-web-191: the node stream after a token change", () => {
+// store reopens it when a status read brings another token.
+describe("the node stream after a token change", () => {
   function server() {
     const state = { token: "t1" };
     const seen: string[] = [];
@@ -219,7 +220,7 @@ describe("UR-P3-web-191: the node stream after a token change", () => {
   });
 });
 
-describe("UR-P3-web-194: the token only to the page's origin, as the URL resolves", () => {
+describe("the token only to the page's origin, as the URL resolves", () => {
   it("sends no token to a base that resolves to another host", async () => {
     vi.stubGlobal("location", new URL("http://ui.test/app/"));
     const seen: Record<string, string>[] = [];
@@ -237,7 +238,7 @@ describe("UR-P3-web-194: the token only to the page's origin, as the URL resolve
   });
 
   // fetch resolves a relative URL against the document's base, which a
-  // host page's <base href> may move to another origin (UR-P4-web-04).
+  // host page's <base href> may move to another origin.
   it("sends no token to a relative base a <base href> of another origin moves away", async () => {
     vi.stubGlobal("location", new URL("http://ui.test/app/"));
     const el = document.createElement("base");

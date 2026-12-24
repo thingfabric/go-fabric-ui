@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Sharing the node with another system: a commissioning window on it, the
      codes, the QR code (renderQrSvg) and the time left; closing it. The
      passcode stays on this page; it is not stored. The codes leave the

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -346,8 +346,8 @@ func (h *handler) compatibility(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	} else {
-		// A report read as if no controller were commissioned would
-		// mislead; the store's failure is 500 (0.10.0, UR-P1-err-36).
+		// A report read as if no controller were commissioned would mislead;
+		// the store's failure is 500 (0.10.0).
 		h.serverError(w, r, "Failed to list fabrics", err)
 		return
 	}

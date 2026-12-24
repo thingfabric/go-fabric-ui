@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The standalone shell the Go module serves at "/": the page families the
      host serves, found by presence — GET /node/status and GET
      /controller/status; a 404 hides a family, as does a disabled node next
@@ -17,7 +20,7 @@
      them). The probes repeat with a backoff while one is undecided (an
      answer that is neither the family nor a 404); with nothing to show,
      the shell says the server did not answer and offers a retry. A
-     family's stream is open only while its pages are shown (decision 29);
+     family's stream is open only while its pages are shown;
      the stream helper closes it while the tab is hidden. Contract 0.18.0
      adds the host's admin secret: while a status says admin_secret and the
      page holds no accepted secret, a login form takes the place of the
@@ -132,7 +135,7 @@
   // The nodes GET /nodes lists, the default first; empty until loaded or
   // from a server before 0.5.0.
   const nodeList = $derived(ui.nodes.list);
-  // Whether GET /operation/info answered (UR-P4-ui-232: not on a failure).
+  // Whether GET /operation/info answered; a failure is no answer.
   let operationServed = $state(false);
   let route = $state<Route>(routeOf(location.hash));
   const onHash = () => (route = routeOf(location.hash));
@@ -149,8 +152,8 @@
   const controllerDecided = $derived(controller.present !== null || controller.statusDenied !== null);
   const probed = $derived(nodeServed !== null && controllerDecided);
   // The Operation page waits for the probes as the families do: its log
-  // is an admin's, and the token arrives with the status (UR-P3-web-190),
-  // so an Operation page chosen before them reads the log without it.
+  // is an admin's, and the token arrives with the status, so an
+  // Operation page chosen before them reads the log without it.
   const family = $derived<"node" | "controller" | "operation" | null>(
     route.family === "operation" && operationServed && probed
       ? "operation"
@@ -232,17 +235,17 @@
       : []),
   ]);
 
-  // Object.hasOwn, not in: an inherited name (#/controller/__proto__) is no page (UR-P1-ui-112).
+  // Object.hasOwn, not in: an inherited name (#/controller/__proto__) is no page.
   const controllerPage = $derived(route.family === "controller" && Object.hasOwn(controllerPages, route.page) ? (route.page as keyof typeof controllerPages) : "nodes");
 
   // The last failure of a probe that stays undecided; shown when no
-  // family can be (UR-P1-err-107).
+  // family can be.
   let probeError = $state<string | null>(null);
   const PROBE_BACKOFF_MS = [1000, 2000, 5000, 10000, 30000];
   let probeAttempt = 0;
   let probeTimer: ReturnType<typeof setTimeout> | null = null;
   // Counts the probe chains: a retry or the shell's end supersedes the one
-  // in flight, which then schedules nothing (UR-P1-conc-199).
+  // in flight, which then schedules nothing.
   let probeGen = 0;
 
   async function probeNode() {
@@ -297,7 +300,7 @@
   // The Operation tab shows on an answer only. A refusal (403), no route
   // (404) or no operations port (503) decides against it; anything else (a
   // network error, a proxy's 502) is asked again with the families'
-  // backoff (UR-P4-ui-232).
+  // backoff.
   let operationAttempt = 0;
   let operationTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
@@ -332,8 +335,8 @@
 
   // A family's stream is open only while its pages are shown: the default
   // node's while the node family shows it (a keyed node's is NodeScope's),
-  // the controller's while the controller family shows (UR-P1-bound-103).
-  // Connecting again reloads what the stream missed.
+  // the controller's while the controller family shows. Connecting again
+  // reloads what the stream missed.
   $effect(() => {
     const on = secretNeed === null && family === "node" && nodeKey === undefined;
     untrack(() => (on ? node.connect() : node.disconnect()));
@@ -419,7 +422,7 @@
       <DeniedState code={controller.streamDenied ?? "forbidden"} />
     {:else}
       {#if controller.streamDenied}
-        <!-- A refused stream ends for good: no event reaches the pages until a status grants the rights again (UR-P4-ui-233). -->
+        <!-- A refused stream ends for good: no event reaches the pages until a status grants the rights again. -->
         <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="status" data-testid="stream-denied">
           {t("common.stream_denied")}
         </p>

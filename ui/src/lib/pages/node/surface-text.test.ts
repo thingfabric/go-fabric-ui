@@ -1,5 +1,8 @@
-// The surface report's structured parts as the pages say them (go-fabric
-// v0.38.0, review finding #127): the catalogue's English text, so the
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// The surface report's structured parts as the pages say them (since
+// go-fabric v0.38.0): the catalogue's English text, so the
 // sentences read as go-fabric's surface.Reason.String does.
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "../../i18n";

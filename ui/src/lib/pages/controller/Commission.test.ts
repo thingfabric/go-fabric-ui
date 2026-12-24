@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -17,7 +20,7 @@ vi.mock("../../scan", () => ({
 afterEach(cleanup);
 
 // A commissioning request without its commissioning_id, which the page
-// draws per attempt (decision 59) and the contract's pattern bounds.
+// draws per attempt and the contract's pattern bounds.
 function run(body: unknown): Record<string, unknown> {
   const { commissioning_id: id, ...rest } = (body ?? {}) as Record<string, unknown>;
   if (id !== undefined) expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
@@ -229,7 +232,7 @@ describe("Controller Commission", () => {
   });
 });
 
-describe("Commission — a failed pairing of a discovered device (UR-P1-ui-170)", () => {
+describe("Commission — a failed pairing of a discovered device", () => {
   it("keeps the device listed when its pairing fails", async () => {
     const ui = testUI({
       answers: {
@@ -248,7 +251,7 @@ describe("Commission — a failed pairing of a discovered device (UR-P1-ui-170)"
   });
 });
 
-describe("Commission — codes held past their use (UR-P2-leak-08)", () => {
+describe("Commission — codes held past their use", () => {
   it("drops the code held for a terms retry when the terms block is closed", async () => {
     const ff = fixtureFetch(["controller-commission.409-terms-required", "controller-nodes.200"]);
     const ui = testUI({ client: createClient("/api/v1", ff.fetch) });

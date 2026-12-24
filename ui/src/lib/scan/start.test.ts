@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// startScan releases the camera on every way out (UR-P1-conc-105).
+// startScan releases the camera on every way out.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startScan } from "./index";
 
@@ -35,7 +38,7 @@ function video(play: () => Promise<void>) {
   return { srcObject: null, setAttribute: () => {}, play, videoWidth: 0, videoHeight: 0 } as unknown as HTMLVideoElement;
 }
 
-describe("UR-P1-conc-105: the camera is released when a scan fails to start or is cancelled while starting", () => {
+describe("the camera is released when a scan fails to start or is cancelled while starting", () => {
   it("stops every track when play() rejects", async () => {
     await expect(startScan(video(() => Promise.reject(new Error("paused"))), () => {})).rejects.toThrow("paused");
     expect(track.stop).toHaveBeenCalled();

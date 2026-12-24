@@ -1,7 +1,10 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node's access control entries of our fabric: read, edit, write
      back as one list. Saving a list without an Administer entry for this
      controller locks it out; the page asks first. An entry is added with
-     CASE or Group authentication only (decision 52); a PASE entry the node
+     CASE or Group authentication only; a PASE entry the node
      holds is shown, and an entry the page cannot name (unknown) has to be
      removed before the list is saved (0.10.0). -->
 <script lang="ts">
@@ -34,7 +37,7 @@
   let targetEndpoint = $state("");
 
   const PRIVILEGES = ["view", "proxy_view", "operate", "manage", "administer"] as const;
-  // The add form's modes: no PASE (UR-P1-ui-179).
+  // The add form's modes: no PASE.
   const MODES = ["case", "group"] as const;
 
   async function load() {
@@ -96,7 +99,7 @@
 
   // Does the list keep this controller's Administer access? An entry for
   // every subject does; one naming subjects only when the own id is known
-  // and among them, so an unknown id asks (UR-P3-web-190).
+  // and among them, so an unknown id asks.
   function keepsUs(list: AclEntry[]): boolean {
     const own = controller.status?.node_id_hex;
     return list.some((e) => e.privilege === "administer" && e.auth_mode === "case" && (e.subjects_hex.length === 0 || (!!own && e.subjects_hex.includes(own))));
@@ -105,7 +108,7 @@
   async function save() {
     if (!entries) return;
     // A list the write cannot take is refused before the lock-out
-    // question: nothing would be written to confirm (UR-P4-ui-66).
+    // question: nothing would be written to confirm.
     const writable = writableEntries(entries);
     if (!writable) {
       toast.error(t("controller.acl.unknown_entry"));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -181,17 +181,16 @@ func (h *handler) exposurePreview(w http.ResponseWriter, r *http.Request) {
 // appliedResponse is the answer of PUT /node/exposure.
 type appliedResponse struct {
 	Applied int `json:"applied"`
-	// Reassembled is false when the rebuild failed: the selection is
-	// stored and not in effect (0.10.0, UR-P2-ui-35); absent without a
-	// rebuild.
+	// Reassembled is false when the rebuild failed: the selection is stored
+	// and not in effect (0.10.0); absent without a rebuild.
 	Reassembled *bool `json:"reassembled,omitempty"`
 }
 
 // exposureApply serves PUT /node/exposure (admin): the host applies the
 // updates, the node's endpoints are reassembled so the change takes effect
 // before the response, and exposure_changed names the keys. Mirrors loom
-// matter_exposures.go:253-311 (MatterExposeBulk): an empty batch is 204,
-// a failed reassembly is logged and does not fail the persisted change.
+// matter_exposures.go:253-311 (MatterExposeBulk): an empty batch is 204, a
+// failed reassembly is logged, and the change stays.
 func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	if h.exposure == nil {
 		exposureUnready(w, r)
@@ -217,9 +216,8 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	h.publish(r.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: keys}})
 	out := appliedResponse{Applied: applied}
 	if reassemble := h.reassembleFn(); reassemble != nil {
-		// The provider has persisted the change: a client that leaves now
-		// must not cancel the rebuild that makes it visible
-		// (UR-P1-conc-39).
+		// The provider has persisted the change: a client that leaves now must
+		// not cancel the rebuild that makes it visible.
 		ctx, cancel := detached(r.Context())
 		defer cancel()
 		err := reassemble(ctx)

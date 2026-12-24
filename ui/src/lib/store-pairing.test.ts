@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The pairing flow against the window the status names (review phase 2):
-// the page's own fresh window (UR-P2-ui-05), an erase under an open flow
-// (UR-P2-conc-04), the codes after the flow (UR-P2-leak-08).
+// The pairing flow against the window the status names: the page's own fresh window,
+// an erase under an open flow, the codes after the flow.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { body, createStreamClient, fixtureFetch } from "../test/support";
 import { createClient, type Status } from "./api/client";
@@ -45,7 +47,7 @@ const basic = (seconds = 300): Partial<Status> => ({
   commissioning_window_duration_seconds: seconds,
 });
 
-describe("UR-P2-ui-05: the page's own window on fresh credentials", () => {
+describe("the page's own window on fresh credentials", () => {
   // The handler's default: POST /node/pairing/window opens a basic window
   // and the status names it window_kind basic; its window_opened follows
   // on the stream.
@@ -136,7 +138,7 @@ describe("window_kind other (0.12.0)", () => {
   });
 });
 
-describe("UR-P2-conc-04: an erase under an open Pair flow", () => {
+describe("an erase under an open Pair flow", () => {
   // The erase ends the node; the new node opens its own window on the
   // configured credentials. The page resyncs once the node answers.
   it("a resync after the erase replaces the erased node's codes", async () => {
@@ -191,7 +193,7 @@ describe("UR-P2-conc-04: an erase under an open Pair flow", () => {
   });
 });
 
-describe("UR-P2-leak-08: the codes leave the store with their window", () => {
+describe("the codes leave the store with their window", () => {
   it("a fabric added ends the flow without the window's codes", async () => {
     const h = harness({ pairing: failed });
     h.set(basic());

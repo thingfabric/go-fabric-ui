@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -54,13 +57,13 @@ describe("Controller Settings", () => {
 });
 
 describe("Controller Settings — capabilities and the credential form", () => {
-  it("shows the diagnostics capability (UR-P1-ui-174)", async () => {
+  it("shows the diagnostics capability", async () => {
     render(Harness, { ui: testUI({ fixtures: ["controller-status.200", "controller-credentials.200"] }), page: Settings });
     const info = await screen.findByTestId("controller-info");
     expect(info).toHaveTextContent("controller.settings.cap.diagnostics");
   });
 
-  it("clears the typed secret when the kind changes, and refuses a dataset that is not hex bytes (UR-P1-ui-175)", async () => {
+  it("clears the typed secret when the kind changes, and refuses a dataset that is not hex bytes", async () => {
     const ui = testUI({ fixtures: ["controller-status.200", "controller-credentials.200", "controller-credentials-set.204"] });
     render(Harness, { ui, page: Settings });
     await screen.findByText("HomeNet");
@@ -79,9 +82,9 @@ describe("Controller Settings — capabilities and the credential form", () => {
   });
 });
 
-describe("Controller Settings — the label's limit (UR-P4-ui-64)", () => {
-  // The rule is 32 bytes of UTF-8 (decision 52): the hint names bytes and
-  // the limit, as the refusal does.
+describe("Controller Settings — the label's limit", () => {
+  // The rule is 32 bytes of UTF-8: the hint names bytes and the limit,
+  // as the refusal does.
   it("states the limit in bytes, in both catalogues", async () => {
     const ui = testUI({ fixtures: ["controller-status.200", "controller-credentials.200"] });
     render(Harness, { ui, page: Settings });

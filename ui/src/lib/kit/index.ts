@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The UI kit: the components the node pages are built from, for a host
 // that wants its own pages to look the same.
 export { default as Badge } from "./Badge.svelte";

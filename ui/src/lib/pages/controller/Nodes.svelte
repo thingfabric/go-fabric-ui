@@ -1,11 +1,14 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The commissioned nodes, in two tabs. The list: a table with filters by
      connection, vendor and ICD, and the actions an administrator takes on
      a node — rename (its NodeLabel, issue #115), interview, open a window
      for another administrator (on the node's page), disable or enable,
      decommission; for a node whose decommissioning was interrupted
      (contract 0.27.0) keep, forget or decommission again; a row opens the
-     node's page. The network: the controller's network graph (Network.svelte,
-     brief U3b), linked as #/controller/nodes?tab=network. -->
+     node's page. The network: the controller's network graph (Network.svelte),
+     linked as #/controller/nodes?tab=network. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
@@ -91,8 +94,7 @@
   ]);
 
   // The host's route, through its follow as the graph does: a hash built
-  // from a router's path would be a URL the router does not know
-  // (UR-P4-ui-292).
+  // from a router's path would be a URL the router does not know.
   function open(n: ControllerNodeSummary) {
     (follow ?? ((href: string) => location.assign(href)))(routes.controllerNode + n.node_id_hex);
   }

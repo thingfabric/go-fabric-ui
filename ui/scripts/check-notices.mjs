@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Fails when a package of the bundle's vendor chunk is missing from
 // THIRD-PARTY-NOTICES.md (name and version) or has no licence text under
 // licenses/npm/, or when its licence is not one the project accepts.

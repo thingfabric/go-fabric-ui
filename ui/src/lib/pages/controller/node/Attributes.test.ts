@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The attribute reader and writer (review phase 1b).
+// The attribute reader and writer.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../../../test/Harness.svelte";
@@ -37,7 +40,7 @@ async function readPath(cluster: string, attribute: string) {
   await fireEvent.click(screen.getByText("controller.attributes.read"));
 }
 
-describe("UR-P1-ctr-101: a 64-bit value read and written back", () => {
+describe("a 64-bit value read and written back", () => {
   it("shows, seeds and writes the ACL subject exactly", async () => {
     const { client, sent } = rawClient(
       () => `{"values":[{"endpoint":0,"cluster_hex":"0x001F","attribute_hex":"0x0000","value":[{"1":5,"2":2,"3":[${SUBJECT}],"4":null,"254":1}]}]}`,
@@ -64,7 +67,7 @@ describe("UR-P1-ctr-101: a 64-bit value read and written back", () => {
   });
 });
 
-describe("UR-P1-ui-161: a value read from one path is not written to another", () => {
+describe("a value read from one path is not written to another", () => {
   const kitchen = () => `{"values":[{"endpoint":0,"cluster_hex":"0x0028","attribute_hex":"0x0005","value":"Kitchen"}]}`;
 
   it("drops the result when the attribute id changes", async () => {

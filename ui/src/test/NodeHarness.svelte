@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Renders the controller's node page under a fabric-ui context with its props. -->
 <script lang="ts">
   import { provideFabricUI, type FabricUI } from "../lib/context";

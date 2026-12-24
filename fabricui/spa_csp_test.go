@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -42,10 +42,9 @@ func getPath(h http.Handler, p string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// The index carries a CSP whose script-src admits the inline pre-paint
-// script by its hash and nothing inline else, framing by the same origin
-// only (UR-P0-web-23, UR-P0-web-24); every response of the bundle carries
-// nosniff and no-referrer.
+// The index carries a CSP whose script-src admits the inline pre-paint script
+// by its hash and nothing inline else, framing by the same origin only; every
+// response of the bundle carries nosniff and no-referrer.
 func TestSPA_IndexCarriesTheCSP(t *testing.T) {
 	inline := "\n      document.documentElement.dataset.skin = \"ha\";\n    "
 	h := spaHandlerFS(fstest.MapFS{
@@ -81,7 +80,7 @@ func TestSPA_IndexCarriesTheCSP(t *testing.T) {
 	}
 }
 
-// Options.FrameAncestors adds parents after 'self' (UR-P0-web-23).
+// Options.FrameAncestors adds parents after 'self'.
 func TestSPA_FrameAncestors(t *testing.T) {
 	h := spaHandlerFS(fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, []string{"https://dash.example:8123", "http://10.0.0.2"})
 	d := cspDirectives(t, getPath(h, "/").Header().Get("Content-Security-Policy"))
@@ -137,7 +136,7 @@ func TestSPA_EmbeddedIndexScriptHash(t *testing.T) {
 }
 
 // Each FrameAncestors entry is a CSP host-source or scheme-source; New
-// (through Handler) and Mount refuse anything else (UR-P0-web-23).
+// (through Handler) and Mount refuse anything else.
 func TestOptions_FrameAncestorsValidated(t *testing.T) {
 	for _, ok := range []string{
 		"https://dash.example", "https://*.example.com", "http://10.0.0.2:8123",
@@ -150,7 +149,7 @@ func TestOptions_FrameAncestorsValidated(t *testing.T) {
 	for _, bad := range []string{
 		"", "'self'", "'none'", "https://a b", "a;b", "https://x/;y", "a,b", "*.", "https://", "https://dash.example:x",
 		"https://[::1]", "javascript:alert(1)", "dash.example\n",
-		// any parent (owner decision 22)
+		// any parent
 		"*", "*:8123", "https:", "http:", "https://*", "https://*:443", "https://*/panel/",
 	} {
 		if err := Mount(http.NewServeMux(), Options{FrameAncestors: []string{bad}}); err == nil {
@@ -165,8 +164,8 @@ func TestOptions_FrameAncestorsValidated(t *testing.T) {
 	Handler(Options{FrameAncestors: []string{"'self'"}})
 }
 
-// UR-P1-web-16: a wildcard over a single top-level label admits nearly
-// any parent (decision 22); one over a named domain passes.
+// A wildcard over a single top-level label admits nearly any parent; one over
+// a named domain passes.
 func TestValidFrameAncestors_RefusesAWildcardOverATopLevelLabel(t *testing.T) {
 	for _, s := range []string{"https://*.com", "*.net", "https://*.local:8123", "*.com/path"} {
 		if err := validFrameAncestors([]string{s}); err == nil {
@@ -180,11 +179,10 @@ func TestValidFrameAncestors_RefusesAWildcardOverATopLevelLabel(t *testing.T) {
 	}
 }
 
-// The page routes by hash and names its assets relatively ("./assets/…"),
-// so only the root serves the index: under a path with a directory part
-// the browser would ask for the assets below it and get the index again,
-// a blank page. Any other path that is no file answers 404 (UR-P2-web-91,
-// decision 36).
+// The page routes by hash and names its assets relatively ("./assets/…"), so
+// only the root serves the index: under a path with a directory part the
+// browser would ask for the assets below it and get the index again, a blank
+// page. Any other path that is no file answers 404.
 func TestSPA_OnlyTheRootServesTheIndex(t *testing.T) {
 	h := spaHandlerFS(fstest.MapFS{
 		"index.html":      {Data: []byte("<!doctype html><title>shell</title>")},
@@ -206,9 +204,9 @@ func TestSPA_OnlyTheRootServesTheIndex(t *testing.T) {
 	}
 }
 
-// Every path the embedded bundle answers with the index can load the
-// assets the index names: each relative reference resolves to the asset
-// itself, never to the index again (UR-P2-web-91).
+// Every path the embedded bundle answers with the index can load the assets
+// the index names: each relative reference resolves to the asset itself, never
+// to the index again.
 func TestSPA_TheIndexCanLoadItsAssets(t *testing.T) {
 	spa := spaHandler(nil)
 	ref := regexp.MustCompile(`(?:src|href)="(\./assets/[^"]+)"`)

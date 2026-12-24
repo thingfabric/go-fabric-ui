@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -17,13 +17,13 @@ import (
 	"thingfabric.dev/go-fabric/schema"
 )
 
-// The Matter 1.6.1 ids the node's endpoint detail reads: Descriptor
-// (0x001D) ServerList (0x0001) and TagList (0x0004); FixedLabel (0x0040) and UserLabel
+// The Matter 1.6.1 ids the node's endpoint detail reads: Descriptor (0x001D)
+// ServerList (0x0001) and TagList (0x0004); FixedLabel (0x0040) and UserLabel
 // (0x0041) LabelList (0x0000); BridgedDeviceBasicInformation (0x0039)
-// ProductName (0x0003), NodeLabel (0x0005), SerialNumber (0x000F) and
-// UniqueID (0x0012); the global attributes (Matter Core §7.13)
-// GeneratedCommandList (0xFFF8), AcceptedCommandList (0xFFF9), EventList
-// (0xFFFA), AttributeList (0xFFFB), FeatureMap (0xFFFC) and
+// ProductName (0x0003), NodeLabel (0x0005), SerialNumber (0x000F) and UniqueID
+// (0x0012); the global attributes (Matter Core 7.13; EventList is deprecated
+// there) GeneratedCommandList (0xFFF8), AcceptedCommandList (0xFFF9),
+// EventList (0xFFFA), AttributeList (0xFFFB), FeatureMap (0xFFFC) and
 // ClusterRevision (0xFFFD). The import rule keeps the generated cluster
 // definitions that name them out of this package (internal/arch).
 const (
@@ -308,8 +308,8 @@ func jsonOf(av node.AttributeValue, v any) bool {
 
 // schemaDeviceTypeName is a device type's name in the node family: the
 // operator's label deviceTypeName gives, as the endpoint list and the
-// selection name it (UR-P1-ui-38), else the schema's name; empty for a
-// manufacturer-specific or unknown one.
+// selection name it, else the schema's name; empty for a manufacturer-specific
+// or unknown one.
 func schemaDeviceTypeName(id datatype.DeviceTypeID) string {
 	if label, ok := deviceTypeLabels[id]; ok {
 		return label

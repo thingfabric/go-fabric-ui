@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <script lang="ts">
   import type { ConfirmOptions } from "../lib/context";
   import Button from "../lib/kit/Button.svelte";
@@ -13,7 +16,7 @@
 
   // The confirm button is armed GUARD_MS after a question is shown: the
   // second click of a double click does not answer the next step of a
-  // two-step confirmation (UR-P1-ui-104), and an automated click waits.
+  // two-step confirmation, and an automated click waits.
   let armed = $state(false);
   $effect(() => {
     if (!current) return;

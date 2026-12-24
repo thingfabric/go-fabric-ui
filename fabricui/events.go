@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -276,29 +276,27 @@ func (e *Events) Publish(ctx context.Context, ev Event) {
 }
 
 // NodeObservers turns the node's fabric, window, surface and session
-// transitions, its attribute changes and its cluster events into the node
-// page family's events for push: fabric_added, fabric_removed,
-// fabric_updated, commissioning_complete, window_opened, window_closed,
-// surface_changed, session_opened, session_closed, subscriptions_changed,
-// attribute_changed and cluster_event, with the payloads the stream
-// carries. go-fabric reports CASE sessions only (node/observers.go
-// OnSessionOpened), so a commissioning's PASE session raises none of the
-// three. open is the window state the subscriber last saw, so a repeated
-// snapshot of the same window (an administrator's AdminFabricIndex
-// cleared) is not a transition; an open window replaced by another
-// without closing — another kind or another OpenedAt — is window_opened
-// again (UR-P2-conc-01). A window already open when NodeObservers is
-// called is known by open alone: its first open snapshot is taken as that
-// window. A commissioning is fabric_added, then
-// commissioning_complete: fabric_added is the AddNOC that installs the
-// fabric, commissioning_complete the CommissioningComplete that ends the
-// commissioning (go-fabric node/observers.go:63-71 at v0.18.0).
-// cluster_event runs on the emitter's goroutine, after the node's event
-// log recorded the event (go-fabric node/observers.go:167-171, :350-351
-// at v0.30.0); push must not block. A surface change is
-// surface_changed, whichever assembly made it — a route's reassembly or
-// one the host runs on its own (go-fabric node/observers.go:99-118 at
-// v0.30.0).
+// transitions, its attribute changes and its cluster events into the node page
+// family's events for push: fabric_added, fabric_removed, fabric_updated,
+// commissioning_complete, window_opened, window_closed, surface_changed,
+// session_opened, session_closed, subscriptions_changed, attribute_changed and
+// cluster_event, with the payloads the stream carries. go-fabric reports CASE
+// sessions only (node/observers.go OnSessionOpened), so a commissioning's PASE
+// session raises none of the three. open is the window state the subscriber
+// last saw, so a repeated snapshot of the same window (an administrator's
+// AdminFabricIndex cleared) is not a transition; an open window replaced by
+// another without closing — another kind or another OpenedAt — is
+// window_opened again. A window already open when NodeObservers is called is
+// known by open alone: its first open snapshot is taken as that window. A
+// commissioning is fabric_added, then commissioning_complete: fabric_added is
+// the AddNOC that installs the fabric, commissioning_complete the
+// CommissioningComplete that ends the commissioning (go-fabric
+// node/observers.go:63-71 at v0.18.0). cluster_event runs on the emitter's
+// goroutine, after the node's event log recorded the event (go-fabric
+// node/observers.go:167-171, :350-351 at v0.30.0); push must not block. A
+// surface change is surface_changed, whichever assembly made it — a route's
+// reassembly or one the host runs on its own (go-fabric
+// node/observers.go:99-118 at v0.30.0).
 //
 // The handler registers it with node.Observe for each open stream, and the
 // transitions reach those streams alone, never [Events]. A host that

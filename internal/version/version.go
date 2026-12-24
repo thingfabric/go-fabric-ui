@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Package version holds the release version of the module. The Go module
 // and the npm package @thingfabric/fabric-ui share it; make version-check ties

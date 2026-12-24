@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The controller family's half of the contract: every controller route of
 // the client against the golden fixtures the Go handler tests check the
 // server with.

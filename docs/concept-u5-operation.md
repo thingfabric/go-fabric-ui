@@ -39,7 +39,7 @@ Citations are of the day above (this repository at `b68f9e9`), not maintained.
   Zwischenablage auf `Pair.svelte`.
 - **Ökosystem-Hinweise:** Daten vorhanden (`eligibility.EcosystemForVendor`,
   `/node/compatibility`, i18n `node.diag.ecosystem.*`), nur die Diagnose
-  rendert sie; matter.js `docs/ECOSYSTEMS.md:85-131` ist die Textquelle.
+  rendert sie; matter.js `docs/ECOSYSTEMS.md:85-131` ist die Quelle der Angaben.
 - **Node-Seiten:** Die Node-Familie ist eine `NodeSource` (`options.go:62-65`),
   der Server hostet genau einen Geräte-Node (`run.go:370`); kommissionierte
   Controller-Nodes haben Seiten, importierte Test-Nodes nicht.
@@ -112,8 +112,8 @@ UI wählt den Node; jede Seite hat einen Playwright-Smoke.
   `BarcodeDetector` wenn vorhanden, sonst Bibliothek; auf plain HTTP eine
   Erklärung statt des Knopfs; das Ergebnis füllt `code`.
 - Pairing: Ökosystem-Hinweise (Apple, Google, Alexa, SmartThings, Home
-  Assistant) als statische Texte in `en.json`/`de.json` aus
-  ECOSYSTEMS.md:85-131, mit Links statt Versionsnummern; die vorhandene
+  Assistant) als statische Texte in `en.json`/`de.json` nach
+  ECOSYSTEMS.md:85-131 in eigenen Worten, mit Links statt Versionsnummern; die vorhandene
   Verträglichkeit (`/node/compatibility`) daneben.
 - Selection-Seite: ohne `Exposure` zeigt sie den Grund des Hosts
   (`status.exposure_reason`, neu, optional) statt zu fehlen.
@@ -176,5 +176,5 @@ Owner, per Wizard 2026-11-04:
   OnDiagnosticEvent Pflicht; Ping als Matter-Read-Route.
 - **F.4 Lazy-Chunk-Decoder + Playwright-Smoke je Seite**, nur Chromium,
   eigener CI-Job im UI-Repo.
-- Eigene Festlegungen: Ökosystem-Hinweise als statische Texte aus
+- Eigene Festlegungen: Ökosystem-Hinweise als statische Texte nach
   ECOSYSTEMS.md mit Links; Vertrag 0.5.0; go-fabric-ui-Tag durch den Owner.

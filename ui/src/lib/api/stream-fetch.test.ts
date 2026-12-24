@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The streams over fetch (0.10.0, decision 45): fetchEventSource parses the
-// event stream and sends the client's headers; a refused stream (403) ends
+// The streams over fetch (0.10.0): fetchEventSource parses the event
+// stream and sends the client's headers; a refused stream (403) ends
 // without a retry; the stream limit (503 with Retry-After) waits for it.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient, REQUEST_HEADER, TOKEN_HEADER } from "./client";
@@ -81,7 +84,7 @@ describe("fetchEventSource", () => {
 });
 
 describe("FabricClient.openStream", () => {
-  it("sends the request header and the token on the stream, as on every request (UR-P3-ctr-04)", async () => {
+  it("sends the request header and the token on the stream, as on every request", async () => {
     const sent: { url: string; headers: Record<string, string> }[] = [];
     const client = createClient("/api/v1", async (url, init) => {
       sent.push({ url, headers: (init?.headers ?? {}) as Record<string, string> });

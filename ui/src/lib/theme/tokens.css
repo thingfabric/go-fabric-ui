@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0. Portions derived from Tailwind CSS, Copyright Tailwind Labs, Inc., MIT. */
+
 /*
  * The design tokens of go-fabric-ui. Components read only the --ha-*
  * consumption tokens, named after Home Assistant's CSS variables, so a page
@@ -7,8 +10,8 @@
  *    on <html> flips it).
  *  - html[data-skin="ha"] — the tokens resolve from Home Assistant's own
  *    variables (var(--primary-color, …)); ha-bridge.ts copies the live values
- *    onto :root inside an Ingress frame, and the literals are the defaults:
- *    Home Assistant's own default light and dark palettes. The standalone
+ *    onto :root inside an Ingress frame, and the literals are Home
+ *    Assistant's own default light and dark palettes. The standalone
  *    shell uses this skin too, set before the first paint (index.html).
  *  - the palette remap recolours plain Tailwind palette utilities under the
  *    HA skin.
@@ -21,6 +24,15 @@
  * on its custom element itself, since it cannot see <html>; :host-context()
  * is not used because Firefox does not implement it. Tailwind's `dark:`
  * variant is the host's own selector and is not covered here.
+ *
+ * The HA skin's literals are the defaults of the Home Assistant frontend
+ * (home-assistant/frontend at 637428c6, src/resources/theme/color/
+ * color.globals.ts:7-49 and :343-351 with core.globals.ts:22, :31 for the
+ * primary and the text; the secondary text is its
+ * --rgb-secondary-text-color, :29), and the variables they stand behind have
+ * its names. The standalone teals and blues are steps of the Tailwind CSS
+ * palette (theme.css:97-125 at 4.3.5) but for the light primary, which lies
+ * between two of them.
  *
  * Ported from openccu-loom assets/ui/src/app.css at b40b289a: :56-104
  * (tokens, dark block), :106-142 (HA skin, HA dark), :144-152 (base
@@ -53,7 +65,7 @@
   /* Warning, success and info are one Tailwind step darker than the port
    * (amber-600, emerald-600, sky-600 → -700): they colour small text, and
    * the lighter ones stayed below WCAG AA's 4.5:1 on white (3.2, 3.8,
-   * 4.0; UR-P1-ui-172, tokens.test.ts). */
+   * 4.0; tokens.test.ts). */
   --ha-warning-color: #b45309;
   --ha-success-color: #047857;
   /* Info is deliberately blue (Tailwind sky-700) so it stays
@@ -65,8 +77,8 @@
   --ha-radius-control: 8px;
   /* The label on a primary fill. */
   --ha-on-primary-color: #ffffff;
-  /* Status TEXT (owner decision 31, UR-P1-ui-172): small text in a status
-   * colour reads these, never --ha-*-color, which stay for areas, borders
+  /* Status TEXT: small text in a status colour reads these,
+   * never --ha-*-color, which stay for areas, borders
    * and icons. They reach WCAG AA (4.5:1) on the card and on a badge's
    * 15% tint in every palette (tokens.test.ts): the status colour mixed
    * a little towards black, since on a badge's tint the plain colour
@@ -77,8 +89,8 @@
   --fui-warning-text: var(--fui-warning-text-color, color-mix(in srgb, var(--ha-warning-color) 80%, #000000));
   --fui-success-text: var(--fui-success-text-color, color-mix(in srgb, var(--ha-success-color) 80%, #000000));
   --fui-info-text: var(--fui-info-text-color, color-mix(in srgb, var(--ha-info-color) 80%, #000000));
-  /* Labels on a FILL (owner decision 77, UR-P4-ui-299): a filled button
-   * reads its fill and its label from these, never --ha-*-color and white;
+  /* Labels on a FILL: a filled button reads its fill and its label from
+   * these, never --ha-*-color and white;
    * label on fill reaches WCAG AA (4.5:1) at rest and hovered in every
    * palette (tokens.test.ts). The HA colours stay for areas, borders and
    * icons. Each takes a host's exact value first: --fui-<name>-color. */
@@ -166,8 +178,8 @@ html[data-skin="ha"],
   --fui-warning-text: var(--fui-warning-text-color, color-mix(in srgb, var(--ha-warning-color) 50%, #000000));
   --fui-success-text: var(--fui-success-text-color, color-mix(in srgb, var(--ha-success-color) 70%, #000000));
   --fui-info-text: var(--fui-info-text-color, color-mix(in srgb, var(--ha-info-color) 65%, #000000));
-  /* Fills under the HA skin, light and dark (decision 77): Home
-   * Assistant's primary and error colours carry white below AA (3.26,
+  /* Fills under the HA skin, light and dark: Home Assistant's
+   * primary and error colours carry white below AA (3.26,
    * 4.29), so the fill is the host's colour mixed towards black — it keeps
    * a custom theme's hue — under the host's own label colour; hover is a
    * step darker. A host whose colours the mix does not carry sets the
@@ -217,8 +229,8 @@ body,
  * under the HA skin therefore recolours every plain palette utility to
  * HA's neutrals/error/warning/success/primary without a per-file sweep.
  * The ramps are monotonic so `dark:` variants pick the right step; no
- * .dark variant of this block is needed. The standalone skin keeps Tailwind's defaults
- *. Opacity-modified utilities are inlined by
+ * .dark variant of this block is needed. The standalone skin keeps Tailwind's
+ * defaults. Opacity-modified utilities are inlined by
  * Tailwind and do NOT follow this — those are rewritten to color-mix(). */
 html[data-skin="ha"],
 :host([data-skin="ha"]) {
@@ -391,12 +403,12 @@ html[data-skin="ha"],
  * Printing (contract 0.13.0): the onboarding inventory's labels. Scoped
  * to `html.fui-print-labels`, which the inventory page sets only while
  * the browser prints it (beforeprint to afterprint), so no other page of
- * this package or of a host prints differently (U12-R-01). The label
- * block is a child of <body> (the page moves it there); under the class
- * every other child of <body> is not displayed, so the labels start at
- * the top of the sheet (U12-R-09). One label per node in a wrapping grid
- * on the browser's paper size, each kept whole, black on white whatever
- * the theme. On the screen the block is never shown.
+ * this package or of a host prints differently. The label block is a
+ * child of <body> (the page moves it there); under the class every other
+ * child of <body> is not displayed, so the labels start at the top of
+ * the sheet. One label per node in a wrapping grid on the browser's
+ * paper size, each kept whole, black on white whatever the theme. On the
+ * screen the block is never shown.
  * ────────────────────────────────────────────────────────────────── */
 .print-labels {
   display: none;

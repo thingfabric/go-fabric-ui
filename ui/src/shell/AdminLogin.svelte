@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The shell's login form for the host's admin secret (contract 0.18.0,
      Options.AdminSecret): shown in place of the pages while the server
      takes the secret and the page holds none, or after the server refused

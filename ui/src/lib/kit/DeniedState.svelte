@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A notice in place of a page or a section the server refused with 403
      (0.10.0): no admin rights (forbidden), or the server refuses the
      address or the origin the page was loaded from. No retry: the same

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
-// Package statusguard is the status guard of decision 47 for the tests of
-// every package that serves the API: a TestMain runs the tests through
-// Main, which records each status the API answers (internal/statusobs)
-// and fails the run on one the contract does not declare for the
-// operation. Imported by tests only.
+// Package statusguard is the status guard for the tests of every package that
+// serves the API: a TestMain runs the tests through Main, which records each
+// status the API answers (internal/statusobs) and fails the run on one the
+// contract does not declare for the operation. Imported by tests only.
 package statusguard
 
 import (
@@ -121,9 +120,9 @@ func (r *recorder) undeclared(doc string, prefixes []string) []string {
 			}
 		}
 		if best == nil {
-			// A path no operation names: a hand-written route served
-			// without its contract operation (UR-P4-test-266). The
-			// path-level 404 and 405 are not recorded.
+			// A path no operation names: a hand-written route served without
+			// its contract operation. The path-level 404 and 405 are not
+			// recorded.
 			bad = append(bad, fmt.Sprintf("%s %s answered %s, and no contract operation names it", method, path, status))
 			continue
 		}

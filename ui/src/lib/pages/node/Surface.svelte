@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node's surface report (GET /node/surface, go-fabric's
      surface.Report): the policies it is composed under, the effective
      surface per endpoint (the root endpoint first), the policies' decisions, the elements withheld

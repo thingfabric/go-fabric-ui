@@ -1,12 +1,15 @@
-// The client's error paths (review phase 1b): an answer that is not JSON,
-// an empty one, a problem of the wrong shape.
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// The client's error paths: an answer that is not JSON, an empty one, a
+// problem of the wrong shape.
 import { describe, expect, it } from "vitest";
 import { ApiError, createClient } from "./client";
 
 const answer = (status: number, text: string | null, type = "application/json") =>
   createClient("/api/v1", async () => new Response(text, { status, headers: { "Content-Type": type } }));
 
-describe("UR-P1-err-106: answers that are not JSON", () => {
+describe("answers that are not JSON", () => {
   it("rejects a proxy's HTML error page with an ApiError of its status", async () => {
     const err = await answer(502, "<html>502</html>", "text/html").status().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
@@ -41,7 +44,7 @@ describe("UR-P1-err-106: answers that are not JSON", () => {
   });
 });
 
-describe("UR-P1-err-108: a rotated token", () => {
+describe("a rotated token", () => {
   function server() {
     let token = "a";
     const seen: string[] = [];
@@ -85,7 +88,7 @@ describe("UR-P1-err-108: a rotated token", () => {
   });
 });
 
-describe("UR-P4-err-231: the token reload when the status routes are refused as well", () => {
+describe("the token reload when the status routes are refused as well", () => {
   it("a call refused 403 forbidden settles when the status is refused 403 forbidden too", async () => {
     // Something in front of the handler (a host's own gate, a proxy)
     // answers every route with the contract's 403 problem.
@@ -104,7 +107,7 @@ describe("UR-P4-err-231: the token reload when the status routes are refused as 
   });
 });
 
-describe("UR-P1-web-115: keys and ids are checked where the library takes them", () => {
+describe("keys and ids are checked where the library takes them", () => {
   it("refuses a node key outside the contract's pattern", () => {
     const client = createClient("/api/v1", async () => new Response(null, { status: 204 }));
     expect(() => client.forNode("..")).toThrow(RangeError);
@@ -128,7 +131,7 @@ describe("UR-P1-web-115: keys and ids are checked where the library takes them",
     expect(seen).toEqual(["/api/v1/controller/nodes/00ff"]);
   });
 
-  it("renameNode and deleteNode refuse a key outside the pattern, before sending (UR-P4-web-235)", async () => {
+  it("renameNode and deleteNode refuse a key outside the pattern, before sending", async () => {
     const seen: string[] = [];
     const client = createClient("/api/v1", async (url, init) => {
       seen.push(`${init?.method} ${url}`);

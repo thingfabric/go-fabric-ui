@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
+
 // Generated from contract/openapi.yaml by `npm run gen:types`. Do not edit;
 // src/lib/api/schema.test.ts fails when this file is stale.
 
@@ -1686,22 +1689,21 @@ export interface paths {
         /**
          * Whether the node answers a Matter read, and how fast (0.5.0).
          * @description Not an ICMP echo. Where the node holds a session, the controller
-         *     probes every address it knows for the node on its own — an empty
-         *     read over that session sent to the address (go-fabric's
-         *     `Node.PingAddress`, matter.js's probe with an address override;
-         *     nothing migrates) — and answers `per_address: true` with one entry
-         *     per address: `reachable`, `rtt_ms` and `error` each. The top-level
-         *     `reachable` is then whether one address answered, `rtt_ms` the
-         *     fastest round trip. A node without a session or without a known
-         *     address keeps the single outcome: the controller reads its
-         *     BasicInformation DataModelRevision (0x0028/0x0000) through the
-         *     session, as go-fabric-server's `ping_node` does, and the one read
-         *     stands for every address (`per_address: false`). A silent address
-         *     or a failed read is `reachable: false`, not an error. 404 for an
-         *     unknown node. Since 0.16.0, as on every other acting route under
-         *     `/controller/nodes/{id}`: 409 when the host's controller refuses
-         *     the interaction, 502 when it failed — the go-fabric adapter's ping
-         *     answers 502 when the request's deadline ends it.
+         *     probes every address it knows for the node on its own — an empty read
+         *     over that session sent to the address (go-fabric's `Node.PingAddress`;
+         *     nothing migrates) — and answers `per_address: true` with one entry per
+         *     address: `reachable`, `rtt_ms` and `error` each. The top-level
+         *     `reachable` is then whether one address answered, `rtt_ms` the fastest
+         *     round trip. A node without a session or without a known address keeps
+         *     the single outcome: the controller reads its BasicInformation
+         *     DataModelRevision (0x0028/0x0000) through the session, as
+         *     go-fabric-server's `ping_node` does, and the one read stands for every
+         *     address (`per_address: false`). A silent address or a failed read is
+         *     `reachable: false`, not an error. 404 for an unknown node. Since
+         *     0.16.0, as on every other acting route under `/controller/nodes/{id}`:
+         *     409 when the host's controller refuses the interaction, 502 when it
+         *     failed — the go-fabric adapter's ping answers 502 when the request's
+         *     deadline ends it.
          */
         post: operations["pingNode"];
         delete?: never;
@@ -2491,7 +2493,7 @@ export interface components {
             /** @description Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one. */
             node_registry?: boolean;
             config?: components["schemas"]["NodeConfig"];
-            /** @description Why the node's attestation files did not load (0.7.0, go-fabric `Node.AttestationError`): the node runs on the test chain and refuses every commissioning until the files are fixed and a new node is built. Absent when the files loaded, named nothing, or without a node. Without admin rights (0.10.0, decision 63) a fixed sentence, "The node's attestation files did not load.", not the loader's text. */
+            /** @description Why the node's attestation files did not load (0.7.0, go-fabric `Node.AttestationError`): the node runs on the test chain and refuses every commissioning until the files are fixed and a new node is built. Absent when the files loaded, named nothing, or without a node. Without admin rights (0.10.0) a fixed sentence, "The node's attestation files did not load.", not the loader's text. */
             attestation_error?: string;
             /** @description The GeneralDiagnostics BootReason the node was built with (0.7.0, go-fabric `Node.BootReason`; BootReasonEnum: 0 Unspecified, 1 PowerOnReboot, 2 BrownOutReset, 3 SoftwareWatchdogReset, 4 HardwareWatchdogReset, 5 SoftwareUpdateCompleted, 6 SoftwareReset). Absent without a node. */
             boot_reason?: number;
@@ -3678,7 +3680,7 @@ export interface components {
             /**
              * Format: int64
              * @deprecated
-             * @description The node-wide event number (Matter Core §7.14.2.1); use `number_str`.
+             * @description The node-wide event number (Matter Core 7.14.1.1); use `number_str`.
              */
             number: number;
             /** @description The event number in decimal, exact (0.10.0). */
@@ -4076,7 +4078,7 @@ export interface components {
             size: number;
             /**
              * Format: int64
-             * @description The specification version recorded when the image was stored; absent when unknown.
+             * @description The specification version the store keeps with the image; absent when it has none.
              */
             specification_version?: number;
         };

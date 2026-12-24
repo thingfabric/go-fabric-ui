@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package gofabric
 
@@ -19,8 +19,7 @@ import (
 // updates is the controller's update manager (controller.SoftwareUpdates,
 // go-fabric v0.37.0) as a fabricui.SoftwareUpdateSource: QueuedUpdates,
 // AvailableUpdates, QueryUpdates over the ledgers and the stored images,
-// AddUpdateConsent (matter.js SoftwareUpdateManager through go-fabric's
-// controller/softwareupdate).
+// AddUpdateConsent.
 type updates struct {
 	s *source
 	m *controller.SoftwareUpdates
@@ -78,14 +77,13 @@ func (u *updates) Queue() []fabricui.PendingUpdate {
 	return out
 }
 
-// Check is QueryUpdates over every node. go-fabric passes over a
-// product whose check failed, returns the updates of the others and joins
-// one *softwareupdate.ProductCheckError per failed product, naming the
-// product's nodes (go-fabric#555; controller/softwareupdate/
-// check_error.go:8-59 and manager.go:1829-1843 at v0.24.1). Each of those
-// nodes is one of the fabricui.UpdateCheckFailures, with its product's
-// cause, beside the updates found (contract 0.11.0, decision 70); no node
-// is checked again (UR-P4-adpt-192, decision 80). An error that names no
+// Check is QueryUpdates over every node. go-fabric passes over a product whose
+// check failed, returns the updates of the others and joins one
+// *softwareupdate.ProductCheckError per failed product, naming the product's
+// nodes (go-fabric#555; controller/softwareupdate/check_error.go:8-59 and
+// manager.go:1829-1843 at v0.24.1). Each of those nodes is one of the
+// fabricui.UpdateCheckFailures, with its product's cause, beside the updates
+// found (contract 0.11.0); no node is checked again. An error that names no
 // product fails the whole check.
 func (u *updates) Check(ctx context.Context) ([]fabricui.AvailableUpdate, error) {
 	found, err := u.query(ctx)
@@ -107,8 +105,7 @@ func (u *updates) Check(ctx context.Context) ([]fabricui.AvailableUpdate, error)
 	}
 	if len(failed) == 0 {
 		// No product names a node (go-fabric builds none without one at
-		// v0.24.1): nothing to attribute, so the check failed as a whole
-		// (UR-P4-doc-407).
+		// v0.24.1): nothing to attribute, so the check failed as a whole.
 		return nil, err
 	}
 	return availableOf(found), failed
@@ -202,12 +199,11 @@ func updateEvent(e *softwareupdate.UpdateEvent) fabricui.ControllerEvent {
 }
 
 // Consent records the consent (controller.SoftwareUpdates.AddUpdateConsent).
-// Since go-fabric v0.24.0 the manager keeps no consent to a version at or
-// below the one the node runs, while it knows that version, and answers
-// false, as it does for a consent it keeps for a node not applicable for
-// updates (controller/softwareupdate/manager.go:2345-2354 at v0.24.1); the
-// two are not told apart, so neither is an error here. Errors: see
-// consentError.
+// Since go-fabric v0.24.0 the manager drops a consent that would not raise the
+// node's version, where it knows that version, and answers false, as it does
+// for a consent it keeps for a node not applicable for updates
+// (controller/softwareupdate/manager.go:2345-2354 at v0.24.1); the two are not
+// told apart, so neither is an error here. Errors: see consentError.
 func (u *updates) Consent(ctx context.Context, nodeID datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error {
 	n, ok := u.s.lookup(nodeID)
 	if !ok {
@@ -218,13 +214,12 @@ func (u *updates) Consent(ctx context.Context, nodeID datatype.NodeID, vendorID 
 	return consentError(err)
 }
 
-// consentError is AddUpdateConsent's error as the port's. A vendor or
-// product that differs from the node's (softwareupdate.ErrMismatch) is the
-// request's error, decided before any node is asked: an invalid argument,
-// not the node's failure. softwareupdate.ErrNoNode (go-fabric v0.24.0) is
-// a node removed between the lookup and the consent: no such node, 404
-// (UR-P4-err-406). Any other refusal is the manager's (500, as the route
-// declares), never a node's 502 or 409 (UR-P4-test-33).
+// consentError is AddUpdateConsent's error as the port's. A vendor or product
+// that differs from the node's (softwareupdate.ErrMismatch) is the request's
+// error, decided before any node is asked: an invalid argument, not the node's
+// failure. softwareupdate.ErrNoNode (go-fabric v0.24.0) is a node removed
+// between the lookup and the consent: no such node, 404. Any other refusal is
+// the manager's (500, as the route declares), never a node's 502 or 409.
 func consentError(err error) error {
 	switch {
 	case err == nil:

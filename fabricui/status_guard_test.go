@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -10,11 +10,10 @@ import (
 	"thingfabric.dev/go-fabric-ui/internal/statusguard"
 )
 
-// TestMain runs the package's tests through the status guard (decision
-// 47): every status a route answered must be declared for its operation
-// in contract/openapi.yaml. A path the contract does not name, or a
-// method it does not list there, is answered at path level (404, 405)
-// and not checked.
+// TestMain runs the package's tests through the status guard: every status a
+// route answered must be declared for its operation in contract/openapi.yaml.
+// A path the contract does not name, or a method it does not list there, is
+// answered at path level (404, 405) and not checked.
 func TestMain(m *testing.M) {
 	os.Exit(statusguard.Main(m, "../contract/openapi.yaml", DefaultPrefix, "/ui-api"))
 }

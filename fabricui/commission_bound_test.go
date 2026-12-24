@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -37,11 +37,11 @@ func (d deadlineSource) CommissionDiscovered(ctx context.Context, dev Discovered
 	return d.MemoryController.CommissionDiscovered(ctx, dev, passcode, o)
 }
 
-// Without timeout_seconds a discovered device's commissioning is bounded
-// at 600 s; a code's ctx is not, so go-fabric's one-minute bound on the
-// search stays, and its commissioning after the search is bounded at
-// 600 s by PairOptions.CommissionTimeout (decision 71, UR-P4-bound-02;
-// decision 80). With timeout_seconds both are bounded by it alone.
+// Without timeout_seconds a discovered device's commissioning is bounded at
+// 600 s; a code's ctx is not, so go-fabric's one-minute bound on the search
+// stays, and its commissioning after the search is bounded at 600 s by
+// PairOptions.CommissionTimeout. With timeout_seconds both are bounded by it
+// alone.
 func TestCommission_DefaultBounds(t *testing.T) {
 	var pair, disc, bound time.Duration
 	src := deadlineSource{MemoryController: NewMemoryController(), pair: &pair, discovered: &disc, bound: &bound}

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The controller's Diagnostics page on the controller-diagnostics,
 // -mdns and -events fixtures (contract 0.9.0): the discovery finding, the
@@ -69,7 +72,7 @@ describe("Controller Diagnostics", () => {
     expect(diagCalls(ui)).toHaveLength(0);
   });
 
-  it("renders two findings with the same code and no service (UR-P1-ui-130)", async () => {
+  it("renders two findings with the same code and no service", async () => {
     const findings = [
       { severity: "warning", code: "interface_not_found", message: "Interface eth9 not found." },
       { severity: "warning", code: "interface_not_found", message: "Interface wlan9 not found." },
@@ -81,7 +84,7 @@ describe("Controller Diagnostics", () => {
   });
 });
 
-describe("UR-P4-ui-301: the peers are named when the page is the first one opened", () => {
+describe("the peers are named when the page is the first one opened", () => {
   it("loads the node list itself and shows a commissioned peer by its name", async () => {
     const ui = testUI({ fixtures: [...FIXTURES, "controller-nodes.200"] });
     render(Harness, { ui, page: Diagnostics });
@@ -90,7 +93,7 @@ describe("UR-P4-ui-301: the peers are named when the page is the first one opene
   });
 });
 
-describe("UR-P4-ui-303: a session's peer links only to a node the controller holds", () => {
+describe("a session's peer links only to a node the controller holds", () => {
   it("links a registered peer, and shows a PASE session's and an unknown peer's id as text", async () => {
     const d = body<{ sessions: Record<string, unknown>[] }>("controller-diagnostics.200");
     const s0 = d.sessions[0];

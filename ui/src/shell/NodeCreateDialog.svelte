@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The shell's dialog of the node selector's "Create node…" (contract
      0.6.0): the label the host creates the node with (POST /nodes); the
      host allocates everything else. The shell switches to the new node's

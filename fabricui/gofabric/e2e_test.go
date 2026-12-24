@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
@@ -294,8 +294,8 @@ type nodeDetail struct {
 	} `json:"endpoints"`
 }
 
-// Two label writes in a row end at the second: the background push never
-// sets an older label again (UR-P1-conc-61).
+// Two label writes in a row end at the second: the background push never sets
+// an older label again.
 func TestEndToEnd_FabricLabelLastWriteWins(t *testing.T) {
 	s := newCtrlSite(t)
 	for i := range 100 {
@@ -1076,10 +1076,9 @@ func TestEndToEnd_UpdateEventsFromTheManager(t *testing.T) {
 	}
 }
 
-// A consent whose vendor or product differs from the node's is the
-// request's error (400 bad_request), not the node's (UR-P1-err-63):
-// go-fabric's softwareupdate.ErrMismatch is decided before any node is
-// asked.
+// A consent whose vendor or product differs from the node's is the request's
+// error (400 bad_request), not the node's: go-fabric's
+// softwareupdate.ErrMismatch is decided before any node is asked.
 func TestEndToEnd_ConsentMismatchIsABadRequest(t *testing.T) {
 	dir := t.TempDir()
 	s := newCtrlSiteWith(t, ctrlSiteOptions{
@@ -1146,13 +1145,13 @@ func (s *ctrlSite) commissionEvents(body string) []string {
 	}
 }
 
-// The BLE decision over a real central (brief U8 §3.4, issue #49): a
-// source whose template carries an in-memory central on the site's Wi-Fi
-// device. With wifi_id named the stream says ble used and go-fabric's
-// search over it starts (Discovery.BLE 2.1, controller/pair_race.go:25-26,
-// :243 at v0.18.0); without an id the stream says no_network, the log has
-// fabricui.pair.ble_skipped reason=no_network, no BLE search starts, and
-// the device is commissioned over DNS-SD on the site's network.
+// The BLE decision over a real central (issue #49): a source whose template
+// carries an in-memory central on the site's Wi-Fi device. With wifi_id named
+// the stream says ble used and go-fabric's search over it starts
+// (Discovery.BLE 2.1, controller/pair_race.go:25-26, :243 at v0.18.0); without
+// an id the stream says no_network, the log has fabricui.pair.ble_skipped
+// reason=no_network, no BLE search starts, and the device is commissioned over
+// DNS-SD on the site's network.
 func TestEndToEnd_BLEDecision(t *testing.T) {
 	t.Run("named", func(t *testing.T) {
 		var log bytes.Buffer
@@ -1196,10 +1195,9 @@ func TestEndToEnd_BLEDecision(t *testing.T) {
 }
 
 // A list write is REPLACE-ALL and one append per element (go-fabric
-// client/interaction/write.go:259-275 at v0.22.2, one status per path).
-// An element the node refuses — the root's UserLabel holds at most 255
-// labels — is the write's answer, not the REPLACE-ALL's success
-// (UR-P2-adpt-30).
+// client/interaction/write.go:259-275 at v0.22.2, one status per path). An
+// element the node refuses — the root's UserLabel holds at most 255 labels —
+// is the write's answer, not the REPLACE-ALL's success.
 func TestEndToEnd_ChunkedListWriteAnswersTheRefusedElement(t *testing.T) {
 	s := newCtrlSite(t)
 	sp, err := s.dev.Node().SetupPayload()
@@ -1223,9 +1221,9 @@ func TestEndToEnd_ChunkedListWriteAnswersTheRefusedElement(t *testing.T) {
 }
 
 // The request's context ends after the commissioner finished, while the
-// registry starts the node (step Subscribe 21.1): go-fabric's Pair returns
-// the commissioned node with the error, and the node stays on the fabric.
-// The adapter answers the node, not a failure (UR-P2-adpt-03).
+// registry starts the node (step Subscribe 21.1): go-fabric's Pair returns the
+// commissioned node with the error, and the node stays on the fabric. The
+// adapter answers the node, not a failure.
 func TestPair_ACommissioningThatHappenedIsNoFailure(t *testing.T) {
 	s := newCtrlSite(t)
 	sp, err := s.dev.Node().SetupPayload()
@@ -1255,12 +1253,11 @@ func TestPair_ACommissioningThatHappenedIsNoFailure(t *testing.T) {
 }
 
 // A discovered device commissioned with the template's attestation policy
-// unset is refused when its attestation fails, as the facade's Pair
-// refuses it; with the policy set to accept it is commissioned. Either
-// way the commissioning goes through go-fabric's pairing pipeline
-// (Controller.PairDiscovered, go-fabric-ui#81): its start and outcome are
-// in the diagnostic trace, and the refusal is one pair.failures
-// (UR-P3-adpt-92).
+// unset is refused when its attestation fails, as the facade's Pair refuses
+// it; with the policy set to accept it is commissioned. Either way the
+// commissioning goes through go-fabric's pairing pipeline
+// (Controller.PairDiscovered, go-fabric-ui#81): its start and outcome are in
+// the diagnostic trace, and the refusal is one pair.failures.
 func TestEndToEnd_CommissionDiscoveredRejectsFailedAttestationByDefault(t *testing.T) {
 	for name, unset := range map[string]bool{"unset": true, "accept": false} {
 		t.Run(name, func(t *testing.T) {
@@ -1348,7 +1345,7 @@ func (m *countingMetrics) counter(name string) int64 {
 // A device already commissioned that is commissioned again through its
 // discovered entry: go-fabric finds the existing node and refuses it
 // (ErrAlreadyCommissioned) with the node beside the error. Nothing was
-// commissioned by this call, so it is no success (UR-P2-adpt-190).
+// commissioned by this call, so it is no success.
 func TestCommissionDiscovered_ACommissionedNodeAgainIsNoSuccess(t *testing.T) {
 	s := newCtrlSite(t)
 	sp, err := s.dev.Node().SetupPayload()
@@ -1381,10 +1378,9 @@ func TestCommissionDiscovered_ACommissionedNodeAgainIsNoSuccess(t *testing.T) {
 }
 
 // A closed controller is the host's state, not the request's fault: the
-// commissioning answers 500 and the stream's progress fails with the
-// plain "failed", not invalid_argument (UR-P4-err-404; go-fabric's
-// controller.ErrClosed for a closed controller since v0.38.0, review
-// finding #152).
+// commissioning answers 500 and the stream's progress fails with the plain
+// "failed", not invalid_argument (go-fabric's controller.ErrClosed for a
+// closed controller since v0.38.0).
 func TestEndToEnd_ClosedControllerCommissionIs500(t *testing.T) {
 	s := newCtrlSite(t)
 	progress := s.controllerStream(fabricui.EventCommissioningProgress)

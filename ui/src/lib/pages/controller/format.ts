@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Helpers the controller pages share: a node's display name, the badge of
 // a connection state, ids as the contract carries them.
 import type { ConnectionState, ControllerNodeSummary } from "../../api/client";

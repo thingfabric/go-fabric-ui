@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The host's selection: which items the node exposes. Generic over the
      provider's schema — its columns, its filters, its groups — with search,
      bulk selection, a dirty map, a preview of the verdicts before anything
@@ -75,7 +78,7 @@
 
   // The host's columns, a repeated key dropped (the first stands): the
   // contract does not say the keys are unique, and the table keys its
-  // columns by them (UR-P4-ui-304).
+  // columns by them.
   const schemaColumns = $derived((schema?.columns ?? []).filter((c, i, all) => all.findIndex((x) => x.key === c.key) === i));
 
   // The value filters: the host's fixed filters, then one per filterable

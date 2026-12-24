@@ -265,12 +265,12 @@ Contract 0.24.0 unchanged in meaning; its document now validates as OpenAPI 3. A
 Contract 0.24.0 over 0.23.0, additive over HTTP; the Go API breaks (see
 Changed). go-fabric is lifted to v0.41.0 (its `diagreport` package with
 the report's subject and trigger on `Summary`, and the report facade on
-`node.Node` and `controller.Controller`, concept v14; the release moves it
+`node.Node` and `controller.Controller`; the release moves it
 to go-fabric's tagged release).
 
 ### Added
 
-- Diagnostic reports of both families (concept v14, wave G). `GET
+- Diagnostic reports of both families. `GET
   /node/diagnostic-reports`, `/nodes/{node}/diagnostic-reports` and
   `/controller/diagnostic-reports` list the kept reports of every kind,
   newest first, narrowed by kind and by fabric and endpoint (node) or
@@ -348,8 +348,8 @@ SQLite transaction takes the write lock at its begin, go-fabric#778).
 
 ## [0.22.0] - 2026-12-12
 
-Contract 0.22.0 over 0.21.0. go-fabric is lifted to v0.38.0 (review wave C,
-charges 1–4, C-E3, C-Z and charge 6), over v0.37.0. The contract breaks the surface
+Contract 0.22.0 over 0.21.0. go-fabric is lifted to v0.38.0,
+over v0.37.0. The contract breaks the surface
 report's wire form on purpose (five entries in `info.x-accepted-breaks`
 against 0.21.0).
 
@@ -750,8 +750,7 @@ reworded, below).
 ## [0.16.0] - 2026-11-27
 
 Contract 0.16.0, additive: `POST /controller/nodes/{id}/ping` declares 409
-and 502 — the #85 close-out (UR-P4-ui-396, UR-P4-err-404, UR-P4-api-391,
-UR-P4-test-403).
+and 502 — the #85 close-out.
 
 ### Added
 
@@ -801,7 +800,7 @@ UR-P4-test-403).
 ## [0.15.0] - 2026-11-27
 
 Contract 0.15.0, additive: `PUT /controller/fabric/label` declares 409
-`conflict` (#85, UR-P4-api-391, owner decision 2026-11-23).
+`conflict` (#85).
 
 ### Added
 
@@ -866,7 +865,7 @@ stays 0.14.0.
 
 ## [0.14.0] - 2026-11-24
 
-Brief M1: the repository moved to `github.com/thingfabric/go-fabric-ui`
+The repository moved to `github.com/thingfabric/go-fabric-ui`
 (the old URLs redirect). Contract 0.14.0: no route, field, status or
 code changes, but the problem `type` URIs move — a break for a client
 that compares `type` as a string. go-fabric v0.25.0
@@ -911,7 +910,7 @@ that compares `type` as a string. go-fabric v0.25.0
 
 ## [0.13.0] - 2026-11-22
 
-Wave U12 (issue #68): the controller family's Inventory tab — a
+The controller family's Inventory tab — a
 commissioned device's onboarding code kept with the node, shown on
 request, printed as a label and attached afterwards (typed, scanned, or
 read from a photograph in the browser). Contract 0.13.0, additive over
@@ -934,7 +933,7 @@ read from a photograph in the browser). Contract 0.13.0, additive over
   newly paired devices (`docs/embedding.md`, "The onboarding inventory").
 - **Token mode serves no code**: the three routes answer 501 and
   `capabilities.onboarding_codes` is false without `Options.Admin`,
-  whatever the source says (owner decision Q2).
+  whatever the source says.
 
 ### Added
 
@@ -982,8 +981,8 @@ contract change; contract stays 0.12.0.
 
 ## [0.12.0] - 2026-11-19
 
-The review, phase 4 run 2 (`notes/review/2026-11-17/`), with go-fabric
-v0.24.1 (decision 80); contract 0.12.0, additive over 0.11.0 (no accepted
+The review's last run, with go-fabric
+v0.24.1; contract 0.12.0, additive over 0.11.0 (no accepted
 break). `docs/contract.md` ("Versioning") lists the contract's changes for
 the hosts.
 
@@ -1001,35 +1000,34 @@ the hosts.
   the search unbounded, as before; the adapter hands it to go-fabric's
   `PairOptions.CommissionTimeout` on both paths, the smaller of it and a
   positive `ControllerOptions.Pair.CommissionTimeout` of the host's, so a
-  shorter bound of the host's stays (UR-P4-bound-400).
+  shorter bound of the host's stays.
 
 - **A proxy that replaces `Host` with a name of its own** needs that name
   in `AllowedHosts`; an unlisted name is refused on every request (403
   `host_not_allowed`). 0.11.0's line below said such a proxy makes the
   check pass every request; that holds for the upstream's address and a
-  listed name only (`docs/embedding.md`, "Behind an Ingress";
-  UR-P4-doc-202).
+  listed name only (`docs/embedding.md`, "Behind an Ingress").
 - **`ErrNotImplemented` and `ErrNotRead`** from a host's own
   `ControllerSource` are 501 and 503 only where the contract declares
   them — `NetworkTopology` and `ControllerNode.ClusterDetail`; from any
-  other method they are 500 (decision 79), which every controller
-  operation declares (decision 82).
+  other method they are 500, which every controller
+  operation declares.
 - **The ICD multi-admin refusal** is its own error,
   `fabricui.ErrICDMultiAdmin`, which wraps `ErrConflict`; a host's own
   `ControllerNode.RegisterICD` returns it for the refusal, and
-  `errors.Is(err, ErrConflict)` still holds (decision 76).
+  `errors.Is(err, ErrConflict)` still holds.
 
 ### Added
 
 - Problem code `icd_multi_admin` (409 on
   `POST /controller/nodes/{id}/icd/register`); the client's own refusals
-  stay `conflict` (decision 76, UR-P4-ui-291).
+  stay `conflict`.
 - `window_kind` `other`: an open window of a kind the contract does not
   name, which a later go-fabric may add; before, such a kind reached the
-  wire as go-fabric's own text (UR-P4-ctr-196).
+  wire as go-fabric's own text.
 - A 500 response (the shared `Problem`) on every controller operation;
   29 of the 40 declared none, though an error of no kind answered 500
-  there (decision 82).
+  there.
 
 ### Fixed
 
@@ -1037,35 +1035,29 @@ the hosts.
   `Controller.PairDiscovered` (go-fabric#553), `Pair`'s own pipeline: its
   pairing is in the trace `GET /controller/events` serves and in
   `pair.failures`, and the adapter no longer restates the attestation
-  policy, whose unset value still rejects (#81, UR-P1-adpt-60,
-  UR-P3-adpt-92).
+  policy, whose unset value still rejects (#81).
 - A commissioning from a code without `timeout_seconds` is bounded at
   600 s once the device is found, after go-fabric's one-minute search
-  (go-fabric#554's `PairOptions.CommissionTimeout`; decision 71's intent,
-  decision 80), or by the host template's own bound when that is shorter
-  (UR-P4-bound-400).
+  (go-fabric#554's `PairOptions.CommissionTimeout`), or by the host template's own bound when that is shorter.
 - A consent for a node removed meanwhile (go-fabric v0.24.0's
-  `softwareupdate.ErrNoNode`) is 404, not 500 (UR-P4-err-406).
+  `softwareupdate.ErrNoNode`) is 404, not 500.
 - The update check names the nodes of each failed product from
   go-fabric's per-product errors (go-fabric#555) and no longer checks one
-  node per product again: one check, one `check_finished` event
-  (UR-P4-adpt-192, decision 80).
+  node per product again: one check, one `check_finished` event.
 - A discovery `value` at or above 2^31 (a vendor-specific device type)
   is no longer refused with 400 on a 32-bit host: the query parameter is
-  `x-go-type: int64` (UR-P4-ctr-260).
+  `x-go-type: int64`.
 - A factory reset passes over a fabric its controller removed meanwhile,
-  as go-fabric's own reset does, instead of stopping as incomplete
-  (UR-P4-err-261).
+  as go-fabric's own reset does, instead of stopping as incomplete.
 - A cluster whose every read failed lists a manufacturer-specific
-  attribute last on a 32-bit host too (UR-P4-ctr-262).
+  attribute last on a 32-bit host too.
 - A status request abandoned by its client no longer logs a fabric
-  failure and its recovery (UR-P4-leak-200).
+  failure and its recovery.
 - A node that leaves the controller's registry without a decommission
   (`Registry.Forget`, `Erase`) raises `node_removed`; a decommission and
-  a peer's leave raise exactly one (UR-P4-adpt-201).
+  a peer's leave raise exactly one.
 - An event epoch timestamp above the int64 range is left out
-  (`epoch_ms` absent) instead of reaching the page as a negative time
-  (UR-P4-ui-302).
+  (`epoch_ms` absent) instead of reaching the page as a negative time.
 
 - Web: an overtaken status read no longer leaves the page loading or the
   node stream on a stale token.
@@ -1106,35 +1098,31 @@ the hosts.
 ### Changed
 
 - go-fabric v0.24.1 (from v0.23.0). No go-fabric identifier the module or
-  its tests use is deprecated there, so nothing was migrated (decision
-  62). The consent route keeps answering 204 for a version at or below
+  its tests use is deprecated there, so nothing was migrated. The consent route keeps answering 204 for a version at or below
   the one the node runs, which go-fabric v0.24.0's update manager no
   longer keeps while it knows the running version; its description says
-  so (UR-P4-doc-407).
+  so.
 - Controller hooks of a node that failed to load raise no event: since
   go-fabric v0.24.0 such a node answers its stored address, but it is not
-  commissioned and no route lists it (UR-P4-adpt-405).
+  commissioned and no route lists it.
 - The comma-separated `Fields[key]` form of a `Multi` column stays
   accepted, deprecated, with no removal date; godoc and
-  `docs/provider.md` no longer say "until v0.2.0" (decision 78).
-- `NetworkNode.Kind`'s godoc names `border_router` (UR-P4-doc-264).
+  `docs/provider.md` no longer say "until v0.2.0".
+- `NetworkNode.Kind`'s godoc names `border_router`.
 - Tests: every hand-written route is an operation of the contract, and
-  the status guard fails on an answered path no operation names
-  (UR-P4-test-266); the node stream route's own admin test
-  (UR-P4-test-320); every member of the non-admin controller status
-  (UR-P4-test-321); the skipped-entry log exactly once and again on
-  return (UR-P4-test-265).
+  the status guard fails on an answered path no operation names; the node stream route's own admin test; every member of the non-admin controller status; the skipped-entry log exactly once and again on
+  return.
 
 ## [0.11.0] - 2026-11-19
 
-The review, phase 4 (`notes/review/2026-11-17/`); contract 0.11.0, additive
+The review's fourth part; contract 0.11.0, additive
 over 0.10.0 (no accepted break). `docs/contract.md` ("Versioning") lists
 the contract's changes for the hosts.
 
 ### Hosts
 
 - **Behind a proxy, the Host check is the proxy's unless the proxy
-  forwards `Host` and the host lists the names** (decision 69): the check sees the `Host` the proxy sends. A
+  forwards `Host` and the host lists the names**: the check sees the `Host` the proxy sends. A
   proxy that replaces it — with a name of its own or the upstream's
   address — makes the check pass every request whatever name the browser
   used; such a proxy serves only its own names, with no catch-all server,
@@ -1150,19 +1138,17 @@ the contract's changes for the hosts.
   expires, on the configured passcode — go-fabric's
   design, now said in the contract (`closeWindow`), the godoc of
   `Options.ConfiguredWindow` and the page; a host that wants no window it
-  did not open sets go-fabric's `Commissioning.WindowOnDemand` (decision
-  73).
+  did not open sets go-fabric's `Commissioning.WindowOnDemand`.
 - **`SoftwareUpdateSource.Check`** may return the updates found with a
   `fabricui.UpdateCheckFailures` naming the nodes whose check failed; the
   route answers 200 with them in `errors`. Any other error of `Check` is
   500. A host's own source keeps compiling; the go-fabric adapter checks
   one node per product again after a failed check and names every node
   of a product whose check fails (go-fabric#555 asks for an error per
-  product)
-  (decision 70).
+  product).
 - **Commissioning a discovered device** without `timeout_seconds` is
   bounded at 600 s; a code's commissioning is not, so go-fabric's
-  one-minute bound on the search stays (decision 71).
+  one-minute bound on the search stays.
 - **32-bit hosts**: the contract's integers of 32-bit unsigned range or
   wider are `int64` in the generated handlers, so a uint32 at or above
   2^31 is no longer a negative number and a consent to such a version
@@ -1176,7 +1162,7 @@ the contract's changes for the hosts.
   answer; `fabricui.UpdateCheckFailures`, `fabricui.UpdateCheckFailure`.
 - `window_kind` `administrator_basic`: an administrator's basic window
   (OpenBasicCommissioningWindow), which go-fabric 0.23.0 tells from an
-  enhanced one (decision 30); 0.10.0 on go-fabric 0.23.0 sent it as
+  enhanced one; 0.10.0 on go-fabric 0.23.0 sent it as
   `administrator-basic`, outside its enum. A new value of a response
   enum is additive: a client tolerates a value it does not know.
 - Web: the controller Diagnostics page exported from `./pages` as
@@ -1189,33 +1175,32 @@ the contract's changes for the hosts.
 - An unknown fabric index is 404 on `DELETE /node/fabrics/{index}` also
   when the fabric went meanwhile (go-fabric's `node.ErrFabricNotFound`),
   and on `DELETE /controller/nodes/{id}/fabrics/{index}` when the node
-  answers InvalidFabricIndex (UR-P1-err-33).
+  answers InvalidFabricIndex.
 - A request go-fabric refuses before sending it (too large for one
-  message, malformed) is 400, not the node's 502 (UR-P2-err-37).
+  message, malformed) is 400, not the node's 502.
 - The fabric label on a controller without a fabric, and an update
   consent the manager refuses, answer 500 as their routes declare, not
-  502 (UR-P4-test-33).
+  502.
 - `gofabric.Hooks.Wrap` chains the host's `Deleted` hook (go-fabric
-  0.23.0), and a test fails on any `client.Hooks` field it does not chain
-  (UR-P4-adpt-31).
+  0.23.0), and a test fails on any `client.Hooks` field it does not chain.
 - Every node's handler, not only the default node's, carries
-  `AllowedHosts` and `AllowHost` (UR-P4-auth-01).
+  `AllowedHosts` and `AllowHost`.
 - The open status and node list log a failed fabric read or a skipped
-  registry entry when it starts, not per request (UR-P4-leak-91).
-- Web: the node stream reopens on a token change (UR-P3-web-191), and a
-  non-default node's stream opens once per mount, not twice (UR-P4-web-195); the
-  token's same-origin test honours `<base href>` (UR-P4-web-04).
+  registry entry when it starts, not per request.
+- Web: the node stream reopens on a token change, and a
+  non-default node's stream opens once per mount, not twice; the
+  token's same-origin test honours `<base href>`.
 
 ### Changed
 
-- The status guard of decision 47 also observes the controller adapter's
+- The status guard also observes the controller adapter's
   tests (`internal/statusguard`).
 - A test holds that a commissioning cancelled before CommissioningComplete
-  leaves no fail-safe armed (UR-P2-err-09).
+  leaves no fail-safe armed.
 
 ## [0.10.0] - 2026-11-19
 
-The review, phases 0 to 3 (`notes/review/2026-11-17/`); contract 0.10.0
+The review's first parts; contract 0.10.0
 over 0.9.0. Three breaks are listed in the contract's
 `info.x-accepted-breaks`, and the admin gates are a deliberate break for
 a client without admin rights; `docs/contract.md` ("Admin rights",
@@ -1223,8 +1208,7 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
 
 ### Breaking for hosts
 
-- **Admin rights on the reading routes** (decisions 19, 20, 33–35, 40,
-  41): 43 reading operations and the controller and log streams are
+- **Admin rights on the reading routes**: 43 reading operations and the controller and log streams are
   `x-admin`; a request
   without admin rights answers 403 `forbidden` there. Open stay
   `GET /node/status`, `/nodes/{node}/status`, `/nodes`,
@@ -1232,7 +1216,7 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   node stream. Without admin rights the node status has no
   `config.store`, every warning its code only (`message` empty, no
   `since`) and `attestation_error` a fixed sentence instead of the
-  loader's text (decision 63); the controller status keeps `enabled`, `capabilities`,
+  loader's text; the controller status keeps `enabled`, `capabilities`,
   `admin` and `csrf_token`, every other member empty or 0; the node
   stream carries `nodes_changed`, `window_opened` and `window_closed`
   only.
@@ -1256,58 +1240,52 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   request's own host and port —, `null` or one that does not parse
   answers 403 `origin_not_allowed`; on an open route it makes the request
   a non-admin's.
-- **Strict JSON bodies** on both families (decision 43): a body needs
+- **Strict JSON bodies** on both families: a body needs
   `Content-Type: application/json`, else 415 `unsupported_media_type`;
   one JSON value with nothing after it, no unknown member, member names
   exactly as spelled, nested objects included, else 400. Factory reset
   and erase answer their decode errors.
-- **`Handler` takes the default prefix only** (UR-P3-doc-72, decision
-  49): `Handler` and `NewHandler` refuse a `Prefix` other than `""` or
+- **`Handler` takes the default prefix only**: `Handler` and `NewHandler` refuse a `Prefix` other than `""` or
   `/api/v1`, where the page reaches its API; `Mount` keeps any valid
   prefix.
-- **`Options.Events` is not the handler's hub** (UR-P3-api-08): the
+- **`Options.Events` is not the handler's hub**: the
   handler keeps a hub of its own, so a host that reads the
   `*fabricui.Events` it passes no longer sees the handler's events there;
   the host's events reach admin streams only, whatever their type.
 - **Contract shapes** (`info.x-accepted-breaks`): `Status.fabric_count`
-  is optional, absent when the fabric read failed and without a node
-  (UR-P1-err-07); the `NodeID` path parameter is 1 to 16 hex digits; the
+  is optional, absent when the fabric read failed and without a node; the `NodeID` path parameter is 1 to 16 hex digits; the
   `EndpointNumber` path parameter ends at 65534.
 
 ### Added
 
-- `fabricui.NewHandler(o) (http.Handler, error)` (UR-P3-api-05):
+- `fabricui.NewHandler(o) (http.Handler, error)`:
   `Handler` is the same and panics on the error.
 - `Options.MaxStreams` caps the event streams a handler serves at once
   (0 is `DefaultMaxStreams`, 64; negative is an error); one more answers
   503 `too_many_streams` with `Retry-After: 5`. Closing `Options.Done`
-  ends every open stream and removes its observers (UR-P2-conc-34); the
+  ends every open stream and removes its observers; the
   base-context pattern of `docs/embedding.md` still works.
 - `Options.AllowedHosts`, `Options.AllowHost`, the constants
   `fabricui.RequestHeader` and `fabricui.DefaultMaxStreams`, and
-  `Discovered.HasLongDiscriminator`: 0 is a valid long discriminator
-  (UR-P1-adpt-65).
+  `Discovered.HasLongDiscriminator`: 0 is a valid long discriminator.
 - 405 `method_not_allowed` with `Allow` (the path's methods, plus `HEAD`
   where `GET` is) for a served path asked with another method; an unknown
   path under the prefix stays 404. Problem codes `method_not_allowed`,
   `too_many_streams`, `unsupported_media_type`, `host_not_allowed`,
   `origin_not_allowed`.
 - Contract fields: `Status.window_remaining_seconds` and
-  `Pairing.window_remaining_seconds` (UR-P2-ui-06), `Pairing.window_match`
-  (decision 28), `EventRecord.number_str` and the query `since_str`, exact
-  beyond 2^53 (`number` deprecated; UR-P1-ctr-113), `Applied.reassembled`
-  (UR-P2-ui-35), `ControllerStatus.admin`,
-  `ControllerNodeSummary.auto_subscribe` (UR-P1-ctr-168), the optional
+  `Pairing.window_remaining_seconds`, `Pairing.window_match`, `EventRecord.number_str` and the query `since_str`, exact
+  beyond 2^53 (`number` deprecated), `Applied.reassembled`, `ControllerStatus.admin`,
+  `ControllerNodeSummary.auto_subscribe`, the optional
   `CommissionRequest.commissioning_id`, echoed on every
-  `commissioning_progress`, else drawn by the server (UR-P1-api-18),
-  `EndpointBindings.status` for an endpoint whose read the node refused
-  (UR-P1-bound-37), the write bodies `AclWriteRequest`, `AclEntryWrite`
+  `commissioning_progress`, else drawn by the server,
+  `EndpointBindings.status` for an endpoint whose read the node refused, the write bodies `AclWriteRequest`, `AclEntryWrite`
   and `EndpointBindingsWrite`, and `unknown` in `AclEntry.privilege` and
-  `auth_mode` (UR-P1-ctr-32). The numeric twins of the 64-bit ids are
+  `auth_mode`. The numeric twins of the 64-bit ids are
   deprecated.
 - A standing fuzz run: `make fuzz` with `FUZZTIME`, a nightly job at three
   minutes per target, seeds in every `go test`.
-- `Options.FrameAncestors` (UR-P0-web-23): further origins that may frame
+- `Options.FrameAncestors`: further origins that may frame
   the page, each a CSP host-source naming the parent's origin; `Handler`
   panics and `NewHandler` and `Mount` fail on anything else, and on an
   entry that admits any parent (`*`, `https:`, `https://*`, a wildcard
@@ -1316,21 +1294,20 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   admits every site under it: name the parent's own domain. The default
   admits the page's own origin only, which is the Ingress parent. See `docs/embedding.md`, "Response
   headers and framing".
-- The client keeps 64-bit integers in generic values exactly
-  (UR-P1-ctr-101): `value`, `data` and `response` of the controller's
+- The client keeps 64-bit integers in generic values exactly: `value`, `data` and `response` of the controller's
   attribute, event and command answers and of `cluster_event` are parsed
   losslessly, an edited value is sent as typed, and a number outside the
   safe range is refused. New exports of `./client`: `JsonText`,
   `isRawJson`, `jsonText`, `parseJson`, `stringifyJson`.
 - A host's `subscribe(onEvent, onResync?)` may take a second argument,
   called after a reconnect so the page reloads what it missed; the stores
-  add `disconnect()` and `resync()` (UR-P1-conc-102).
+  add `disconnect()` and `resync()`.
 - Status text tokens `--fui-{primary,error,warning,success,info}-text`,
   at least 4.5:1 on the card and on a badge's tint; under the HA skin
   they mix the host's colour, and `--fui-<status>-text-color` sets one
-  exactly (UR-P1-ui-172, decision 31).
+  exactly.
 - Catalogue key `common.locale`: the BCP 47 tag dates are formatted with;
-  a host that adds a language sets it (UR-P1-ui-182).
+  a host that adds a language sets it.
 
 ### Fixed
 
@@ -1345,25 +1322,23 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   which read the log without the token the status brings and was
   refused (403).
 - Every status a route answers is declared on its operation, guarded by
-  a test (UR-P3-ctr-01): 404 for an unknown fabric index on
+  a test: 404 for an unknown fabric index on
   `DELETE /node/fabrics/{index}`; 500 on `GET /node/compatibility` when
-  the fabric read fails (UR-P1-err-36); 409 when the controller's client
+  the fabric read fails; 409 when the controller's client
   refuses a call itself — an ICD operation, a disabled node, a fabric
-  operation in progress — instead of 502 (UR-P3-adpt-91); 409 and 502 on
+  operation in progress — instead of 502; 409 and 502 on
   enable, disable and auto-subscribe, 502 on discovery; 413 and 415 on
   every operation with a body.
-- 400 for endpoint 65535, a fabric label over 32 bytes of UTF-8
-  (UR-P1-adpt-40), a setup passcode the specification excludes
-  (UR-P1-ui-178) and a malformed `commissioning_id`.
+- 400 for endpoint 65535, a fabric label over 32 bytes of UTF-8, a setup passcode the specification excludes and a malformed `commissioning_id`.
 - A discovered device's commissioning applies the `Pair` template's
   attestation policy; an unset one rejects a failed attestation, as the
   controller facade applies it.
 - The node family's endpoint detail names a device type with the
-  operator's label, as the list does (UR-P1-ui-38).
-- `docs/`: the Options table is complete (UR-P3-doc-77), go-fabric's
-  `logring` is named as shipped (UR-P3-doc-90), README and CONCEPT state
-  every release (UR-P3-doc-73), and the comments' citations carry their
-  tags (UR-P3-cite-93, -94, -96).
+  operator's label, as the list does.
+- `docs/`: the Options table is complete, go-fabric's
+  `logring` is named as shipped, README and CONCEPT state
+  every release, and the comments' citations carry their
+  tags.
 - `theme/tokens.css` applies inside a shadow root (#72): each selector
   anchored on the document element names its `:host` form beside it
   (`:root, :host`, `html.dark, :host(.dark)`, `html[data-skin="ha"],
@@ -1372,9 +1347,8 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   `data-skin="ha"` on its custom element. The document-level values do not
   change.
 - A hash with a malformed `%` sequence (`#/node/%`) opens the default
-  node's status page instead of throwing `URIError` in the shell
-  (UR-P0-ui-30).
-- A failed `Mount` leaves the host's mux as it was (UR-P0-api-32): the API
+  node's status page instead of throwing `URIError` in the shell.
+- A failed `Mount` leaves the host's mux as it was: the API
   is built on a mux of its own and registered as the one pattern
   `Prefix + "/"`, after every route pattern was looked up on the host's
   mux; before, a duplicate pattern failed the mount after part of the
@@ -1382,35 +1356,31 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   afterwards shadows the API's.
 - `NodeSwitch.Set` ends every stream a handler serves over the switch,
   so the page reconnects and observes the new node; before, a stream open
-  across an erase stayed on the erased node (UR-P2-conc-04).
+  across an erase stayed on the erased node.
 - A commissioning window replaced by another without closing (an
   administrator's window over the node's own) raises `window_opened`
-  again; a `window_opened` may follow a `window_opened` (UR-P2-conc-01).
+  again; a `window_opened` may follow a `window_opened`.
 - `GET /node/pairing` keeps serving the handler's fresh window when the
-  node could not publish its record (UR-P2-err-02); two concurrent
-  `POST /node/pairing/window` answer 200 and 409 instead of both 200
-  (UR-P2-conc-07); the fresh credentials are dropped when the window ends
-  (UR-P2-leak-08).
+  node could not publish its record; two concurrent
+  `POST /node/pairing/window` answer 200 and 409 instead of both 200; the fresh credentials are dropped when the window ends.
 - The controller adapter answers the first failed status of a chunked
-  list write, not the REPLACE-ALL's success (UR-P2-adpt-30), and a
+  list write, not the REPLACE-ALL's success, and a
   commissioning whose node start failed after CommissioningComplete as
-  done (UR-P2-adpt-03). A RemoveFabric whose NOCResponse does not decode
-  answers 502, not 204 (UR-P2-adpt-36).
+  done. A RemoveFabric whose NOCResponse does not decode
+  answers 502, not 204.
 - The erase, `DELETE /nodes/{node}` and `DELETE /controller/nodes/{id}`
   run detached from the request, bounded by two minutes, and log a
-  failure at error (UR-P1-err-22, UR-P2-err-31).
+  failure at error.
 - A stream whose client stopped reading ends after two heartbeats
-  instead of holding its subscriptions for the connection's life
-  (UR-P2-bound-33).
+  instead of holding its subscriptions for the connection's life.
 - The pages no longer go blank when a node repeats an id (an event
   number, a device type, an attribute, command or event id): every keyed
   list keys by position or by a key that cannot repeat, held by a test over
-  every keyed list (UR-P2-ui-90); an endpoint's cluster panels keep their
-  open state across a reload (UR-P2-ui-191).
+  every keyed list; an endpoint's cluster panels keep their
+  open state across a reload.
 - The Pair page keeps its own window's codes through that window's
-  `window_opened` and a resync (UR-P2-ui-05), drops them once the flow
-  ends (UR-P2-leak-08), and follows the new node after an erase
-  (UR-P2-conc-04).
+  `window_opened` and a resync, drops them once the flow
+  ends, and follows the new node after an erase.
 
 ### Changed
 
@@ -1421,28 +1391,24 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
   `node.ErrCommissioningWindowNotConfigured`, which v0.23.0 deprecates
   because no node method returns them; an open window still answers 409
   (the handler's own check and `node.ErrAdministratorWindowOpen`). The
-  controller's fabric label is checked in bytes there as here
-  (UR-P1-adpt-40).
+  controller's fabric label is checked in bytes there as here.
 - The bundle's handler serves the index for the root (`/`,
   `/index.html`) only; any other path that is no file of the bundle
-  answers 404 (UR-P2-web-91). The page routes by hash and loads its assets
+  answers 404. The page routes by hash and loads its assets
   relatively, so under a deeper path it loaded nothing and stayed blank.
   A host that linked to a path under the prefix (`…/node/status`) links
   to the root with the hash instead (`…/#/node/status`).
 - The kit's search takes its text literally; `|` separates alternatives.
-  It no longer runs the term as a regular expression (UR-P1-ui-142,
-  decision 32).
+  It no longer runs the term as a regular expression.
 - The node and controller streams are open only while a page of their
   family is shown, closed while the tab is hidden and reopened with a
-  reload; a failed stream reopens with a backoff (UR-P1-bound-103,
-  decision 29).
+  reload; a failed stream reopens with a backoff.
 - Tab strips made of links are a `nav` with `aria-current`; button strips
-  keep `role="tab"` with arrow keys (UR-P1-ui-138). A confirmation's
-  button is armed 500 ms after its question appears (UR-P1-ui-104).
+  keep `role="tab"` with arrow keys. A confirmation's
+  button is armed 500 ms after its question appears.
 - The Pair page says when the open window was opened elsewhere and its
-  codes may not apply (UR-P1-err-04, decision 28); admin controls are
-  hidden from non-admins on Pair, Fabrics, Selection and Operation
-  (UR-P1-ui-133).
+  codes may not apply; admin controls are
+  hidden from non-admins on Pair, Fabrics, Selection and Operation.
 - Supply chain: every action pinned by commit SHA (`make pins-check`);
   oapi-codegen in a tools module of its own; CodeQL for
   JavaScript/TypeScript beside Go; the release in three jobs (verify,
@@ -1454,12 +1420,11 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
 - `make licenses` fails on a Go dependency whose licence go-licenses
   cannot classify (`unknown` is disallowed); the ones read by hand are
   listed in `LICENSES_CHECKED` with their licence and where it was read —
-  today `modernc.org/mathutil` (BSD-3-Clause) (UR-P0-sup-02).
+  today `modernc.org/mathutil` (BSD-3-Clause).
 
 ### Security
 
-- The page carries a `Content-Security-Policy` (UR-P0-web-23,
-  UR-P0-web-24): `default-src 'self'`, the inline pre-paint script by its
+- The page carries a `Content-Security-Policy`: `default-src 'self'`, the inline pre-paint script by its
   hash (derived from the embedded `index.html` when the handler is built),
   `style-src 'self'`, `img-src 'self'`, `object-src 'none'`,
   `base-uri 'none'`, `form-action 'self'` and `frame-ancestors 'self'`;
@@ -1472,14 +1437,12 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
 
 - The event streams drop an event whose type is not `[a-z_]+` and log
   `fabricui.stream.invalid_type` without its payload: a type with a line
-  break from a host's `Options.Events` could otherwise forge a frame
-  (UR-P0-web-33). Every type this module publishes passes.
+  break from a host's `Options.Events` could otherwise forge a frame. Every type this module publishes passes.
 - Every answer of the API — JSON, problem, stream, the generated
-  controller routes — carries `Cache-Control: no-store`
-  (UR-P0-leak-25): pairing codes, the token and the daemon's state are
+  controller routes — carries `Cache-Control: no-store`: pairing codes, the token and the daemon's state are
   kept by no cache. It also carries `X-Content-Type-Options: nosniff` and
-  `Referrer-Policy: no-referrer`, as the bundle does (UR-P0-web-24).
-- The client's token path (UR-P3-web-190, -191, -194): `status()` and
+  `Referrer-Policy: no-referrer`, as the bundle does.
+- The client's token path (-191, -194): `status()` and
   `controllerStatus()` repeat their request once when the answer's token
   is not the one sent, so the first load is an administrator's; the ACL
   page asks before a write when it does not know its own node id; a
@@ -1514,8 +1477,7 @@ a client without admin rights; `docs/contract.md` ("Admin rights",
 
 ## [0.9.0] - 2026-11-10
 
-go-fabric v0.21.0 and the controller family's Diagnostics tab (wave U11,
-issue #60, brief `notes/briefs/2026-11-10-U11-controller-diagnostics.md`);
+go-fabric v0.21.0 and the controller family's Diagnostics tab (issue #60);
 contract 0.9.0, additive over 0.8.1.
 
 ### Added
@@ -1559,8 +1521,7 @@ contract 0.9.0, additive over 0.8.1.
 
 ## [0.8.1] - 2026-11-10
 
-go-fabric v0.20.0 and the node record's operational host (wave U10, brief
-`notes/briefs/2026-11-10-U10-gofabric-0.20.0.md`); contract 0.8.1,
+go-fabric v0.20.0 and the node record's operational host; contract 0.8.1,
 additive over 0.8.0.
 
 ### Added
@@ -1590,8 +1551,7 @@ additive over 0.8.0.
 ## [0.8.0] - 2026-11-09
 
 go-fabric v0.19.1: the Terms and Conditions retry, the host's counters and
-the Thread border routers (wave U9, brief
-`notes/briefs/2026-11-09-U9-gofabric-0.19.1.md`, issues #55 and #56);
+the Thread border routers (issues #55 and #56);
 contract 0.8.0, additive over 0.7.1.
 
 ### Added
@@ -1629,8 +1589,7 @@ contract 0.8.0, additive over 0.7.1.
 
 ## [0.7.1] - 2026-11-08
 
-The Commission page's Bluetooth LE decision is stated, never silent (wave
-U8, brief `notes/briefs/2026-11-07-U8-ble-no-silent-drop.md`); contract
+The Commission page's Bluetooth LE decision is stated, never silent; contract
 0.7.1, additive over 0.7.0.
 
 ### Added
@@ -1651,8 +1610,7 @@ U8, brief `notes/briefs/2026-11-07-U8-ble-no-silent-drop.md`); contract
 
 ## [0.7.0] - 2026-11-07
 
-Completeness against go-fabric v0.18.0 (wave U7, brief
-`notes/briefs/2026-11-07-U7-completeness.md`); contract 0.7.0, additive
+Completeness against go-fabric v0.18.0; contract 0.7.0, additive
 over 0.6.0.
 
 ### Added
@@ -1725,7 +1683,7 @@ over 0.6.0.
 
 ## [0.6.0] - 2026-11-05
 
-Several nodes per host, created in the page (wave U6a, issue #47, concept
+Several nodes per host, created in the page (issue #47,
 `docs/concept-u6-nodes.md`); contract 0.6.0, additive over 0.5.0. The
 first node stays the host's configuration; every further node is registry
 state the operator creates, renames and deletes. A host without
@@ -1779,12 +1737,10 @@ state the operator creates, renames and deletes. A host without
 
 ## [0.5.0] - 2026-11-05
 
-The controller family's device details (brief U4b, concept
-`docs/concept-u4-device-details.md`, wave D.1); contract 0.4.0, additive
+The controller family's device details (`docs/concept-u4-device-details.md`); contract 0.4.0, additive
 over 0.3.1. The node family's device details and the event log of both
-families (brief U4a, wave D.3); contract 0.4.1, additive over 0.4.0.
-Operation — the UI half (brief U5a, concept `docs/concept-u5-operation.md`,
-wave D.1); contract 0.5.0, additive over 0.4.1.
+families; contract 0.4.1, additive over 0.4.0.
+Operation — the UI half (`docs/concept-u5-operation.md`); contract 0.5.0, additive over 0.4.1.
 
 ### Added
 
@@ -1841,8 +1797,7 @@ wave D.1); contract 0.5.0, additive over 0.4.1.
 - `GET /controller/nodes/{id}/endpoints/{ep}` (`EndpointDetail`) and
   `GET /controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}`
   (`ClusterDetail`): a node's inventory read from the controller's image,
-  never from the node and without admin (owner decision U4 0.1 amends
-  0.4). An endpoint carries the Descriptor's DeviceTypeList with each
+  never from the node and without admin. An endpoint carries the Descriptor's DeviceTypeList with each
   revision, its TagList, the FixedLabel and UserLabel entries, its parts,
   BridgedDeviceBasicInformation Reachable, the device type conformance
   verdict and its server clusters without values; a cluster its revision,
@@ -1973,8 +1928,7 @@ wave D.1); contract 0.5.0, additive over 0.4.1.
 
 ## [0.4.1] - 2026-11-03
 
-The topology view of the controller family (brief U3b, concept
-`docs/concept-u3-topology.md`); contract 0.3.1, additive over 0.3.0.
+The topology view of the controller family (`docs/concept-u3-topology.md`); contract 0.3.1, additive over 0.3.0.
 
 ### Added
 
@@ -2005,8 +1959,7 @@ The topology view of the controller family (brief U3b, concept
 
 ## [0.4.0] - 2026-11-03
 
-The topology view of the node family (brief U3a, concept
-`docs/concept-u3-topology.md`); contract 0.3.0, additive over 0.2.0.
+The topology view of the node family (`docs/concept-u3-topology.md`); contract 0.3.0, additive over 0.2.0.
 
 ### Added
 
@@ -2288,14 +2241,13 @@ dark and a custom theme, and standalone.
 
 - The module compiles on 32-bit targets again: two range checks in the
   controller handlers compared an `int` with `0xFFFFFFFF`, which overflows
-  where `int` is 32 bits (found by go-fabric-server's armv7 add-on image,
-  report S4). CI now builds with `GOARCH=386`. The comma form of
+  where `int` is 32 bits (found by go-fabric-server's armv7 add-on image). CI now builds with `GOARCH=386`. The comma form of
   `Item.Fields` for a `Multi` column stays accepted in this release; its
   removal moves to v0.2.2, after go-fabric-server v0.4.0 has bumped.
 
 ## [0.2.0] - 2026-10-27
 
-The controller page family (wave U2, brief U2): every go-fabric
+The controller page family: every go-fabric
 embedding that runs a controller gets the same pages for its nodes, as
 every node embedding gets the node pages. The HTTP contract goes to 0.2.0
 with the controller section; the node section is unchanged.
@@ -2359,7 +2311,7 @@ with the controller section; the node section is unchanged.
 
 List-valued item fields travel as JSON arrays, so a value with a comma —
 a label named "Living, dining" — stays one chip and one filter option
-(issue #10, brief F2). The HTTP contract only gains an optional field;
+(issue #10). The HTTP contract only gains an optional field;
 hosts that fill `Fields` alone keep working unchanged.
 
 ### Added
@@ -2380,8 +2332,8 @@ hosts that fill `Fields` alone keep working unchanged.
 
 ## [0.1.2] - 2026-10-25
 
-The handlers read go-fabric v0.12.2's facade routes instead of the U1
-workarounds (brief U1b, go-fabric report CK Q2). The HTTP contract only
+The handlers read go-fabric v0.12.2's facade routes instead of the earlier
+workarounds. The HTTP contract only
 gains optional fields; the config-time observer wiring is deprecated.
 
 ### Added
@@ -2427,8 +2379,8 @@ gains optional fields; the config-time observer wiring is deprecated.
 
 ## [0.1.1] - 2026-10-25
 
-The first consumer's findings (go-ha2fabric, report H3): list-valued
-fields and the host's configuration warnings (brief U1a). Additions only;
+The first consumer's findings (go-ha2fabric): list-valued
+fields and the host's configuration warnings. Additions only;
 contract v1 keeps every field.
 
 ### Added
@@ -2448,7 +2400,7 @@ contract v1 keeps every field.
 
 ## [0.1.0] - 2026-10-25
 
-The node page family (wave U1 of concept v9), extracted from openccu-loom
+The node page family, extracted from openccu-loom
 at `b40b289a` and made host-neutral.
 
 ### Added

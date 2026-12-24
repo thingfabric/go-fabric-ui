@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The controller's onboarding inventory (contract 0.13.0) on the
 // controller-inventory and -node-onboarding-code fixtures: the rows and
@@ -184,7 +187,7 @@ describe("Controller onboarding inventory", () => {
     expect(invCalls(ui)).toHaveLength(2);
   });
 
-  it("prints one label per node with a code, drawn from beforeprint to afterprint only (U12-R-01, R-02)", async () => {
+  it("prints one label per node with a code, drawn from beforeprint to afterprint only", async () => {
     const ui = testUI({ fixtures: ["controller-inventory.200"] });
     const print = vi.fn();
     vi.stubGlobal("print", print);
@@ -211,7 +214,7 @@ describe("Controller onboarding inventory", () => {
     expect(document.documentElement.classList.contains("fui-print-labels")).toBe(false);
   });
 
-  it("prints the page as it is, without labels, when the print is not the button's (owner 2026-11-22)", async () => {
+  it("prints the page as it is, without labels, when the print is not the button's", async () => {
     const ui = testUI({ fixtures: ["controller-inventory.200"] });
     render(Harness, { ui, page: OnboardingInventory });
     await screen.findByText("Kitchen");
@@ -231,7 +234,7 @@ describe("Controller onboarding inventory", () => {
     expect(document.documentElement.classList.contains("fui-print-labels")).toBe(false);
   });
 
-  it("arms nothing when no node has a code to print (U12-R2-01)", async () => {
+  it("arms nothing when no node has a code to print", async () => {
     const entries = body<{ entries: { has_code: boolean }[] }>("controller-inventory.200").entries.filter((e) => !e.has_code);
     const ui = testUI({ answers: { "GET /controller/inventory": { status: 200, body: { entries } } } });
     render(Harness, { ui, page: OnboardingInventory });
@@ -258,7 +261,7 @@ describe("Controller onboarding inventory", () => {
     expect(document.documentElement.classList.contains("fui-print-labels")).toBe(false);
   });
 
-  it("moves the focus to the attach dialog's field (U12-R-08)", async () => {
+  it("moves the focus to the attach dialog's field", async () => {
     const ui = testUI({ fixtures: ["controller-inventory.200"] });
     render(Harness, { ui, page: OnboardingInventory });
     await screen.findByText("Kitchen");
@@ -266,7 +269,7 @@ describe("Controller onboarding inventory", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("attach-code")));
   });
 
-  it("says that replacing a paired code loses its proven status, and only there (U12-F-02)", async () => {
+  it("says that replacing a paired code loses its proven status, and only there", async () => {
     const ui = testUI({ fixtures: ["controller-inventory.200"] });
     render(Harness, { ui, page: OnboardingInventory });
     await screen.findByText("Kitchen");

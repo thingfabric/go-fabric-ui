@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -37,8 +37,8 @@ func (s *source) OnboardingInventory() []fabricui.OnboardingEntry {
 	return out
 }
 
-// sortByNodeID orders the entries by node id, the order of the adapter's
-// Nodes and so of GET /controller/nodes (R8 of brief U12).
+// sortByNodeID orders the entries by node id, the order of the adapter's Nodes
+// and so of GET /controller/nodes.
 func sortByNodeID(entries []fabricui.OnboardingEntry) {
 	slices.SortFunc(entries, func(a, b fabricui.OnboardingEntry) int {
 		switch {

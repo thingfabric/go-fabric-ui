@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -23,14 +23,14 @@ var distFS embed.FS
 // change under one name.
 const hashedAssetDir = "assets/"
 
-// spaHandler serves the bundle: the root as index.html, a file that exists
-// as itself, anything else 404. The shell routes by hash and names its
-// assets relatively ("./assets/…"), so the index under any other path
-// would load its assets below that path and get no script: a blank page
-// (UR-P2-web-91). Mirrors loom internal/north/ui/spa.go:29-111 at
-// b40b289a, including the 503 page while the bundle is not built; the 404
-// for an unknown path is this module's. frameAncestors are
-// the parents admitted beside the page's own origin (Options.FrameAncestors).
+// spaHandler serves the bundle: the root as index.html, a file that exists as
+// itself, anything else 404. The shell routes by hash and names its assets
+// relatively ("./assets/…"), so the index under any other path would load its
+// assets below that path and get no script: a blank page. Mirrors loom
+// internal/north/ui/spa.go:29-111 at b40b289a, including the 503 page while
+// the bundle is not built; the 404 for an unknown path is this module's.
+// frameAncestors are the parents admitted beside the page's own origin
+// (Options.FrameAncestors).
 func spaHandler(frameAncestors []string) http.Handler {
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
@@ -116,16 +116,15 @@ var (
 	srcAttr      = regexp.MustCompile(`(?i)\ssrc\s*=`)
 )
 
-// contentSecurityPolicy is the page's policy (UR-P0-web-23, -24): its own
-// origin for everything, the inline pre-paint script admitted by its hash
-// (derived from the page served, so it cannot drift from it), no plugins,
-// no <base>, forms to the own origin, framing by the own origin and
-// frameAncestors. Nothing inline is admitted for styles but a <style>
-// element of the page itself, by its hash (the not-built page): the
-// Svelte pages set styles through the CSSOM (style: directives,
-// style.cssText), which the policy does not govern, and no template holds
-// a style attribute. The camera scan needs no source: the video's
-// srcObject is a MediaStream, not a URL.
+// contentSecurityPolicy is the page's policy: its own origin for everything,
+// the inline pre-paint script admitted by its hash (derived from the page
+// served, so it cannot drift from it), no plugins, no <base>, forms to the own
+// origin, framing by the own origin and frameAncestors. Nothing inline is
+// admitted for styles but a <style> element of the page itself, by its hash
+// (the not-built page): the Svelte pages set styles through the CSSOM (style:
+// directives, style.cssText), which the policy does not govern, and no
+// template holds a style attribute. The camera scan needs no source: the
+// video's srcObject is a MediaStream, not a URL.
 func contentSecurityPolicy(page []byte, frameAncestors []string) string {
 	scripts := []string{"'self'"}
 	for _, m := range inlineScript.FindAllSubmatch(page, -1) {
@@ -161,11 +160,11 @@ func hashSource(b []byte) string {
 var cspSource = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*:` +
 	`|(?:[A-Za-z][A-Za-z0-9+.-]*://)?(?:\*|(?:\*\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)(?::(?:[0-9]+|\*))?(?:/[^\s;,']*)?)$`)
 
-// validFrameAncestors refuses an entry of Options.FrameAncestors that is
-// no host-source: a keyword ('self' is always there), a separator or white
-// space would change the policy's meaning, and a scheme-source ("https:")
-// or a bare host wildcard ("*", "https://*:443") admits any parent, which
-// is what the default prevents (UR-P0-web-23, owner decision 22).
+// validFrameAncestors refuses an entry of Options.FrameAncestors that is no
+// host-source: a keyword ('self' is always there), a separator or white space
+// would change the policy's meaning, and a scheme-source ("https:") or a bare
+// host wildcard ("*", "https://*:443") admits any parent, which is what the
+// default prevents.
 func validFrameAncestors(list []string) error {
 	for _, s := range list {
 		if !cspSource.MatchString(s) {
@@ -178,10 +177,9 @@ func validFrameAncestors(list []string) error {
 	return nil
 }
 
-// anyParent reports whether the CSP source s, already matched by
-// cspSource, is a scheme-source, a host-source whose host is "*", or one
-// whose wildcard spans a single label ("*.com", "*.local"), which admits
-// nearly any parent (UR-P1-web-16).
+// anyParent reports whether the CSP source s, already matched by cspSource, is
+// a scheme-source, a host-source whose host is "*", or one whose wildcard
+// spans a single label ("*.com", "*.local"), which admits nearly any parent.
 func anyParent(s string) bool {
 	if _, rest, ok := strings.Cut(s, "://"); ok {
 		s = rest

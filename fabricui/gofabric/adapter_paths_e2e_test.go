@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
-// The adapter's mappings that the handler tests (fake node,
-// MemoryController) never reach, end to end on fabrictest (UR-P3-test-30):
-// the update queue's status, a mistyped attribute write, the ICD state and
-// its registration, and a Binding list written and read back.
+// The adapter's mappings that the handler tests (fake node, MemoryController)
+// never reach, end to end on fabrictest: the update queue's status, a mistyped
+// attribute write, the ICD state and its registration, and a Binding list
+// written and read back.
 
 import (
 	"context"

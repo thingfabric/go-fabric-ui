@@ -23,14 +23,14 @@ Citations are of the day above (this repository at `a831267`), not maintained.
   Selection in `selection.json` (`internal/selection/selection.go:51-74`),
   ein HA-Client mit einem `Handler` (`internal/ha/client.go:85,:149`).
 - Vergleichspartner home-assistant-matter-hub: Bridges werden in der UI
-  angelegt, „each … completely independent … uses its own port“, der Port
-  wird automatisch ab 5540 vergeben
+  angelegt, jede unabhängig von den anderen und mit eigenem Port, der
+  automatisch ab 5540 vergeben wird
   (`docs-site/docs/getting-started/bridge-configuration.md:3-4,:16`;
-  `packages/backend/src/services/bridges/bridge-service.ts:80`
+  `packages/backend/src/services/bridges/bridge-service.ts`
   `getNextAvailablePort`; `packages/common/src/bridge-data.ts:219-222`
   `CreateBridgeRequest` mit optionalem Port). Ökosystem-Eigenheit, die HAMH
-  dokumentiert: Alexa koppelt zuverlässig nur auf Port 5540 und verweigert
-  Bridges über etwa 80–100 Geräte (`bridge-configuration.md:28-33`).
+  dokumentiert: Alexa koppelt zuverlässig nur auf Port 5540 und kann
+  Bridges über etwa 80–100 Geräte ablehnen (`bridge-configuration.md:32-38`).
 
 ## B. Ziel
 
