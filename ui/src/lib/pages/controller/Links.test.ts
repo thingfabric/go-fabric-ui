@@ -137,6 +137,9 @@ describe("Controller Links", () => {
       ui.controller.applyEvent({ type: "link_progress", data: { operation: o, phase: "step", step: "await_wake", node_id_hex: SWITCH, remaining_seconds: 120, check_in: "2026-12-24T10:00:00Z" } });
     step("someone-else");
     expect(screen.getByRole("status")).toHaveTextContent("Starting…");
+    ui.controller.applyEvent({ type: "link_progress", data: { operation, phase: "step", step: "queued", node_id_hex: SWITCH, remaining_seconds: 200 } });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Waiting for another operation on"));
+    expect(screen.queryByTestId("link-remaining")).toBeNull();
     step(operation);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Press a button on the device to continue."));
     expect(screen.getByRole("status")).toHaveTextContent("reports by itself by");

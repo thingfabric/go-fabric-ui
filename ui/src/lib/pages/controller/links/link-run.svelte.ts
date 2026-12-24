@@ -62,6 +62,8 @@ interface RunRecord {
   started: number;
 }
 
+/** The steps that only wait: once over, they ask for nothing and say nothing. */
+export const WAITS: readonly string[] = ["queued", "await_wake", "sleepy_node"];
 const ROLLBACK: readonly Step[] = ["withdraw", "restore_binding"];
 
 /** An operation id of the contract's pattern (^[A-Za-z0-9_-]{8,64}$). */
@@ -130,8 +132,13 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
       return end("failed", { code: p.code ?? "internal", node_id_hex: p.node_id_hex, needed: p.needed, limit: p.limit, outcome: p.link_outcome });
     }
     if (p.phase !== "step" || !p.step) return;
-    // What is taken back follows the step that failed.
-    settle(ROLLBACK.includes(p.step) && !rows.some((r) => ROLLBACK.includes(r.step)) ? "failed" : "done");
+    // What is taken back follows the step that failed. A wait for the node it
+    // is taken back on stands between the two and is no failure.
+    const first = ROLLBACK.includes(p.step) && !rows.some((r) => ROLLBACK.includes(r.step));
+    let at = first ? rows.length - 1 : -1;
+    while (at > 0 && WAITS.includes(rows[at].step) && rows[at].node_id_hex === p.node_id_hex) at--;
+    settle("done");
+    if (at >= 0) rows = rows.map((r, i) => (i === at ? { ...r, state: "failed" } : r));
     const row: RunRow = { id: ++rowId, step: p.step, node_id_hex: p.node_id_hex ?? "", state: "running", since: Date.now() };
     if (p.step === "await_wake") {
       if (p.remaining_seconds !== undefined) row.until = row.since + p.remaining_seconds * 1000;

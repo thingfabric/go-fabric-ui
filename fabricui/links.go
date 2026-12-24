@@ -184,6 +184,7 @@ type LinkStepKind string
 
 // The steps.
 const (
+	LinkStepQueued         LinkStepKind = "queued"
 	LinkStepRead           LinkStepKind = "read"
 	LinkStepAwaitWake      LinkStepKind = "await_wake"
 	LinkStepSleepyNode     LinkStepKind = "sleepy_node"
@@ -194,7 +195,8 @@ const (
 	LinkStepWithdraw       LinkStepKind = "withdraw"
 )
 
-// LinkStep is one step as it begins on Node.
+// LinkStep is one step as it begins on Node; with [LinkStepQueued] the node
+// another operation works on.
 type LinkStep struct {
 	Kind LinkStepKind
 	Node datatype.NodeID

@@ -2089,8 +2089,8 @@ export interface paths {
          *
          *     The operation runs on when the client leaves, so a phone that locks
          *     while the user walks to the switch does not end it;
-         *     `cancelLinkOperation` ends it. One that shares a node with a running
-         *     operation waits until that has ended. The stream reports `link_progress`
+         *     `cancelLinkOperation` ends it. One for a source that a running
+         *     operation works on waits until that has ended (step `queued`). The stream reports `link_progress`
          *     meanwhile, whose last event repeats this answer.
          */
         post: operations["createLinks"];
@@ -4386,10 +4386,10 @@ export interface components {
             /** @enum {string} */
             phase: "started" | "step" | "succeeded" | "failed";
             /**
-             * @description step: what begins on the node. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
+             * @description step: what begins on the node. queued: another operation works on it, and this one goes on when that has ended. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
              * @enum {string}
              */
-            step?: "read" | "await_wake" | "sleepy_node" | "write_acl" | "write_binding" | "retry" | "restore_binding" | "withdraw";
+            step?: "queued" | "read" | "await_wake" | "sleepy_node" | "write_acl" | "write_binding" | "retry" | "restore_binding" | "withdraw";
             /** @description step: the node. failed: as the problem's. */
             node_id_hex?: string;
             /**
@@ -4399,7 +4399,7 @@ export interface components {
             check_in?: string;
             /**
              * Format: date-time
-             * @description await_wake: when the wait ends without the node. sleepy_node: about when the attempt is given up without an answer, not when the node wakes. Absent when nothing bounds it.
+             * @description queued: when this operation gives up waiting. await_wake: when the wait ends without the node. sleepy_node: about when the attempt is given up without an answer, not when the node wakes. Absent when nothing bounds it.
              */
             deadline?: string;
             /** @description The seconds until `deadline` when the event was written, for a countdown that does not rest on the client's clock. */

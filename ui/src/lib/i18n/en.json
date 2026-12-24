@@ -322,6 +322,7 @@
   "controller.links.progress.failed": "failed",
   "controller.links.progress.leave_hint": "You can leave this page; the set-up goes on.",
   "controller.links.progress.lost": "The connection to the server is interrupted. The operation goes on there.",
+  "controller.links.progress.queued": "Waiting for another operation on {node}.",
   "controller.links.progress.read": "Checking {node}",
   "controller.links.progress.remaining": "{time} left",
   "controller.links.progress.restore_binding": "Putting the link on {node} back",

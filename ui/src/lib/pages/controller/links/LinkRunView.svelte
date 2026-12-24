@@ -14,7 +14,7 @@
   import { uiLocale } from "../../../kit/dates";
   import { durationText, linkRefusal } from "../link-words";
   import LinkTry from "./LinkTry.svelte";
-  import type { LinkRun, RunRow } from "./link-run.svelte";
+  import { WAITS, type LinkRun, type RunRow } from "./link-run.svelte";
   import { outcomeSentences, type Names } from "./link-text";
   import { fromTargets, listed, undoTargets } from "./wizard";
 
@@ -47,7 +47,7 @@
       : undoing ? t("controller.links.undo") : t("controller.links.wizard.title"),
   );
   // A wait that is over asks for nothing any more.
-  const shown = $derived(run.rows.filter((r) => r.state !== "done" || (r.step !== "await_wake" && r.step !== "sleepy_node")));
+  const shown = $derived(run.rows.filter((r) => r.state !== "done" || !WAITS.includes(r.step)));
   const stateText: Record<RunRow["state"], string> = {
     running: "controller.links.progress.running",
     done: "controller.links.progress.done",

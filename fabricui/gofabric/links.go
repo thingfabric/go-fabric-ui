@@ -253,7 +253,7 @@ func (l links) Plan(ctx context.Context, req fabricui.LinkRequest) ([]fabricui.L
 var stepKinds = map[link.StepKind]fabricui.LinkStepKind{
 	link.StepRead: fabricui.LinkStepRead, link.StepAwaitWake: fabricui.LinkStepAwaitWake, link.StepSleepyNode: fabricui.LinkStepSleepyNode,
 	link.StepWriteACL: fabricui.LinkStepWriteACL, link.StepWriteBinding: fabricui.LinkStepWriteBinding, link.StepRetry: fabricui.LinkStepRetry,
-	link.StepRestoreBinding: fabricui.LinkStepRestoreBinding, link.StepWithdraw: fabricui.LinkStepWithdraw,
+	link.StepRestoreBinding: fabricui.LinkStepRestoreBinding, link.StepWithdraw: fabricui.LinkStepWithdraw, link.StepQueued: fabricui.LinkStepQueued,
 }
 
 // steps hands go-fabric's steps to the port; one the port does not name is

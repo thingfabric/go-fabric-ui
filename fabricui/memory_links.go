@@ -288,6 +288,57 @@ func (o *memoryOperation) step(ctx context.Context, st LinkStep) error {
 	return ctx.Err()
 }
 
+// hold waits until no other operation works on one of the source nodes and
+// takes them; release gives them back. They are taken in node order, so two
+// operations do not wait for each other.
+func (o *memoryOperation) hold(ctx context.Context, nodes ...datatype.NodeID) (release func(), err error) {
+	slices.Sort(nodes)
+	nodes = slices.Compact(nodes)
+	ended := make(chan struct{})
+	taken := 0
+	release = func() {
+		o.m.mu.Lock()
+		for _, id := range nodes[:taken] {
+			delete(o.m.linkSources, id)
+		}
+		o.m.mu.Unlock()
+		close(ended)
+	}
+	for _, id := range nodes {
+		for told := false; ; told = true {
+			o.m.mu.Lock()
+			other, busy := o.m.linkSources[id]
+			if !busy {
+				if o.m.linkSources == nil {
+					o.m.linkSources = map[datatype.NodeID]chan struct{}{}
+				}
+				o.m.linkSources[id] = ended
+				taken++
+			}
+			o.m.mu.Unlock()
+			if !busy {
+				break
+			}
+			if !told {
+				end, _ := ctx.Deadline()
+				err = o.step(ctx, LinkStep{Kind: LinkStepQueued, Node: id, Deadline: end})
+			}
+			if err == nil {
+				select {
+				case <-other:
+				case <-ctx.Done():
+					err = ctx.Err()
+				}
+			}
+			if err != nil {
+				release()
+				return nil, &LinkFailure{Outcome: LinkOutcome{Stage: LinkStageCheck, Node: id, Binding: LinkBindingUnchanged}, Err: err}
+			}
+		}
+	}
+	return release, nil
+}
+
 // reach waits for a node that sleeps, once per operation.
 func (o *memoryOperation) reach(ctx context.Context, id datatype.NodeID) error {
 	switch o.Delivery(id) {
@@ -404,6 +455,12 @@ func (l memoryLinks) operation(wait time.Duration, progress func(context.Context
 // Apply implements [LinkSource]: the grants, then the Bindings. A failure
 // takes the grants back, unless OnLinkStep refuses the withdraw step.
 func (l memoryLinks) Apply(ctx context.Context, req LinkRequest, wait time.Duration, approve func([]LinkChange) error, progress func(context.Context, LinkStep)) (LinkResult, error) {
+	o := l.operation(wait, progress)
+	release, err := o.hold(ctx, req.Source.Node)
+	if err != nil {
+		return LinkResult{}, err
+	}
+	defer release()
 	changes, err := l.Plan(ctx, req)
 	if err != nil {
 		return LinkResult{}, err
@@ -411,7 +468,6 @@ func (l memoryLinks) Apply(ctx context.Context, req LinkRequest, wait time.Durat
 	if err := approve(changes); err != nil {
 		return LinkResult{}, err
 	}
-	o := l.operation(wait, progress)
 	var written []LinkChange
 	nodes, grants := byNode(changes, true)
 	for _, id := range nodes {
@@ -511,11 +567,23 @@ func (l memoryLinks) removal(req LinkRemoval) (changes []LinkChange, unknown []d
 // Remove implements [LinkSource]: the Bindings, then the grants. A failure
 // leaves what was not reached.
 func (l memoryLinks) Remove(ctx context.Context, req LinkRemoval, wait time.Duration, progress func(context.Context, LinkStep)) (LinkResult, error) {
+	o := l.operation(wait, progress)
+	var subjects []datatype.NodeID
+	if len(req.Targets) > 0 {
+		subjects = append(subjects, req.Source.Node)
+	}
+	for _, g := range req.Grants {
+		subjects = append(subjects, g.Subject)
+	}
+	release, err := o.hold(ctx, subjects...)
+	if err != nil {
+		return LinkResult{}, err
+	}
+	defer release()
 	changes, unknown, err := l.removal(req)
 	if err != nil {
 		return LinkResult{}, err
 	}
-	o := l.operation(wait, progress)
 	out := LinkOutcome{Binding: LinkBindingUnchanged}
 	nodes, grants := byNode(changes, true)
 	standing := func(state LinkGrantStanding, of ...datatype.NodeID) {

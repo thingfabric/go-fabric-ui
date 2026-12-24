@@ -97,7 +97,7 @@ func TestLinkFailure_Outcome(t *testing.T) {
 			t.Errorf("%s: %q", from, got)
 		}
 	}
-	for kind := link.StepAwaitWake; kind <= link.StepRead; kind++ {
+	for kind := link.StepAwaitWake; kind <= link.StepQueued; kind++ {
 		if stepKinds[kind] == "" {
 			t.Errorf("step %s has no name", kind)
 		}

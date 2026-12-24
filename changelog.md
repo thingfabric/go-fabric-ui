@@ -30,7 +30,9 @@ Contract 0.28.0 over 0.27.0, additive. Needs the go-fabric release that has
   names under "Details". The node list and a node's page say which device can
   control others and lead to the page that creates a link
   (`#/controller/links/new`). A host that maps the routes has two new ones,
-  `controllerLinks` and `controllerLinkNew`.
+  `controllerLinks` and `controllerLinkNew`; one that mounts the pages itself
+  mounts `ControllerLinkWizard` under the second, with the prop `preset` read
+  from the address by `linkPresetOf`.
 - The settings page shows channel, PAN IDs and timestamp of a stored Thread
   dataset, names a damaged one, and keeps the server's warning about one just
   stored on the page.

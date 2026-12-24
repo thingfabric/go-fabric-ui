@@ -280,6 +280,21 @@ describe("the operation", () => {
     await waitFor(() => expect(screen.getByTestId("link-steps")).toHaveTextContent(/reports by itself by .+ at the latest/));
   });
 
+  it("says that another operation comes first, and names the step that failed past a wait of the way back", async () => {
+    const { event } = await applied();
+    event({ step: "queued", node_id_hex: SWITCH.node_id_hex, remaining_seconds: 240, deadline: "2026-01-01T00:04:00Z" });
+    const steps = await screen.findByTestId("link-steps");
+    expect(steps).toHaveTextContent(/Waiting for another operation on .+\./);
+    expect(screen.queryByTestId("link-time-left")).toBeNull();
+    event({ step: "write_binding", node_id_hex: SWITCH.node_id_hex });
+    await waitFor(() => expect(screen.getByTestId("link-steps")).not.toHaveTextContent("Waiting for another operation"));
+    event({ step: "queued", node_id_hex: LAMP.node_id_hex });
+    event({ step: "withdraw", node_id_hex: LAMP.node_id_hex });
+    await waitFor(() => expect(document.querySelector('[data-step="withdraw"]')).not.toBeNull());
+    expect(document.querySelector('[data-step="write_binding"]')).toHaveAttribute("data-state", "failed");
+    expect(document.querySelector('[data-step="queued"]')).toBeNull();
+  });
+
   it("counts the time down on its own clock", async () => {
     vi.useFakeTimers({ now: Date.now(), shouldAdvanceTime: true });
     const { event } = await applied();

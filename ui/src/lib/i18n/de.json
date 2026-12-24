@@ -322,6 +322,7 @@
   "controller.links.progress.failed": "fehlgeschlagen",
   "controller.links.progress.leave_hint": "Du kannst die Seite verlassen; das Einrichten läuft weiter.",
   "controller.links.progress.lost": "Die Verbindung zum Server ist unterbrochen. Der Vorgang läuft dort weiter.",
+  "controller.links.progress.queued": "Wartet auf einen anderen Vorgang an {node}.",
   "controller.links.progress.read": "{node} wird geprüft",
   "controller.links.progress.remaining": "Noch {time}",
   "controller.links.progress.restore_binding": "Verknüpfung auf {node} wird zurückgestellt",

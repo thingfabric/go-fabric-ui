@@ -581,6 +581,61 @@ func TestMemoryLinks_Lifecycle(t *testing.T) {
 	}
 }
 
+// A second operation of the same source says that it waits, goes on when the
+// first has ended, and can be cancelled while it waits; one of another source
+// does not wait.
+func TestMemoryLinks_Queued(t *testing.T) {
+	h, mux, m := linkHandler(t)
+	events := linkEvents(t, h)
+	hold := make(chan struct{})
+	m.OnLinkStep = func(ctx context.Context, st LinkStep) error {
+		if st.Kind == LinkStepWriteBinding && st.Node == 0x21 {
+			select {
+			case <-hold:
+			case <-ctx.Done():
+			}
+		}
+		return nil
+	}
+	remove := func(op, node string) chan *httptest.ResponseRecorder {
+		done := make(chan *httptest.ResponseRecorder, 1)
+		body := strings.Replace(removeBody(op), `"node_id_hex":"21"`, `"node_id_hex":"`+node+`"`, 1)
+		go func() { done <- do(t, mux, http.MethodPost, "/controller/links/remove", body) }()
+		return done
+	}
+	reached := func(op string, step LinkStepKind) {
+		t.Helper()
+		for range 500 {
+			if slices.ContainsFunc(events.progress(), func(p linkProgress) bool { return p.Operation == op && p.Step == step }) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s did not reach %s: %s", op, step, mustJSON(events.progress()))
+	}
+	first := remove("op-00001", "21")
+	reached("op-00001", LinkStepWriteBinding)
+	second, third := remove("op-00002", "21"), remove("op-00003", "21")
+	reached("op-00002", LinkStepQueued)
+	reached("op-00003", LinkStepQueued)
+	if rec := <-remove("op-00004", "11"); rec.Code != http.StatusOK {
+		t.Errorf("another source waits: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, mux, http.MethodDelete, "/controller/links/operations/op-00003", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("cancel: %d", rec.Code)
+	}
+	if rec := <-third; problemOf(t, rec).Code != codeLinkCancelled || !strings.Contains(rec.Body.String(), `"changed":false`) {
+		t.Errorf("cancelled while it waits: %s", rec.Body)
+	}
+	close(hold)
+	if a, b := <-first, <-second; a.Code != http.StatusOK || b.Code != http.StatusOK || !strings.Contains(b.Body.String(), `"changes":[]`) {
+		t.Errorf("first %d %s, second %d %s", a.Code, a.Body, b.Code, b.Body)
+	}
+	if len(m.linkSources) != 0 {
+		t.Errorf("sources still held: %v", m.linkSources)
+	}
+}
+
 // link_source follows the endpoints, and a Descriptor list that is not read
 // makes no claim.
 func TestLinkSourceOf(t *testing.T) {

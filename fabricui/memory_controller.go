@@ -252,6 +252,9 @@ type MemoryController struct {
 	OnLinkStep func(ctx context.Context, st LinkStep) error
 
 	mu sync.Mutex
+	// linkSources are the source nodes link operations work on; a channel
+	// closes when its operation ends.
+	linkSources map[datatype.NodeID]chan struct{}
 	// reports are the kept diagnostic reports; reportSeq numbers them.
 	reports   *MemoryReports
 	reportSeq int

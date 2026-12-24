@@ -66,7 +66,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "controller.links.reason.": of<NonNullable<LinkEndpoint["source_reason"]>>({ not_read: true, events_only: true, no_binding_cluster: true, no_client_clusters: true }),
   "controller.links.warn.": of<LinkWarning["code"]>({ await_wake: true, sleepy: true, offline: true }),
   "controller.links.progress.": of<NonNullable<LinkProgress["step"]>>({
-    read: true, await_wake: true, sleepy_node: true, write_acl: true, write_binding: true, retry: true, restore_binding: true, withdraw: true,
+    queued: true, read: true, await_wake: true, sleepy_node: true, write_acl: true, write_binding: true, retry: true, restore_binding: true, withdraw: true,
   }),
   "controller.links.check.": of<LinkCheck["state"]>({ reacted: true, silent: true, not_observable: true }),
   "controller.links.step.": ["source", "target", "review"],

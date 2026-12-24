@@ -1509,8 +1509,9 @@ operation, go-fabric's `controller/link`; the raw routes
 - **Long operations.** `createLinks` and `removeLinks` answer when they end. A
   request to a sleeping node waits at most `wait_seconds` (10 to 900, 120 when
   absent). The operation does not end with its request; `DELETE
-  /controller/links/operations/{operation}` ends it. One that shares a node with
-  another waits for that one. `link_progress` on the controller stream carries
+  /controller/links/operations/{operation}` ends it. One for a
+  source that another works on waits for that one and says so with the step
+  `queued`; operations of different sources run side by side. `link_progress` on the controller stream carries
   the start, every step and the end, and the end repeats the answer (`result`,
   or `code` and `link_outcome`).
 - **Waiting for a node.** The step `await_wake` waits for a node that will
