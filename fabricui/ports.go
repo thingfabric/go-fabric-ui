@@ -123,7 +123,7 @@ func (a nodeAdapter) now() time.Time { return a.n.Clock().Now() }
 func (a nodeAdapter) observe(o node.Observers) (unsubscribe func()) { return a.n.Observe(o) }
 
 // mdns reads the live advertisement and its diagnosis. Mirrors loom
-// cmd/openccu-loom/daemon_matter.go:1255-1305 at b40b289a
+// cmd/openccu-loom/daemon_matter.go:1241-1298 at b40b289a
 // (matterMdnsReporter), on the facade's MDNSEnabled, MDNSServices and
 // DiagnoseMDNS.
 func (a nodeAdapter) mdns() mdnsResponse {

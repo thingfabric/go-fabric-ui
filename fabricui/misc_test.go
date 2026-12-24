@@ -31,6 +31,10 @@ import (
 // here, not in a host.
 var _ NodeSource = (*node.Node)(nil)
 
+// The tests below that say "Ports …" are openccu-loom's, at b40b289a:
+// internal/north/rest/handlers/matter_exposures_test.go:611-640 and
+// matter_events_test.go:36.
+
 // Ports TestActorFromRequest_NoContext_ReturnsAnonymous: in token mode a
 // write without the token is refused before it reaches the node.
 func TestAdmin_TokenModeRefusesWithoutTheToken(t *testing.T) {
