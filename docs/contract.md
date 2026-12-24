@@ -671,6 +671,50 @@ attribute names the bits — the terms the user accepts set them) and
 with `terms_and_conditions` of that version or later commissions the
 device. The port's error is `*fabricui.ErrTermsRequired`.
 
+### problem-link_plan_changed
+`POST /controller/links`: the plan made now is not the one `plan` names, or
+a device's list changed since (409, 0.28.0); plan again and show it. `POST
+/controller/links/remove`: a list changed while the removal ran — with
+`link_outcome.binding` `written` after the Bindings went; the same request
+finishes it.
+
+### problem-link_acl_full
+The target `node_id_hex` has no room for the grant (409, 0.28.0): the plan
+needs `needed` access-control entries, the node allows the fabric `limit`.
+
+### problem-link_limits_unknown
+The target does not report how many access-control entries it allows (409,
+0.28.0). No number is assumed.
+
+### problem-link_not_bindable
+The source endpoint has no Binding list (409, 0.28.0).
+
+### problem-link_not_read
+A node does not report a list the operation rests on, asked for it too (409,
+0.28.0).
+
+### problem-link_grant_needed
+`POST /controller/links/remove`: a Binding rests on a grant named in
+`grants` (409, 0.28.0); remove that link instead.
+
+### problem-link_binding_full
+The source has no room for the Bindings (409, 0.28.0). A device does not
+report the room, so this is known only from the write.
+
+### problem-link_cancelled
+`cancelLinkOperation` ended the operation (409, 0.28.0).
+
+### problem-link_node_asleep
+A sleeping node did not wake within `wait_seconds` (502, 0.28.0).
+
+### problem-link_failed
+Any other failure of an operation that had begun (502, 0.28.0); `detail` is
+the cause. See [Links](#links-v0280) for `link_outcome`.
+
+### problem-link_too_many_operations
+16 link operations run already (409, 0.28.0); nothing was started. Wait until
+one has ended.
+
 ### problem-not_implemented
 The host does not serve the route (501): `GET /controller/topology`
 from a host without a topology service, and `POST
@@ -679,7 +723,8 @@ from a host without a topology service, and `POST
 from a source that serves no diagnostics (0.9.0), and `GET
 /controller/inventory` and `PUT`/`DELETE
 /controller/nodes/{id}/onboarding-code` from a host that does not serve
-the onboarding inventory or has no admin check (0.13.0). Its detail is a
+the onboarding inventory or has no admin check (0.13.0), and the
+`/controller/links` routes from a source without links (0.28.0). Its detail is a
 fixed sentence, never an error's text.
 
 ### problem-onboarding_code_invalid
@@ -1022,6 +1067,16 @@ or problem code is removed; the fixtures
 `controller-node-forget.204`, `.409`, `controller-node-keep.204` and
 `.409` are new.
 
+Contract 0.28.0 is additive over 0.27.0, which `contract/previous/` holds
+as release 0.31.0 shipped it: the `/controller/links` routes with the
+stream event `link_progress`, eleven `link_*` problem codes and the `Problem`
+members `node_id_hex`, `needed`, `limit` and `link_outcome`;
+`ControllerCapabilities.links`, `ControllerNodeSummary.link_source`,
+`NodeEndpoint.client_clusters`; `Credential.dataset`, and 200 with
+`CredentialStored` for a stored Thread dataset. A client that takes any 2xx of
+`PUT /controller/credentials` as stored notices nothing; one that compares
+with 204 has to take 200 too. See [Links](#links-v0280).
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1060,7 +1115,13 @@ hand-written.
 | `/controller/commission` | POST | yes | 200, 400, 403, 404, 409 (0.8.0), 413, 415, 500, 502, 503 |
 | `/controller/discovery` | GET | yes | 200, 400, 403, 500, 502 |
 | `/controller/credentials` | GET | yes | 200, 403, 500, 503 |
-| `/controller/credentials` | PUT / DELETE | yes | 204, 400, 403, 404 (DELETE), 413 and 415 (PUT), 500, 503 |
+| `/controller/credentials` | PUT / DELETE | yes | 200 (PUT of a Thread dataset, 0.28.0), 204, 400, 403, 404 (DELETE), 413 and 415 (PUT), 500, 503 |
+| `/controller/links` | GET | yes | 200, 403, 500, 501 — served from 0.28.0, as the routes below |
+| `/controller/links` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502, 503 |
+| `/controller/links/endpoints` | GET | yes | 200, 403, 500, 501 |
+| `/controller/links/plan`, `/remove` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502, 503 |
+| `/controller/links/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 500, 501 |
+| `/controller/links/check` | POST | yes | 200, 400, 403, 404, 413, 415, 500, 501, 503 |
 | `/controller/fabric/label` | PUT | yes | 204, 400, 403, 409 (0.15.0), 413, 415, 500 |
 | `/controller/updates` | GET | yes | 200, 403, 500 |
 | `/controller/updates/consent`, `/check` | POST | yes | 200/204, 400, 403, 404, 413 and 415 (`consent`), 500, 503; `check` answers 200 with `errors` for the nodes whose check failed (0.11.0) |
@@ -1196,7 +1257,15 @@ Details the fixtures pin:
 - **Credentials**: `GET` answers kind, id and name (SSID or Thread network
   name), never a passphrase or a dataset; `default: true` (0.7.1) marks
   the host's default entry, which the Commission page preselects (else
-  the only entry).
+  the only entry). From 0.28.0 a Thread entry may carry `dataset`, what
+  the dataset says about its network without a secret: `channel`, `pan_id`
+  and `ext_pan_id` as uppercase hex, `active_timestamp` (the 64-bit value
+  in decimal, a string since it exceeds what a JSON number carries) and
+  `active_timestamp_seconds`; of two datasets with one `ext_pan_id` the
+  higher timestamp is the later. `damaged` stands alone: a field of a
+  dataset that is not well formed could hold bytes of its key. `PUT` of a
+  dataset answers 200 with an optional `warning`, the host's doubt about
+  what it stored; a Wi-Fi credential stays 204.
 
 ## Controller diagnostics (v0.9.0)
 
@@ -1402,6 +1471,90 @@ anyone can commission the device. The port is
   export of this version; a file would put every passcode outside the
   database's protection.
 
+## Links (v0.28.0)
+
+A link lets a source — a switch — control a target — a light — without the
+controller. It has two halves on two devices: a Binding on the source's
+endpoint that names the target, and a grant in the target node's access
+control that lets the source in. The routes read, write and remove both as one
+operation, go-fabric's `controller/link`; the raw routes
+(`…/nodes/{id}/bindings`, `/acl`) stay as they are.
+
+- **Nothing is stored for a link.** `GET /controller/links` derives the list
+  from the controller's images of its nodes, so a link made elsewhere is listed
+  and removable alike, and a list with sleeping switches answers at once. Its
+  identity is its two ends. What an image lacks is in `unread`, with the node's
+  `interview` as the action; Bindings that are no links (to a group, or without
+  a node and an endpoint) are counted in `other_bindings` and never touched.
+- **Every state has its action.**
+
+  | State | Meaning | Action |
+  | --- | --- | --- |
+  | `ok` | granted, or a target on the source's own node, which needs none | remove |
+  | `grant_missing` | the target refuses the source | plan and create the same link: the grant alone is added; or remove |
+  | `target_unknown` | the controller holds no node with the target's id: it left the fabric, or another controller of the fabric has it | remove, once the user was told; `unknown_nodes` names the node whose grants could not be looked at |
+  | `not_read` | the target's access control is not in the image | plan the same link, which reads it; or remove |
+  | grant `orphan` | no Binding of its subject needs it | remove |
+  | grant `subject_unknown` | the controller holds no node with the subject's id; another controller's node may still need it | remove, once the user was told |
+  | grant `subject_unread` | not all of the subject's Bindings are known | remove: they are read first, and a needed grant is refused with `link_grant_needed` |
+
+- **What can be linked.** `GET /controller/links/endpoints` lists every
+  endpoint with `client_clusters` and `server_clusters`; the clusters of a link
+  are those in the source's first and the target's second list, and `propose`
+  marks the ones to select. `ControllerNodeSummary.link_source` is the badge of
+  the node list, `source_reason` why an endpoint cannot be a source.
+- **Plan, then write.** `planLinks` answers `changes`, what would be written on
+  which device, and `plan`, a digest of them. `createLinks` plans again and
+  writes only when the digest is the same, and go-fabric writes a list only
+  when its fresh read of it still leads to the planned change: a grant the
+  user did not see is never written. A removal needs no plan: it takes off what
+  the request names, any number of links of one source and grants of any
+  source, judged once against the Bindings that stay.
+- **Long operations.** `createLinks` and `removeLinks` answer when they end. A
+  request to a sleeping node waits at most `wait_seconds` (10 to 900, 120 when
+  absent). The operation does not end with its request; `DELETE
+  /controller/links/operations/{operation}` ends it. One for a
+  source that another works on waits for that one and says so with the step
+  `queued`; operations of different sources run side by side. `link_progress` on the controller stream carries
+  the start, every step and the end, and the end repeats the answer (`result`,
+  or `code` and `link_outcome`). At most 16 run at once.
+- **The server stops** (`Options.Done`). Running operations are cancelled and
+  take back what they wrote: `link_cancelled` with `link_outcome`. One that is
+  not through with that after four seconds answers 503 `service_unready` without
+  a word on the devices, and a new operation, a plan that reads a node and a
+  check answer 503 too.
+- **An answer that did not come.** A lost connection, or a proxy that gives up
+  with an error page of its own, says nothing about the operation: it runs on.
+  `GET /controller/links/operations/{operation}` tells where it stands — its
+  last event, and the wait it is in — or how it ended; the server keeps the last
+  32 ends, each for 15 minutes, not across a restart. 404 says that the end is
+  not known. Ask after a lost answer, after a gap in the stream and after a 404
+  on the cancel; `seq` numbers the events, so an older answer is told from a
+  newer event. An id is used once: 409 `conflict` for one that is known.
+- **Waiting for a node.** The order is: the wait (`await_wake` or
+  `sleepy_node`), at once the step it announces on the same node, and only then
+  the request goes out and waits. The wait so holds through that one step, until
+  the event after it; a page that takes the announced step for the end of the
+  wait hides the very hint the user needs. `queued` holds until the next event.
+  The step `await_wake` waits for a node that will
+  report awake — press a button on it; `check_in` is when it is expected.
+  `sleepy_node` sends at once to a node that gives no such sign; its `deadline`
+  is the end of the attempt, not the time it wakes. `remaining_seconds` is the
+  time left when the event was written, so a countdown does not rest on the
+  client's clock.
+- **What stands after a failure.** A creation takes back what it wrote; a
+  removal keeps what it got done. `link_outcome` says it device by device:
+  `binding` for the source's list, `grants` for each grant (`stands`, `gone`,
+  `unconfirmed` when a write got no answer and the node could not be looked at,
+  `needed` when it stays for a Binding someone else wrote meanwhile). `changed`
+  false is "nothing was changed". `recovery` is the action: `retry` the request
+  (a creation after a new plan; a removal then finishes), or `undo` with
+  `removeLinks` of the same source and targets. It is absent when the
+  operation was refused before a device was asked.
+- **The check.** `checkLinks` watches the targets' own reports while the user
+  presses the switch. `reacted` says that a linked cluster changed, not who
+  changed it.
+
 ## Identifiers, secrets and events of the controller family
 
 - **Secrets**: a commissioning's code and passcode, a window's passcode,
@@ -1438,7 +1591,8 @@ anyone can commission the device. The port is
   manager emits none. `topology_changed` (`{}`) tells a page to reload
   `/controller/topology`. `controller_diagnostic_event` (0.9.0) carries a
   `DiagnosticEvent`, not a `ControllerEvent` (section "Controller
-  diagnostics"). A comment line arrives every 15 s.
+  diagnostics"). `link_progress` (0.28.0) carries a `LinkProgress` (section
+  "Links"). A comment line arrives every 15 s.
 - **`node_error`** (502): the interaction with the node failed (a
   request go-fabric refuses before sending is 400 from 0.11.0). Unlike
   the other 5xx problems it carries a detail — the node's answer, which

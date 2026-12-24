@@ -16,10 +16,17 @@ import {
   type ConformanceVerdict,
   type ConnectionState,
   type ControllerCapabilities,
+  type ControllerNodeSummary,
   type Credential,
   type DiagnosticEvent,
   type EventRecord,
   type IcdState,
+  type LinkCheck,
+  type LinkEndpoint,
+  type LinkGrant,
+  type LinkProgress,
+  type LinkState,
+  type LinkWarning,
   type MdnsFinding,
   type PairingStep,
   type PendingUpdate,
@@ -51,7 +58,22 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "controller.icd.mode.": of<NonNullable<IcdState["operating_mode"]>>({ sit: true, lit: true }),
   "controller.inventory.conformance.": of<ConformanceVerdict["status"]>({ unknown: true, incomplete: true, clean: true, violated: true }),
   // Nodes.svelte TABS, Node.svelte TABS, Overview.svelte flags.
-  "controller.nodes.tab.": ["list", "network"],
+  "controller.nodes.tab.": ["list", "links", "network"],
+  // The links (contract 0.28.0).
+  "controller.links.state.": of<LinkState>({ ok: true, grant_missing: true, target_unknown: true, not_read: true }),
+  "controller.links.grant_state.": of<LinkGrant["state"]>({ orphan: true, subject_unknown: true, subject_unread: true }).flatMap((s) => [s, `${s}_hint`]),
+  "controller.links.badge.": of<NonNullable<ControllerNodeSummary["link_source"]>>({ capable: true, events_only: true }).flatMap((s) => [s, `${s}_hint`]),
+  "controller.links.reason.": of<NonNullable<LinkEndpoint["source_reason"]>>({ not_read: true, events_only: true, no_binding_cluster: true, no_client_clusters: true }),
+  "controller.links.warn.": of<LinkWarning["code"]>({ await_wake: true, sleepy: true, offline: true }),
+  "controller.links.progress.": of<NonNullable<LinkProgress["step"]>>({
+    queued: true, read: true, await_wake: true, sleepy_node: true, write_acl: true, write_binding: true, retry: true, restore_binding: true, withdraw: true,
+  }),
+  "controller.links.check.": of<LinkCheck["state"]>({ reacted: true, silent: true, not_observable: true }),
+  "controller.links.step.": ["source", "target", "review"],
+  "controller.links.refuse.": of<Extract<Problem["code"], `link_${string}`>>({
+    link_plan_changed: true, link_acl_full: true, link_limits_unknown: true, link_not_bindable: true, link_not_read: true,
+    link_grant_needed: true, link_binding_full: true, link_cancelled: true, link_node_asleep: true, link_failed: true, link_too_many_operations: true,
+  }),
   "controller.node.tab.": ["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "window", "icd", "fabrics", "updates"],
   "controller.overview.flag.": [
     "supports_thread",
@@ -63,7 +85,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
     "thread_sleepy_end_device",
   ],
   "controller.inventory.mismatch_": of<NonNullable<Problem["field"]>>({ vendor: true, product: true, discriminator: true }),
-  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true }),
+  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true }),
   "controller.updates.status.": of<PendingUpdate["status"]>({ queued: true, in_progress: true, stalled: true }),
   "controller.updates.mode.": of<StoredImage["mode"]>({ prod: true, test: true, local: true }),
   "events.priority.": of<EventRecord["priority"]>({ debug: true, info: true, critical: true }),
@@ -189,7 +211,7 @@ describe("catalogues", () => {
     const icdModes: Record<NonNullable<IcdState["operating_mode"]>, true> = { sit: true, lit: true };
     const updates: Record<PendingUpdate["status"], true> = { queued: true, in_progress: true, stalled: true };
     const credentials: Record<Credential["kind"], true> = { wifi: true, thread: true };
-    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true };
+    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true };
     const imageModes: Record<StoredImage["mode"], true> = { prod: true, test: true, local: true };
     const phases: Record<PairingStep["phase"], true> = { started: true, succeeded: true, failed: true, skipped: true };
     const keys = [

@@ -22,6 +22,10 @@ export { default as ControllerNodes } from "./controller/Nodes.svelte";
 export { default as ControllerNetwork } from "./controller/Network.svelte";
 export { default as ControllerCommission } from "./controller/Commission.svelte";
 export { default as ControllerNode } from "./controller/Node.svelte";
+// The page that creates, repairs or checks a link (contract 0.28.0). It takes
+// what is chosen already as `preset`; the host routes it at
+// Routes.controllerLinkNew and reads the address with linkPresetOf.
+export { default as ControllerLinkWizard } from "./controller/links/LinkWizard.svelte";
 export { default as ControllerSettings } from "./controller/Settings.svelte";
 // The controller's diagnostics (contract 0.9.0, exported from 0.11.0):
 // "Page" because ControllerDiagnostics is the API type the package root

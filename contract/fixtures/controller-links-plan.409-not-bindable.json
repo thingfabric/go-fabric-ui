@@ -1,0 +1,37 @@
+{
+  "route": "POST /controller/links/plan",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/plan",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000023",
+        "endpoint": 1
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "link_not_bindable",
+      "detail": "fabricui: the endpoint has no Binding list (node 0000000000000023)",
+      "instance": "/api/v1/controller/links/plan",
+      "node_id_hex": "0000000000000023",
+      "status": 409,
+      "title": "The source cannot be linked",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_not_bindable"
+    }
+  }
+}

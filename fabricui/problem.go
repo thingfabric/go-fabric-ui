@@ -47,6 +47,18 @@ const (
 	// codeNodePending is 503 on a node route while the node is a pending
 	// NodeSwitch, the host's reason as the detail (contract 0.23.0).
 	codeNodePending = "node_pending"
+	// The refusals and failures of the link routes (contract 0.28.0).
+	codeLinkPlanChanged   = "link_plan_changed"
+	codeLinkACLFull       = "link_acl_full"
+	codeLinkLimitsUnknown = "link_limits_unknown"
+	codeLinkNotBindable   = "link_not_bindable"
+	codeLinkNotRead       = "link_not_read"
+	codeLinkGrantNeeded   = "link_grant_needed"
+	codeLinkBindingFull   = "link_binding_full"
+	codeLinkCancelled     = "link_cancelled"
+	codeLinkNodeAsleep    = "link_node_asleep"
+	codeLinkFailed        = "link_failed"
+	codeLinkTooMany       = "link_too_many_operations"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract

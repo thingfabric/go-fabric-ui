@@ -1,0 +1,32 @@
+{
+  "route": "GET /controller/links/operations/{operation}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/links/operations/page-0001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "progress": {
+        "node_id_hex": "0000000000000021",
+        "operation": "page-0001",
+        "phase": "step",
+        "seq": 3,
+        "step": "write_binding"
+      },
+      "wait": {
+        "check_in": "2026-12-24T11:00:00Z",
+        "deadline": "2026-12-24T10:02:00Z",
+        "node_id_hex": "0000000000000021",
+        "operation": "page-0001",
+        "phase": "step",
+        "remaining_seconds": 90,
+        "seq": 2,
+        "step": "await_wake"
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@
     "body": {
       "endpoints": [
         {
+          "client_clusters": [],
           "clusters": [
             {
               "features": [],
@@ -42,6 +43,7 @@
           "endpoint": 0
         },
         {
+          "client_clusters": [],
           "clusters": [
             {
               "features": [],

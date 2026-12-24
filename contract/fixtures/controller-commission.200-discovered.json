@@ -19,6 +19,7 @@
     "body": {
       "endpoints": [
         {
+          "client_clusters": [],
           "clusters": [],
           "device_types": [
             {
@@ -31,6 +32,7 @@
           "endpoint": 0
         },
         {
+          "client_clusters": [],
           "clusters": [
             {
               "features": [],

@@ -15,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -107,6 +108,14 @@ var controllerAdmin = map[string]bool{
 	"GET /controller/inventory":                                        true,
 	"PUT /controller/nodes/{id}/onboarding-code":                       true,
 	"DELETE /controller/nodes/{id}/onboarding-code":                    true,
+	"GET /controller/links":                                            true,
+	"POST /controller/links":                                           true,
+	"GET /controller/links/endpoints":                                  true,
+	"POST /controller/links/plan":                                      true,
+	"POST /controller/links/remove":                                    true,
+	"DELETE /controller/links/operations/{operation}":                  true,
+	"GET /controller/links/operations/{operation}":                     true,
+	"POST /controller/links/check":                                     true,
 }
 
 // controllerBodies are the request bodies of the controller routes by
@@ -128,6 +137,10 @@ var controllerBodies = map[string]any{
 	"POST /controller/updates/consent":           api.ConsentUpdateJSONRequestBody{},
 	"PUT /controller/nodes/{id}/onboarding-code": api.SetNodeOnboardingCodeJSONRequestBody{},
 	"POST /controller/diagnostic-reports":        api.DiagnoseControllerJSONRequestBody{},
+	"POST /controller/links":                     api.CreateLinksJSONRequestBody{},
+	"POST /controller/links/plan":                api.PlanLinksJSONRequestBody{},
+	"POST /controller/links/remove":              api.RemoveLinksJSONRequestBody{},
+	"POST /controller/links/check":               api.CheckLinksJSONRequestBody{},
 }
 
 // controllerServer implements the generated strict server interface: the
@@ -236,6 +249,10 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 	}
 	if p, ok := errors.AsType[*mismatchProblem](err); ok {
 		writeOnboardingMismatch(w, r, p.m)
+		return
+	}
+	if p, ok := errors.AsType[*linkProblem](err); ok {
+		h.writeLinkProblem(w, r, p)
 		return
 	}
 	var terms *ErrTermsRequired
@@ -420,6 +437,7 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		UpdateImages:    s.updateImages() != nil,
 		// diagnostic_reports (0.24.0).
 		DiagnosticReports: ptr(s.src.DiagnosticReports() != nil),
+		Links:             ptr(s.src.Links() != nil),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
@@ -482,8 +500,9 @@ func (s *controllerServer) ListControllerNodes(context.Context, api.ListControll
 		}
 	}
 	for _, n := range s.src.Nodes() {
-		sum := nodeSummary(n)
-		sum.BridgedDevices = bridgedDevices(n.Endpoints())
+		eps := n.Endpoints()
+		sum := nodeSummary(n, eps)
+		sum.BridgedDevices = bridgedDevices(eps)
 		if codes != nil {
 			sum.HasOnboardingCode = ptr(codes[n.ID()])
 		}
@@ -492,7 +511,7 @@ func (s *controllerServer) ListControllerNodes(context.Context, api.ListControll
 	return out, nil
 }
 
-func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
+func nodeSummary(n ControllerNode, eps []NodeEndpoint) api.ControllerNodeSummary {
 	b, rec := n.Basic(), n.Record()
 	_, icd := n.ICD()
 	var auto *bool
@@ -517,6 +536,7 @@ func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
 		SerialNumber:       optString(b.SerialNumber),
 
 		DecommissionUnfinished: optTrue(n.DecommissionUnfinished()),
+		LinkSource:             linkSourceOf(eps),
 	}
 }
 
@@ -555,9 +575,9 @@ func nonNil[T any](s []T) []T {
 }
 
 func nodeDetail(n ControllerNode) api.ControllerNodeDetail {
-	rec, p, b := n.Record(), n.Properties(), n.Basic()
+	rec, p, b, eps := n.Record(), n.Properties(), n.Basic(), n.Endpoints()
 	d := api.ControllerNodeDetail{
-		Node: nodeSummary(n),
+		Node: nodeSummary(n, eps),
 		Record: api.NodeRecord{
 			FabricIndex:         int(rec.FabricIndex),
 			FabricIndexOnPeer:   nonZero(rec.FabricIndexOnPeer),
@@ -598,26 +618,46 @@ func nodeDetail(n ControllerNode) api.ControllerNodeDetail {
 	for _, t := range p.DeviceTypes {
 		d.Properties.DeviceTypes = append(d.Properties.DeviceTypes, int64(t))
 	}
-	eps := n.Endpoints()
 	for i := range eps {
 		ep := &eps[i]
 		e := api.NodeEndpoint{
-			Endpoint: int(ep.Number), Name: optString(ep.Name), Reachable: ep.Reachable, DeviceTypes: []api.NodeDeviceType{}, Clusters: []api.NodeCluster{},
+			Endpoint: int(ep.Number), Name: optString(ep.Name), Reachable: ep.Reachable, DeviceTypes: nodeDeviceTypes(ep), Clusters: nodeClusters(ep),
 			SerialNumber: optString(ep.Bridged.SerialNumber), NodeLabel: optString(ep.Bridged.NodeLabel),
 			ProductName: optString(ep.Bridged.ProductName), UniqueID: optString(ep.Bridged.UniqueID),
 		}
 		if ep.Parent != nil {
 			e.Parent = ptr(int(*ep.Parent))
 		}
-		for _, dt := range ep.DeviceTypes {
-			e.DeviceTypes = append(e.DeviceTypes, api.NodeDeviceType{ID: int64(dt.ID), IDHex: hexID(dt.ID), Name: dt.Name, Revision: nonZero(dt.Revision)})
-		}
-		for _, c := range ep.Clusters {
-			e.Clusters = append(e.Clusters, api.NodeCluster{ID: int64(c.ID), IDHex: hexID(c.ID), Name: c.Name, Revision: int(c.Revision), Features: nonNil(c.Features)})
+		if ep.ClientClusters != nil {
+			e.ClientClusters = ptr(clientClusters(ep))
 		}
 		d.Endpoints = append(d.Endpoints, e)
 	}
 	return d
+}
+
+func nodeDeviceTypes(ep *NodeEndpoint) []api.NodeDeviceType {
+	out := make([]api.NodeDeviceType, 0, len(ep.DeviceTypes))
+	for _, dt := range ep.DeviceTypes {
+		out = append(out, api.NodeDeviceType{ID: int64(dt.ID), IDHex: hexID(dt.ID), Name: dt.Name, Revision: nonZero(dt.Revision)})
+	}
+	return out
+}
+
+func nodeClusters(ep *NodeEndpoint) []api.NodeCluster {
+	out := make([]api.NodeCluster, 0, len(ep.Clusters))
+	for _, c := range ep.Clusters {
+		out = append(out, api.NodeCluster{ID: int64(c.ID), IDHex: hexID(c.ID), Name: c.Name, Revision: int(c.Revision), Features: nonNil(c.Features)})
+	}
+	return out
+}
+
+func clientClusters(ep *NodeEndpoint) []api.ClientCluster {
+	out := make([]api.ClientCluster, 0, len(ep.ClientClusters))
+	for _, c := range ep.ClientClusters {
+		out = append(out, api.ClientCluster{ID: int64(c.ID), IDHex: hexID(c.ID), Name: c.Name, Propose: c.Propose})
+	}
+	return out
 }
 
 func (s *controllerServer) GetControllerNode(_ context.Context, req api.GetControllerNodeRequestObject) (api.GetControllerNodeResponseObject, error) {
@@ -1747,9 +1787,34 @@ func (s *controllerServer) ListCredentials(ctx context.Context, _ api.ListCreden
 		if e.Default {
 			c.Default = ptr(true)
 		}
+		c.Dataset = datasetIdentity(e.Dataset)
 		out.Credentials = append(out.Credentials, c)
 	}
 	return out, nil
+}
+
+// invalidTimestamp is the 64-bit value of an active timestamp that is none:
+// every bit set.
+const invalidTimestamp = math.MaxUint64
+
+// datasetIdentity is the contract's identity of a Thread dataset; of a damaged
+// one nothing but that it is damaged, whatever the store filled.
+func datasetIdentity(d *ThreadDatasetIdentity) *api.ThreadDatasetIdentity {
+	switch {
+	case d == nil:
+		return nil
+	case d.Damaged:
+		return &api.ThreadDatasetIdentity{Damaged: ptr(true)}
+	}
+	out := api.ThreadDatasetIdentity{Channel: optUint(d.Channel), ExtPanID: optString(strings.ToUpper(d.ExtPANID))}
+	if d.PANID != nil {
+		out.PanID = ptr(fmt.Sprintf("%04X", *d.PANID))
+	}
+	if ts := d.ActiveTimestamp; ts != nil && *ts != invalidTimestamp {
+		out.ActiveTimestamp = ptr(strconv.FormatUint(*ts, 10))
+		out.ActiveTimestampSeconds = ptr(int64(*ts >> 16)) //nolint:gosec // 48 bits
+	}
+	return &out
 }
 
 // SetCredential stores a credential; the passphrase and the dataset are
@@ -1784,7 +1849,11 @@ func (s *controllerServer) SetCredential(ctx context.Context, req api.SetCredent
 		if herr != nil {
 			return nil, badRequest("dataset_hex is not hex")
 		}
-		err = c.SetThread(ctx, b.ID, ds)
+		warning, serr := c.SetThread(ctx, b.ID, ds)
+		if serr != nil {
+			return nil, declared(serr, kinds400)
+		}
+		return api.SetCredential200JSONResponse{Warning: optString(warning)}, nil
 	default:
 		return nil, badRequest("kind: %q is not wifi or thread", b.Kind)
 	}

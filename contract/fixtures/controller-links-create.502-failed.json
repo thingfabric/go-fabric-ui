@@ -1,0 +1,66 @@
+{
+  "route": "POST /controller/links",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "operation": "page-0001",
+      "plan": "UvSs9U8NH2w1o6CSVAjlO8ElfOeUcCIynLs_E1Khziw",
+      "source": {
+        "endpoint": 2,
+        "node_id_hex": "0000000000000021"
+      },
+      "targets": [
+        {
+          "clusters_hex": [
+            "0x0006",
+            "0x0008"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022"
+        },
+        {
+          "clusters_hex": [
+            "0x0006"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000011"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 502,
+    "body": {
+      "code": "link_failed",
+      "detail": "fabricui: the node failed: status 0x01",
+      "instance": "/api/v1/controller/links",
+      "link_outcome": {
+        "binding": "unchanged",
+        "changed": false,
+        "grants": [
+          {
+            "cluster_hex": "0x0006",
+            "name": "OnOff",
+            "state": "gone",
+            "subject_hex": "0000000000000021",
+            "target": {
+              "endpoint": 1,
+              "node_id_hex": "0000000000000011"
+            }
+          }
+        ],
+        "node_id_hex": "0000000000000021",
+        "recovery": "retry",
+        "stage": "binding"
+      },
+      "node_id_hex": "0000000000000021",
+      "status": 502,
+      "title": "The operation failed",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_failed"
+    }
+  }
+}

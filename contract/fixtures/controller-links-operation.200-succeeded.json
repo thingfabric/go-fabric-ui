@@ -1,0 +1,38 @@
+{
+  "route": "GET /controller/links/operations/{operation}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/links/operations/page-0001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "progress": {
+        "operation": "page-0001",
+        "phase": "succeeded",
+        "result": {
+          "changes": [
+            {
+              "action": "add",
+              "cluster_hex": "0x0006",
+              "kind": "binding",
+              "name": "OnOff",
+              "node_id_hex": "0000000000000021",
+              "source_endpoint": 2,
+              "target": {
+                "endpoint": 1,
+                "node_id_hex": "0000000000000022"
+              }
+            }
+          ],
+          "retries": 0,
+          "unknown_nodes": []
+        },
+        "seq": 4
+      }
+    }
+  }
+}

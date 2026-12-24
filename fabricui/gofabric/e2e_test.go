@@ -80,6 +80,12 @@ type ctrlSiteOptions struct {
 	// in host mode, whose admin check admits every request with the
 	// request header (contract 0.13.0: token mode serves no code).
 	onboarding bool
+	// done is the handler's Options.Done.
+	done <-chan struct{}
+	// wrap replaces the source the handler serves.
+	wrap func(fabricui.ControllerSource) fabricui.ControllerSource
+	// more are endpoints the device bridges beside the plug.
+	more []node.Endpoint
 }
 
 func newCtrlSite(t *testing.T) *ctrlSite {
@@ -126,7 +132,7 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 			cfg.Network.WiFi = &node.WiFi{Driver: wifiDriver{}}
 		}
 	}
-	dev := site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{plug}, Configure: configure, BLE: o.ble})
+	dev := site.AddDevice(fabrictest.Topology{Bridged: append([]node.Endpoint{plug}, o.more...), Configure: configure, BLE: o.ble})
 	hooks := gofabric.NewHooks()
 	cfg := site.ControllerConfig(fabrictest.ControllerOptions{Label: "e2e", OTA: o.ota})
 	cfg.Metrics = o.metrics
@@ -181,7 +187,10 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	s := &ctrlSite{t: t, site: site, dev: dev, plug: plug, ctrl: ctrl, src: src, events: make(chan string, 256)}
 	// The node family beside the controller family: the device's node
 	// is the node the controller commissions.
-	opts := fabricui.Options{Controller: src, Node: dev.Node()}
+	opts := fabricui.Options{Controller: src, Node: dev.Node(), Done: o.done}
+	if o.wrap != nil {
+		opts.Controller = o.wrap(src)
+	}
 	if o.onboarding {
 		opts.Admin = func(*http.Request) bool { return true }
 	}

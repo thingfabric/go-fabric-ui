@@ -44,6 +44,7 @@ func (c errController) CommissionDiscovered(context.Context, Discovered, uint32,
 
 func (c errController) Credentials() CredentialStore          { return errCredentials{c.err} }
 func (c errController) SoftwareUpdates() SoftwareUpdateSource { return errUpdates{c.err} }
+func (c errController) Links() LinkSource                     { return errLinks{c.MemoryController.Links(), c.err} }
 
 func (c errController) Decommission(context.Context, datatype.NodeID) error { return c.err }
 func (c errController) Forget(context.Context, datatype.NodeID) error       { return c.err }
@@ -132,10 +133,30 @@ func TestController_NotImplementedAndNotReadOnlyWhereDeclared(t *testing.T) {
 // errCredentials is a host's credential store that fails every call.
 type errCredentials struct{ err error }
 
-func (c errCredentials) List(context.Context) ([]Credential, error)            { return nil, c.err }
-func (c errCredentials) SetWiFi(context.Context, string, string, string) error { return c.err }
-func (c errCredentials) SetThread(context.Context, string, []byte) error       { return c.err }
-func (c errCredentials) Remove(context.Context, CredentialKind, string) error  { return c.err }
+func (c errCredentials) List(context.Context) ([]Credential, error)                { return nil, c.err }
+func (c errCredentials) SetWiFi(context.Context, string, string, string) error     { return c.err }
+func (c errCredentials) SetThread(context.Context, string, []byte) (string, error) { return "", c.err }
+func (c errCredentials) Remove(context.Context, CredentialKind, string) error      { return c.err }
+
+// errLinks is a host's link source whose plan, writes and check fail.
+type errLinks struct {
+	LinkSource
+	err error
+}
+
+func (l errLinks) Plan(context.Context, LinkRequest) ([]LinkChange, error) { return nil, l.err }
+
+func (l errLinks) Apply(context.Context, LinkRequest, time.Duration, func([]LinkChange) error, func(context.Context, LinkStep)) (LinkResult, error) {
+	return LinkResult{}, l.err
+}
+
+func (l errLinks) Remove(context.Context, LinkRemoval, time.Duration, func(context.Context, LinkStep)) (LinkResult, error) {
+	return LinkResult{}, l.err
+}
+
+func (l errLinks) Watch(context.Context, []LinkTarget) (LinkReaction, error) {
+	return LinkReaction{}, l.err
+}
 
 // errUpdates is a host's update source whose check and consent fail.
 type errUpdates struct{ err error }
@@ -163,6 +184,10 @@ var fallibleControllerRoutes = append([]struct{ method, path, body string }{
 	{http.MethodDelete, "/controller/credentials?kind=wifi&id=a", ""},
 	{http.MethodPost, "/controller/updates/check", ""},
 	{http.MethodPost, "/controller/updates/consent", `{"node_id_hex":"11","vendor_id":1,"product_id":1,"target_software_version":1}`},
+	{http.MethodPost, "/controller/links/plan", `{"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}]}`},
+	{http.MethodPost, "/controller/links", `{"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}],"plan":"p","operation":"op-00001"}`},
+	{http.MethodPost, "/controller/links/remove", `{"grants":[{"subject_hex":"11","node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}],"operation":"op-00001"}`},
+	{http.MethodPost, "/controller/links/check", `{"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}]}`},
 }, controllerRoutes...)
 
 // Every port kind a host's source can answer, on every fallible controller

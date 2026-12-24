@@ -32,7 +32,7 @@ import (
 
 // The Matter 1.6.1 ids of the attributes the inventory reads from the
 // image: Descriptor (0x001D) DeviceTypeList (0x0000), ServerList
-// (0x0001) and TagList (0x0004); FixedLabel (0x0040) and UserLabel
+// (0x0001), ClientList (0x0002) and TagList (0x0004); FixedLabel (0x0040) and UserLabel
 // (0x0041) LabelList (0x0000) — the ids of go-fabric's generated
 // cluster/spec packages, which the import rule (internal/arch) keeps this
 // adapter from importing beyond the ones it encodes or reads by name with.
@@ -40,6 +40,7 @@ const (
 	clusterDescriptor  datatype.ClusterID   = 0x001D
 	attrDeviceTypeList datatype.AttributeID = 0x0000
 	attrServerList     datatype.AttributeID = 0x0001
+	attrClientList     datatype.AttributeID = 0x0002
 	attrTagList        datatype.AttributeID = 0x0004
 	clusterFixedLabel  datatype.ClusterID   = 0x0040
 	clusterUserLabel   datatype.ClusterID   = 0x0041
@@ -146,7 +147,7 @@ func (w *node) Endpoints() []fabricui.NodeEndpoint {
 	eps := w.n.Endpoints()
 	out := make([]fabricui.NodeEndpoint, 0, len(eps))
 	for _, ep := range eps {
-		e := fabricui.NodeEndpoint{Number: ep.Number(), Name: ep.Name(), Parent: parentOf(ep), DeviceTypes: deviceTypes(ep), Clusters: []fabricui.NodeCluster{}}
+		e := fabricui.NodeEndpoint{Number: ep.Number(), Name: ep.Name(), Parent: parentOf(ep), DeviceTypes: deviceTypes(ep), Clusters: []fabricui.NodeCluster{}, ClientClusters: clientClusters(ep)}
 		var reachable bool
 		if endpointValue(ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &reachable) {
 			e.Reachable = &reachable

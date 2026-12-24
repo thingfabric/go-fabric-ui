@@ -94,13 +94,7 @@ func runFixture(t *testing.T, mux http.Handler, name string) *httptest.ResponseR
 	if *update {
 		f.Response.Status = rec.Code
 		f.Response.Body = got
-		out, err := json.MarshalIndent(f, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeFixture(t, path, &f)
 		return rec
 	}
 	if rec.Code != f.Response.Status {
@@ -111,6 +105,17 @@ func runFixture(t *testing.T, mux http.Handler, name string) *httptest.ResponseR
 		t.Fatalf("%s: body differs from the fixture\n got: %s\nwant: %s", name, got, want)
 	}
 	return rec
+}
+
+func writeFixture(t *testing.T, path string, f *fixture) {
+	t.Helper()
+	out, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // normaliseJSON re-encodes a JSON document with sorted keys; empty stays

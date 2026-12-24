@@ -1,0 +1,36 @@
+{
+  "route": "POST /controller/links/plan",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/plan",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 2
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000099",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "detail": "fabricui: no such node: 0000000000000099",
+      "instance": "/api/v1/controller/links/plan",
+      "status": 404,
+      "title": "No such node",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"
+    }
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "route": "POST /controller/links",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "operation": "page-0001",
+      "plan": "UvSs9U8NH2w1o6CSVAjlO8ElfOeUcCIynLs_E1Khziw",
+      "source": {
+        "endpoint": 2,
+        "node_id_hex": "0000000000000021"
+      },
+      "targets": [
+        {
+          "clusters_hex": [
+            "0x0006",
+            "0x0008"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022"
+        },
+        {
+          "clusters_hex": [
+            "0x0006"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000011"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "changes": [
+        {
+          "action": "add",
+          "cluster_hex": "0x0006",
+          "kind": "grant",
+          "name": "OnOff",
+          "node_id_hex": "0000000000000011",
+          "subject_hex": "0000000000000021",
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000011"
+          }
+        },
+        {
+          "action": "add",
+          "cluster_hex": "0x0006",
+          "kind": "binding",
+          "name": "OnOff",
+          "node_id_hex": "0000000000000021",
+          "source_endpoint": 2,
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "action": "add",
+          "cluster_hex": "0x0008",
+          "kind": "binding",
+          "name": "LevelControl",
+          "node_id_hex": "0000000000000021",
+          "source_endpoint": 2,
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000022"
+          }
+        },
+        {
+          "action": "add",
+          "cluster_hex": "0x0006",
+          "kind": "binding",
+          "name": "OnOff",
+          "node_id_hex": "0000000000000021",
+          "source_endpoint": 2,
+          "target": {
+            "endpoint": 1,
+            "node_id_hex": "0000000000000011"
+          }
+        }
+      ],
+      "retries": 0,
+      "unknown_nodes": []
+    }
+  }
+}

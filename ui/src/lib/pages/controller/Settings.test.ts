@@ -95,3 +95,35 @@ describe("Controller Settings — the label's limit", () => {
     expect(de("controller.settings.label_hint", { max: 32 })).toMatch(/32 Bytes/);
   });
 });
+
+describe("Controller Settings — Thread datasets (0.28.0)", () => {
+  const status = ["controller-status.200", "controller-credentials.200", "controller-credentials-set.200", "controller-credentials-set.200-warning"];
+  const store = async (id: string, hex: string) => {
+    await fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "thread" } });
+    await fireEvent.input(await screen.findByLabelText("ID"), { target: { value: id } });
+    await fireEvent.input(document.querySelector('input[type="password"]')!, { target: { value: hex } });
+    await fireEvent.submit(document.querySelector('[data-testid="credentials"] form')!);
+  };
+
+  it("tells one dataset from another, and names a damaged one", async () => {
+    const list = structuredClone(fixture("controller-credentials.200").response.body) as { credentials: unknown[] };
+    list.credentials.push({ kind: "thread", id: "old", name: "old", dataset: { damaged: true } });
+    const ui = testUI({ fixtures: status, answers: { "GET /controller/credentials": { status: 200, body: list } }, t: createTranslator(() => "en") });
+    render(Harness, { ui, page: Settings });
+    expect(await screen.findByTestId("dataset")).toHaveTextContent("Channel 15 · PAN ID BEEF · Extended PAN ID DEAD00BEEF00CAFE · Timestamp 1766500000");
+    expect(screen.getByTestId("dataset-damaged")).toHaveTextContent("Damaged The stored dataset cannot be read. Store it again.");
+  });
+
+  it("keeps the server's doubt about a stored dataset on the page until the next one", async () => {
+    const ui = testUI({ fixtures: status, t: createTranslator(() => "en") });
+    render(Harness, { ui, page: Settings });
+    await screen.findByTestId("dataset");
+    await store("mesh", "03044d657368");
+    expect(await screen.findByRole("alert")).toHaveTextContent('Stored, but the server reports: a newer dataset than "mesh" is known');
+    expect(ui.toastSpy.success).not.toHaveBeenCalled();
+    ui.answer("PUT /controller/credentials", { status: 200, body: {} });
+    await store("attic", "0304417474");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

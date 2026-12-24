@@ -32,6 +32,24 @@ describe("Controller Node", () => {
     expect(screen.getByText("controller.overview.flag.supports_wifi")).toBeInTheDocument();
   });
 
+  it("opens the link page with the node chosen, as the source and as what a switch controls (0.28.0)", async () => {
+    const ui = renderNode(L, "overview", ["controller-status.200"]);
+    await screen.findByTestId("node-title");
+    expect(screen.getByText("controller.links.badge.capable")).toBeInTheDocument();
+    // Without the capability no way into a page that would answer 501.
+    expect(screen.queryByTestId("node-link")).toBeNull();
+    await ui.controller.loadStatus();
+    expect(await screen.findByTestId("node-link")).toHaveAttribute("href", `#/controller/links/new?source=${L}&source_ep=1`);
+    expect(screen.getByTestId("node-be-controlled")).toHaveAttribute("href", `#/controller/links/new?target=${L}&target_ep=1`);
+    cleanup();
+    // A contact sensor neither controls nor is controlled.
+    const other = renderNode(S, "overview", ["controller-status.200"]);
+    await other.controller.loadStatus();
+    await screen.findByTestId("node-title");
+    expect(screen.queryByTestId("node-link")).toBeNull();
+    expect(screen.queryByTestId("node-be-controlled")).toBeNull();
+  });
+
   it("shows the operational host when the record has one, and nothing without it", async () => {
     renderNode(L, "overview", []);
     expect(await screen.findByTestId("node-operational-host")).toHaveTextContent("0123456789abcdef.local");

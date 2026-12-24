@@ -1,0 +1,35 @@
+{
+  "route": "POST /controller/links/remove",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/remove",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "grants": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ],
+          "subject_hex": "0000000000000021"
+        }
+      ],
+      "operation": "page-0002"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "link_grant_needed",
+      "detail": "fabricui: a Binding needs the grant (node 0000000000000022)",
+      "instance": "/api/v1/controller/links/remove",
+      "node_id_hex": "0000000000000022",
+      "status": 409,
+      "title": "A link needs the grant",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_grant_needed"
+    }
+  }
+}

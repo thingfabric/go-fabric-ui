@@ -1,0 +1,662 @@
+{
+  "route": "GET /controller/links/endpoints",
+  "request": {
+    "method": "GET",
+    "path": "/controller/links/endpoints",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "endpoints": [
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000011",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 31,
+              "id_hex": "0x001F",
+              "name": "AccessControl",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 40,
+              "id_hex": "0x0028",
+              "name": "BasicInformation",
+              "revision": 5
+            },
+            {
+              "features": [],
+              "id": 62,
+              "id_hex": "0x003E",
+              "name": "OperationalCredentials",
+              "revision": 2
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [
+            {
+              "id": 1030,
+              "id_hex": "0x0406",
+              "name": "OccupancySensing",
+              "propose": true
+            }
+          ],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 256,
+              "id_hex": "0x0100",
+              "name": "OnOffLight",
+              "revision": 3
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000011",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 3,
+              "id_hex": "0x0003",
+              "name": "Identify",
+              "revision": 6
+            },
+            {
+              "features": [
+                "Lighting"
+              ],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            },
+            {
+              "features": [],
+              "id": 30,
+              "id_hex": "0x001E",
+              "name": "Binding",
+              "revision": 1
+            }
+          ],
+          "source": true
+        },
+        {
+          "client_clusters": [],
+          "connection": "waiting_for_discovery",
+          "delivery": "await_wake",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000012",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [
+                "CheckInProtocolSupport",
+                "LongIdleTimeSupport"
+              ],
+              "id": 70,
+              "id_hex": "0x0046",
+              "name": "IcdManagement",
+              "revision": 3
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "waiting_for_discovery",
+          "delivery": "await_wake",
+          "device_types": [
+            {
+              "id": 21,
+              "id_hex": "0x0015",
+              "name": "ContactSensor",
+              "revision": 2
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000012",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 69,
+              "id_hex": "0x0045",
+              "name": "BooleanState",
+              "revision": 2
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000020",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 40,
+              "id_hex": "0x0028",
+              "name": "BasicInformation",
+              "revision": 5
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 14,
+              "id_hex": "0x000E",
+              "name": "Aggregator",
+              "revision": 2
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000020",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 19,
+              "id_hex": "0x0013",
+              "name": "BridgedNode",
+              "revision": 3
+            },
+            {
+              "id": 256,
+              "id_hex": "0x0100",
+              "name": "OnOffLight",
+              "revision": 3
+            }
+          ],
+          "endpoint": 2,
+          "node_id_hex": "0000000000000020",
+          "node_label": "Desk Lamp",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 57,
+              "id_hex": "0x0039",
+              "name": "BridgedDeviceBasicInformation",
+              "revision": 5
+            },
+            {
+              "features": [],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 19,
+              "id_hex": "0x0013",
+              "name": "BridgedNode",
+              "revision": 3
+            },
+            {
+              "id": 256,
+              "id_hex": "0x0100",
+              "name": "OnOffLight",
+              "revision": 3
+            }
+          ],
+          "endpoint": 3,
+          "node_id_hex": "0000000000000020",
+          "node_label": "Porch Light",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 57,
+              "id_hex": "0x0039",
+              "name": "BridgedDeviceBasicInformation",
+              "revision": 5
+            },
+            {
+              "features": [],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "await_wake",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000021",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 31,
+              "id_hex": "0x001F",
+              "name": "AccessControl",
+              "revision": 3
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [
+            {
+              "id": 3,
+              "id_hex": "0x0003",
+              "name": "Identify",
+              "propose": false
+            },
+            {
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "propose": true
+            },
+            {
+              "id": 8,
+              "id_hex": "0x0008",
+              "name": "LevelControl",
+              "propose": true
+            }
+          ],
+          "connection": "connected",
+          "delivery": "await_wake",
+          "device_types": [
+            {
+              "id": 260,
+              "id_hex": "0x0104",
+              "name": "DimmerSwitch",
+              "revision": 4
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000021",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 3,
+              "id_hex": "0x0003",
+              "name": "Identify",
+              "revision": 6
+            },
+            {
+              "features": [],
+              "id": 30,
+              "id_hex": "0x001E",
+              "name": "Binding",
+              "revision": 1
+            }
+          ],
+          "source": true
+        },
+        {
+          "client_clusters": [
+            {
+              "id": 3,
+              "id_hex": "0x0003",
+              "name": "Identify",
+              "propose": false
+            },
+            {
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "propose": true
+            },
+            {
+              "id": 8,
+              "id_hex": "0x0008",
+              "name": "LevelControl",
+              "propose": true
+            }
+          ],
+          "connection": "connected",
+          "delivery": "await_wake",
+          "device_types": [
+            {
+              "id": 260,
+              "id_hex": "0x0104",
+              "name": "DimmerSwitch",
+              "revision": 4
+            }
+          ],
+          "endpoint": 2,
+          "node_id_hex": "0000000000000021",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 3,
+              "id_hex": "0x0003",
+              "name": "Identify",
+              "revision": 6
+            },
+            {
+              "features": [],
+              "id": 30,
+              "id_hex": "0x001E",
+              "name": "Binding",
+              "revision": 1
+            }
+          ],
+          "source": true
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000022",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 31,
+              "id_hex": "0x001F",
+              "name": "AccessControl",
+              "revision": 3
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 257,
+              "id_hex": "0x0101",
+              "name": "DimmableLight",
+              "revision": 4
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 3,
+              "id_hex": "0x0003",
+              "name": "Identify",
+              "revision": 6
+            },
+            {
+              "features": [],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            },
+            {
+              "features": [],
+              "id": 8,
+              "id_hex": "0x0008",
+              "name": "LevelControl",
+              "revision": 7
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000023",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 31,
+              "id_hex": "0x001F",
+              "name": "AccessControl",
+              "revision": 3
+            }
+          ],
+          "source": false,
+          "source_reason": "no_binding_cluster"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 15,
+              "id_hex": "0x000F",
+              "name": "GenericSwitch",
+              "revision": 4
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000023",
+          "server_clusters": [
+            {
+              "features": [
+                "MomentarySwitch"
+              ],
+              "id": 59,
+              "id_hex": "0x003B",
+              "name": "Switch",
+              "revision": 2
+            }
+          ],
+          "source": false,
+          "source_reason": "events_only"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 22,
+              "id_hex": "0x0016",
+              "name": "RootNode",
+              "revision": 4
+            }
+          ],
+          "endpoint": 0,
+          "node_id_hex": "0000000000000024",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 29,
+              "id_hex": "0x001D",
+              "name": "Descriptor",
+              "revision": 3
+            },
+            {
+              "features": [],
+              "id": 31,
+              "id_hex": "0x001F",
+              "name": "AccessControl",
+              "revision": 3
+            }
+          ],
+          "source": false,
+          "source_reason": "not_read"
+        },
+        {
+          "client_clusters": [],
+          "connection": "connected",
+          "delivery": "now",
+          "device_types": [
+            {
+              "id": 43,
+              "id_hex": "0x002B",
+              "name": "Fan",
+              "revision": 4
+            }
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000024",
+          "server_clusters": [
+            {
+              "features": [],
+              "id": 6,
+              "id_hex": "0x0006",
+              "name": "OnOff",
+              "revision": 6
+            },
+            {
+              "features": [],
+              "id": 30,
+              "id_hex": "0x001E",
+              "name": "Binding",
+              "revision": 1
+            }
+          ],
+          "source": false,
+          "source_reason": "not_read"
+        }
+      ]
+    }
+  }
+}

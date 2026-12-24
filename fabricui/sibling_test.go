@@ -89,7 +89,7 @@ func TestSibling_CopiesEverySharedField(t *testing.T) {
 		"logMu": true, "fabricsErr": true, "skipped": true,
 		// the default handler's alone: the controller family, the node
 		// list and the registry's cache
-		"ctrl": true, "nodes": true, "served": true, "keyed": true, "regMu": true, "regCache": true, "regGen": true,
+		"ctrl": true, "linkOps": true, "nodes": true, "served": true, "keyed": true, "regMu": true, "regCache": true, "regGen": true,
 	}
 	candidates := []any{newMemoryRegistry(0), sampleOperations()}
 	parent := reflect.ValueOf(h).Elem()

@@ -1,14 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
 
-<!-- The commissioned nodes, in two tabs. The list: a table with filters by
+<!-- The commissioned nodes, in three tabs. The list: a table with filters by
      connection, vendor and ICD, and the actions an administrator takes on
      a node — rename (its NodeLabel, issue #115), interview, open a window
      for another administrator (on the node's page), disable or enable,
      decommission; for a node whose decommissioning was interrupted
      (contract 0.27.0) keep, forget or decommission again; a row opens the
-     node's page. The network: the controller's network graph (Network.svelte),
-     linked as #/controller/nodes?tab=network. -->
+     node's page. The links between the nodes (Links.svelte, contract
+     0.28.0; the tab is there while the server serves them), linked as
+     #/controller/nodes?tab=links; a badge says which node can control others.
+     The network: the controller's network graph (Network.svelte), linked as
+     #/controller/nodes?tab=network. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
@@ -26,6 +29,7 @@
   import Tabs from "../../kit/Tabs.svelte";
   import { connectionLabel, connectionVariant, nodeIdDecimal, nodeName, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
+  import Links from "./Links.svelte";
   import Network from "./Network.svelte";
   import RenameNode from "./RenameNode.svelte";
 
@@ -34,18 +38,20 @@
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
 
-  const TABS = ["list", "network"] as const;
+  const TABS = ["list", "links", "network"] as const;
   type Tab = (typeof TABS)[number];
   const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
   // The route's tab, and a click on a tab where no router follows the link.
   let chosen = $state<Tab | null>(null);
-  const active = $derived<Tab>(chosen ?? (isTab(tab) ? tab : "list"));
+  const served = $derived(TABS.filter((k) => k !== "links" || controller.status?.capabilities.links === true));
+  const wanted = $derived<Tab>(chosen ?? (isTab(tab) ? tab : "list"));
+  const active = $derived<Tab>(served.includes(wanted) ? wanted : "list");
   $effect(() => {
     void tab;
     chosen = null;
   });
-  const tabHref: Record<Tab, string> = { list: routes.controllerNodes, network: routes.controllerNetwork };
-  const tabItems = $derived(TABS.map((k) => ({ key: k, label: t(`controller.nodes.tab.${k}`), href: tabHref[k] })));
+  const tabHref: Record<Tab, string> = { list: routes.controllerNodes, links: routes.controllerLinks, network: routes.controllerNetwork };
+  const tabItems = $derived(served.map((k) => ({ key: k, label: t(`controller.nodes.tab.${k}`), href: tabHref[k] })));
 
   onMount(() => {
     void controller.loadNodes();
@@ -156,6 +162,8 @@
   <Tabs items={tabItems} {active} onSelect={(k) => (chosen = isTab(k) ? k : "list")} ariaLabel={t("controller.nodes.tabs")} />
   {#if active === "network"}
     <Network {follow} />
+  {:else if active === "links"}
+    <Links />
   {:else}
     <div class="flex flex-wrap items-center gap-3">
       <Select class="w-auto" ariaLabel={t("controller.nodes.filter_connection")} value={connection} onValueChange={(v) => (connection = v as typeof connection)} options={connectionOptions} />
@@ -198,6 +206,7 @@
             {#if col.key === "name"}
               <span class="inline-flex flex-wrap items-center gap-1 text-[var(--ha-primary-text-color)]">
                 {nodeName(n)}
+                {#if n.link_source}<Badge variant={n.link_source === "capable" ? "default" : "muted"} title={t(`controller.links.badge.${n.link_source}_hint`)}>{t(`controller.links.badge.${n.link_source}`)}</Badge>{/if}
                 {#if n.icd}<Badge variant="muted">{t("controller.nodes.icd")}</Badge>{/if}
                 {#if n.disabled}<Badge variant="warning">{t("controller.nodes.disabled")}</Badge>{/if}
                 {#if n.decommission_unfinished}<Badge variant="warning" title={t("controller.nodes.unfinished_hint")}>{t("controller.nodes.unfinished")}</Badge>{/if}

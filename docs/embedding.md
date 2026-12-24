@@ -60,7 +60,7 @@ valid prefix and serves no page.
 | `AllowedHosts` | The DNS names besides loopback names and IP addresses under which the handler answers (0.10.0); host names only, no scheme, port, path, wildcard or white space. Any other `Host` is 403 `host_not_allowed`. The check sees the `Host` the proxy sends: a proxy that replaces it makes the check constant (stated from 0.11.0). See [Behind an Ingress](#behind-an-ingress). |
 | `AllowHost` | Admits a request whose `Host` the names do not (0.10.0), asked once per request; nil admits by name only. It answers from what only the host's proxy produces, never from `Host` or anything else the browser chooses. Every name it admits passes, reads and writes: the Host check is then the proxy's (its authentication, its server names); see [Behind an Ingress](#behind-an-ingress). |
 | `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more answers 503 `too_many_streams` with `Retry-After: 5`. |
-| `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. |
+| `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. It also ends the link operations that run (0.28.0); see [the order of a stop](#the-order-of-a-stop). |
 | `Counters` | The host's own counters (0.8.0), shown on the status page and served to a scraper on `GET /node/status`. |
 | `HostSecrets` | Values of the host an administrator needs and nobody else may read (0.17.0, #100), such as an API token the host created. See [Host secrets](#host-secrets). |
 | `IssueURL` | The host's issue template (0.24.0), an `http` or `https` URL with `{title}` and `{body}` as placeholders, e.g. `https://github.com/<owner>/<repo>/issues/new?title={title}&body={body}`. Both statuses carry it as `issue_url`; the pages offer "Open issue" on a diagnostic report only when it is set, and fill it with the public variant's Markdown; opening or copying the issue also saves the public variant's JSON, which the issue text names and asks the user to attach (an issue URL cannot carry a file; go-fabric's issue rule wants the report as public JSON). The title tells reports apart: `Diagnostic report: <kind> (<code, else outcome>) · <role> · <failed step> · <start date> · <id>`, from fields the public variant carries unchanged, never the error text. A host that wants its product or version in the title writes it around the placeholder, URL-encoded, e.g. `…/issues/new?title=loom%200.121.0%3A%20{title}&body={body}`. A tracker guarded by an issue guard that closes issues composed outside its issue form (SukramJ/.github's issue guard) needs the template to open the form, with the text in the form's report field: `…/issues/new?template=bug_report.yml&title={title}&report={body}`, the form carrying a `textarea` with `id: report`; the guard then recognises the generated report by the schema in the text's head (`go-fabric.diagreport/v1`) and takes it as the raw data, while the reporter still ticks the form's checklist and describes what they observed. A host's own reports follow the same issue schema through `@thingfabric/fabric-ui/issue` (`issueTitleOf`, `issueTextOf`, `attachLine`, `issueUrl`). Empty offers no issue; the module names no tracker of its own. |
@@ -252,6 +252,36 @@ base, stopStreams := context.WithCancel(context.Background())
 srv := &http.Server{Handler: mux, BaseContext: func(net.Listener) context.Context { return base }}
 srv.RegisterOnShutdown(stopStreams)
 ```
+
+That second pattern ends the streams only: a link operation does not end with
+its request, so a host with a controller closes `Done`.
+
+#### The order of a stop
+
+A set-up or a removal of links (0.28.0) runs on without its client and may wait
+minutes for a sleeping switch. `Options.Done` cancels it as the page's Cancel
+does: go-fabric takes back what a set-up wrote, on the devices, through the
+controller. So the pages stop first and the controller after them:
+
+1. Close `Options.Done`. The streams end, running link operations are cancelled,
+   a new one is refused with 503.
+2. `http.Server.Shutdown` with five seconds or more. An operation has four
+   seconds to take back what it wrote; its request then answers either way.
+3. `gofabric.Hooks.Close` (or `Source.Close`), then `controller.Close`. A
+   take-back that was not through in time runs on until here.
+
+```go
+srv.RegisterOnShutdown(func() { close(done) })
+// … on shutdown:
+sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+defer cancel()
+_ = srv.Shutdown(sctx) // the pages first
+hooks.Close()
+_ = ctrl.Close(cctx)
+```
+
+What a device did not confirm in that time shows after the next start: a grant
+without a link under "Clean up".
 
 Everything the handlers read is on the node facade: the window from
 `Node.Window` (its kind, discriminator and deadline on the node's clock),
@@ -531,6 +561,7 @@ What each route calls on the facade:
 | `PUT /controller/fabric/label` | `Fabric().SetLabel`, then `Registry().SetFabricLabel` in the background |
 | `/controller/updates…` | `SoftwareUpdates()`: `QueuedUpdates`, `QueryUpdates` over every node, its failed products' nodes (`softwareupdate.ProductCheckErrors`, go-fabric v0.24.0) the check's `errors` (0.12.0; 0.11.0 checked one node per product again), `AddUpdateConsent`; the stream's `update` events from `Observe`, subscribed in `ControllerOf` and released by `Hooks.Close` (0.7.0); `UpdateTransferProgress` (go-fabric v0.36.0) as `transfer_progress` with `update_transferred` and `update_length` (0.20.0); `AvailableUpdates` (go-fabric v0.37.0) as `available_updates` and `UpdateWithdrawn` as `withdrawn` (0.21.0) — go-fabric keeps the list in the controller's database, so it outlives a restart without a new check; `UpdateStatus` is not in the contract's `update_kind` and stays off the stream |
 | `GET /controller/updates/images` | `ControllerOptions.Images`: `Images.Find` without a filter (go-fabric `controller/softwareupdate/images.go:688`; `StoredImage` `:60-76`, `Mode` `:37-43` at v0.34.0), mapped field by field; the handler sorts. Only with `ControllerOptions.Images` and the controller's update manager (0.19.0) |
+| `/controller/links…`; `link_progress` (0.28.0) | `Controller.Links()` (go-fabric `controller/link`): `Operator.Image` and `link.Evaluate` for the list, `link.PlanLinks` and `PlanRemoval` on the image for a plan — `Operator.Read` for a list the image lacks or refuses on —, `Operator.Apply` for the writes, its `Step`s as `link_progress`, `client.WithICDAwaitTimeout` for `wait_seconds`; `link.MatchClusters` for `propose`, `client.Node.Delivery` for `delivery`; `Node.OnChanged` with the clusters' data versions for the check. Nothing to wire |
 | `GET /controller/topology` | `ControllerOptions.Topology`, the host's `*topology.Service`: `Topology()`, or `Refresh` with `refresh=true`; its `OnChanged` becomes `topology_changed`. The host wires it: `topology.New(ctrl, topology.Config{Clock: cfg.Clock})` after `controller.New` (it observes the controller's registry itself since go-fabric v0.36.0), `ControllerOf(…, ControllerOptions{Topology: svc})`, and `svc.Close()` on shutdown (the subscription goes with `Hooks.Close`). The border routers (0.8.0) need nothing more: with `topology.Config.BorderRouters` nil the service builds on the controller's own registry, `Controller.BorderRouters` (go-fabric `controller/topology/service.go:57-60`, `:163-165` at v0.19.1). Without it `NetworkTopology` answers `fabricui.ErrNotImplemented` (501) |
 | `GET /controller/diagnostics`, `/mdns`, `/events`; `controller_diagnostic_event` | `Controller.SessionDiagnostics`, `DiagnoseMDNS`, `DiagnosticEvents` and `OnDiagnosticEvent` (go-fabric `controller/diagnostics.go:46`, `:547`, `:140`, `:154` at v0.21.0), mapped one to one onto the port's types; nothing to wire. `DiagnoseMDNS` waits for the DNS-SD cache and is called from the request only; `OnDiagnosticEvent` runs on the goroutine that recorded the event, and the handler only queues it (0.9.0) |
 | `/controller/diagnostic-reports…`; `diagnostic_report` | `Controller.DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`, `DiagnoseReachability`, `DiagnoseUpdate` and `DiagnoseStartup` (go-fabric `diagreport`) through `fabricui.DiagnosticReportsOf`; nothing to wire. A failed `Pair` returns a `*diagreport.Error` whose report id the problem and the failed progress event carry (0.24.0) |
@@ -600,6 +631,29 @@ methods (`DiagnosticReports`, `DiagnosticReport`, `OnDiagnosticReport`,
 `DiagnoseUpdate`, `DiagnoseOwnUpdate`, `DiagnoseStartup`), which
 `*node.Node` has: a host that passes the node itself changes nothing, a
 wrapper of its own forwards them.
+
+The port changes of 0.28.0 (breaks of the Go API; the HTTP contract is
+additive):
+
+- `ControllerSource` gains `Links() LinkSource`, the controller's link
+  operation; nil for a source without one, whose routes answer 501 and whose
+  `capabilities.links` is false. The `gofabric` adapter has it, so a host that
+  passes or embeds the adapter serves links without a line. A source of its own
+  implements the six methods; the handler does the rest — the digest of a plan,
+  the running operations and their cancellation, the events, the problems. It
+  answers a refusal as one of the `ErrLink…` sentinels, in a `*LinkRefusal` when
+  it concerns a node, and a failure after the first word to a device as a
+  `*LinkFailure` with what stands. `MemoryController.NoLinks` stands for a
+  source without; `AddLinkSample` adds nodes that show every state.
+- `CredentialStore.SetThread` returns `(warning string, err error)`: a doubt
+  about the dataset it stored, one English sentence without a secret, "" for
+  none. A store without such a check returns `"", err`.
+- `Credential.Dataset`, optional: a `*ThreadDatasetIdentity` for a Thread entry.
+  The handler shows it as it is given, so the host checks that the dataset is
+  well formed before it fills a field, and sets `Damaged` alone when it is not;
+  it writes the hex forms itself.
+- `NodeEndpoint.ClientClusters`: the endpoint's Descriptor ClientList, nil while
+  it is not read, empty for none.
 
 One source per role, read by every surface (0.24.1 and after): the
 routes serve `fabricui.NodeReports(n)` for a node and

@@ -121,6 +121,36 @@ export type DiscoveredList = S["DiscoveredList"];
 export type Credential = S["Credential"];
 export type CredentialList = S["CredentialList"];
 export type CredentialRequest = S["CredentialRequest"];
+// What a Thread dataset says about its network, and the answer to storing one (contract 0.28.0).
+export type ThreadDatasetIdentity = S["ThreadDatasetIdentity"];
+export type CredentialStored = S["CredentialStored"];
+// The links (contract 0.28.0).
+export type ClientCluster = S["ClientCluster"];
+export type Link = S["Link"];
+export type LinkCluster = S["LinkCluster"];
+export type LinkState = S["LinkState"];
+export type LinkGrant = S["LinkGrant"];
+export type LinkEnd = S["LinkEnd"];
+export type LinkUnread = S["LinkUnread"];
+export type LinkList = S["LinkList"];
+export type LinkEndpoint = S["LinkEndpoint"];
+export type LinkEndpointList = S["LinkEndpointList"];
+export type LinkDelivery = S["LinkDelivery"];
+export type LinkTarget = S["LinkTarget"];
+export type LinkGrantTarget = S["LinkGrantTarget"];
+export type LinkPlanRequest = S["LinkPlanRequest"];
+export type LinkRequest = S["LinkRequest"];
+export type LinkRemovalRequest = S["LinkRemovalRequest"];
+export type LinkChange = S["LinkChange"];
+export type LinkWarning = S["LinkWarning"];
+export type LinkPlan = S["LinkPlan"];
+export type LinkResult = S["LinkResult"];
+export type LinkOutcome = S["LinkOutcome"];
+export type LinkGrantOutcome = S["LinkGrantOutcome"];
+export type LinkCheckRequest = S["LinkCheckRequest"];
+export type LinkCheck = S["LinkCheck"];
+export type LinkProgress = S["LinkProgress"];
+export type LinkOperation = S["LinkOperation"];
 export type PendingUpdate = S["PendingUpdate"];
 export type UpdateQueue = S["UpdateQueue"];
 export type UpdateConsentRequest = S["UpdateConsentRequest"];
@@ -411,8 +441,31 @@ export interface FabricClient {
   commission(req: CommissionRequest): Promise<ControllerNodeDetail>;
   discover(filter?: DiscoverFilter): Promise<DiscoveredList>;
   credentials(): Promise<CredentialList>;
-  setCredential(req: CredentialRequest): Promise<void>;
+  /** Stores a credential; for a Thread dataset the answer may carry the host's warning about it (0.28.0). */
+  setCredential(req: CredentialRequest): Promise<CredentialStored | undefined>;
   removeCredential(kind: Credential["kind"], id: string): Promise<void>;
+  /** Every link, the grants no link needs, and what could not be looked at (admin; 0.28.0); 501 when capabilities.links is not true. */
+  links(): Promise<LinkList>;
+  /** Every endpoint of every node, as a possible source or target of a link (0.28.0). */
+  linkEndpoints(): Promise<LinkEndpointList>;
+  /** What creating the links would write; writes nothing (0.28.0). */
+  planLinks(req: LinkPlanRequest): Promise<LinkPlan>;
+  /**
+   * Writes the links of a plan the user saw (0.28.0). Answers when the
+   * operation ends, which may be after the press of a button on a sleeping
+   * switch; it runs on when the request is lost, and the stream's last
+   * link_progress carries the same answer. A failure's problem says in
+   * link_outcome what stands and which action follows.
+   */
+  createLinks(req: LinkRequest): Promise<LinkResult>;
+  /** Removes links of one source and grants in one operation (0.28.0); answers as createLinks. */
+  removeLinks(req: LinkRemovalRequest): Promise<LinkResult>;
+  /** Ends a running createLinks or removeLinks by its operation id (0.28.0); 404 when none runs. */
+  cancelLinkOperation(operation: string): Promise<void>;
+  /** Where a createLinks or removeLinks stands, or how it ended, by its operation id (0.28.0); 404 when that is not known. */
+  linkOperation(operation: string): Promise<LinkOperation>;
+  /** Watches targets for a reaction while the user tries a link (0.28.0). */
+  checkLinks(req: LinkCheckRequest): Promise<LinkCheck>;
   setFabricLabel(label: string): Promise<void>;
   updates(): Promise<UpdateQueue>;
   consentUpdate(req: UpdateConsentRequest): Promise<void>;
@@ -783,6 +836,14 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       setCredential: (req) => call("PUT", "/controller/credentials", { body: req }),
       removeCredential: (kind, id) =>
         call("DELETE", `/controller/credentials?${new URLSearchParams({ kind, id }).toString()}`),
+      links: () => call("GET", "/controller/links"),
+      linkEndpoints: () => call("GET", "/controller/links/endpoints"),
+      planLinks: (req) => call("POST", "/controller/links/plan", { body: req }),
+      createLinks: (req) => call("POST", "/controller/links", { body: req }),
+      removeLinks: (req) => call("POST", "/controller/links/remove", { body: req }),
+      cancelLinkOperation: (operation) => call("DELETE", `/controller/links/operations/${encodeURIComponent(operation)}`),
+      linkOperation: (operation) => call("GET", `/controller/links/operations/${encodeURIComponent(operation)}`),
+      checkLinks: (req) => call("POST", "/controller/links/check", { body: req }),
       setFabricLabel: (label) => call("PUT", "/controller/fabric/label", { body: { label } }),
       updates: () => call("GET", "/controller/updates"),
       consentUpdate: (req) => call("POST", "/controller/updates/consent", { body: req }),

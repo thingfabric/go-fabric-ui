@@ -417,7 +417,11 @@ type Options struct {
 	// is [DefaultMaxStreams]; a negative value is an error.
 	MaxStreams int
 	// Done, when closed, ends every open stream and removes its
-	// observers; a host closes it from its server's shutdown hook.
+	// observers; a host closes it from its server's shutdown hook. It also
+	// cancels the running link operations, which take back what they wrote
+	// within four seconds, and refuses new ones (503): the host gives its
+	// server's Shutdown five seconds or more and closes the controller, with
+	// what serves it, only after that.
 	Done <-chan struct{}
 	// Counters reports the host's own counters a scraper reads beside the
 	// health — commands a host answered with success and acted on

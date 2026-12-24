@@ -1,0 +1,41 @@
+{
+  "route": "GET /controller/links/operations/{operation}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/links/operations/page-0001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "progress": {
+        "code": "link_node_asleep",
+        "link_outcome": {
+          "binding": "unchanged",
+          "changed": false,
+          "grants": [
+            {
+              "cluster_hex": "0x0006",
+              "name": "OnOff",
+              "state": "gone",
+              "subject_hex": "0000000000000021",
+              "target": {
+                "endpoint": 1,
+                "node_id_hex": "0000000000000022"
+              }
+            }
+          ],
+          "node_id_hex": "0000000000000021",
+          "recovery": "retry",
+          "stage": "binding"
+        },
+        "node_id_hex": "0000000000000021",
+        "operation": "page-0001",
+        "phase": "failed",
+        "seq": 4
+      }
+    }
+  }
+}

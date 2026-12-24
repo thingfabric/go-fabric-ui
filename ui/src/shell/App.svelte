@@ -55,6 +55,7 @@
   import ControllerNodes from "../lib/pages/controller/Nodes.svelte";
   import ControllerCommission from "../lib/pages/controller/Commission.svelte";
   import ControllerNode from "../lib/pages/controller/Node.svelte";
+  import ControllerLinkWizard from "../lib/pages/controller/links/LinkWizard.svelte";
   import ControllerSettings from "../lib/pages/controller/Settings.svelte";
   import ControllerDiagnostics from "../lib/pages/controller/Diagnostics.svelte";
   import ControllerInventory from "../lib/pages/controller/OnboardingInventory.svelte";
@@ -432,6 +433,11 @@
         {#if route.nodeId}
           {#key route.nodeId}
             <ControllerNode nodeId={route.nodeId} tab={route.tab} endpoint={route.endpoint} />
+          {/key}
+        {:else if route.linkPreset}
+          <!-- Another preset is another link: the page starts over. -->
+          {#key JSON.stringify(route.linkPreset)}
+            <ControllerLinkWizard preset={route.linkPreset} />
           {/key}
         {:else if controllerPage === "nodes"}
           <ControllerNodes tab={route.tab} />

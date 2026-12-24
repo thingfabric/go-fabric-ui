@@ -21,6 +21,7 @@
           "connection": "connected",
           "disabled": false,
           "icd": false,
+          "link_source": "capable",
           "node_id_hex": "0000000000000011",
           "node_label": "Kitchen",
           "product_id": 32769,

@@ -46,6 +46,8 @@ type handler struct {
 	// (commissioning progress).
 	ctrl    ControllerSource
 	ctrlHub *Events
+	// linkOps are the running link operations (contract 0.28.0).
+	linkOps linkOperations
 	admin   func(*http.Request) bool
 	// token is the admin token of token mode; empty when Options.Admin is
 	// set. With Options.AdminSecret it is that secret.

@@ -61,9 +61,11 @@ describe("subscribeControllerStream", () => {
     src.emit("connection", '{"node_id_hex":"0000000000000011","connection":"disconnected"}');
     src.emit("node_added", "broken");
     src.emit("topology_changed", "{}");
+    src.emit("link_progress", '{"operation":"page-0001","phase":"step","step":"await_wake","node_id_hex":"0000000000000021","remaining_seconds":120}');
     expect(got).toEqual([
       { type: "connection", data: { node_id_hex: "0000000000000011", connection: "disconnected" } },
       { type: "topology_changed", data: {} },
+      { type: "link_progress", data: { operation: "page-0001", phase: "step", step: "await_wake", node_id_hex: "0000000000000021", remaining_seconds: 120 } },
     ]);
     close();
     expect(src.closed).toBe(true);

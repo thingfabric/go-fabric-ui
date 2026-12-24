@@ -1,0 +1,33 @@
+{
+  "route": "POST /controller/links/plan",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/plan",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 2
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "code": "bad_request",
+      "detail": "targets[0]: clusters_hex or all_clusters, exactly one of them",
+      "instance": "/api/v1/controller/links/plan",
+      "status": 400,
+      "title": "Invalid request",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-bad_request"
+    }
+  }
+}
