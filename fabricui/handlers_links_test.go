@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,14 +78,22 @@ func linkEvents(t *testing.T, h *handler) *recorder {
 	return r
 }
 
-func (r *recorder) progress() []linkProgress {
+func (r *recorder) progress() []api.LinkProgress {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]linkProgress, 0, len(r.events))
+	out := make([]api.LinkProgress, 0, len(r.events))
 	for _, e := range r.events {
-		out = append(out, e.Data.(linkProgress))
+		out = append(out, e.Data.(api.LinkProgress))
 	}
 	return out
+}
+
+// stepOf is an event's step, "" without one.
+func stepOf(p api.LinkProgress) LinkStepKind {
+	if p.Step == nil {
+		return ""
+	}
+	return LinkStepKind(*p.Step)
 }
 
 // planned puts the plan of the fixture's request into it, as a page does with
@@ -146,6 +155,11 @@ func TestLinkFixtures(t *testing.T) {
 		_, mux, m := linkHandler(t)
 		m.nodes[0x22].disabled = true
 		runFixture(t, mux, "controller-links-check.200-not-observable")
+		// Beside one that reports, it is named.
+		rec := do(t, mux, http.MethodPost, "/controller/links/check", `{"targets":[{"node_id_hex":"22","endpoint":1,"clusters_hex":["6"]},{"node_id_hex":"11","endpoint":1,"clusters_hex":["6"]}],"timeout_seconds":1}`)
+		if want := `{"not_observable":[{"endpoint":1,"node_id_hex":"0000000000000022"}],"state":"silent"}`; strings.TrimSpace(rec.Body.String()) != want {
+			t.Errorf("%s, want %s", rec.Body, want)
+		}
 	})
 	t.Run("controller-links-check.200", func(t *testing.T) {
 		_, mux, m := linkHandler(t)
@@ -205,7 +219,7 @@ func TestLinkFixtures_CreateFails(t *testing.T) {
 			_, _ = m.nodes[0x21].Write(context.Background(), AttributePath{2, clusterBinding, attributeBinding}, json.RawMessage(
 				`[{"node":34,"endpoint":1,"cluster":6,"fabricIndex":1}]`), 0)
 		}, false},
-		"controller-links-create.409-conflict": {func(h *handler, _ *MemoryController) { h.linkOps.begin("page-0001", func(error) {}) }, true},
+		"controller-links-create.409-conflict": {func(h *handler, _ *MemoryController) { _ = h.linkOps.begin("page-0001", func(error) {}) }, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, mux, m := linkHandler(t)
@@ -232,7 +246,7 @@ func TestLinkFixtures_CreateFails(t *testing.T) {
 			_ = json.Unmarshal(rec.Body.Bytes(), &body)
 			got := events.progress()
 			last := got[len(got)-1]
-			if last.Phase != "failed" || last.Code != p.Code || string(mustJSON(last.LinkOutcome)) != string(mustJSON(body.LinkOutcome)) || got[0].Phase != "started" {
+			if last.Phase != "failed" || last.Code == nil || *last.Code != p.Code || string(mustJSON(last.LinkOutcome)) != string(mustJSON(body.LinkOutcome)) || got[0].Phase != "started" {
 				t.Errorf("events %s, problem %s", mustJSON(got), rec.Body)
 			}
 			if rec := do(t, mux, http.MethodDelete, "/controller/links/operations/page-0001", ""); rec.Code != http.StatusNotFound {
@@ -328,10 +342,127 @@ func TestLinkOutcome_ChangedAndRecovery(t *testing.T) {
 	}
 }
 
+// Where an operation stands: the wait that still holds beside the step it
+// announced, its end with what the answer said, 404 for one not known.
+func TestLinkFixtures_Operation(t *testing.T) {
+	at := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	onOff := datatype.ClusterID(6)
+	begin := func(t *testing.T) (*linkOperations, *http.ServeMux) {
+		t.Helper()
+		h, mux, _ := linkHandler(t)
+		h.linkOps.now = func() time.Time { return at.Add(30 * time.Second) }
+		if err := h.linkOps.begin("page-0001", func(error) {}); err != nil {
+			t.Fatal(err)
+		}
+		h.linkOps.record("page-0001", api.LinkProgress{Phase: api.LinkProgressPhaseStarted})
+		h.linkOps.record("page-0001", linkStep(LinkStep{Kind: LinkStepAwaitWake, Node: 0x21, CheckIn: at.Add(time.Hour), Deadline: at.Add(2 * time.Minute)}, at))
+		h.linkOps.record("page-0001", linkStep(LinkStep{Kind: LinkStepWriteBinding, Node: 0x21}, at))
+		return &h.linkOps, mux
+	}
+	_, mux := begin(t)
+	runFixture(t, mux, "controller-links-operation.200-running")
+	ops, mux := begin(t)
+	ops.record("page-0001", api.LinkProgress{Phase: api.LinkProgressPhaseSucceeded, Result: &api.LinkResult{
+		Changes: linkChanges([]LinkChange{{Source: LinkEnd{0x21, 2}, Target: LinkEnd{0x22, 1}, Cluster: &onOff}}), UnknownNodes: []string{},
+	}})
+	runFixture(t, mux, "controller-links-operation.200-succeeded")
+	ops, mux = begin(t)
+	ops.record("page-0001", api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(codeLinkNodeAsleep), NodeIDHex: ptr(hex64(datatype.NodeID(0x21))), LinkOutcome: linkOutcome(&LinkOutcome{
+		Stage: LinkStageBinding, Node: 0x21, Binding: LinkBindingUnchanged, Grants: []LinkGrantOutcome{{Subject: 0x21, Target: LinkEnd{0x22, 1}, Cluster: &onOff, State: LinkGrantGone}},
+	}, true)})
+	runFixture(t, mux, "controller-links-operation.200-failed")
+	if rec := do(t, mux, http.MethodDelete, "/controller/links/operations/page-0001", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("cancel of an ended operation: %d", rec.Code)
+	}
+	_, mux, _ = linkHandler(t)
+	runFixture(t, mux, "controller-links-operation.404")
+}
+
+// A wait holds through the one step it announced; a queued step until the next
+// event.
+func TestLinkOperations_Wait(t *testing.T) {
+	type st struct {
+		kind LinkStepKind
+		node datatype.NodeID
+		wait LinkStepKind
+	}
+	for name, steps := range map[string][]st{
+		"announced, then beyond":  {{LinkStepAwaitWake, 1, LinkStepAwaitWake}, {LinkStepWriteBinding, 1, LinkStepAwaitWake}, {LinkStepRead, 1, ""}},
+		"another node":            {{LinkStepSleepyNode, 1, LinkStepSleepyNode}, {LinkStepWriteACL, 2, ""}},
+		"one wait after another":  {{LinkStepAwaitWake, 1, LinkStepAwaitWake}, {LinkStepRead, 1, LinkStepAwaitWake}, {LinkStepAwaitWake, 2, LinkStepAwaitWake}, {LinkStepRead, 2, LinkStepAwaitWake}},
+		"queued, then its source": {{LinkStepQueued, 1, LinkStepQueued}, {LinkStepRead, 1, ""}},
+	} {
+		var ops linkOperations
+		_ = ops.begin("op-00001", func(error) {})
+		for i, s := range steps {
+			ops.record("op-00001", linkStep(LinkStep{Kind: s.kind, Node: s.node}, time.Now()))
+			got, _ := ops.get("op-00001")
+			wait := LinkStepKind("")
+			if got.Wait != nil {
+				wait = stepOf(*got.Wait)
+			}
+			if wait != s.wait || stepOf(got.Progress) != s.kind || got.Progress.Seq != i+1 {
+				t.Errorf("%s, step %d: wait %q, progress %s; want wait %q", name, i, wait, mustJSON(got.Progress), s.wait)
+			}
+		}
+	}
+}
+
+// Ends are kept for a while and in a small number, running operations are
+// limited, and an id that is known is not used twice.
+func TestLinkOperations_Bounds(t *testing.T) {
+	now := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	ops := linkOperations{now: func() time.Time { return now }}
+	end := func(id string) {
+		t.Helper()
+		if err := ops.begin(id, func(error) {}); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		ops.record(id, api.LinkProgress{Phase: api.LinkProgressPhaseSucceeded})
+	}
+	for i := range keptLinkEnds + 5 {
+		now = now.Add(time.Second)
+		end(fmt.Sprintf("ended-%03d", i))
+	}
+	known := func(i int) bool { _, ok := ops.get(fmt.Sprintf("ended-%03d", i)); return ok }
+	if known(4) || !known(5) || !known(keptLinkEnds+4) {
+		t.Errorf("kept %v %v %v, want the last %d", known(4), known(5), known(keptLinkEnds+4), keptLinkEnds)
+	}
+	if err := ops.begin("ended-010", func(error) {}); !errors.Is(err, errLinkOperationTaken) {
+		t.Errorf("an id that ran: %v", err)
+	}
+	now = now.Add(keptLinkEndsFor)
+	if known(keptLinkEnds+4) || len(ops.by) != 0 {
+		t.Errorf("after %v %d operations are known", keptLinkEndsFor, len(ops.by))
+	}
+	for i := range maxLinkOperations {
+		if err := ops.begin(fmt.Sprintf("running-%02d", i), func(error) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(24 * time.Hour)
+	if err := ops.begin("one-more", func(error) {}); !errors.Is(err, errLinkOperationsFull) {
+		t.Errorf("beyond the limit: %v", err)
+	}
+	ops.record("running-00", api.LinkProgress{Phase: api.LinkProgressPhaseFailed})
+	if err := ops.begin("one-more", func(error) {}); err != nil {
+		t.Errorf("after one ended: %v", err)
+	}
+}
+
+func TestLinkFixtures_TooManyOperations(t *testing.T) {
+	h, mux, _ := linkHandler(t)
+	planned(t, mux, "controller-links-create.409-too-many")
+	for i := range maxLinkOperations {
+		_ = h.linkOps.begin(fmt.Sprintf("running-%02d", i), func(error) {})
+	}
+	runFixture(t, mux, "controller-links-create.409-too-many")
+}
+
 func TestLinkFixtures_Cancel(t *testing.T) {
 	h, mux, _ := linkHandler(t)
 	var cause error
-	h.linkOps.begin("page-0001", func(err error) { cause = err })
+	_ = h.linkOps.begin("page-0001", func(err error) { cause = err })
 	runFixture(t, mux, "controller-links-cancel.204")
 	if !errors.Is(cause, errLinkCancelled) {
 		t.Fatalf("cancelled with %v", cause)
@@ -500,7 +631,7 @@ func TestLinks_NotServed(t *testing.T) {
 			t.Errorf("%s %s: %d %s", op.method, op.path, rec.Code, rec.Body)
 		}
 	}
-	if checked != 7 {
+	if checked != 8 {
 		t.Errorf("%d link routes", checked)
 	}
 }
@@ -512,8 +643,8 @@ func TestLinkStep_Remaining(t *testing.T) {
 		deadline time.Time
 		want     string
 	}{
-		{at.Add(90*time.Second + time.Millisecond), `"deadline":"2026-12-24T10:01:30.001Z","remaining_seconds":91`},
-		{at.Add(-time.Second), `"deadline":"2026-12-24T09:59:59Z","remaining_seconds":0`},
+		{at.Add(90*time.Second + time.Millisecond), `"remaining_seconds":91`},
+		{at.Add(-time.Second), `"remaining_seconds":0`},
 	} {
 		got := string(mustJSON(linkStep(LinkStep{Kind: LinkStepAwaitWake, Node: 0x21, Deadline: c.deadline}, at)))
 		if !strings.Contains(got, c.want) || strings.Contains(got, "check_in") {
@@ -532,14 +663,16 @@ func TestMemoryLinks_Lifecycle(t *testing.T) {
 	h, mux, m := linkHandler(t)
 	m.LinkWake = time.Millisecond
 	events := linkEvents(t, h)
+	created := 0
 	create := func(body string) (api.LinkPlan, api.LinkResult) {
 		t.Helper()
+		created++
 		var plan api.LinkPlan
 		rec := do(t, mux, http.MethodPost, "/controller/links/plan", `{`+body+`}`)
 		if err := json.Unmarshal(rec.Body.Bytes(), &plan); err != nil || rec.Code != http.StatusOK {
 			t.Fatalf("plan %d %s", rec.Code, rec.Body)
 		}
-		rec = do(t, mux, http.MethodPost, "/controller/links", `{`+body+`,"plan":"`+plan.Plan+`","operation":"op-00001"}`)
+		rec = do(t, mux, http.MethodPost, "/controller/links", `{`+body+`,"plan":"`+plan.Plan+`","operation":"create-`+strconv.Itoa(created)+`"}`)
 		var res api.LinkResult
 		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusOK {
 			t.Fatalf("create %d %s", rec.Code, rec.Body)
@@ -554,7 +687,7 @@ func TestMemoryLinks_Lifecycle(t *testing.T) {
 	got := events.progress()
 	steps := make([]string, 0, len(got))
 	for _, p := range got {
-		steps = append(steps, p.Phase+" "+string(p.Step))
+		steps = append(steps, string(p.Phase)+" "+string(stepOf(p)))
 	}
 	if want := []string{"started ", "step write_acl", "step await_wake", "step write_binding", "succeeded "}; !slices.Equal(steps, want) {
 		t.Errorf("steps %q, want %q", steps, want)
@@ -606,7 +739,7 @@ func TestMemoryLinks_Queued(t *testing.T) {
 	reached := func(op string, step LinkStepKind) {
 		t.Helper()
 		for range 500 {
-			if slices.ContainsFunc(events.progress(), func(p linkProgress) bool { return p.Operation == op && p.Step == step }) {
+			if slices.ContainsFunc(events.progress(), func(p api.LinkProgress) bool { return p.Operation == op && stepOf(p) == step }) {
 				return
 			}
 			time.Sleep(10 * time.Millisecond)

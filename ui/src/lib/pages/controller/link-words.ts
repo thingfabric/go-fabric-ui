@@ -89,3 +89,6 @@ export function linkRefusal(
 export function durationText(t: Translate, seconds: number): string {
   return seconds < 60 ? t("common.seconds_short", { n: seconds }) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+
+/** Whether nothing holds the focus: what had it is gone from the page. */
+export const focusLost = (): boolean => !document.activeElement || document.activeElement === document.body;

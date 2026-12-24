@@ -72,7 +72,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "controller.links.step.": ["source", "target", "review"],
   "controller.links.refuse.": of<Extract<Problem["code"], `link_${string}`>>({
     link_plan_changed: true, link_acl_full: true, link_limits_unknown: true, link_not_bindable: true, link_not_read: true,
-    link_grant_needed: true, link_binding_full: true, link_cancelled: true, link_node_asleep: true, link_failed: true,
+    link_grant_needed: true, link_binding_full: true, link_cancelled: true, link_node_asleep: true, link_failed: true, link_too_many_operations: true,
   }),
   "controller.node.tab.": ["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "window", "icd", "fabrics", "updates"],
   "controller.overview.flag.": [

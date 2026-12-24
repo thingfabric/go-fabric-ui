@@ -9,9 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../../test/Harness.svelte";
 import { body, createStreamClient, fixture, fixtureFetch, testUI, type TestUI } from "../../../../test/support";
-import type { ControllerNodeSummary, LinkOutcome, LinkPlan, LinkProgress, LinkResult } from "../../../api/client";
+import { ApiError, type ControllerNodeSummary, type LinkOutcome, type LinkPlan, type LinkProgress, type LinkResult } from "../../../api/client";
 import { createTranslator } from "../../../i18n";
 import type { LinkPreset } from "../../../context";
+import { linkRunOf } from "./link-run.svelte";
 import LinkWizard from "./LinkWizard.svelte";
 
 const id = (n: string) => n.padStart(16, "0");
@@ -261,10 +262,17 @@ describe("the operation", () => {
     expect(screen.getByTestId("link-time-left")).toHaveTextContent(time);
     // The device reports by itself only after the wait: that is no help and not said.
     expect(steps.textContent).not.toMatch(/by itself|von selbst/);
+    // The step it announces is told at once: its request is the one that waits.
     event({ step: "write_binding", node_id_hex: SWITCH.node_id_hex });
+    await Promise.resolve();
+    expect(steps).toHaveTextContent(press);
+    expect(screen.getByTestId("link-time-left")).toBeInTheDocument();
+    expect(steps.querySelector('[data-step="write_binding"]')).toBeNull();
+    // Written to and changed meanwhile: the device answered, it is awake.
+    event({ step: "retry", node_id_hex: SWITCH.node_id_hex });
     await waitFor(() => expect(screen.queryByTestId("link-time-left")).toBeNull());
-    // The press was made: the row that asked for it is gone.
     expect(steps).not.toHaveTextContent(press);
+    expect(steps.querySelector('[data-step="write_binding"]')).toHaveAttribute("data-state", "done");
     pending[0].answer(problem("controller-links-create.200"));
     expect(await screen.findByTestId("link-succeeded")).toHaveTextContent(done);
     expect(screen.queryByTestId("link-cancel")).toBeNull();
@@ -443,7 +451,8 @@ describe("leaving and coming back", () => {
   });
 
   it("goes on by the stream when the request is lost, and says that the set-up runs on", async () => {
-    const { pending, event } = await applied("de");
+    const { ui, pending, event } = await applied("de");
+    ui.client.linkOperation = () => Promise.reject(new TypeError("Failed to fetch"));
     pending[0].lose();
     await waitFor(() => expect(screen.getByTestId("link-run-hint")).toHaveTextContent("Die Verbindung zum Server ist unterbrochen."));
     event({ phase: "succeeded", result: body<LinkResult>("controller-links-create.200") });
@@ -451,19 +460,65 @@ describe("leaving and coming back", () => {
   });
 
   it("takes a proxy's error page for a lost request, not for the operation's end", async () => {
-    const { pending } = await applied();
+    const { ui, pending } = await applied();
+    const operation = String(pending[0].body.operation);
+    const event = (seq: number, step: "await_wake" | "write_binding") => ({ operation, seq, phase: "step" as const, step, node_id_hex: SWITCH.node_id_hex, remaining_seconds: step === "await_wake" ? 65 : undefined });
+    ui.client.linkOperation = vi.fn(async () => ({ wait: event(3, "await_wake"), progress: event(4, "write_binding") }));
     pending[0].answer({ status: 504 });
-    await waitFor(() => expect(screen.getByTestId("link-run-hint")).toHaveTextContent("interrupted"));
+    await waitFor(() => expect(screen.getByTestId("link-steps")).toHaveTextContent("Press a button on the device"));
+    expect(ui.client.linkOperation).toHaveBeenCalledWith(operation);
+    expect(screen.getByTestId("link-time-left")).toHaveTextContent("1:05 left");
     expect(screen.queryByTestId("link-failed")).toBeNull();
   });
 
+  it("asks for the end after a reload and shows it, without a guess from the plan", async () => {
+    const f = body<{ progress: LinkProgress }>("controller-links-operation.200-failed");
+    let own = "";
+    const { sent } = await reloaded("en", {}, (operation) => {
+      own = operation;
+      return { status: 200, body: { progress: { ...f.progress, operation } } };
+    });
+    expect(await screen.findByTestId("link-failed")).toHaveTextContent("did not wake up");
+    expect(own).not.toBe("");
+    expect(sent.some((s) => s.path.endsWith("/links/plan"))).toBe(false);
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("goes on with an operation the server still runs after a reload", async () => {
+    const { ui, operation } = await reloaded("en", {}, (id) => ({
+      status: 200,
+      body: { progress: { operation: id, seq: 2, phase: "step", step: "write_acl", node_id_hex: LAMP.node_id_hex } },
+    }));
+    expect(await screen.findByTestId("link-steps")).toHaveTextContent("Grant on Ceiling Light");
+    expect(screen.queryByTestId("link-unknown")).toBeNull();
+    ui.controller.applyEvent({ type: "link_progress", data: { operation, seq: 3, phase: "succeeded", result: body<LinkResult>("controller-links-create.200") } });
+    expect(await screen.findByTestId("link-succeeded")).toBeInTheDocument();
+  });
+
+  it("shows a cancel that did not get through and offers it again", async () => {
+    const { ui } = await applied();
+    ui.client.cancelLinkOperation = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
+    await fireEvent.click(screen.getByTestId("link-cancel"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalled());
+    expect(screen.getByTestId("link-cancel")).toBeEnabled();
+  });
+
+  it("gives the focus to the heading when the button that had it is gone", async () => {
+    const { pending } = await applied();
+    screen.getByTestId("link-cancel").focus();
+    pending[0].answer(problem("controller-links-create.200"));
+    await screen.findByTestId("link-succeeded");
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("Create link"));
+  });
+
   /** What a reload leaves: the session storage, a new store and a new page. */
-  async function reloaded(locale: "de" | "en", answers: Record<string, Answer>) {
+  async function reloaded(locale: "de" | "en", answers: Record<string, Answer>, known?: (operation: string) => Answer) {
     const first = await applied(locale);
     const kept = sessionStorage.getItem(sessionStorage.key(0)!)!;
     expect(kept).toContain(String(first.pending[0].body.operation));
     cleanup();
-    const x = openUI(locale, answers);
+    const operation = String(first.pending[0].body.operation);
+    const x = openUI(locale, known ? { ...answers, [`GET /controller/links/operations/${operation}`]: known(operation) } : answers);
     show(x.ui);
     return { ...x, operation: String(first.pending[0].body.operation) };
   }
@@ -474,7 +529,7 @@ describe("leaving and coming back", () => {
   ] as const)("says after a reload that the end is not known, and follows the stream again (%s)", async (locale, text) => {
     const { ui, operation } = await reloaded(locale, {});
     expect(await screen.findByTestId("link-unknown")).toHaveTextContent(text);
-    ui.controller.applyEvent({ type: "link_progress", data: { operation, phase: "step", step: "write_acl", node_id_hex: LAMP.node_id_hex } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation, seq: 4, phase: "step", step: "write_acl", node_id_hex: LAMP.node_id_hex } });
     await waitFor(() => expect(screen.queryByTestId("link-unknown")).toBeNull());
     expect(screen.getByTestId("link-steps")).toHaveTextContent("Ceiling Light");
   });
@@ -485,9 +540,12 @@ describe("leaving and coming back", () => {
   });
 
   it("goes to the review when a cancel finds no operation any more", async () => {
-    await reloaded("en", {});
+    const { ui } = await applied();
+    ui.client.cancelLinkOperation = () => Promise.reject(new ApiError(404, "x", problem("controller-links-cancel.404").body as never));
+    await fireEvent.click(screen.getByTestId("link-cancel"));
+    // The server does not know the operation either: how it ended is not known.
     await screen.findByTestId("link-unknown");
-    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Review again" }));
     expect(await screen.findByTestId("link-plan")).toBeInTheDocument();
     expect(sessionStorage).toHaveLength(0);
   });
@@ -532,13 +590,30 @@ describe("the try-out", () => {
     const { sent } = await done(locale, problem("controller-links-check.200-silent"));
     await waitFor(() => expect(screen.getByTestId("link-try")).toHaveTextContent(texts[0]));
     for (const x of texts) expect(screen.getByTestId("link-try")).toHaveTextContent(x);
+    // The lists themselves are a link away.
+    const hrefs = [...screen.getByTestId("link-try").querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual([`#/controller/node/${SWITCH.node_id_hex}?tab=bindings`, `#/controller/node/${LAMP.node_id_hex}?tab=acl`]);
     await fireEvent.click(screen.getByTestId("link-try-start"));
     await waitFor(() => expect(sent.filter((s) => s.path.endsWith("/links/check"))).toHaveLength(2));
   });
 
   it("says when the device reports nothing", async () => {
     await done("en", problem("controller-links-check.200-not-observable"));
-    await waitFor(() => expect(screen.getByTestId("link-try")).toHaveTextContent("This device does not report its changes right now."));
+    await waitFor(() => expect(screen.getByTestId("link-not-observable")).toHaveTextContent("Ceiling Light: This device does not report its changes right now."));
+  });
+
+  it("names a device that reports nothing beside one that does", async () => {
+    const plug = { node_id_hex: id("11"), endpoint: 1 };
+    const x = openUI("en", { "POST /controller/links/check": { status: 200, body: { state: "silent", not_observable: [plug] } } });
+    show(x.ui, { source: SWITCH, target: LAMP, clusters: ["0x0006"] });
+    await waitFor(() => expect(screen.getByTestId("link-apply")).toBeEnabled());
+    void linkRunOf(x.ui.client, x.ui.controller).create(SWITCH, [{ ...LAMP, clusters_hex: ["0x0006"] }, { ...plug, clusters_hex: ["0x0006"] }], body<LinkPlan>("controller-links-plan.200"));
+    await waitFor(() => expect(x.pending).toHaveLength(1));
+    x.pending[0].answer(problem("controller-links-create.200"));
+    await fireEvent.click(await screen.findByTestId("link-try-start"));
+    await waitFor(() => expect(screen.getByTestId("link-try")).toHaveTextContent("No reaction seen yet"));
+    expect(screen.getAllByTestId("link-not-observable")).toHaveLength(1);
+    expect(screen.getByTestId("link-not-observable")).toHaveTextContent("Kitchen: This device does not report");
   });
 
   it("shows an error of the check and offers it again", async () => {

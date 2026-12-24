@@ -150,6 +150,7 @@ export type LinkGrantOutcome = S["LinkGrantOutcome"];
 export type LinkCheckRequest = S["LinkCheckRequest"];
 export type LinkCheck = S["LinkCheck"];
 export type LinkProgress = S["LinkProgress"];
+export type LinkOperation = S["LinkOperation"];
 export type PendingUpdate = S["PendingUpdate"];
 export type UpdateQueue = S["UpdateQueue"];
 export type UpdateConsentRequest = S["UpdateConsentRequest"];
@@ -461,6 +462,8 @@ export interface FabricClient {
   removeLinks(req: LinkRemovalRequest): Promise<LinkResult>;
   /** Ends a running createLinks or removeLinks by its operation id (0.28.0); 404 when none runs. */
   cancelLinkOperation(operation: string): Promise<void>;
+  /** Where a createLinks or removeLinks stands, or how it ended, by its operation id (0.28.0); 404 when that is not known. */
+  linkOperation(operation: string): Promise<LinkOperation>;
   /** Watches targets for a reaction while the user tries a link (0.28.0). */
   checkLinks(req: LinkCheckRequest): Promise<LinkCheck>;
   setFabricLabel(label: string): Promise<void>;
@@ -839,6 +842,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       createLinks: (req) => call("POST", "/controller/links", { body: req }),
       removeLinks: (req) => call("POST", "/controller/links/remove", { body: req }),
       cancelLinkOperation: (operation) => call("DELETE", `/controller/links/operations/${encodeURIComponent(operation)}`),
+      linkOperation: (operation) => call("GET", `/controller/links/operations/${encodeURIComponent(operation)}`),
       checkLinks: (req) => call("POST", "/controller/links/check", { body: req }),
       setFabricLabel: (label) => call("PUT", "/controller/fabric/label", { body: { label } }),
       updates: () => call("GET", "/controller/updates"),

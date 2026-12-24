@@ -453,6 +453,7 @@ type watched struct {
 func (l links) Watch(ctx context.Context, targets []fabricui.LinkTarget) (fabricui.LinkReaction, error) {
 	seen := make(chan fabricui.LinkReaction, 1)
 	var stops []func()
+	var silent []fabricui.LinkEnd
 	defer func() {
 		for _, stop := range stops {
 			stop()
@@ -465,6 +466,7 @@ func (l links) Watch(ctx context.Context, targets []fabricui.LinkTarget) (fabric
 		}
 		list := watchedOf(n.n, t)
 		if len(list) == 0 || !n.n.SubscriptionActive() {
+			silent = append(silent, t.LinkEnd)
 			continue
 		}
 		look := func(context.Context) {
@@ -482,14 +484,15 @@ func (l links) Watch(ctx context.Context, targets []fabricui.LinkTarget) (fabric
 		look(ctx) // a report between the versions above and the registration
 	}
 	if len(stops) == 0 {
-		return fabricui.LinkReaction{State: fabricui.LinkNotObservable}, nil
+		return fabricui.LinkReaction{State: fabricui.LinkNotObservable, NotObservable: silent}, nil
 	}
 	select {
 	case r := <-seen:
+		r.NotObservable = silent
 		return r, nil
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fabricui.LinkReaction{State: fabricui.LinkSilent}, nil
+			return fabricui.LinkReaction{State: fabricui.LinkSilent, NotObservable: silent}, nil
 		}
 		return fabricui.LinkReaction{}, ctx.Err()
 	}

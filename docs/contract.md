@@ -711,6 +711,10 @@ A sleeping node did not wake within `wait_seconds` (502, 0.28.0).
 Any other failure of an operation that had begun (502, 0.28.0); `detail` is
 the cause. See [Links](#links-v0280) for `link_outcome`.
 
+### problem-link_too_many_operations
+16 link operations run already (409, 0.28.0); nothing was started. Wait until
+one has ended.
+
 ### problem-not_implemented
 The host does not serve the route (501): `GET /controller/topology`
 from a host without a topology service, and `POST
@@ -1064,8 +1068,8 @@ or problem code is removed; the fixtures
 `.409` are new.
 
 Contract 0.28.0 is additive over 0.27.0, which `contract/previous/` holds
-as release 0.31.0 shipped it: seven `/controller/links` routes with the
-stream event `link_progress`, ten `link_*` problem codes and the `Problem`
+as release 0.31.0 shipped it: the `/controller/links` routes with the
+stream event `link_progress`, eleven `link_*` problem codes and the `Problem`
 members `node_id_hex`, `needed`, `limit` and `link_outcome`;
 `ControllerCapabilities.links`, `ControllerNodeSummary.link_source`,
 `NodeEndpoint.client_clusters`; `Credential.dataset`, and 200 with
@@ -1112,11 +1116,11 @@ hand-written.
 | `/controller/discovery` | GET | yes | 200, 400, 403, 500, 502 |
 | `/controller/credentials` | GET | yes | 200, 403, 500, 503 |
 | `/controller/credentials` | PUT / DELETE | yes | 200 (PUT of a Thread dataset, 0.28.0), 204, 400, 403, 404 (DELETE), 413 and 415 (PUT), 500, 503 |
-| `/controller/links` | GET | yes | 200, 403, 500, 501 — served from 0.28.0, as the six below |
+| `/controller/links` | GET | yes | 200, 403, 500, 501 — served from 0.28.0, as the routes below |
 | `/controller/links` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502 |
 | `/controller/links/endpoints` | GET | yes | 200, 403, 500, 501 |
 | `/controller/links/plan`, `/remove` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502 |
-| `/controller/links/operations/{operation}` | DELETE | yes | 204, 400, 403, 404, 500, 501 |
+| `/controller/links/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 500, 501 |
 | `/controller/links/check` | POST | yes | 200, 400, 403, 404, 413, 415, 500, 501 |
 | `/controller/fabric/label` | PUT | yes | 204, 400, 403, 409 (0.15.0), 413, 415, 500 |
 | `/controller/updates` | GET | yes | 200, 403, 500 |
@@ -1513,8 +1517,21 @@ operation, go-fabric's `controller/link`; the raw routes
   source that another works on waits for that one and says so with the step
   `queued`; operations of different sources run side by side. `link_progress` on the controller stream carries
   the start, every step and the end, and the end repeats the answer (`result`,
-  or `code` and `link_outcome`).
-- **Waiting for a node.** The step `await_wake` waits for a node that will
+  or `code` and `link_outcome`). At most 16 run at once.
+- **An answer that did not come.** A lost connection, or a proxy that gives up
+  with an error page of its own, says nothing about the operation: it runs on.
+  `GET /controller/links/operations/{operation}` tells where it stands — its
+  last event, and the wait it is in — or how it ended; the server keeps the last
+  32 ends, each for 15 minutes, not across a restart. 404 says that the end is
+  not known. Ask after a lost answer, after a gap in the stream and after a 404
+  on the cancel; `seq` numbers the events, so an older answer is told from a
+  newer event. An id is used once: 409 `conflict` for one that is known.
+- **Waiting for a node.** The order is: the wait (`await_wake` or
+  `sleepy_node`), at once the step it announces on the same node, and only then
+  the request goes out and waits. The wait so holds through that one step, until
+  the event after it; a page that takes the announced step for the end of the
+  wait hides the very hint the user needs. `queued` holds until the next event.
+  The step `await_wake` waits for a node that will
   report awake — press a button on it; `check_in` is when it is expected.
   `sleepy_node` sends at once to a node that gives no such sign; its `deadline`
   is the end of the attempt, not the time it wakes. `remaining_seconds` is the

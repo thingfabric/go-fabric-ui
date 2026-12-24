@@ -35,7 +35,9 @@ type LinkSource interface {
 	// it answers nil; approve's error is returned as it is, with nothing
 	// written. wait bounds each wait for a sleeping node. When ctx ends it
 	// takes back what it wrote, beyond ctx, before it returns. progress
-	// gets each step as it begins and must not block.
+	// gets each step as it begins and must not block; a wait for a node is told
+	// before the step whose request waits, and that step at once after it
+	// ([LinkStep]).
 	Apply(ctx context.Context, req LinkRequest, wait time.Duration, approve func([]LinkChange) error, progress func(context.Context, LinkStep)) (LinkResult, error)
 	// Remove removes links of one source endpoint and grants, in one
 	// operation; what does not stand is no error.
@@ -196,7 +198,9 @@ const (
 )
 
 // LinkStep is one step as it begins on Node; with [LinkStepQueued] the node
-// another operation works on.
+// another operation works on. LinkStepAwaitWake and LinkStepSleepyNode announce
+// the next step on the same node: the source tells that one too before the
+// request goes out and waits, so the wait holds through it.
 type LinkStep struct {
 	Kind LinkStepKind
 	Node datatype.NodeID
@@ -275,9 +279,11 @@ const (
 )
 
 // LinkReaction is the first change a watch saw; Target and Cluster are set
-// with [LinkReacted].
+// with [LinkReacted]. NotObservable are the targets no report comes of.
 type LinkReaction struct {
-	State   LinkReactionState
+	State         LinkReactionState
+	NotObservable []LinkEnd
+
 	Target  LinkEnd
 	Cluster datatype.ClusterID
 }

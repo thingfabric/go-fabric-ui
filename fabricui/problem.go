@@ -58,6 +58,7 @@ const (
 	codeLinkCancelled     = "link_cancelled"
 	codeLinkNodeAsleep    = "link_node_asleep"
 	codeLinkFailed        = "link_failed"
+	codeLinkTooMany       = "link_too_many_operations"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract

@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import Harness from "../../../test/Harness.svelte";
 import { body, fixture, testUI, type TestUI } from "../../../test/support";
 import { createTranslator } from "../../i18n";
-import { ApiError, type LinkList, type LinkOutcome } from "../../api/client";
+import { ApiError, type LinkList, type LinkOperation, type LinkOutcome, type LinkProgress, type LinkResult } from "../../api/client";
 import Links from "./Links.svelte";
 import Nodes from "./Nodes.svelte";
 
@@ -27,6 +27,26 @@ function open(opts: Parameters<typeof testUI>[0] = {}): TestUI {
 const cards = () => screen.findAllByTestId("link");
 const cardWith = async (text: string) => (await cards()).find((c) => c.textContent?.includes(text))!;
 const removals = (ui: TestUI) => ui.sent.filter((s) => s.method === "POST" && s.path.endsWith("/links/remove")).map((s) => s.body as Record<string, unknown>);
+
+/** Opens the tab with a removal that stays open: its operation, its events, and the end of its request. */
+async function removing(opts: { operation?: () => Promise<LinkOperation>; cancel?: () => Promise<void> } = {}) {
+  const ui = open();
+  let seq = 0;
+  let settle: { resolve: (r: LinkResult) => void; reject: (e: unknown) => void } = { resolve: () => {}, reject: () => {} };
+  ui.client.removeLinks = vi.fn(() => new Promise<LinkResult>((resolve, reject) => (settle = { resolve, reject })));
+  ui.client.linkOperation = vi.fn(opts.operation ?? (async () => Promise.reject(new TypeError("Failed to fetch"))));
+  ui.client.cancelLinkOperation = vi.fn(opts.cancel ?? (async () => {}));
+  await fireEvent.click(within(await cardWith("Set up")).getByRole("button", { name: /^Remove: / }));
+  await waitFor(() => expect(ui.client.removeLinks).toHaveBeenCalled());
+  const calls = () => vi.mocked(ui.client.removeLinks).mock.calls;
+  const event = (p: Partial<LinkProgress>) =>
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: calls()[calls().length - 1][0].operation, seq: ++seq, phase: "step", node_id_hex: SWITCH, ...p } });
+  return { ui, event, calls, answer: (res: LinkResult) => settle.resolve(res), fail: (e: unknown) => settle.reject(e) };
+}
+const GONE: LinkResult = { changes: [], retries: 0, unknown_nodes: [] };
+const lostRequest = new TypeError("Failed to fetch");
+const proxyPage = new ApiError(504, "POST /controller/links/remove: 504");
+const running = (o: Partial<LinkOperation> = {}): LinkOperation => ({ progress: { operation: "", seq: 1, phase: "started" }, ...o });
 
 /** The list with one link per state. */
 function everyState(): LinkList {
@@ -92,7 +112,7 @@ describe("Controller Links", () => {
     expect(ui.toastSpy.success.mock.calls[0][0]).toMatch(/^The link is removed\. This controller does not know a target device/);
     const { operation, ...req } = removals(ui)[0];
     expect(operation).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
-    expect(req).toEqual({ source: { node_id_hex: SWITCH, endpoint: 1 }, targets: [{ node_id_hex: "0000000000000099", endpoint: 1, clusters_hex: ["0x0006"] }] });
+    expect(req).toEqual({ wait_seconds: 300, source: { node_id_hex: SWITCH, endpoint: 1 }, targets: [{ node_id_hex: "0000000000000099", endpoint: 1, clusters_hex: ["0x0006"] }] });
   });
 
   it("asks nothing of the server when the question is declined", async () => {
@@ -124,35 +144,147 @@ describe("Controller Links", () => {
     expect(new Set(sent.map((r) => r.operation)).size).toBe(4);
   });
 
-  it("shows the wait for a sleeping switch with its countdown and cancels", async () => {
-    const ui = open();
-    let settle: (r: unknown) => void = () => {};
-    ui.client.removeLinks = vi.fn(() => new Promise((_, reject) => (settle = reject))) as never;
-    const cancel = vi.fn(async () => {});
-    ui.client.cancelLinkOperation = cancel;
-    await fireEvent.click(within(await cardWith("Set up")).getByRole("button", { name: /^Remove: / }));
-    await waitFor(() => expect(ui.client.removeLinks).toHaveBeenCalled());
-    const operation = (vi.mocked(ui.client.removeLinks).mock.calls[0][0] as { operation: string }).operation;
-    const step = (o: string) =>
-      ui.controller.applyEvent({ type: "link_progress", data: { operation: o, phase: "step", step: "await_wake", node_id_hex: SWITCH, remaining_seconds: 120, check_in: "2026-12-24T10:00:00Z" } });
-    step("someone-else");
+  it("shows the wait for a sleeping switch through the step it announces, and cancels", async () => {
+    const { ui, event, fail, calls } = await removing();
+    event({ operation: "someone-else", step: "await_wake", remaining_seconds: 9 });
     expect(screen.getByRole("status")).toHaveTextContent("Starting…");
-    ui.controller.applyEvent({ type: "link_progress", data: { operation, phase: "step", step: "queued", node_id_hex: SWITCH, remaining_seconds: 200 } });
+    event({ step: "queued", remaining_seconds: 200 });
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Waiting for another operation on"));
     expect(screen.queryByTestId("link-remaining")).toBeNull();
-    step(operation);
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Press a button on the device to continue."));
-    expect(screen.getByRole("status")).toHaveTextContent("reports by itself by");
-    expect(screen.getByTestId("link-remaining")).toHaveTextContent("2:00 left");
+    const press = "Press a button on the device to continue.";
+    const waits = async () => {
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(press));
+      expect(screen.getByRole("status")).toHaveTextContent("reports by itself by");
+      expect(screen.getByTestId("link-remaining")).toHaveTextContent("2:00 left");
+    };
+    event({ step: "await_wake", remaining_seconds: 120, check_in: "2026-12-24T10:00:00Z" });
+    await waits();
+    // The step it announces is told at once, and its request is the one that waits.
+    event({ step: "write_binding" });
+    await waits();
     expect(screen.getByRole("status")).not.toContainElement(screen.getByTestId("link-remaining"));
     for (const b of screen.getAllByRole("button", { name: /^Remove: / })) expect(b).toBeDisabled();
+    // A step beyond it, on the same device: the switch is awake.
+    event({ step: "read" });
+    await waitFor(() => expect(screen.getByRole("status")).not.toHaveTextContent(press));
+    expect(screen.queryByTestId("link-remaining")).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(cancel).toHaveBeenCalledWith(operation);
-    const p = fixture("controller-links-create.409-cancelled").response.body as never;
-    settle(new ApiError(409, "Cancelled", p));
+    expect(ui.client.cancelLinkOperation).toHaveBeenCalledWith(calls()[0][0].operation);
+    fail(new ApiError(409, "Cancelled", fixture("controller-links-create.409-cancelled").response.body as never));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Not removed. Nothing was changed.");
     expect(alert).toHaveTextContent("Cancelled.");
+  });
+
+  it.each([
+    ["a proxy's error page", proxyPage],
+    ["a connection that broke", lostRequest],
+  ])("takes %s for no end: asks where the removal stands and goes on", async (_, err) => {
+    const wait = { operation: "", seq: 2, phase: "step", step: "await_wake", node_id_hex: SWITCH, remaining_seconds: 90 } as LinkProgress;
+    let op = running();
+    const x = await removing({ operation: async () => op });
+    const own = x.calls()[0][0].operation;
+    op = { wait: { ...wait, operation: own }, progress: { operation: own, seq: 3, phase: "step", step: "write_binding", node_id_hex: SWITCH } };
+    x.fail(err);
+    // What the stream did not tell is there: the wait.
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Press a button on the device"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Nothing was changed/)).toBeNull();
+    // An event the answer was already ahead of changes nothing.
+    x.event({ seq: 1, step: "read" });
+    expect(screen.getByRole("status")).toHaveTextContent("Press a button on the device");
+    x.event({ seq: 4, phase: "succeeded", result: GONE });
+    await waitFor(() => expect(x.ui.toastSpy.success).toHaveBeenCalledWith("The link is removed."));
+  });
+
+  it("says that the operation goes on while the server cannot be reached, and asks again when the stream is back", async () => {
+    let op: (() => Promise<LinkOperation>) | null = null;
+    const x = await removing({ operation: () => (op ? op() : Promise.reject(lostRequest)) });
+    x.fail(lostRequest);
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("The operation goes on there."));
+    const own = x.calls()[0][0].operation;
+    op = async () => ({ progress: { operation: own, seq: 9, phase: "succeeded", result: GONE } });
+    x.ui.controller.resync();
+    await waitFor(() => expect(x.ui.toastSpy.success).toHaveBeenCalledWith("The link is removed."));
+  });
+
+  it("learns an end the stream missed while its request hangs", async () => {
+    let own = "";
+    const x = await removing({ operation: async () => ({ progress: { operation: own, seq: 5, phase: "failed", code: "link_node_asleep", node_id_hex: SWITCH } }) });
+    own = x.calls()[0][0].operation;
+    x.ui.controller.resync();
+    expect(await screen.findByRole("alert")).toHaveTextContent("did not wake up");
+  });
+
+  it("says that the end is not known only when the server does not know it", async () => {
+    const x = await removing({ operation: () => Promise.reject(new ApiError(404, "No such operation", fixture("controller-links-operation.404").response.body as never)) });
+    x.fail(proxyPage);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Whether everything was removed is not known here.");
+    expect(alert).not.toHaveTextContent(/Nothing was changed/);
+    await fireEvent.click(screen.getByRole("button", { name: "Remove again" }));
+    expect(x.calls()).toHaveLength(2);
+    expect(x.calls()[1][0].operation).not.toBe(x.calls()[0][0].operation);
+  });
+
+  it("claims nothing about the devices for an error that says nothing about them", async () => {
+    const x = await removing();
+    x.fail(new ApiError(500, "boom", { type: "x", title: "Internal error", status: 500, code: "internal", detail: "boom" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("That did not work: boom");
+    expect(alert).not.toHaveTextContent(/Nothing was changed|Not fully removed/);
+  });
+
+  it("shows a cancel that did not get through and offers it again; one that finds no operation asks how it ended", async () => {
+    let refuse: unknown = lostRequest;
+    let own = "";
+    const x = await removing({ cancel: () => Promise.reject(refuse), operation: async () => ({ progress: { operation: own, seq: 7, phase: "succeeded", result: GONE } }) });
+    own = x.calls()[0][0].operation;
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(x.ui.toastSpy.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+    refuse = new ApiError(404, "No such operation", fixture("controller-links-cancel.404").response.body as never);
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(x.ui.toastSpy.success).toHaveBeenCalledWith("The link is removed."));
+  });
+
+  it("sends the remaining requests with the tab closed, and shows a failure on return", async () => {
+    const ui = open();
+    const settle: { resolve: (r: LinkResult) => void; reject: (e: unknown) => void }[] = [];
+    ui.client.removeLinks = vi.fn(() => new Promise<LinkResult>((resolve, reject) => settle.push({ resolve, reject })));
+    await cards();
+    for (const b of screen.getAllByRole("checkbox")) await fireEvent.click(b);
+    await fireEvent.click(screen.getByRole("button", { name: /^Remove selected/ }));
+    await waitFor(() => expect(settle).toHaveLength(1));
+    cleanup();
+    settle[0].resolve(GONE);
+    await waitFor(() => expect(settle).toHaveLength(2));
+    settle[1].reject(new ApiError(502, "x", fixture("controller-links-remove.502-unconfirmed").response.body as never));
+    await Promise.resolve();
+    render(Harness, { ui, page: Links });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not fully removed yet.");
+    // The request that failed and those after it.
+    await fireEvent.click(screen.getByRole("button", { name: "Remove again" }));
+    await waitFor(() => expect(settle).toHaveLength(3));
+    settle[2].resolve(GONE);
+    await waitFor(() => expect(settle).toHaveLength(4));
+    settle[3].resolve(GONE);
+    await waitFor(() => expect(settle).toHaveLength(5));
+    settle[4].resolve(GONE);
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+  });
+
+  it("takes the focus to the bar when it changes and to the list when it goes", async () => {
+    const x = await removing();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    x.fail(new ApiError(409, "Cancelled", fixture("controller-links-create.409-cancelled").response.body as never));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(screen.getByTestId("link-bar")).toContainElement(document.activeElement as HTMLElement));
+    const close = screen.getByRole("button", { name: "Close" });
+    close.focus();
+    await fireEvent.click(close);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Links" })));
   });
 
   it("says what an unfinished removal left and finishes it with the same request", async () => {
@@ -190,24 +322,12 @@ describe("Controller Links", () => {
     expect(screen.queryByRole("button", { name: "Remove again" })).toBeNull();
   });
 
-  it("learns the end of a removal from the stream when the request is lost", async () => {
-    const ui = open();
-    ui.client.removeLinks = vi.fn(async () => {
-      throw new TypeError("Failed to fetch");
-    }) as never;
-    await fireEvent.click(within(await cardWith("Set up")).getByRole("button", { name: /^Remove: / }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("The operation goes on there."));
-    const operation = (vi.mocked(ui.client.removeLinks).mock.calls[0][0] as { operation: string }).operation;
-    ui.controller.applyEvent({ type: "link_progress", data: { operation, phase: "succeeded", result: { changes: [], retries: 0, unknown_nodes: [] } } });
-    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("The link is removed."));
-  });
-
   it("reloads when an operation elsewhere ended", async () => {
     const ui = open();
     await cards();
     const loads = () => ui.sent.filter((s) => s.path.endsWith("/controller/links")).length;
     const before = loads();
-    ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", phase: "succeeded" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq: 1, phase: "succeeded" } });
     await waitFor(() => expect(loads()).toBe(before + 1));
   });
 });

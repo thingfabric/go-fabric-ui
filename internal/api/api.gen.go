@@ -549,6 +549,69 @@ func (e LinkOutcomeStage) Valid() bool {
 	}
 }
 
+// Defines values for LinkProgressPhase.
+const (
+	LinkProgressPhaseFailed    LinkProgressPhase = "failed"
+	LinkProgressPhaseStarted   LinkProgressPhase = "started"
+	LinkProgressPhaseStep      LinkProgressPhase = "step"
+	LinkProgressPhaseSucceeded LinkProgressPhase = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the LinkProgressPhase enum.
+func (e LinkProgressPhase) Valid() bool {
+	switch e {
+	case LinkProgressPhaseFailed:
+		return true
+	case LinkProgressPhaseStarted:
+		return true
+	case LinkProgressPhaseStep:
+		return true
+	case LinkProgressPhaseSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkProgressStep.
+const (
+	LinkProgressStepAwaitWake      LinkProgressStep = "await_wake"
+	LinkProgressStepQueued         LinkProgressStep = "queued"
+	LinkProgressStepRead           LinkProgressStep = "read"
+	LinkProgressStepRestoreBinding LinkProgressStep = "restore_binding"
+	LinkProgressStepRetry          LinkProgressStep = "retry"
+	LinkProgressStepSleepyNode     LinkProgressStep = "sleepy_node"
+	LinkProgressStepWithdraw       LinkProgressStep = "withdraw"
+	LinkProgressStepWriteACL       LinkProgressStep = "write_acl"
+	LinkProgressStepWriteBinding   LinkProgressStep = "write_binding"
+)
+
+// Valid indicates whether the value is a known member of the LinkProgressStep enum.
+func (e LinkProgressStep) Valid() bool {
+	switch e {
+	case LinkProgressStepAwaitWake:
+		return true
+	case LinkProgressStepQueued:
+		return true
+	case LinkProgressStepRead:
+		return true
+	case LinkProgressStepRestoreBinding:
+		return true
+	case LinkProgressStepRetry:
+		return true
+	case LinkProgressStepSleepyNode:
+		return true
+	case LinkProgressStepWithdraw:
+		return true
+	case LinkProgressStepWriteACL:
+		return true
+	case LinkProgressStepWriteBinding:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LinkState.
 const (
 	LinkStateGrantMissing  LinkState = "grant_missing"
@@ -702,6 +765,7 @@ const (
 	ProblemCodeLinkNotBindable        ProblemCode = "link_not_bindable"
 	ProblemCodeLinkNotRead            ProblemCode = "link_not_read"
 	ProblemCodeLinkPlanChanged        ProblemCode = "link_plan_changed"
+	ProblemCodeLinkTooManyOperations  ProblemCode = "link_too_many_operations"
 	ProblemCodeMethodNotAllowed       ProblemCode = "method_not_allowed"
 	ProblemCodeNodeError              ProblemCode = "node_error"
 	ProblemCodeNodeIsDefault          ProblemCode = "node_is_default"
@@ -754,6 +818,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeLinkNotRead:
 		return true
 	case ProblemCodeLinkPlanChanged:
+		return true
+	case ProblemCodeLinkTooManyOperations:
 		return true
 	case ProblemCodeMethodNotAllowed:
 		return true
@@ -2160,6 +2226,9 @@ type LinkCheck struct {
 	ClusterHex *string `json:"cluster_hex,omitempty"`
 	Name       *string `json:"name,omitempty"`
 
+	// NotObservable The targets the controller gets no reports of, whatever the state: nothing can be said about them. Absent when there is none.
+	NotObservable *[]LinkEnd `json:"not_observable,omitempty"`
+
 	// State reacted: a linked cluster of a target changed. silent: none did in the time. not_observable: the controller gets no reports of the clusters, so nothing can be said.
 	State  LinkCheckState `json:"state"`
 	Target *LinkEnd       `json:"target,omitempty"`
@@ -2322,6 +2391,15 @@ type LinkList struct {
 	Unread        []LinkUnread    `json:"unread"`
 }
 
+// LinkOperation defines model for LinkOperation.
+type LinkOperation struct {
+	// Progress The operation's last event: started or step while it runs, else its end with `result`, or `code` and `link_outcome`.
+	Progress LinkProgress `json:"progress"`
+
+	// Wait The wait the operation is in: the event of a queued, await_wake or sleepy_node step that still holds, `remaining_seconds` as of this answer. `progress` is then this event or the step it announced. Absent when it waits for nothing.
+	Wait *LinkProgress `json:"wait,omitempty"`
+}
+
 // LinkOutcome What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device.
 type LinkOutcome struct {
 	// Binding The source's Bindings: unchanged; written — as asked: a removal took them off before it failed, and its grants still have to go; restored — changed and written back; partial — changed, and writing them back failed; unknown — they could not be read after the failure.
@@ -2373,6 +2451,55 @@ type LinkPlanRequest struct {
 	Targets []LinkTarget `json:"targets"`
 }
 
+// LinkProgress The payload of link_progress (0.28.0). A wait for a node is told
+// before the step that waits: await_wake or sleepy_node, then at once
+// the step on the same node (read, write_acl, write_binding,
+// restore_binding, withdraw), and only then the request waits. So the
+// wait holds through that one step, until the next event after it. A
+// queued step holds until the next event.
+type LinkProgress struct {
+	// CheckIn await_wake: when the node is expected to report awake; absent when nothing tells.
+	CheckIn *time.Time `json:"check_in,omitempty"`
+
+	// Code failed: the problem's `code`.
+	Code *string `json:"code,omitempty"`
+
+	// Deadline queued: when this operation gives up waiting. await_wake: when the wait ends without the node. sleepy_node: about when the attempt is given up without an answer, not when the node wakes. Absent when nothing bounds it.
+	Deadline *time.Time `json:"deadline,omitempty"`
+
+	// Limit failed: as the problem's.
+	Limit *int `json:"limit,omitempty"`
+
+	// LinkOutcome What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device.
+	LinkOutcome *LinkOutcome `json:"link_outcome,omitempty"`
+
+	// Needed failed: as the problem's.
+	Needed *int `json:"needed,omitempty"`
+
+	// NodeIDHex step: the node. failed: as the problem's.
+	NodeIDHex *string           `json:"node_id_hex,omitempty"`
+	Operation string            `json:"operation"`
+	Phase     LinkProgressPhase `json:"phase"`
+
+	// RemainingSeconds The seconds until `deadline` when the event was written, for a countdown that does not rest on the client's clock.
+	RemainingSeconds *int `json:"remaining_seconds,omitempty"`
+
+	// Result What was written (0.28.0). The link list follows when the nodes report their change (`node_updated`).
+	Result *LinkResult `json:"result,omitempty"`
+
+	// Seq The event's number within the operation, from 1 without a gap: an answer of `getLinkOperation` with a lower one than an event seen is older than it.
+	Seq int `json:"seq"`
+
+	// Step step: what begins on the node. queued: another operation works on it, and this one goes on when that has ended. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
+	Step *LinkProgressStep `json:"step,omitempty"`
+}
+
+// LinkProgressPhase defines model for LinkProgress.Phase.
+type LinkProgressPhase string
+
+// LinkProgressStep step: what begins on the node. queued: another operation works on it, and this one goes on when that has ended. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
+type LinkProgressStep string
+
 // LinkRemovalRequest `targets` with their one `source`, `grants`, or both.
 type LinkRemovalRequest struct {
 	Grants *[]LinkGrantTarget `json:"grants,omitempty"`
@@ -2388,7 +2515,7 @@ type LinkRemovalRequest struct {
 
 // LinkRequest defines model for LinkRequest.
 type LinkRequest struct {
-	// Operation The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` while another with it runs.
+	// Operation The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` when an operation with it runs or ran a short while ago: `getLinkOperation` says how it stands. At most 16 operations run at once, then 409 `link_too_many_operations`.
 	Operation string `json:"operation"`
 
 	// Plan `LinkPlan.plan` of the plan the user approved.
@@ -4283,6 +4410,9 @@ type ServerInterface interface {
 	// CancelLinkOperation Cancel a running createLinks or removeLinks.
 	// (DELETE /controller/links/operations/{operation})
 	CancelLinkOperation(w http.ResponseWriter, r *http.Request, operation string)
+	// GetLinkOperation Where a createLinks or removeLinks stands, or how it ended.
+	// (GET /controller/links/operations/{operation})
+	GetLinkOperation(w http.ResponseWriter, r *http.Request, operation string)
 	// PlanLinks What creating links would write; writes nothing.
 	// (POST /controller/links/plan)
 	PlanLinks(w http.ResponseWriter, r *http.Request)
@@ -4802,6 +4932,32 @@ func (siw *ServerInterfaceWrapper) CancelLinkOperation(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CancelLinkOperation(w, r, operation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLinkOperation operation middleware
+func (siw *ServerInterfaceWrapper) GetLinkOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operation" -------------
+	var operation string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operation", r.PathValue("operation"), &operation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLinkOperation(w, r, operation)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5949,6 +6105,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/plan", wrapper.PlanLinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/remove", wrapper.RemoveLinks)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/links/operations/{operation}", wrapper.CancelLinkOperation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/links/operations/{operation}", wrapper.GetLinkOperation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/check", wrapper.CheckLinks)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/credentials", wrapper.RemoveCredential)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/credentials", wrapper.ListCredentials)
@@ -7587,6 +7744,100 @@ func (response CancelLinkOperation500ApplicationProblemPlusJSONResponse) VisitCa
 type CancelLinkOperation501ApplicationProblemPlusJSONResponse Problem
 
 func (response CancelLinkOperation501ApplicationProblemPlusJSONResponse) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperationRequestObject struct {
+	Operation string `json:"operation"`
+}
+
+type GetLinkOperationResponseObject interface {
+	VisitGetLinkOperationResponse(w http.ResponseWriter) error
+}
+
+type GetLinkOperation200JSONResponse LinkOperation
+
+func (response GetLinkOperation200JSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetLinkOperation400ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation403ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation404ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation500ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation501ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -11699,6 +11950,9 @@ type StrictServerInterface interface {
 	// CancelLinkOperation Cancel a running createLinks or removeLinks.
 	// (DELETE /controller/links/operations/{operation})
 	CancelLinkOperation(ctx context.Context, request CancelLinkOperationRequestObject) (CancelLinkOperationResponseObject, error)
+	// GetLinkOperation Where a createLinks or removeLinks stands, or how it ended.
+	// (GET /controller/links/operations/{operation})
+	GetLinkOperation(ctx context.Context, request GetLinkOperationRequestObject) (GetLinkOperationResponseObject, error)
 	// PlanLinks What creating links would write; writes nothing.
 	// (POST /controller/links/plan)
 	PlanLinks(ctx context.Context, request PlanLinksRequestObject) (PlanLinksResponseObject, error)
@@ -12311,6 +12565,32 @@ func (sh *strictHandler) CancelLinkOperation(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CancelLinkOperationResponseObject); ok {
 		if err := validResponse.VisitCancelLinkOperationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLinkOperation operation middleware
+func (sh *strictHandler) GetLinkOperation(w http.ResponseWriter, r *http.Request, operation string) {
+	var request GetLinkOperationRequestObject
+
+	request.Operation = operation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetLinkOperation(ctx, request.(GetLinkOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLinkOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLinkOperationResponseObject); ok {
+		if err := validResponse.VisitGetLinkOperationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

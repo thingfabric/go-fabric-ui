@@ -58,41 +58,157 @@ var linkOperationPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 // cancels.
 var errLinkCancelled = errors.New("fabricui: the operation was cancelled")
 
-// linkOperations are the running operations by the id their requests named.
+// The bounds of linkOperations: how many run at once, how many that ended are
+// kept, and for how long.
+const (
+	maxLinkOperations = 16
+	keptLinkEnds      = 32
+	keptLinkEndsFor   = 15 * time.Minute
+)
+
+var (
+	errLinkOperationTaken = &apiProblem{http.StatusConflict, codeConflict, "The operation is known already", "an operation with the id runs or ran a short while ago"}
+	errLinkOperationsFull = &apiProblem{http.StatusConflict, codeLinkTooMany, "Too many operations", fmt.Sprintf("%d link operations run already; wait until one has ended", maxLinkOperations)}
+)
+
+// linkOperations are the operations that run and the last ones that ended, by
+// the id their requests named: this process's, for a client that lost the
+// answer or missed events. The zero value is ready.
 type linkOperations struct {
-	mu      sync.Mutex
-	running map[string]context.CancelCauseFunc
+	mu sync.Mutex
+	by map[string]*linkOperation
+	// now is the clock; nil is the system's.
+	now func() time.Time
 }
 
-// begin adds an operation; false while another one has the id.
-func (o *linkOperations) begin(id string, cancel context.CancelCauseFunc) bool {
+type linkOperation struct {
+	cancel context.CancelCauseFunc
+	// last is the last event, wait the one of a wait that still holds,
+	// announced whether the step it announced was told.
+	last      api.LinkProgress
+	wait      *api.LinkProgress
+	announced bool
+	// ended is zero while it runs.
+	ended time.Time
+}
+
+func (o *linkOperations) clock() time.Time {
+	if o.now != nil {
+		return o.now()
+	}
+	return time.Now()
+}
+
+// forget drops the ends that are too old or too many; the caller holds mu.
+func (o *linkOperations) forget() {
+	var ends []string
+	for id, op := range o.by {
+		if !op.ended.IsZero() {
+			if o.clock().Sub(op.ended) >= keptLinkEndsFor {
+				delete(o.by, id)
+			} else {
+				ends = append(ends, id)
+			}
+		}
+	}
+	slices.SortFunc(ends, func(a, b string) int { return o.by[a].ended.Compare(o.by[b].ended) })
+	for len(ends) > keptLinkEnds {
+		delete(o.by, ends[0])
+		ends = ends[1:]
+	}
+}
+
+// begin adds an operation: refused while its id is known, so that a repeated
+// request does not run twice, and while too many run.
+func (o *linkOperations) begin(id string, cancel context.CancelCauseFunc) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if _, taken := o.running[id]; taken {
-		return false
+	o.forget()
+	if _, taken := o.by[id]; taken {
+		return errLinkOperationTaken
 	}
-	if o.running == nil {
-		o.running = map[string]context.CancelCauseFunc{}
+	running := 0
+	for _, op := range o.by {
+		if op.ended.IsZero() {
+			running++
+		}
 	}
-	o.running[id] = cancel
-	return true
+	if running >= maxLinkOperations {
+		return errLinkOperationsFull
+	}
+	if o.by == nil {
+		o.by = map[string]*linkOperation{}
+	}
+	o.by[id] = &linkOperation{cancel: cancel}
+	return nil
 }
 
-func (o *linkOperations) end(id string) {
+// record numbers an operation's event, keeps it and returns it as it is
+// published.
+func (o *linkOperations) record(id string, p api.LinkProgress) api.LinkProgress {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	delete(o.running, id)
+	op := o.by[id]
+	p.Operation, p.Seq = id, op.last.Seq+1
+	switch {
+	case p.Phase == api.LinkProgressPhaseSucceeded || p.Phase == api.LinkProgressPhaseFailed:
+		op.wait, op.ended, op.cancel = nil, o.clock(), nil
+	case p.Step == nil:
+	case isLinkWait(*p.Step):
+		op.wait, op.announced = &p, false
+	case op.wait != nil && !op.announced && *op.wait.Step != api.LinkProgressStepQueued && *op.wait.NodeIDHex == *p.NodeIDHex:
+		// The step the wait announced: its request is the one that waits.
+		op.announced = true
+	default:
+		op.wait = nil
+	}
+	op.last = p
+	return p
 }
 
-// cancel tells the operation to end; false when none with the id runs.
+func isLinkWait(st api.LinkProgressStep) bool {
+	return st == api.LinkProgressStepQueued || st == api.LinkProgressStepAwaitWake || st == api.LinkProgressStepSleepyNode
+}
+
+// get is where an operation stands; false for one that is not known.
+func (o *linkOperations) get(id string) (api.LinkOperation, bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.forget()
+	op, ok := o.by[id]
+	if !ok || op.last.Seq == 0 {
+		return api.LinkOperation{}, false
+	}
+	at := func(p api.LinkProgress) api.LinkProgress {
+		p.RemainingSeconds = linkSecondsLeft(p.Deadline, o.clock())
+		return p
+	}
+	out := api.LinkOperation{Progress: at(op.last)}
+	if op.wait != nil {
+		out.Wait = ptr(at(*op.wait))
+	}
+	return out, true
+}
+
+// linkSecondsLeft are the seconds until deadline at now, rounded up; nil
+// without one.
+func linkSecondsLeft(deadline *time.Time, now time.Time) *int {
+	if deadline == nil {
+		return nil
+	}
+	return ptr(int(math.Ceil(max(0, deadline.Sub(now).Seconds()))))
+}
+
+// cancel tells a running operation to end; false when none with the id runs.
 func (o *linkOperations) cancel(id string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	c, ok := o.running[id]
-	if ok {
-		c(errLinkCancelled)
+	op, ok := o.by[id]
+	if !ok || !op.ended.IsZero() {
+		return false
 	}
-	return ok
+	op.cancel(errLinkCancelled)
+	return true
 }
 
 // links is the source's link operation, or the 501 of one that has none.
@@ -533,21 +649,18 @@ func (s *controllerServer) CancelLinkOperation(_ context.Context, r api.CancelLi
 	return api.CancelLinkOperation204Response{}, nil
 }
 
-// linkProgress is the contract's LinkProgress, hand-written as
-// controllerEventData is.
-type linkProgress struct {
-	Operation        string           `json:"operation"`
-	Phase            string           `json:"phase"`
-	Step             LinkStepKind     `json:"step,omitempty"`
-	NodeIDHex        *string          `json:"node_id_hex,omitempty"`
-	CheckIn          *time.Time       `json:"check_in,omitempty"`
-	Deadline         *time.Time       `json:"deadline,omitempty"`
-	RemainingSeconds *int             `json:"remaining_seconds,omitempty"`
-	Result           *api.LinkResult  `json:"result,omitempty"`
-	Code             string           `json:"code,omitempty"`
-	Needed           *int             `json:"needed,omitempty"`
-	Limit            *int             `json:"limit,omitempty"`
-	LinkOutcome      *api.LinkOutcome `json:"link_outcome,omitempty"`
+func (s *controllerServer) GetLinkOperation(_ context.Context, r api.GetLinkOperationRequestObject) (api.GetLinkOperationResponseObject, error) {
+	if _, err := s.links(); err != nil {
+		return nil, err
+	}
+	if !linkOperationPattern.MatchString(r.Operation) {
+		return nil, badRequest("operation: not 8 to 64 of A-Z, a-z, 0-9, _ and -")
+	}
+	op, ok := s.h.linkOps.get(r.Operation)
+	if !ok {
+		return nil, &apiProblem{http.StatusNotFound, codeNotFound, "No such operation", "no link operation with the id runs, and none is known to have ended"}
+	}
+	return api.GetLinkOperation200JSONResponse(op), nil
 }
 
 // operateLinks runs a creation or a removal and reports it on the stream. It
@@ -569,39 +682,46 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	if !s.h.linkOps.begin(operation, cancel) {
-		return nil, &apiProblem{http.StatusConflict, codeConflict, "The operation runs already", "another link operation has the id; wait for it or cancel it"}
+	if err := s.h.linkOps.begin(operation, cancel); err != nil {
+		return nil, err
 	}
-	defer s.h.linkOps.end(operation)
-	publish := func(ctx context.Context, p *linkProgress) {
-		p.Operation = operation
-		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventLinkProgress, Data: *p})
+	publish := func(ctx context.Context, p api.LinkProgress) {
+		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventLinkProgress, Data: s.h.linkOps.record(operation, p)})
 	}
-	publish(ctx, &linkProgress{Phase: "started"})
+	publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseStarted})
+	// A source that panics leaves no operation that runs for ever.
+	ended := false
+	defer func() {
+		if !ended {
+			publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(codeInternal)})
+		}
+	}()
 	res, err := do(ctx, bound, func(ctx context.Context, st LinkStep) { publish(ctx, linkStep(st, time.Now())) })
+	ended = true
 	if err != nil {
 		err = linkError(ctx, err, create)
-		p := linkProgress{Phase: "failed", Code: linkErrorCode(err)}
+		p := api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(linkErrorCode(err))}
 		if lp, ok := errors.AsType[*linkProblem](err); ok {
 			p.NodeIDHex, p.Needed, p.Limit, p.LinkOutcome = lp.node, lp.needed, lp.limit, lp.outcome
 		}
-		publish(ctx, &p)
+		publish(ctx, p)
 		return nil, err
 	}
 	out := api.LinkResult{Changes: linkChanges(res.Changes), Retries: res.Retries, UnknownNodes: []string{}}
 	for _, id := range res.UnknownNodes {
 		out.UnknownNodes = append(out.UnknownNodes, hex64(id))
 	}
-	publish(ctx, &linkProgress{Phase: "succeeded", Result: &out})
+	publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseSucceeded, Result: &out})
 	return &out, nil
 }
 
 // linkStep is a step as the stream carries it at now.
-func linkStep(st LinkStep, now time.Time) *linkProgress {
-	p := &linkProgress{Phase: "step", Step: st.Kind, NodeIDHex: ptr(hex64(st.Node)), CheckIn: optTime(st.CheckIn), Deadline: optTime(st.Deadline)}
-	if !st.Deadline.IsZero() {
-		p.RemainingSeconds = ptr(int(math.Ceil(max(0, st.Deadline.Sub(now).Seconds()))))
+func linkStep(st LinkStep, now time.Time) api.LinkProgress {
+	p := api.LinkProgress{
+		Phase: api.LinkProgressPhaseStep, Step: ptr(api.LinkProgressStep(st.Kind)), NodeIDHex: ptr(hex64(st.Node)),
+		CheckIn: optTime(st.CheckIn), Deadline: optTime(st.Deadline),
 	}
+	p.RemainingSeconds = linkSecondsLeft(p.Deadline, now)
 	return p
 }
 
@@ -768,6 +888,13 @@ func (s *controllerServer) CheckLinks(ctx context.Context, r api.CheckLinksReque
 	if got.State == LinkReacted {
 		out.Target = ptr(linkEnd(got.Target))
 		out.ClusterHex, out.Name = linkCluster(&got.Cluster)
+	}
+	if len(got.NotObservable) > 0 {
+		ends := make([]api.LinkEnd, 0, len(got.NotObservable))
+		for _, e := range got.NotObservable {
+			ends = append(ends, linkEnd(e))
+		}
+		out.NotObservable = &ends
 	}
 	return out, nil
 }

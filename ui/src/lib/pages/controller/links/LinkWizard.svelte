@@ -21,7 +21,8 @@
   import ReviewStep from "./ReviewStep.svelte";
   import SourceStep from "./SourceStep.svelte";
   import TargetStep from "./TargetStep.svelte";
-  import { failureOf, linkRunOf, type RunFailure } from "./link-run.svelte";
+  import { failureOf, type RunFailure } from "./link-operation.svelte";
+  import { linkRunOf } from "./link-run.svelte";
   import { namesOf } from "./link-text";
   import { fromTargets, keyOf, listed, openingOf, planRequest, rechoose, sourceGroups, STEPS, targetRows, type Chosen, type WizardStep } from "./wizard";
 
@@ -175,8 +176,8 @@
     if (run.record?.kind === "create" && run.phase === "failed" && run.failure?.code === "link_plan_changed" && !run.failure.outcome?.changed) untrack(() => void review(true));
   });
 
-  // After a reload nobody knows how it went; the devices do: when a plan of
-  // the same links has nothing to write, they stand.
+  // Where the server does not know how it went, the devices may: when a plan
+  // of the same links has nothing to write, they stand.
   async function ask() {
     const r = run.record;
     if (!r || r.kind !== "create" || run.phase !== "unknown") return;
@@ -188,8 +189,12 @@
     }
   }
 
+  $effect(() => {
+    if (run.phase === "unknown") untrack(() => void ask());
+  });
+
   onMount(() => {
-    if (run.resume()) void ask();
+    run.resume();
     void load();
   });
   onDestroy(() => {

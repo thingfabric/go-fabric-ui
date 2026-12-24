@@ -36,10 +36,10 @@
     "status": 409,
     "body": {
       "code": "conflict",
-      "detail": "another link operation has the id; wait for it or cancel it",
+      "detail": "an operation with the id runs or ran a short while ago",
       "instance": "/api/v1/controller/links",
       "status": 409,
-      "title": "The operation runs already",
+      "title": "The operation is known already",
       "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-conflict"
     }
   }

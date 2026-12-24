@@ -14,17 +14,12 @@
   import { linkWizardHref, useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import {
-    ApiError,
     type Link,
     type LinkEndpoint,
     type LinkGrant,
     type LinkList,
-    type LinkProgress,
-    type LinkRemovalRequest,
-    type LinkResult,
     type LinkState,
     type LinkTarget,
-    type Problem,
   } from "../../api/client";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -33,7 +28,9 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import type { BadgeVariant } from "./format";
-  import { durationText, functionLabel, linkEndName, linkNodeName, linkRefusal } from "./link-words";
+  import { durationText, focusLost, functionLabel, linkEndName, linkNodeName, linkRefusal } from "./link-words";
+  import { nothingChanged } from "./links/link-operation.svelte";
+  import { linkRemovalOf, type Removal } from "./links/link-removal.svelte";
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
 
@@ -141,7 +138,6 @@
     return Array.from({ length: Math.ceil(all.length / MAX_ENTRIES) }, (_, i) => all.slice(i * MAX_ENTRIES, (i + 1) * MAX_ENTRIES));
   }
 
-  type Removal = Omit<LinkRemovalRequest, "operation">;
   /** The requests for entries: one operation writes one source, so one per source; the grants go apart. */
   function requestsOf(links: readonly Link[], grants: readonly LinkGrant[]): Removal[] {
     const out: Removal[] = [];
@@ -154,78 +150,40 @@
     return out;
   }
 
-  type Running = { operation: string; step?: LinkProgress; until: number | null; cancelling: boolean; lost: boolean };
-  let running = $state<Running | null>(null);
-  type Failure = {
-    problem: Partial<Pick<Problem, "detail" | "title" | "node_id_hex" | "needed" | "limit" | "link_outcome">> & { code?: string };
-    rest: Removal[];
-    done: string;
-    /** An earlier request of the same removal went through: something is gone already. */
-    partly: boolean;
-  };
-  let failure = $state<Failure | null>(null);
+  // The removal goes on without this page (link-removal.svelte.ts).
+  const removal = linkRemovalOf(client, controller);
   let now = $state(Date.now());
   const clock = setInterval(() => (now = Date.now()), 1000);
-  const left = $derived(running?.until ? Math.max(0, Math.ceil((running.until - now) / 1000)) : null);
-
-  // The end of an operation whose request was lost comes on the stream.
-  let ended: ((p: LinkProgress) => void) | null = null;
-  const unlisten = controller.onLinkProgress((p) => {
-    if (!running || p.operation !== running.operation) return;
-    if (p.phase === "step") {
-      now = Date.now();
-      running.step = p;
-      running.until = p.remaining_seconds === undefined ? null : now + p.remaining_seconds * 1000;
-    } else if (p.phase !== "started") ended?.(p);
-  });
   onDestroy(() => {
-    unlisten();
     clearInterval(clock);
     if (timer) clearTimeout(timer);
+    // A failure the user has seen is not shown again; one that comes later is.
+    if (removal.phase === "failed") removal.close();
   });
 
-  const newOperation = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-
-  type Ended = { result: LinkResult } | { problem: Failure["problem"] };
-  async function removeOne(req: Removal): Promise<Ended> {
-    const operation = newOperation();
-    running = { operation, until: null, cancelling: false, lost: false };
-    const end = new Promise<LinkProgress>((resolve) => (ended = resolve));
-    try {
-      return { result: await client.removeLinks({ ...req, operation }) };
-    } catch (err) {
-      if (err instanceof ApiError) return { problem: err.problem ?? { detail: err.message } };
-      // No answer: the operation runs on, its last event says how it ended.
-      if (running) running.lost = true;
-      const p = await end;
-      return p.phase === "succeeded" ? { result: p.result ?? { changes: [], retries: 0, unknown_nodes: [] } } : { problem: p };
-    } finally {
-      ended = null;
-      running = null;
-    }
-  }
-
   let bar = $state<HTMLElement | null>(null);
+  let top = $state<HTMLElement | null>(null);
 
-  async function run(requests: Removal[], done: string, partly = false) {
-    if (running) return;
-    failure = null;
-    let unknown = false;
-    for (let i = 0; i < requests.length; i++) {
-      const res = await removeOne(requests[i]);
-      if ("problem" in res) {
-        failure = { problem: res.problem, rest: requests.slice(i), done, partly: partly || i > 0 };
-        void load();
-        await tick();
-        bar?.focus();
-        return;
-      }
-      unknown ||= res.result.unknown_nodes.length > 0;
-    }
-    picked.clear();
-    toast.success(unknown ? `${done} ${t("controller.links.remove.done_unknown")}` : done);
-    void load();
+  function run(requests: Removal[], done: string) {
+    removal.start(requests, (unknown) => {
+      picked.clear();
+      toast.success(unknown ? `${done} ${t("controller.links.remove.done_unknown")}` : done);
+    });
   }
+
+  // The control that had the focus is gone with what it stood in: the bar
+  // takes it while it is there, else the list.
+  const shows = $derived(removal.active ? removal.phase : "");
+  let shown: string | null = null;
+  $effect(() => {
+    const v = shows;
+    if (shown !== null && shown !== v) {
+      void tick().then(() => {
+        if (focusLost()) (v === "" ? top : bar)?.focus({ preventScroll: true });
+      });
+    }
+    shown = v;
+  });
 
   async function removeLink(l: Link) {
     const names = { source: endName(l.source), target: endName(l.target) };
@@ -235,7 +193,7 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await run(requestsOf([l], []), t("controller.links.remove.done"));
+    if (ok) run(requestsOf([l], []), t("controller.links.remove.done"));
   }
 
   async function removeGrant(g: LinkGrant) {
@@ -248,7 +206,7 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await run(requestsOf([], [g]), t("controller.links.grant_remove.done"));
+    if (ok) run(requestsOf([], [g]), t("controller.links.grant_remove.done"));
   }
 
   async function removePicked() {
@@ -263,14 +221,15 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await run(requestsOf(links, grants), t("controller.links.remove.done_many", { count }));
+    if (ok) run(requestsOf(links, grants), t("controller.links.remove.done_many", { count }));
   }
 
   async function cancel() {
-    if (!running) return;
-    running.cancelling = true;
-    // A 404 is an operation that just ended: its own answer says how.
-    await client.cancelLinkOperation(running.operation).catch(() => undefined);
+    try {
+      await removal.cancel();
+    } catch (err) {
+      toast.error(errorText(err));
+    }
   }
 
   function pick(key: string, on: boolean) {
@@ -278,19 +237,15 @@
     else picked.delete(key);
   }
 
+  // The wait that holds, or the step under way.
+  const current = $derived(removal.rows.find((x) => x.state === "running"));
+  const left = $derived(current?.until === undefined ? null : Math.max(0, Math.ceil((current.until - Math.max(now, current.since)) / 1000)));
   const stepText = $derived.by(() => {
-    const st = running?.step;
-    if (running?.cancelling) return t("controller.links.progress.cancelling");
-    if (running?.lost) return t("controller.links.progress.lost");
-    if (!st?.step) return t("controller.links.progress.started");
-    return t(`controller.links.progress.${st.step}`, { node: nodeOf(st.node_id_hex ?? "") });
+    if (removal.cancelling) return t("controller.links.progress.cancelling");
+    return current ? t(`controller.links.progress.${current.step}`, { node: nodeOf(current.node_id_hex) }) : t("controller.links.progress.started");
   });
-  const checkIn = $derived(
-    running?.step?.step === "await_wake" && running.step.check_in
-      ? new Date(running.step.check_in).toLocaleTimeString(t("common.locale"), { hour: "2-digit", minute: "2-digit" })
-      : null,
-  );
-  const busy = $derived(running !== null);
+  const checkIn = $derived(current?.check_in ? new Date(current.check_in).toLocaleTimeString(t("common.locale"), { hour: "2-digit", minute: "2-digit" }) : null);
+  const busy = $derived(removal.running);
   const nothing = $derived(list !== null && list.links.length === 0);
 
   // Links that look like the kit's buttons, 44 px high for a thumb.
@@ -347,7 +302,7 @@
 {/snippet}
 
 <!-- What the keyboard reaches scrolls clear of the bar at the bottom. -->
-<div class="space-y-4 [&_:is(a,button,input,summary)]:scroll-mb-48">
+<div class="space-y-4 focus:outline-none [&_:is(a,button,input,summary)]:scroll-mb-48" role="group" aria-label={t("controller.links.list")} tabindex="-1" bind:this={top}>
   {#if !nothing}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="min-w-0 flex-1 basis-64 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.links.intro")}</p>
@@ -457,34 +412,44 @@
   {/if}
 
   <!-- The bar stays in view: on a phone the entry that is removed may be far up the list. -->
-  {#if running || failure || picked.size > 0}
+  {#if removal.active || picked.size > 0}
     <div class="sticky bottom-0 z-10 pb-2">
       <Card class="p-4" data-testid="link-bar">
         <div tabindex="-1" bind:this={bar} class="flex flex-wrap items-center gap-3 focus-visible:outline-none">
-          {#if running}
+          {#if removal.running}
             <div class="min-w-0 flex-1 basis-56 text-sm">
               <div role="status">
                 <p class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.links.remove.running")}</p>
                 <p class="text-[var(--ha-secondary-text-color)]">{stepText}</p>
-                {#if checkIn && !running.cancelling}<p class="text-[var(--ha-secondary-text-color)]">{t("controller.links.progress.check_in", { time: checkIn })}</p>{/if}
+                {#if removal.lost}<p class="text-[var(--ha-secondary-text-color)]">{t("controller.links.progress.lost")}</p>{/if}
+                {#if checkIn && !removal.cancelling}<p class="text-[var(--ha-secondary-text-color)]">{t("controller.links.progress.check_in", { time: checkIn })}</p>{/if}
               </div>
               <!-- Outside the live region: a countdown is not read out every second. -->
-              {#if left !== null && !running.cancelling && running.step?.step === "await_wake"}
+              {#if left !== null && !removal.cancelling}
                 <p class="text-xs text-[var(--ha-secondary-text-color)]" data-testid="link-remaining">{t("controller.links.progress.remaining", { time: durationText(t, left) })}</p>
               {/if}
             </div>
-            <Button size="lg" variant="outline" class="text-sm" disabled={running.cancelling} onclick={() => void cancel()}>{t("common.cancel")}</Button>
-          {:else if failure}
-            {@const f = failure}
+            <Button size="lg" variant="outline" class="text-sm" disabled={removal.cancelling} onclick={() => void cancel()}>{t("common.cancel")}</Button>
+          {:else if removal.active}
+            {@const f = removal.failure}
             <div class="min-w-0 flex-1 basis-56 text-sm" role="alert" data-testid="link-failure">
-              <p class="font-medium text-[var(--fui-error-text)]">{f.partly || f.problem.link_outcome?.changed ? t("controller.links.remove.incomplete") : t("controller.links.remove.unchanged")}</p>
-              <p class="text-[var(--ha-secondary-text-color)]">{linkRefusal(t, nodes, f.problem)}</p>
+              {#if !f}
+                <p class="text-[var(--ha-primary-text-color)]">{t("controller.links.progress.unknown_undo")}</p>
+              {:else}
+                <!-- What is not known is not claimed: neither head stands without a word of the server on the devices. -->
+                {#if removal.partly || f.outcome?.changed}
+                  <p class="font-medium text-[var(--fui-error-text)]">{t("controller.links.remove.incomplete")}</p>
+                {:else if nothingChanged(f)}
+                  <p class="font-medium text-[var(--fui-error-text)]">{t("controller.links.remove.unchanged")}</p>
+                {/if}
+                <p class="text-[var(--ha-secondary-text-color)]">{linkRefusal(t, nodes, f)}</p>
+              {/if}
             </div>
             <div class="flex flex-wrap gap-2">
-              {#if f.problem.code !== "link_grant_needed"}
-                <Button size="lg" class="text-sm" onclick={() => void run(f.rest, f.done, f.partly)}>{t("controller.links.remove.again")}</Button>
+              {#if f?.code !== "link_grant_needed"}
+                <Button size="lg" class="text-sm" onclick={() => removal.again()}>{t("controller.links.remove.again")}</Button>
               {/if}
-              <Button size="lg" variant="ghost" class="text-sm" onclick={() => (failure = null)}>{t("common.close")}</Button>
+              <Button size="lg" variant="ghost" class="text-sm" onclick={() => removal.close()}>{t("common.close")}</Button>
             </div>
           {:else}
             <Button size="lg" variant="outline-destructive" class="w-full text-sm sm:w-auto" onclick={() => void removePicked()}>{t("controller.links.remove_selected", { count: picked.size })}</Button>

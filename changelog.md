@@ -18,7 +18,8 @@ Contract 0.28.0 over 0.27.0, additive. Needs the go-fabric release that has
   switch and reports each step, and takes back what a failed creation wrote:
   `GET` and `POST /controller/links`, `GET …/links/endpoints`, `POST
   …/links/plan`, `…/links/remove` and `…/links/check`, `DELETE
-  …/links/operations/{operation}`, the stream event `link_progress`,
+  …/links/operations/{operation}` — with GET for a client that lost the answer —,
+  the stream event `link_progress`,
   `capabilities.links`. The node list says in `link_source` which node can
   control others, and an endpoint's `client_clusters` what it is a client of.
   A failure's problem names in `link_outcome` what stands on which device and

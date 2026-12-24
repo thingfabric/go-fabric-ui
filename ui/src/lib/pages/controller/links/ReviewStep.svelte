@@ -13,7 +13,7 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { linkRefusal } from "../link-words";
   import LinkTry from "./LinkTry.svelte";
-  import type { RunFailure } from "./link-run.svelte";
+  import type { RunFailure } from "./link-operation.svelte";
   import { changeDetail, changeSentence, planSentences, type Names } from "./link-text";
   import { planDifference, toTargets, type Chosen } from "./wizard";
 
@@ -70,7 +70,7 @@
         <Icon name="mdi:check-circle" size={18} class="shrink-0 text-[var(--fui-success-text)]" aria-label="" />
         {t("controller.links.review.empty")}
       </p>
-      <LinkTry targets={toTargets(chosen)} {names} />
+      <LinkTry {source} targets={toTargets(chosen)} {names} />
     {:else}
       <ul class="space-y-2" data-testid="link-plan">
         {#each sentences as s, i (i)}

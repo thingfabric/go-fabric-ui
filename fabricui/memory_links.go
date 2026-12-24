@@ -339,20 +339,24 @@ func (o *memoryOperation) hold(ctx context.Context, nodes ...datatype.NodeID) (r
 	return release, nil
 }
 
-// reach waits for a node that sleeps, once per operation.
-func (o *memoryOperation) reach(ctx context.Context, id datatype.NodeID) error {
-	switch o.Delivery(id) {
-	case LinkDeliverSleepy:
-		return o.step(ctx, LinkStep{Kind: LinkStepSleepyNode, Node: id, Deadline: time.Now().Add(30 * time.Second)})
-	case LinkDeliverAwaitWake:
-		if o.awake[id] {
-			return nil
-		}
-	default:
-		return nil
+// reach tells a step on a node as go-fabric's operation does, a wait for the
+// node before it, and then waits for a node that sleeps, once per operation.
+func (o *memoryOperation) reach(ctx context.Context, kind LinkStepKind, id datatype.NodeID) error {
+	delivery, now := o.Delivery(id), time.Now()
+	sleeps := delivery == LinkDeliverAwaitWake && !o.awake[id]
+	wait := LinkStep{Node: id}
+	switch {
+	case sleeps:
+		wait.Kind, wait.CheckIn, wait.Deadline = LinkStepAwaitWake, now.Add(time.Hour), now.Add(o.wait)
+	case delivery == LinkDeliverSleepy:
+		wait.Kind, wait.Deadline = LinkStepSleepyNode, now.Add(30*time.Second)
 	}
-	now := time.Now()
-	if err := o.step(ctx, LinkStep{Kind: LinkStepAwaitWake, Node: id, CheckIn: now.Add(time.Hour), Deadline: now.Add(o.wait)}); err != nil {
+	if wait.Kind != "" {
+		if err := o.step(ctx, wait); err != nil {
+			return err
+		}
+	}
+	if err := o.step(ctx, LinkStep{Kind: kind, Node: id}); err != nil || !sleeps {
 		return err
 	}
 	timer := time.NewTimer(min(o.m.LinkWake, o.wait))
@@ -371,10 +375,7 @@ func (o *memoryOperation) reach(ctx context.Context, id datatype.NodeID) error {
 
 // write makes the changes of one node's list.
 func (o *memoryOperation) write(ctx context.Context, kind LinkStepKind, node datatype.NodeID, changes []LinkChange) error {
-	if err := o.reach(ctx, node); err != nil {
-		return err
-	}
-	if err := o.step(ctx, LinkStep{Kind: kind, Node: node}); err != nil {
+	if err := o.reach(ctx, kind, node); err != nil {
 		return err
 	}
 	o.m.mu.Lock()
@@ -389,6 +390,20 @@ func (o *memoryOperation) write(ctx context.Context, kind LinkStepKind, node dat
 	}
 	n.mu.Unlock()
 	o.m.publish(ctx, ControllerEvent{Type: EventNodeUpdated, Node: node})
+	return nil
+}
+
+// look reads the lists of nodes, in this order; a node that is not held is
+// left out. A failure there is one before the first write.
+func (o *memoryOperation) look(ctx context.Context, nodes ...datatype.NodeID) error {
+	for i, id := range nodes {
+		if _, held := o.m.Node(id); !held || slices.Contains(nodes[:i], id) {
+			continue
+		}
+		if err := o.reach(ctx, LinkStepRead, id); err != nil {
+			return &LinkFailure{Outcome: LinkOutcome{Stage: LinkStageCheck, Node: id, Binding: LinkBindingUnchanged}, Err: err}
+		}
+	}
 	return nil
 }
 
@@ -468,8 +483,25 @@ func (l memoryLinks) Apply(ctx context.Context, req LinkRequest, wait time.Durat
 	if err := approve(changes); err != nil {
 		return LinkResult{}, err
 	}
+	if len(changes) == 0 {
+		return LinkResult{}, nil
+	}
 	var written []LinkChange
 	nodes, grants := byNode(changes, true)
+	// The lists it finds as they should be are looked at, not written.
+	var asIs []datatype.NodeID
+	for _, t := range req.Targets {
+		if t.Node != req.Source.Node && !slices.Contains(nodes, t.Node) {
+			asIs = append(asIs, t.Node)
+		}
+	}
+	slices.Sort(asIs)
+	if len(changes) == len(slices.Concat(slices.Collect(maps.Values(grants))...)) {
+		asIs = append(asIs, req.Source.Node)
+	}
+	if err := o.look(ctx, asIs...); err != nil {
+		return LinkResult{}, err
+	}
 	for _, id := range nodes {
 		if err := o.write(ctx, LinkStepWriteACL, id, grants[id]); err != nil {
 			return LinkResult{}, o.failed(ctx, LinkStageACL, id, written, err)
@@ -593,6 +625,23 @@ func (l memoryLinks) Remove(ctx context.Context, req LinkRemoval, wait time.Dura
 			}
 		}
 	}
+	// The targets' grants, then every Binding list they rest on.
+	var lists []datatype.NodeID
+	for _, t := range req.Targets {
+		if t.Node != req.Source.Node {
+			lists = append(lists, t.Node)
+		}
+	}
+	for _, g := range req.Grants {
+		lists = append(lists, g.Node)
+	}
+	if err := o.look(ctx, append(lists, subjects...)...); err != nil {
+		if fail, ok := errors.AsType[*LinkFailure](err); ok {
+			standing(LinkGrantStands, nodes...)
+			fail.Outcome.Grants = out.Grants
+		}
+		return LinkResult{}, err
+	}
 	sources, bindings := byNode(changes, false)
 	for _, id := range sources {
 		if err := o.write(ctx, LinkStepWriteBinding, id, bindings[id]); err != nil {
@@ -601,6 +650,17 @@ func (l memoryLinks) Remove(ctx context.Context, req LinkRemoval, wait time.Dura
 			return LinkResult{}, &LinkFailure{Outcome: out, Err: err}
 		}
 		out.Binding = LinkBindingWritten
+	}
+	if len(sources) > 0 && len(nodes) > 0 {
+		// Once more: the wait for the source may have been long.
+		if err := o.look(ctx, subjects...); err != nil {
+			if fail, ok := errors.AsType[*LinkFailure](err); ok {
+				out.Stage, out.Node, out.Grants = LinkStageACL, fail.Outcome.Node, nil
+				standing(LinkGrantStands, nodes...)
+				fail.Outcome = out
+			}
+			return LinkResult{}, err
+		}
 	}
 	for i, id := range nodes {
 		if err := o.write(ctx, LinkStepWriteACL, id, grants[id]); err != nil {
@@ -616,16 +676,18 @@ func (l memoryLinks) Remove(ctx context.Context, req LinkRemoval, wait time.Dura
 // Watch implements [LinkSource]: the first change of a node a target names is
 // a reaction of the first cluster it names. A disabled node reports nothing.
 func (l memoryLinks) Watch(ctx context.Context, targets []LinkTarget) (LinkReaction, error) {
-	observable := false
+	var silent []LinkEnd
 	for _, t := range targets {
 		n, ok := l.m.Node(t.Node)
 		if !ok {
 			return LinkReaction{}, fmt.Errorf("%w: %016X", ErrNodeNotFound, uint64(t.Node))
 		}
-		observable = observable || n.SubscriptionActive()
+		if !n.SubscriptionActive() {
+			silent = append(silent, t.LinkEnd)
+		}
 	}
-	if !observable {
-		return LinkReaction{State: LinkNotObservable}, nil
+	if len(silent) == len(targets) {
+		return LinkReaction{State: LinkNotObservable, NotObservable: silent}, nil
 	}
 	seen := make(chan LinkReaction, 1)
 	defer l.m.Observe(func(_ context.Context, e ControllerEvent) {
@@ -633,7 +695,7 @@ func (l memoryLinks) Watch(ctx context.Context, targets []LinkTarget) (LinkReact
 		if e.Type != EventNodeUpdated || i < 0 {
 			return
 		}
-		r := LinkReaction{State: LinkReacted, Target: targets[i].LinkEnd}
+		r := LinkReaction{State: LinkReacted, Target: targets[i].LinkEnd, NotObservable: silent}
 		if len(targets[i].Clusters) > 0 {
 			r.Cluster = targets[i].Clusters[0]
 		}
@@ -647,7 +709,7 @@ func (l memoryLinks) Watch(ctx context.Context, targets []LinkTarget) (LinkReact
 		return r, nil
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return LinkReaction{State: LinkSilent}, nil
+			return LinkReaction{State: LinkSilent, NotObservable: silent}, nil
 		}
 		return LinkReaction{}, ctx.Err()
 	}

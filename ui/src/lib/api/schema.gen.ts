@@ -2183,7 +2183,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Where a createLinks or removeLinks stands, or how it ended.
+         * @description For a client that lost the answer or missed events (0.28.0). The
+         *     server keeps the last 32 operations that ended, each for 15
+         *     minutes and not across a restart; 404 says that the operation never
+         *     reached the server or that its end is not known any more.
+         */
+        get: operations["getLinkOperation"];
         put?: never;
         post?: never;
         /**
@@ -2586,7 +2593,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -4268,7 +4275,7 @@ export interface components {
             targets: components["schemas"]["LinkTarget"][];
             /** @description `LinkPlan.plan` of the plan the user approved. */
             plan: string;
-            /** @description The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` while another with it runs. */
+            /** @description The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` when an operation with it runs or ran a short while ago: `getLinkOperation` says how it stands. At most 16 operations run at once, then 409 `link_too_many_operations`. */
             operation: string;
             /** @description How long a request to a sleeping node waits for it to wake; absent is 120. */
             wait_seconds?: number;
@@ -4379,10 +4386,27 @@ export interface components {
             /** @description reacted: the cluster that changed. */
             cluster_hex?: string;
             name?: string;
+            /** @description The targets the controller gets no reports of, whatever the state: nothing can be said about them. Absent when there is none. */
+            not_observable?: components["schemas"]["LinkEnd"][];
         };
-        /** @description The payload of link_progress (0.28.0). */
+        LinkOperation: {
+            /** @description The operation's last event: started or step while it runs, else its end with `result`, or `code` and `link_outcome`. */
+            progress: components["schemas"]["LinkProgress"];
+            /** @description The wait the operation is in: the event of a queued, await_wake or sleepy_node step that still holds, `remaining_seconds` as of this answer. `progress` is then this event or the step it announced. Absent when it waits for nothing. */
+            wait?: components["schemas"]["LinkProgress"];
+        };
+        /**
+         * @description The payload of link_progress (0.28.0). A wait for a node is told
+         *     before the step that waits: await_wake or sleepy_node, then at once
+         *     the step on the same node (read, write_acl, write_binding,
+         *     restore_binding, withdraw), and only then the request waits. So the
+         *     wait holds through that one step, until the next event after it. A
+         *     queued step holds until the next event.
+         */
         LinkProgress: {
             operation: string;
+            /** @description The event's number within the operation, from 1 without a gap: an answer of `getLinkOperation` with a lower one than an event seen is older than it. */
+            seq: number;
             /** @enum {string} */
             phase: "started" | "step" | "succeeded" | "failed";
             /**
@@ -7765,6 +7789,34 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+        };
+    };
+    getLinkOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The operation's id, as its request named it (0.28.0). */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation's last event, and the wait it is in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOperation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
         };
     };
     cancelLinkOperation: {

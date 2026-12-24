@@ -6,7 +6,7 @@
 import type { ControllerNodeSummary, LinkChange, LinkEnd, LinkEndpoint } from "../../../api/client";
 import type { Translate } from "../../../i18n";
 import { functionLabel, linkEndName, linkNodeName } from "../link-words";
-import type { RunFailure } from "./link-run.svelte";
+import { nothingChanged, type RunFailure } from "./link-operation.svelte";
 import { keyOf } from "./wizard";
 
 /** The names of nodes and their parts as the page's lists give them. */
@@ -77,14 +77,14 @@ const GRANT_LEFT = {
 
 /**
  * What stands after a failure, a sentence per device. Without an outcome a
- * refusal came before a device was asked; any other error says nothing about
- * the devices, and neither does this.
+ * link's refusal came before a device was asked; any other error says nothing
+ * about the devices, and neither does this.
  */
 export function outcomeSentences(t: Translate, names: Names, kind: "create" | "undo", source: LinkEnd, f: RunFailure): string[] {
   const nothing = t(kind === "create" ? "controller.links.failed.clean" : "controller.links.remove.unchanged");
   const o = f.outcome;
-  if (!o) return f.code.startsWith("link_") || f.code === "not_found" ? [nothing] : [];
-  if (!o.changed) return [nothing];
+  if (nothingChanged(f)) return [nothing];
+  if (!o) return [];
   const out = kind === "undo" ? [t("controller.links.remove.incomplete")] : [];
   if (o.binding === "partial" || o.binding === "unknown" || (kind === "create" && o.binding === "written")) {
     out.push(t("controller.links.failed.binding", { node: names.end(source) }));

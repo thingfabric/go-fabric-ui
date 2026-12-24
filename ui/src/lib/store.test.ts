@@ -248,12 +248,12 @@ describe("controller store", () => {
     const got: string[] = [];
     const stop = ui.controller.onLinkProgress((p) => got.push(p.operation + " " + p.phase));
     const revision = ui.controller.revision;
-    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", phase: "started" } });
-    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", phase: "step", step: "write_acl", node_id_hex: "0000000000000011" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", seq: 1, phase: "started" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", seq: 2, phase: "step", step: "write_acl", node_id_hex: "0000000000000011" } });
     expect(ui.controller.linkEpoch).toBe(0);
-    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", phase: "succeeded" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", seq: 3, phase: "succeeded" } });
     stop();
-    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00002", phase: "failed", code: "link_failed" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00002", seq: 4, phase: "failed", code: "link_failed" } });
     expect(got).toEqual(["op-00001 started", "op-00001 step", "op-00001 succeeded"]);
     expect(ui.controller.linkEpoch).toBe(2);
     expect(ui.controller.revision).toBe(revision);

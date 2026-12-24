@@ -114,6 +114,7 @@ var controllerAdmin = map[string]bool{
 	"POST /controller/links/plan":                                      true,
 	"POST /controller/links/remove":                                    true,
 	"DELETE /controller/links/operations/{operation}":                  true,
+	"GET /controller/links/operations/{operation}":                     true,
 	"POST /controller/links/check":                                     true,
 }
 

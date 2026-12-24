@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"thingfabric.dev/go-fabric/cluster/spec/icdmanagement"
 	switchdef "thingfabric.dev/go-fabric/cluster/spec/switchcluster"
 	"thingfabric.dev/go-fabric/controller"
+	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
@@ -34,6 +37,13 @@ type linkSite struct {
 	swID, lightID        datatype.NodeID
 	dim, dim2, press, lt int
 	lightDev             *fabrictest.Device
+	operations           int
+}
+
+// operation is a new operation id.
+func (s *linkSite) operation() string {
+	s.operations++
+	return fmt.Sprintf("operation-%d", s.operations)
 }
 
 func bridged[T node.Endpoint](t *testing.T, build func(context.Context, device.Options, ...device.Declaration) (T, error), name string, decls ...device.Declaration) T {
@@ -59,12 +69,23 @@ func endpointNumber(t *testing.T, ep interface {
 
 func newLinkSite(t *testing.T) *linkSite {
 	t.Helper()
+	return newLinkSiteWith(t, nil)
+}
+
+// newLinkSiteWith is a linkSite whose switch node configure edits.
+func newLinkSiteWith(t *testing.T, configure func(*node.Config)) *linkSite {
+	t.Helper()
 	dim, dim2 := bridged(t, device.NewDimmerSwitch, "dimmer"), bridged(t, device.NewDimmerSwitch, "dimmer2")
 	press, lt := bridged(t, device.NewGenericSwitch, "button", switchdef.Declare{Features: switchdef.FeatureMomentarySwitch}), bridged(t, device.NewDimmableLight, "light")
-	s := &linkSite{ctrlSite: newCtrlSiteWith(t, ctrlSiteOptions{more: []node.Endpoint{dim, dim2, press}})}
+	s := &linkSite{ctrlSite: newCtrlSiteWith(t, ctrlSiteOptions{configure: configure, more: []node.Endpoint{dim, dim2, press}})}
 	s.lightDev = s.site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{lt}, Configure: func(cfg *node.Config) {
 		cfg.Commissioning.Discriminator = fabrictest.DefaultDiscriminator + 1
 	}})
+	if icd := s.dev.Node().ICD(); icd != nil {
+		if err := icd.SetOperatingMode(t.Context(), node.ICDModeLIT); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s.sw = s.commission(s.dev)
 	s.light = s.commission(s.lightDev)
 	s.swID, s.lightID = nodeID(t, s.sw), nodeID(t, s.light)
@@ -133,7 +154,7 @@ func (s *linkSite) create(ep int, clusters ...string) api.LinkResult {
 	req := s.request(ep, clusters...)
 	s.json(http.MethodPost, "/controller/links/plan", `{`+req+`}`, http.StatusOK, &plan)
 	var res api.LinkResult
-	s.json(http.MethodPost, "/controller/links", `{`+req+`,"plan":"`+plan.Plan+`","operation":"create-1"}`, http.StatusOK, &res)
+	s.json(http.MethodPost, "/controller/links", `{`+req+`,"plan":"`+plan.Plan+`","operation":"`+s.operation()+`"}`, http.StatusOK, &res)
 	if mustJSON(s.t, res.Changes) != mustJSON(s.t, plan.Changes) {
 		s.t.Errorf("wrote %+v, planned %+v", res.Changes, plan.Changes)
 	}
@@ -249,7 +270,7 @@ func TestEndToEnd_Links(t *testing.T) {
 	}
 	remove := func(ep int, clusters ...string) api.LinkResult {
 		var res api.LinkResult
-		s.json(http.MethodPost, "/controller/links/remove", `{`+s.request(ep, clusters...)+`,"operation":"remove-1"}`, http.StatusOK, &res)
+		s.json(http.MethodPost, "/controller/links/remove", `{`+s.request(ep, clusters...)+`,"operation":"`+s.operation()+`"}`, http.StatusOK, &res)
 		return res
 	}
 	if res := remove(s.dim, onOff, level); len(res.Changes) != 3 {
@@ -329,6 +350,138 @@ func (s *ctrlSite) linkProgress() func() []string {
 				s.t.Fatalf("no end of the operation after %q", out)
 			}
 		}
+	}
+}
+
+// The steps of an operation whose source sleeps come from the in-memory source,
+// which the pages are built and tried against, in the order go-fabric tells
+// them: the wait, at once the step it announces, and only then the request
+// that waits.
+func TestEndToEnd_SleepingSourceStepsAsInMemory(t *testing.T) {
+	type step struct {
+		kind fabricui.LinkStepKind
+		role string
+	}
+	onOff := []datatype.ClusterID{6}
+	record := func(t *testing.T, l fabricui.LinkSource, source, target fabricui.LinkEnd, run func(func(context.Context)), waiting func(since time.Duration)) (created, removed []step) {
+		t.Helper()
+		var mu sync.Mutex
+		var got []step
+		var told time.Time
+		progress := func(_ context.Context, st fabricui.LinkStep) {
+			mu.Lock()
+			defer mu.Unlock()
+			role := "source"
+			if st.Node == target.Node {
+				role = "target"
+			}
+			// The step after the wait is told while the node still sleeps.
+			if n := len(got); n > 0 && got[n-1].kind == fabricui.LinkStepAwaitWake {
+				waiting(time.Since(told))
+			}
+			told = time.Now()
+			got = append(got, step{st.Kind, role})
+		}
+		take := func() []step {
+			mu.Lock()
+			defer mu.Unlock()
+			out := got
+			got = nil
+			return out
+		}
+		targets := []fabricui.LinkTarget{{LinkEnd: target, Clusters: onOff}}
+		var err error
+		run(func(ctx context.Context) {
+			_, err = l.Apply(ctx, fabricui.LinkRequest{Source: source, Targets: targets}, 10*time.Minute, func([]fabricui.LinkChange) error { return nil }, progress)
+		})
+		if err != nil {
+			t.Fatalf("create: %v after %v", err, take())
+		}
+		created = take()
+		run(func(ctx context.Context) {
+			_, err = l.Remove(ctx, fabricui.LinkRemoval{Source: source, Targets: targets}, 10*time.Minute, progress)
+		})
+		if err != nil {
+			t.Fatalf("remove: %v after %v", err, take())
+		}
+		return created, take()
+	}
+
+	s := newLinkSiteWith(t, func(cfg *node.Config) {
+		cfg.ICD = &node.ICDConfig{
+			Mode: node.ICDModeLIT, IdleModeDuration: 30 * time.Second, ActiveModeDuration: time.Second, ActiveModeThreshold: 5 * time.Second, MaximumCheckInBackoff: 30 * time.Second,
+			UserActiveModeTrigger: &node.ICDUserActiveModeTrigger{Hint: icdmanagement.UserActiveModeTriggerPowerCycle}, DynamicSITLIT: true,
+		}
+	})
+	// Registered for a subject without a subscription, the switch sleeps for
+	// the controller until it checks in.
+	icd := func() *client.ICDClient {
+		for _, n := range s.ctrl.Registry().Commissioned() {
+			if a, ok := n.PeerAddress(); ok && a.NodeID == s.swID {
+				return n.ICD()
+			}
+		}
+		t.Fatal("the switch is not commissioned")
+		return nil
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if err := s.site.Eventually(ctx, "the registration", icd.Registered); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.site.Run(ctx, func(ctx context.Context) error {
+		if err := icd.Unregister(ctx); err != nil {
+			return err
+		}
+		if err := icd.Register(ctx, client.ICDRegisterOptions{MonitoredSubject: 0xABCD}); err != nil && !errors.Is(err, client.ErrICDOperation) {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	links := s.src.Links()
+	source := fabricui.LinkEnd{Node: s.swID, Endpoint: datatype.EndpointNumber(s.dim)}   //nolint:gosec // an endpoint number
+	target := fabricui.LinkEnd{Node: s.lightID, Endpoint: datatype.EndpointNumber(s.lt)} //nolint:gosec // an endpoint number
+	asleep := func() bool { return links.Delivery(s.swID) == fabricui.LinkDeliverAwaitWake }
+	run := func(fn func(context.Context)) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer cancel()
+		if err := s.site.Eventually(ctx, "the switch asleep", asleep); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.site.Run(ctx, func(ctx context.Context) error { fn(ctx); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	created, removed := record(t, links, source, target, run, func(time.Duration) {
+		if !asleep() {
+			t.Error("the announced step came after the switch woke")
+		}
+		go func() { // the press of a button
+			s.dev.Node().ICD().EnterIdleMode()
+			s.dev.Node().ICD().RequestActiveMode()
+		}()
+	})
+
+	m := fabricui.NewMemoryController()
+	m.AddLinkSample()
+	m.LinkWake = 500 * time.Millisecond
+	memCreated, memRemoved := record(t, m.Links(), fabricui.LinkEnd{Node: 0x21, Endpoint: 2}, fabricui.LinkEnd{Node: 0x11, Endpoint: 1}, func(fn func(context.Context)) { fn(t.Context()) }, func(since time.Duration) {
+		if since >= m.LinkWake {
+			t.Errorf("in memory the announced step came %v after the wait, when the switch was awake", since)
+		}
+	})
+
+	if !slices.Contains(created, step{fabricui.LinkStepAwaitWake, "source"}) || !slices.Contains(removed, step{fabricui.LinkStepAwaitWake, "source"}) {
+		t.Fatalf("no wait: created %v, removed %v", created, removed)
+	}
+	if !slices.Equal(created, memCreated) {
+		t.Errorf("create\n go-fabric %v\n in memory %v", created, memCreated)
+	}
+	if !slices.Equal(removed, memRemoved) {
+		t.Errorf("remove\n go-fabric %v\n in memory %v", removed, memRemoved)
 	}
 }
 

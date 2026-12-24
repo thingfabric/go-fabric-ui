@@ -22,6 +22,12 @@
   "response": {
     "status": 200,
     "body": {
+      "not_observable": [
+        {
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022"
+        }
+      ],
       "state": "not_observable"
     }
   }

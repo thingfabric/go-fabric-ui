@@ -100,6 +100,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let linkEpoch = $state(0);
   // The pages that follow a link operation; each gets every event, in order.
   const linkListeners = new Set<(p: LinkProgress) => void>();
+  const resyncListeners = new Set<() => void>();
 
   let unsub: (() => void) | null = null;
   // Whether the stream was connected before: connecting again resyncs.
@@ -356,6 +357,16 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     return () => linkListeners.delete(fn);
   }
 
+  /**
+   * Calls fn whenever events may have been missed — the stream is open again
+   * after a gap —, until the returned function is called: what only events
+   * tell has to be asked for then.
+   */
+  function onResync(fn: () => void): () => void {
+    resyncListeners.add(fn);
+    return () => resyncListeners.delete(fn);
+  }
+
   function resetProgress() {
     progress = { ...IDLE };
   }
@@ -377,6 +388,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     void loadStatus();
     // The node list and the queue are an admin's (0.10.0).
     if (status !== null && !isAdmin()) return;
+    for (const fn of [...resyncListeners]) fn();
     void loadNodes();
     if (updates !== null) void loadUpdates();
     revision++;
@@ -465,6 +477,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     /** Moves when a link operation ended, here or elsewhere (0.28.0); the link list reloads when it does. */
     get linkEpoch() { return linkEpoch; },
     onLinkProgress,
+    onResync,
     loadStatus,
     loadNodes,
     loadCredentials,
