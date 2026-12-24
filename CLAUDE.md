@@ -49,7 +49,7 @@ responses are recorded from the handlers with
   facade gap is reported to go-fabric (wave CK), not worked around through
   a seam. The one wider place is `fabricui/gofabric`, the controller
   adapter: go-fabric's controller facade (`controller`, `controller/client`,
-  `controller/commissioner`, `controller/softwareupdate`,
+  `controller/commissioner`, `controller/link`, `controller/softwareupdate`,
   `controller/topology`), `diag`, `client/discovery`, the Thread dataset
   codec (`thread`) and the generated cluster definitions it encodes ACL and
   Binding with (`cluster/spec` and its `accesscontrol`,
