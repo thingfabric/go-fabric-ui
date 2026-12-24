@@ -3,6 +3,10 @@
 
 package headercheck
 
+// This file's measure follows go-fabric's script/headercheck/spectext.go at
+// v0.46.0, of the same owner: a run of eight words, the four documents by their
+// title pages, the section by its heading.
+
 import (
 	"fmt"
 	"os"

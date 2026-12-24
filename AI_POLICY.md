@@ -3,9 +3,11 @@
 go-fabric-ui is written with the help of AI tools, and you may use them for your part of it too.
 What counts is who answers for the result: whoever submits a change, an issue or a comment **has
 read it, understands it, and can explain it without the tool.** The rest of this page says what
-follows from that, and what a bug report needs before a tool may open it. It covers the topics of
-the [Open Home Foundation AI policy](https://developers.home-assistant.io/docs/ai_policy), in this
-project's own words.
+follows from that, and what a bug report needs before a tool may open it. The page is the one the
+sibling projects share,
+[go-fabric's](https://github.com/thingfabric/go-fabric/blob/main/AI_POLICY.md) with what a report
+needs here. It covers the topics of the [Open Home Foundation AI
+policy](https://developers.home-assistant.io/docs/ai_policy).
 
 ## STOP — hard precondition for bug reports
 
