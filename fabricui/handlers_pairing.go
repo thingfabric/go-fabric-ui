@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -16,8 +16,9 @@ import (
 	"thingfabric.dev/go-fabric/node"
 )
 
-// Window duration bounds, Matter §11.19.8.1: 180..900 s, 0 is the 15-minute
-// default. Mirrors loom internal/north/rest/handlers/matter.go:174-183
+// Window duration bounds, Matter Core 11.19.8.1: 180..900 s, 0 is the
+// 15-minute default. Mirrors loom
+// internal/north/rest/handlers/matter.go:174-183
 // (matterOpenCommissioningWindow) at b40b289a.
 const (
 	windowMinSeconds     = 180
@@ -65,8 +66,9 @@ const (
 
 // pairing serves GET /node/pairing (admin): the codes of the window this
 // handler opened while it is open, else the node's configured setup
-// payload (node.SetupPayload). Mirrors loom matter.go:51-85 (MatterSetupPayload),
-// whose 503 for a node without commissioning credentials it keeps.
+// payload (node.SetupPayload). Mirrors loom matter.go:51-85 at b40b289a
+// (MatterSetupPayload), whose 503 for a node without commissioning
+// credentials it keeps.
 func (h *handler) pairing(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -99,10 +101,9 @@ func (h *handler) pairing(w http.ResponseWriter, r *http.Request) {
 		Source: sourceConfigured, WindowOpen: win.Open, DurationSeconds: duration,
 	}
 	if win.Open {
-		// The configured codes commission through the node's own window
-		// (decision 28) and an administrator's basic window, which runs
-		// on the configured passcode and discriminator (go-fabric v0.23.0
-		// node.WindowAdministratorBasic; UR-P4-ctr-193).
+		// The configured codes commission through the node's own window and an
+		// administrator's basic window, which runs on the configured passcode
+		// and discriminator (go-fabric v0.23.0 node.WindowAdministratorBasic).
 		res.WindowRemaining = remainingSeconds(win, h.node.now())
 		res.WindowMatch = ptr(win.Kind == node.WindowOwn || win.Kind == node.WindowAdministratorBasic)
 	}
@@ -127,12 +128,11 @@ func (h *handler) activeEphemeral(win node.WindowSnapshot) *ephemeralWindow {
 	return eph
 }
 
-// servesEphemeral reports whether win is the window eph names: a basic
-// window (node.WindowBasic) opened when eph was, on its discriminator,
-// whose deadline has not passed on the node's clock. The window is told
-// by its OpenedAt: the snapshot's discriminator is that of the record the
-// node published, 0 while the publish failed (UR-P2-err-02), so it decides
-// only when the snapshot names one.
+// servesEphemeral reports whether win is the window eph names: a basic window
+// (node.WindowBasic) opened when eph was, on its discriminator, whose deadline
+// has not passed on the node's clock. The window is told by its OpenedAt: the
+// snapshot's discriminator is that of the record the node published, 0 while
+// the publish failed, so it decides only when the snapshot names one.
 func (h *handler) servesEphemeral(win node.WindowSnapshot, eph *ephemeralWindow) bool {
 	switch {
 	case !win.Open, win.Kind != node.WindowBasic:
@@ -174,12 +174,12 @@ type windowResponse struct {
 }
 
 // openWindow serves POST /node/pairing/window (admin). Mirrors loom
-// matter.go:158-226 (matterOpenCommissioningWindow) and the opener behind
-// it (cmd/openccu-loom/matter_window_adapter.go:95-200): the duration
-// bounds, 409 when a window is open or commissioning is blocked, 503 with
-// Retry-After while no endpoint is exposed, and fresh credentials unless
-// [Options].ConfiguredWindow. The passcode is in the response only — never
-// in an event, never in a log.
+// matter.go:158-226 at b40b289a (matterOpenCommissioningWindow) and the
+// opener behind it (cmd/openccu-loom/matter_window_adapter.go:95-200 at
+// b40b289a): the duration bounds, 409 when a window is open or commissioning
+// is blocked, 503 with Retry-After while no endpoint is exposed, and fresh
+// credentials unless [Options].ConfiguredWindow. The passcode is in the
+// response only — never in an event, never in a log.
 func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -201,18 +201,17 @@ func (h *handler) openWindow(w http.ResponseWriter, r *http.Request) {
 	const title = "Failed to open commissioning window"
 	if !h.allowEmpty && len(h.node.topology().Devices) == 0 {
 		// A controller that subscribes before the first endpoint is in the
-		// topology caches an empty parts list (loom matter.go:134-140,
-		// ErrBridgeTopologyNotReady).
+		// topology caches an empty parts list (loom matter.go:134-140 at
+		// b40b289a, ErrBridgeTopologyNotReady).
 		w.Header().Set("Retry-After", "30")
 		unready(w, r, title, "the node exposes no endpoint yet; retry once the host has assembled its endpoints")
 		return
 	}
-	// openMu holds from the check to the stored credentials: a second
-	// open finds the first one's window open, 409, instead of replacing
-	// it with codes of its own (UR-P2-conc-07). The replacement of the
-	// node's own window (Options.ReplaceOwnWindow, issue 99) is decided
-	// here, after every check above, so a refused request leaves the
-	// window as it was.
+	// openMu holds from the check to the stored credentials: a second open
+	// finds the first one's window open, 409, instead of replacing it with
+	// codes of its own. The replacement of the node's own window
+	// (Options.ReplaceOwnWindow, issue 99) is decided here, after every check
+	// above, so a refused request leaves the window as it was.
 	h.openMu.Lock()
 	defer h.openMu.Unlock()
 	prev := h.node.window()
@@ -298,7 +297,7 @@ func (h *handler) openConfigured(r *http.Request, timeout time.Duration) (window
 
 // openFresh opens the node's own window on credentials drawn for it by
 // node.NewWindowCredentials: a fresh discriminator, passcode and salt.
-// Mirrors loom matter_window_adapter.go:143-200 (openEphemeral).
+// Mirrors loom matter_window_adapter.go:143-200 at b40b289a (openEphemeral).
 func (h *handler) openFresh(r *http.Request, timeout time.Duration) (windowResponse, error) {
 	creds, err := h.fresh(timeout)
 	if err != nil {
@@ -325,8 +324,8 @@ func (h *handler) openFresh(r *http.Request, timeout time.Duration) (windowRespo
 
 // closeWindow serves POST /node/pairing/window/close (admin): it closes
 // whatever window is open; a PASE session already established and an armed
-// fail-safe stay with their commissioner (node.CloseWindow). Mirrors loom matter_exposures.go:422-444
-// (MatterCommissioningClose).
+// fail-safe stay with their commissioner (node.CloseWindow). Mirrors loom
+// matter_exposures.go:422-444 at b40b289a (MatterCommissioningClose).
 func (h *handler) closeWindow(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
@@ -338,10 +337,10 @@ func (h *handler) closeWindow(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, "Failed to close commissioning window", err)
 		return
 	}
-	// window_closed reaches the stream through the node's observer. Only
-	// the credentials held before the close are forgotten: a fresh window
-	// another request opened meanwhile keeps its own (UR-P1-conc-05); a
-	// window this close did end anyway is forgotten by activeEphemeral.
+	// window_closed reaches the stream through the node's observer. Only the
+	// credentials held before the close are forgotten: a fresh window another
+	// request opened meanwhile keeps its own; a window this close did end
+	// anyway is forgotten by activeEphemeral.
 	h.forgetEphemeralIf(prev)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -369,10 +368,10 @@ func (h *handler) forgetEphemeralIf(prev *ephemeralWindow) {
 	h.mu.Unlock()
 }
 
-// forgetOnClose drops eph's credentials on the node's transition that ends
-// the window — closed, commissioned, timed out, replaced — instead of
-// holding them until the next GET /node/pairing (UR-P2-leak-08). The
-// observer unregisters itself once eph is gone, off the node's goroutine.
+// forgetOnClose drops eph's credentials on the node's transition that ends the
+// window — closed, commissioned, timed out, replaced — instead of holding them
+// until the next GET /node/pairing. The observer unregisters itself once eph
+// is gone, off the node's goroutine.
 func (h *handler) forgetOnClose(eph *ephemeralWindow) {
 	var mu sync.Mutex
 	var unobserve func()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Ported from openccu-loom internal/north/rest/handlers/matter_exposures_test.go
 // at b40b289a: the exposable, expose-update and bulk cases, on the
@@ -221,13 +221,13 @@ func TestExposureApply_Reassembles(t *testing.T) {
 }
 
 // Ports TestMatterExposeBulk_StoreError_Returns500: a failed reassembly is
-// logged and does not fail the persisted change.
+// logged, and the change stays.
 func TestExposureApply_ReassembleFailureKeepsTheChange(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{exposure: newMemoryProvider(), reassemble: func(context.Context) error { return errors.New("assembler") }})
 	rec := record(h)
 	r := do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"lamp-1","enabled":true}]}`)
 	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"reassembled":false`) {
-		t.Fatalf("status %d %s, want reassembled false (UR-P2-ui-35)", r.Code, r.Body)
+		t.Fatalf("status %d %s, want reassembled false", r.Code, r.Body)
 	}
 	if !slices.Equal(rec.types(), []string{EventExposureChanged}) {
 		t.Fatalf("events %v, want exposure_changed only", rec.types())
@@ -291,8 +291,8 @@ func TestExposurePreview_ChangesNothing(t *testing.T) {
 	}
 }
 
-// Brief F2 (issue #10): a list value with a comma travels as one entry of
-// lists, beside the display string in fields.
+// A list value with a comma (issue #10) travels as one entry of lists, beside
+// the display string in fields.
 func TestExposureList_ListsCarryAValueWithACommaAsOneEntry(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{exposure: newMemoryProvider()})
 	body := do(t, mux, http.MethodGet, "/node/exposure", "").Body.String()
@@ -361,8 +361,8 @@ func TestMemoryProvider_LabelOptions(t *testing.T) {
 	}
 }
 
-// UR-P1-conc-39: the change is persisted before the reassembly, so a
-// client that leaves does not cancel the reassembly.
+// The change is persisted before the reassembly, so a client that leaves does
+// not cancel the reassembly.
 func TestExposureApply_ReassembleOutlivesTheRequest(t *testing.T) {
 	var ctxErr error
 	ran := false

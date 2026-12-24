@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Every key a page or kit component uses exists in both catalogues, and
 // the catalogues hold the same keys. Mirrors openccu-loom
 // assets/ui/src/lib/i18n.catalog-coverage.test.ts at b40b289a.
@@ -36,7 +39,7 @@ import { HOST_KINDS, KINDS as REPORT_KINDS, OUTCOMES, RESPONSIBILITIES, STEP_RES
 const of = <K extends string>(r: Record<K, true>): string[] => Object.keys(r);
 
 // Every prefix a template-literal t() call uses, with the values its
-// expression can take (UR-P3-test-33).
+// expression can take.
 const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "common.denied.": DENIED_CODES.flatMap((c) => [c, `${c}_hint`]),
   "controller.acl.mode.": of<AclEntry["auth_mode"]>({ pase: true, case: true, group: true, unknown: true }),
@@ -121,7 +124,7 @@ const FALLBACK_PREFIXES = new Set(["graph.detail.", "node.diag.ecosystem.", "rep
 /**
  * Every string literal of `src` that names a catalogue namespace — the
  * argument of t(), both branches of a ternary inside it, and a key handed
- * to t() through a variable or a parameter alike (UR-P4-test-63).
+ * to t() through a variable or a parameter alike.
  */
 function literalKeys(src: string, namespaces: readonly string[]): string[] {
   const re = new RegExp(`(["'])((?:${namespaces.join("|")})\\.[a-z0-9_.]+)\\1`, "g");
@@ -143,7 +146,7 @@ describe("catalogues", () => {
   });
 
   // Not only the first literal of a t() call: every literal in a
-  // catalogue namespace is a key, wherever it is written (UR-P4-test-63).
+  // catalogue namespace is a key, wherever it is written.
   it("define every literal key the code names, in both catalogues", () => {
     // A literal ending in a dot is a prefix, not a key (ENGLISH_FROM_SOURCE).
     const used = new Set(literalKeys(code, NAMESPACES).filter((k) => !k.endsWith(".")));
@@ -151,7 +154,7 @@ describe("catalogues", () => {
     expect([...used].filter((k) => !en.has(k) || !de.has(k))).toEqual([]);
   });
 
-  it("read a ternary's both keys and a key passed through a variable (UR-P4-test-63)", () => {
+  it("read a ternary's both keys and a key passed through a variable", () => {
     const src = `t(ok ? "node.endpoints.reachable" : "node.endpoints.unreachable_typo"); act(n, f, 'controller.nodes.removed_typo'); const k = \`graph.kind.\${x}\`;`;
     expect(literalKeys(src, NAMESPACES)).toEqual(["node.endpoints.reachable", "node.endpoints.unreachable_typo", "controller.nodes.removed_typo"]);
     expect(templatePrefixes(src, NAMESPACES)).toEqual(["graph.kind."]);
@@ -162,10 +165,9 @@ describe("catalogues", () => {
   // the code uses has an enumeration here — a Record over the contract
   // type, or the constant list the page builds from — and every key it
   // enumerates is in both catalogues. A prefix without one fails, so a
-  // new call cannot pass on any key that merely starts with it
-  // (UR-P3-test-33).
-  // The template literal need not stand in the t() call: one built into a
-  // variable first counts too (UR-P4-test-63).
+  // new call cannot pass on any key that merely starts with it. The
+  // template literal need not stand in the t() call: one built into a
+  // variable first counts too.
   it("define every key a template literal can build", () => {
     const prefixes = new Set(templatePrefixes(code, NAMESPACES));
     expect(prefixes.size).toBeGreaterThan(20);
@@ -177,7 +179,7 @@ describe("catalogues", () => {
 
   // Each contract enum as a Record over its type: a value the contract
   // adds fails the type check here (npm run check) until the record, and
-  // with it the catalogue, names it (UR-P1-test-173).
+  // with it the catalogue, names it.
   it("name every value of the contract's enumerations the pages translate", () => {
     const kinds: Record<DiagnosticEvent["kind"], true> = { pairing: true, session: true, discovery: true, reachability: true, icd: true, ota: true, camera: true };
     const severities: Record<MdnsFinding["severity"], true> = { error: true, warning: true };

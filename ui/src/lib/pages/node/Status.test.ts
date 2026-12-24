@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/svelte";
@@ -38,8 +41,8 @@ describe("Status", () => {
     vi.setSystemTime(new Date("2026-10-25T12:01:00Z"));
     render(Harness, { ui: testUI({ fixtures: ["node-status.200"] }), page: Status });
     const left = await screen.findByTestId("window-left");
-    // The unit comes from the catalogue (UR-P1-ui-141).
-    // window_remaining_seconds 300 (UR-P2-ui-06); the deadline on this clock would give 240.
+    // The unit comes from the catalogue. window_remaining_seconds 300; the
+    // deadline on this clock would give 240.
     expect(left).toHaveTextContent('(common.seconds_short:{"n":300})');
     await vi.advanceTimersByTimeAsync(5000);
     expect(left).toHaveTextContent(/\(common\.seconds_short:\{"n":29[45]\}\)/);
@@ -63,8 +66,8 @@ describe("Status", () => {
     expect(card.compareDocumentPosition(screen.getByTestId("node-status")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  // Without admin rights a warning carries its code only (decision 34): the
-  // card says why, instead of a row of bare codes (UR-P4-ui-65).
+  // Without admin rights a warning carries its code only: the card says
+  // why, instead of a row of bare codes.
   it("says that an administrator sees the details when the warnings carry no message", async () => {
     const s = body<StatusT>("node-status.200");
     s.warnings = (s.warnings ?? []).map((w) => ({ ...w, message: "" }));

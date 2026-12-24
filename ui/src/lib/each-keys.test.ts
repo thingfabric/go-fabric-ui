@@ -1,5 +1,7 @@
-// The guard of the class of UR-P1-ui-130, -131, -139 and UR-P2-ui-90: a
-// keyed {#each} throws each_key_duplicate on a repeated key, in production
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// The guard of the keyed each blocks: a keyed {#each} throws each_key_duplicate on a repeated key, in production
 // too, and the tab or page it is on renders nothing. Every keyed each in
 // the sources keys by its index, or by a key listed here with the reason
 // it cannot repeat. A key taken from data a node, a controller or a host
@@ -7,7 +9,7 @@
 // unique, so those lists key by position. An entry names the whole tag —
 // the list and its key —, so another each in the same file reusing an
 // allowed key name is not allowed with it, and one entry matches one tag
-// only (UR-P3-test-35).
+// only.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,7 +95,7 @@ function keyOf(tag: string): { key: string; index?: string } | null {
   return { key: tag.slice(open + 1, -1).trim(), index: idx?.[1] };
 }
 
-describe("keyed each blocks (UR-P2-ui-90)", () => {
+describe("keyed each blocks", () => {
   const files = sources(SRC);
   const found = new Set<string>();
   const count = new Map<string, number>();
@@ -121,7 +123,7 @@ describe("keyed each blocks (UR-P2-ui-90)", () => {
     expect(keyOf("#each rows as row (rowKey(row))")).toEqual({ key: "rowKey(row)", index: undefined });
     expect(keyOf('#each fs as f (f.code + (f.type ?? ""))')).toEqual({ key: 'f.code + (f.type ?? "")', index: undefined });
     expect(files.length).toBeGreaterThan(50);
-    // An allowed key name on another list of the same file is no entry (UR-P3-test-35).
+    // An allowed key name on another list of the same file is no entry.
     expect("lib/pages/controller/node/Overview.svelte :: #each ping.addresses.map((x) => x.address) as f (f)" in UNIQUE).toBe(false);
   });
 

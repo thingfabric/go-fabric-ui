@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package gofabric
 
@@ -228,8 +228,8 @@ func clusterName(id datatype.ClusterID, def *spec.Cluster) string {
 	return name
 }
 
-// globalAttributeNames are the global attributes' names (Matter Core
-// §7.13), which no generated definition lists.
+// globalAttributeNames are the global attributes' names (Matter Core 7.13),
+// which no generated definition lists.
 var globalAttributeNames = map[datatype.AttributeID]string{
 	spec.AttrGeneratedCommandList: "GeneratedCommandList",
 	spec.AttrAcceptedCommandList:  "AcceptedCommandList",
@@ -239,12 +239,11 @@ var globalAttributeNames = map[datatype.AttributeID]string{
 	spec.AttrClusterRevision:      "ClusterRevision",
 }
 
-// EndpointDetail is one endpoint of the image with its inventory, read
-// from the controller's cache only (owner decision U4 0.1): the
-// Descriptor's DeviceTypeList and TagList, FixedLabel and UserLabel,
-// BridgedDeviceBasicInformation Reachable and identity, the parts on the image's tree,
-// the device type conformance (client.Endpoint.Conformance) and every
-// ready cluster without its values.
+// EndpointDetail is one endpoint of the image with its inventory, read from
+// the controller's cache only: the Descriptor's DeviceTypeList and TagList,
+// FixedLabel and UserLabel, BridgedDeviceBasicInformation Reachable and
+// identity, the parts on the image's tree, the device type conformance
+// (client.Endpoint.Conformance) and every ready cluster without its values.
 func (w *node) EndpointDetail(number datatype.EndpointNumber) (fabricui.EndpointDetail, error) {
 	ep := w.n.Endpoint(number)
 	if ep == nil {
@@ -596,10 +595,10 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, t
 	path := client.AttributeAt(p.Endpoint, p.Cluster, p.Attribute)
 	statuses, err := w.n.Write(ctx, []client.WriteRequest{{Path: path, Value: enc}}, opts)
 	if len(statuses) > 0 {
-		// A list not ACL or Extension is written as REPLACE-ALL and one
-		// append per element, each with its status (go-fabric
-		// client/interaction/write.go:259-275 at v0.22.2): the answer is
-		// the first that failed, not the REPLACE-ALL's (UR-P2-adpt-30).
+		// A list not ACL or Extension is written as REPLACE-ALL and one append
+		// per element, each with its status (go-fabric
+		// client/interaction/write.go:259-275 at v0.22.2): the answer is the
+		// first that failed, not the REPLACE-ALL's.
 		st := statuses[0]
 		if i := slices.IndexFunc(statuses, func(s client.WriteStatus) bool { return s.Status != 0 }); i >= 0 {
 			st = statuses[i]
@@ -710,13 +709,11 @@ const pingTimeout = 10 * time.Second
 const pingParallel = 4
 
 // Ping probes every address of the node's record on its own with
-// client.Node.PingAddress (go-fabric controller/client/ping.go at
-// 8feaa508, issue #398): one empty read over the node's held session sent
-// to that address — matter.js ClientInteraction.probe with
-// addressOverride — measured on the node's clock; nothing migrates, and a
-// silent address is an outcome, not an error (PerAddress true). The
-// result is reachable when one address answered, with the fastest round
-// trip.
+// client.Node.PingAddress (go-fabric controller/client/ping.go at 8feaa508,
+// issue #398): one empty read over the node's held session sent to that
+// address, measured on the node's clock; nothing migrates, and a silent
+// address is an outcome, not an error (PerAddress true). The result is
+// reachable when one address answered, with the fastest round trip.
 //
 // A node without addresses or without a session to probe on
 // (client.ErrNoSession, ErrNotCommissioned, ErrClosed) keeps the single
@@ -904,10 +901,10 @@ func (w *node) UnregisterICD(ctx context.Context, force bool) error {
 	return nodeError(c.Unregister(ctx))
 }
 
-// epochMS is an event's epoch timestamp as the port carries it; nil
-// without one, and nil for a value above the int64 range, which the node
-// sent but no time is (go-fabric hands the wire value over unchecked; a
-// cast would make it negative, UR-P4-ui-302).
+// epochMS is an event's epoch timestamp as the port carries it; nil without
+// one, and nil for a value above the int64 range, which the node sent but no
+// time is (go-fabric hands the wire value over unchecked; a cast would make it
+// negative).
 func epochMS(ts *uint64) *int64 {
 	if ts == nil || *ts > math.MaxInt64 {
 		return nil

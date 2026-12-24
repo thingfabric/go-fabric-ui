@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Diagnostics: discovery (the live DNS-SD advertisement and its
      findings), the connected controllers and the session-id occupancy,
      ecosystem compatibility, and the recent events. Ported from openccu-loom
@@ -182,7 +185,7 @@
 
   // A controller that stopped talking leaves its session open, so the
   // peer-side age separates a live controller from a departed one; under
-  // five minutes is ordinary quiet (loom MatterDiagnostics.svelte:60-70).
+  // five minutes is ordinary quiet (loom MatterDiagnostics.svelte:64-72).
   function peerVariant(seconds: number): "success" | "warning" | "danger" {
     if (seconds < 300) return "success";
     if (seconds < 1800) return "warning";

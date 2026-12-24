@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The controller's network as a graph (GET /controller/topology): the
      controller with a session to each commissioned node, the Thread
      routers and end devices and the Wi-Fi access points the nodes report,
@@ -6,8 +9,7 @@
      (the controller store's graph epoch, one move per burst); "Read
      diagnostics again" asks the controller to re-read the nodes' network
      diagnostics first (refresh=true, an admin route). A host without a
-     topology service answers 501, shown as an empty state. New in brief
-     U3b. The Thread border routers go-fabric's registry knows are nodes of
+     topology service answers 501, shown as an empty state. The Thread border routers go-fabric's registry knows are nodes of
      their own (border_router, contract 0.8.0), and a legend under the
      graph names each kind it draws by its shape. -->
 <script lang="ts">

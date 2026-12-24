@@ -1,4 +1,9 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Badge.svelte:1-43 at b40b289a. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from shadcn/ui, Copyright 2023 shadcn, MIT. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/Badge.svelte:1-43 at b40b289a, whose
+     base line and table of variants follow shadcn/ui's badge (apps/www/registry/default/ui/badge.tsx:6-24,
+     shadcn-ui/ui at a2abc4ad). -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { cn } from "./utils";

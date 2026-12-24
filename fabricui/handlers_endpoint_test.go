@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -150,7 +150,7 @@ func TestNodeObservers_AttributeChanged(t *testing.T) {
 	}
 }
 
-// The priorities' names (Matter Core §10.6.6.1).
+// The priorities' names (Matter Core 7.19.2.20).
 func TestEventPriorityName(t *testing.T) {
 	for p, want := range map[uint8]string{0: "debug", 1: "info", 2: "critical", 7: "debug"} {
 		if got := EventPriorityName(p); got != want {
@@ -324,9 +324,9 @@ func TestNodeEndpoint_FailedAttributeStatus(t *testing.T) {
 	}
 }
 
-// UR-P1-adpt-35: endpoint 65535 is no endpoint but go-fabric's wildcard;
-// the contract's EndpointNumber ends at 65534 (0.10.0), so it is 400, not
-// every endpoint's events.
+// Endpoint 65535 is no endpoint but go-fabric's wildcard; the contract's
+// EndpointNumber ends at 65534 (0.10.0), so it is 400, not every endpoint's
+// events.
 func TestEndpointEvents_WildcardEndpointIsRefused(t *testing.T) {
 	n := sampleNode()
 	n.logged = sampleEventLog()

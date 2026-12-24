@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Command openapivalidate loads an OpenAPI 3 document and validates it, so
 // a contract that a consumer's validator would refuse (issue 131: an

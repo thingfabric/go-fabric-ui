@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Test support: the contract's golden fixtures as a fetch, a fabric-ui
 // context on it, and a translator that echoes keys.
 import fs from "node:fs";

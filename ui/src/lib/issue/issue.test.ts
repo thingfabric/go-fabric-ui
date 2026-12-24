@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The issue schema for a host's own reports (#154): the neutral builders
 // give a go-fabric report's title and text unchanged, a host's report the
 // same shape, and the package exports them.

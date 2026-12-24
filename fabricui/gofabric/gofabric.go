@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Package gofabric binds the controller page family to go-fabric's
 // controller: [ControllerOf] is a [fabricui.ControllerSource] over a
@@ -106,9 +106,8 @@ type ControllerOptions struct {
 	Images *softwareupdate.Images
 }
 
-// ThreadDatasetName is a Thread operational dataset's network name, read
-// with go-fabric's thread decoder (matter.js
-// OperationalDataset.decode); a dataset that does not decode wraps
+// ThreadDatasetName is a Thread operational dataset's network name, read with
+// go-fabric's thread decoder; a dataset that does not decode wraps
 // fabricui.ErrInvalidCredential. It is the threadName of
 // fabricui.NewMemoryCredentials for a store that checks what it keeps.
 func ThreadDatasetName(dataset []byte) (string, error) {
@@ -314,9 +313,9 @@ const capabilityBLE = 1 << 1
 // allows every transport; a QR code allows BLE with bit 1, go-fabric
 // client/discovery/session.go:73-93 at v0.18.0), network_only and a named
 // credential — go-fabric refuses BLE without a network
-// (controller/controller.go:674-676). The switch is the reasons'
-// precedence: the operator's network_only before the device's code before
-// the missing network (brief U8 §1).
+// (controller/controller.go:674-676 at v0.18.0). The switch is the reasons'
+// precedence: the operator's network_only before the device's code before the
+// missing network.
 func bleFor(central bool, pc controller.PairingCode, networkOnly, network bool) fabricui.BLEDecision {
 	switch {
 	case !central:
@@ -332,14 +331,13 @@ func bleFor(central bool, pc controller.PairingCode, networkOnly, network bool) 
 	}
 }
 
-// Pair pairs the device code names — controller.Controller.Pair, over BLE
-// when bleFor says so: the template has a central, the request does not
-// rule it out, the code allows it and a named credential puts the device
-// on its network, the four inputs go-fabric-server's commission_with_code
-// decides on (controllerapi/cmd_commission.go:132-135 at main b947c93;
-// brief U8 §1). The decision is stated, never silent: through
-// PairOptions.Transport always, and as the log line
-// fabricui.pair.ble_skipped with its reason when a central is not used.
+// Pair pairs the device code names — controller.Controller.Pair, over BLE when
+// bleFor says so: the template has a central, the request does not rule it
+// out, the code allows it and a named credential puts the device on its
+// network, the four inputs go-fabric-server's commission_with_code decides on
+// (controllerapi/cmd_commission.go:132-135 at main b947c93). The decision is
+// stated, never silent: through PairOptions.Transport always, and as the log
+// line fabricui.pair.ble_skipped with its reason when a central is not used.
 func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) (fabricui.ControllerNode, error) {
 	pc, err := controller.ParsePairingCode(code)
 	if err != nil {
@@ -376,10 +374,10 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 	return w, nil
 }
 
-// commissionBound is the commissioning's bound after the search: the
-// smaller of the port's and the host template's when both are set, else
-// the one that is; zero for none. The handler's 600 s never lengthens a
-// host's shorter bound (UR-P4-bound-400).
+// commissionBound is the commissioning's bound after the search: the smaller
+// of the port's and the host template's when both are set, else the one that
+// is; zero for none. The handler's 600 s never lengthens a host's shorter
+// bound.
 func commissionBound(port, template time.Duration) time.Duration {
 	if port > 0 && (template <= 0 || port < template) {
 		return port
@@ -391,8 +389,8 @@ func commissionBound(port, template time.Duration) time.Duration {
 // the port's with the step in the port's shape (go-fabric
 // controller.PairOptions.Progress, controller/controller.go:611-618 at
 // v0.18.0; the phases commissioner.StepStarted…StepSkipped,
-// controller/commissioner/progress.go:15-32). The step's error stays here:
-// the port's step carries none. Nil when neither is set.
+// controller/commissioner/progress.go:15-32 at v0.18.0). The step's error
+// stays here: the port's step carries none. Nil when neither is set.
 func progressFor(host func(context.Context, controller.PairingStep), port func(context.Context, fabricui.PairingStep)) func(context.Context, controller.PairingStep) {
 	if port == nil {
 		return host
@@ -423,9 +421,9 @@ func markSubscribe(progress func(context.Context, controller.PairingStep), start
 // termsOf is the request's Terms and Conditions acknowledgement as
 // go-fabric's (controller.PairOptions.TermsAndConditions, controller/
 // controller.go:654-663 at v0.19.1; commissioner.Options.TermsAndConditions,
-// controller/commissioner/commissioner.go:154-167), else the host
+// controller/commissioner/commissioner.go:154-167 at v0.19.1), else the host
 // template's. The host's Edit runs after it, as go-fabric's Pair runs it
-// (controller/controller.go:752-768): what the host edits stays the
+// (controller/controller.go:752-768 at v0.19.1): what the host edits stays the
 // host's.
 func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndConditionsAcknowledgement) *commissioner.TermsAndConditionsAcknowledgement {
 	if tc == nil {
@@ -440,18 +438,19 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // (commissioner.TermsRequiredError, controller/commissioner/
 // errors.go:158-176 at v0.19.1).
 //
-// controller.ErrConfiguration and controller.ErrClosed are the host's
-// state, not the request's fault and no node's answer, so they keep no
-// port kind and answer 500 with the cause in the log (UR-P4-err-404).
-// A closed controller answers ErrClosed on both paths since go-fabric
-// v0.38.0 (review finding #152), no longer ErrConfiguration; what
+// controller.ErrConfiguration and controller.ErrClosed are the host's state,
+// not the request's fault and no node's answer, so they keep no port kind and
+// answer 500 with the cause in the log. A closed controller answers ErrClosed
+// on both paths since go-fabric v0.38.0, no longer ErrConfiguration; what
 // ErrConfiguration still carries is, on the code path, the host's Pair
-// template — its Address beside a used BLE (controller.go:1214) or one
-// without IP or port (DeviceAt, :1417). PairDiscovered's own refusals
-// (:1269-1280) do not arrive: CommissionDiscovered clears BLE and
+// template — its Address beside a used BLE (go-fabric
+// controller/controller.go:1492-1494 at v0.46.0) or one without IP or port
+// (DeviceAt, :1736-1743 at v0.46.0). PairDiscovered's own refusals
+// (:1547-1560 at v0.46.0) do not arrive: CommissionDiscovered clears BLE and
 // Address, Discover reports a device only once it has an address
-// (client/discovery/session.go:58-65), and the handler refuses an invalid
-// passcode first. discoverDevices answers the same closed controller 500.
+// (client/discovery/session.go:58-65 at v0.18.0), and the handler refuses an
+// invalid passcode first. discoverDevices answers the same closed controller
+// 500.
 //
 // The error keeps the id of the diagnostic report go-fabric kept of the
 // attempt (a *diagreport.Error in err's chain, go-fabric v0.40.0): the
@@ -723,7 +722,7 @@ const labelPushTimeout = 2 * time.Minute
 func (s *source) SetFabricLabel(ctx context.Context, label string) error {
 	f := s.ctrl.Fabric()
 	if f == nil {
-		// The controller's state, not a node's failure: 500 (UR-P4-test-33).
+		// The controller's state, not a node's failure: 500.
 		return errors.New("the controller has no fabric")
 	}
 	// The fabric's label and the label the worker pushes change together:
@@ -842,38 +841,36 @@ func (s *source) Observe(fn func(ctx context.Context, e fabricui.ControllerEvent
 // client's other refusals a conflict, anything else the node's failure.
 func nodeError(err error) error {
 	if _, ok := errors.AsType[*client.ICDMultiAdminError](err); ok {
-		// Before ErrICDOperation, which go-fabric's error also matches
-		// (decision 76).
+		// Before ErrICDOperation, which go-fabric's error also matches.
 		return fmt.Errorf("%w: %w", fabricui.ErrICDMultiAdmin, err)
 	}
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, client.ErrJSONValue), errors.Is(err, client.ErrRequestTooLarge), errors.Is(err, client.ErrMalformedRequest):
-		// A value that does not fit, or a request go-fabric refuses before
-		// it sends anything (too large for one message where it must fit,
-		// malformed): the request's error, not the node's (UR-P2-err-37).
+		// A value that does not fit, or a request go-fabric refuses before it
+		// sends anything (too large for one message where it must fit,
+		// malformed): the request's error, not the node's.
 		return fmt.Errorf("%w: %w", fabricui.ErrInvalidArgument, err)
 	case errors.Is(err, context.Canceled):
 		return err
 	case errors.Is(err, client.ErrICDOperation), errors.Is(err, client.ErrDisabled), errors.Is(err, client.ErrFabricOperationInProgress):
-		// The client's own state refuses the call before the node is
-		// asked: a conflict, not the node's failure (UR-P3-adpt-91).
+		// The client's own state refuses the call before the node is asked: a
+		// conflict, not the node's failure.
 		return fmt.Errorf("%w: %w", fabricui.ErrConflict, err)
 	}
 	return fmt.Errorf("%w: %w", fabricui.ErrNodeFailed, err)
 }
 
 // commissionedDespite reports a commissioning that happened although it
-// returned err: go-fabric returns the node with the error of its start
-// after CommissioningComplete (the Subscribe step, already reported as
-// failed through the progress hook), and the node stays commissioned
-// (controller/client/fabricops.go:229-235 at v0.22.2). The commissioning
-// is answered as done and the failed start is logged (UR-P2-adpt-03).
-// started is this call's mark of step Subscribe 21.1 (markSubscribe):
-// a node commissioned before the call is returned with its refusal too
-// (ErrAlreadyCommissioned), and that call commissioned nothing
-// (UR-P2-adpt-190).
+// returned err: go-fabric returns the node with the error of its start after
+// CommissioningComplete (the Subscribe step, already reported as failed
+// through the progress hook), and the node stays commissioned
+// (controller/client/fabricops.go:229-235 at v0.22.2). The commissioning is
+// answered as done and the failed start is logged. started is this call's mark
+// of step Subscribe 21.1 (markSubscribe): a node commissioned before the call
+// is returned with its refusal too (ErrAlreadyCommissioned), and that call
+// commissioned nothing.
 func (s *source) commissionedDespite(n *client.Node, err error, started *atomic.Bool) bool {
 	if !started.Load() || n == nil || !n.IsCommissioned() {
 		return false

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // decodeImage reads an onboarding payload from a photograph (contract
 // 0.13.0): jsQR on a canvas where the browser has no detector, the native

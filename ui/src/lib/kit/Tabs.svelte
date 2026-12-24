@@ -1,4 +1,7 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Tabs.svelte:1-107 at b40b289a: the underline and segmented
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/Tabs.svelte:1-107 at b40b289a: the underline and segmented
      weights; the active marker uses the primary token so the skin applies. -->
 <script lang="ts">
   import type { TabItem } from "./tabs";

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // Ported from openccu-loom assets/ui/src/routes/matter/MatterExposureList.test.ts
 // at b40b289a, made generic over the provider's schema, plus the preview
@@ -231,7 +234,7 @@ describe("Selection — changes, preview, apply", () => {
   });
 });
 
-describe("Selection — admin rights (UR-P1-ui-133)", () => {
+describe("Selection — admin rights", () => {
   it("shows the admin notice and no selection, bulk or save control without admin rights (0.10.0)", async () => {
     const st = body<Record<string, unknown>>("node-status.200");
     renderSel({ answers: { "GET /node/status": { status: 200, body: { ...st, admin: false, csrf_token: undefined } } } });
@@ -244,7 +247,7 @@ describe("Selection — admin rights (UR-P1-ui-133)", () => {
 });
 
 describe("Selection — preview and drawer", () => {
-  it("drops the preview when the pending set changes after it (UR-P1-ui-135)", async () => {
+  it("drops the preview when the pending set changes after it", async () => {
     const preview = body<ItemList>("node-exposure-preview.200");
     renderSel({ answers: { "POST /node/exposure/preview": { status: 200, body: preview } } });
     await screen.findByText("Kitchen lamp");
@@ -257,7 +260,7 @@ describe("Selection — preview and drawer", () => {
     await waitFor(() => expect(screen.queryByTestId("preview")).toBeNull());
   });
 
-  it("opens the drawer as a dialog with focus inside, closes on Escape and returns focus (UR-P1-ui-136)", async () => {
+  it("opens the drawer as a dialog with focus inside, closes on Escape and returns focus", async () => {
     renderSel();
     const opener = (await screen.findByText("Kitchen lamp")).closest("button")!;
     opener.focus();
@@ -272,7 +275,7 @@ describe("Selection — preview and drawer", () => {
   });
 });
 
-describe("UR-P4-ui-304: a host schema naming one column twice", () => {
+describe("a host schema naming one column twice", () => {
   it("does not take the selection page down; the first column of the key stands", async () => {
     const schema = body<{ columns: Record<string, unknown>[] }>("node-exposure-schema.200");
     schema.columns.push({ ...schema.columns[0], label: "Second" });

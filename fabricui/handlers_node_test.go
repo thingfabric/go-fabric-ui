@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Ported from openccu-loom internal/north/rest/handlers/matter_test.go,
 // matter_exposures_test.go and matter_maintenance_test.go at b40b289a:
@@ -395,10 +395,10 @@ func TestFactoryReset_ReportsAPartialReset(t *testing.T) {
 	}
 }
 
-// A fabric its controller removed between the reset's list and its turn
-// is gone already, which is what the reset wants: the reset goes on to
-// the later fabrics and succeeds, as go-fabric's own FactoryReset passes
-// over node.ErrFabricNotFound (UR-P4-err-261).
+// A fabric its controller removed between the reset's list and its turn is
+// gone already, which is what the reset wants: the reset goes on to the later
+// fabrics and succeeds, as go-fabric's own FactoryReset passes over
+// node.ErrFabricNotFound.
 func TestFactoryReset_PassesOverAFabricGoneMeanwhile(t *testing.T) {
 	n := sampleNode()
 	n.removeGone = 1
@@ -428,8 +428,8 @@ func TestStatus_AttestationBootReasonAndErase(t *testing.T) {
 		erase: func(context.Context) error { return nil },
 	})
 	runFixture(t, mux, "node-status.200-attestation")
-	// Without admin rights the field is the fixed sentence, not the
-	// loader's text (decision 63).
+	// Without admin rights the field is the fixed sentence, not the loader's
+	// text.
 	_, mux = newTestHandler(t, testOptions{node: n, admin: func(*http.Request) bool { return false }})
 	var st statusResponse
 	if err := json.Unmarshal(do(t, mux, http.MethodGet, "/node/status", "").Body.Bytes(), &st); err != nil {
@@ -533,8 +533,8 @@ func TestErase_PerNode(t *testing.T) {
 	}
 }
 
-// UR-P1-err-08: a client that leaves mid-reset does not cut the reset
-// short: every fabric is still removed.
+// A client that leaves mid-reset does not cut the reset short: every fabric is
+// still removed.
 func TestFactoryReset_OutlivesTheRequest(t *testing.T) {
 	n := sampleNode()
 	n.fabricList = []node.FabricInfo{{FabricIndex: 1}, {FabricIndex: 2}, {FabricIndex: 3}}
@@ -552,9 +552,8 @@ func TestFactoryReset_OutlivesTheRequest(t *testing.T) {
 	}
 }
 
-// UR-P1-err-07, UR-P1-err-36: a fabric read that fails is logged, not
-// swallowed; the status leaves fabric_count out and the compatibility
-// report is 500 (contract 0.10.0).
+// A fabric read that fails is logged, not swallowed; the status leaves
+// fabric_count out and the compatibility report is 500 (contract 0.10.0).
 func TestFailedFabricReadIsLogged(t *testing.T) {
 	for path, want := range map[string]int{"/node/status": http.StatusOK, "/node/compatibility": http.StatusInternalServerError} {
 		n := sampleNode()
@@ -593,8 +592,8 @@ func leaving(t *testing.T, mux http.Handler, method, path, body string, started 
 }
 
 // The erase runs detached from its request, as the factory reset does: a
-// client that leaves does not stop the host's erase half-way (UR-P1-err-22).
-// A failed erase is logged at error, not as an abandoned request.
+// client that leaves does not stop the host's erase half-way. A failed erase
+// is logged at error, not as an abandoned request.
 func TestErase_OutlivesTheRequest(t *testing.T) {
 	started := make(chan struct{})
 	var got error

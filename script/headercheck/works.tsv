@@ -1,0 +1,8 @@
+# work	notice	licence	texts	named by
+matter.js	matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0	Apache-2.0	LICENSE,licenses/NOTICE-matter.js.txt	(?i)\bmatter\.js\b|\bpackages/(?:general|model|node|protocol|types|nodejs)/\S+\.ts\b
+matterjs-server	matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0	Apache-2.0	LICENSE	(?i)\bmatterjs-server\b|\bpackages/(?:ws-controller|ws-client|matter-server)/\S+\.ts\b
+Home Assistant frontend	Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0	Apache-2.0	LICENSE	\bhome-assistant/frontend\b|\bHome Assistant frontend\b
+home-assistant-matter-hub	home-assistant-matter-hub (RiDDiX/home-assistant-matter-hub; its licence file names no holder), Apache-2.0	Apache-2.0	LICENSE	(?i)\bhome-assistant-matter-hub\b
+shadcn/ui	shadcn/ui, Copyright 2023 shadcn, MIT	MIT	licenses/shadcn-ui.txt	\bshadcn\b
+qrcode	qrcode, Copyright 2012 Ryan Day, MIT	MIT	licenses/npm/qrcode.txt	\bnode-qrcode\b
+Tailwind CSS	Tailwind CSS, Copyright Tailwind Labs, Inc., MIT	MIT	licenses/npm/tailwindcss.txt	\btailwindlabs/tailwindcss\b

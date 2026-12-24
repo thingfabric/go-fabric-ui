@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The controller's Network page on the controller-topology fixtures: the
 // graph of the controller with its nodes, the links of the commissioned
@@ -128,7 +131,7 @@ describe("Controller Nodes tabs", () => {
 });
 
 describe("Controller Network — reloads", () => {
-  it("keeps the drawn graph and toasts when a stream reload fails (UR-P1-ui-181)", async () => {
+  it("keeps the drawn graph and toasts when a stream reload fails", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ui = testUI({ fixtures: ["controller-topology.200"] });
     const g = body<TopologyGraph>("controller-topology.200");
@@ -146,7 +149,7 @@ describe("Controller Network — reloads", () => {
     expect(screen.getByTestId("graph")).toBeInTheDocument();
   });
 
-  it("shows the newer graph when an older reload answers last (UR-P1-conc-180)", async () => {
+  it("shows the newer graph when an older reload answers last", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ui = testUI({ fixtures: ["controller-topology.200"] });
     const full = body<TopologyGraph>("controller-topology.200");

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The node family's state: status, fabrics, the selection with its pending
 // changes, and the pairing flow, kept current by the event stream. Ported
 // from openccu-loom assets/ui/src/lib/stores/matter.svelte.ts:23-381 at
@@ -37,7 +40,7 @@ export interface Commissioning {
   /**
    * The open window does not admit the codes the pairing answered
    * (Pairing.window_match false, 0.10.0): it was opened elsewhere, on
-   * other credentials (UR-P1-err-04, decision 28).
+   * other credentials.
    */
   foreignWindow: boolean;
 }
@@ -130,7 +133,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // Whether the stream was connected before: connecting again resyncs.
   let connectedBefore = false;
   // The token the status had when this store opened its stream: the
-  // stream's admin test runs once, at its open (UR-P3-web-191).
+  // stream's admin test runs once, at its open.
   let streamToken: string | undefined;
   let countdown: ReturnType<typeof setInterval> | null = null;
   let exposureReload: ReturnType<typeof setTimeout> | null = null;
@@ -143,7 +146,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
   // Each loader counts its calls: an answer a newer call overtook is
-  // dropped, as the node list's (nodes-store) is (UR-P1-conc-109).
+  // dropped, as the node list's (nodes-store) is.
   let statusGen = 0;
   let fabricsGen = 0;
   let exposureGen = 0;
@@ -152,8 +155,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // openWindow). They share one count: the answer of the newest read
   // stands, an older one arriving after it is dropped; statusLoading is
   // true while any read is in flight, so a dropped answer cannot leave it
-  // set; and every answer that stands reopens the stream on a new token
-  // (UR-P4-conc-230).
+  // set; and every answer that stands reopens the stream on a new token.
   let statusApplied = 0;
   let statusReads = 0;
 
@@ -293,7 +295,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   // Rebuilds the node from the stored selection: a success puts a stored
-  // selection the last apply could not rebuild into effect (UR-P4-ui-61).
+  // selection the last apply could not rebuild into effect.
   async function reassemble() {
     await client.reassemble();
     exposureNotInEffect = false;
@@ -336,8 +338,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     const mine = ++flowGen;
     // Which kind the window is (basic on fresh credentials, the node's
     // own on configured ones) and its deadline on the node's clock are the
-    // status's to say: the first open status after the POST names it
-    // (UR-P2-ui-05).
+    // status's to say: the first open status after the POST names it.
     shown = { adopt: true };
     commissioning = { phase: "open", window: win, remaining: win.duration_seconds, addedFabricLabel: null, foreignWindow: false };
     startCountdown(win.duration_seconds);
@@ -354,8 +355,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   // The window the open flow shows, as the status named it (kind,
   // deadline in ms on the node's clock): a fresh status naming another
-  // one replaces it (UR-P1-err-198). adopt: the flow's own window, not
-  // yet named by a status.
+  // one replaces it. adopt: the flow's own window, not yet named by a
+  // status.
   let shown: { kind?: string; deadline?: number; adopt?: boolean } = {};
   // How far a deadline may move and still be the same window (clock and
   // round trip).
@@ -374,19 +375,19 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   // Counts the changes of the pairing flow (an open, a close, a fabric
-  // added): a hydrate that one overtook writes nothing (UR-P1-conc-110).
+  // added): a hydrate that one overtook writes nothing.
   let flowGen = 0;
 
   // hydrateCommissioning re-syncs the pairing flow from the node, so a
   // reload or a window opened elsewhere shows the codes and the countdown
-  // instead of the empty form (loom matter.svelte.ts:282-318). Without
+  // instead of the empty form (loom matter.svelte.ts:282-318 at b40b289a). Without
   // admin rights it reads no codes (GET /pairing is admin-only): the Pair
   // page shows the window from the status.
   async function hydrateCommissioning() {
     if (commissioning.phase !== "idle") return;
     const mine = ++flowGen;
     // The status is read fresh: the pairing's answer is judged against
-    // the window it names now (UR-P1-err-04, correction 2).
+    // the window it names now.
     const st = await readStatus(false);
     if (mine !== flowGen || commissioning.phase !== "idle") return;
     if (!st.enabled || !st.commissioning_window_open || !isAdminStatus(st)) return;
@@ -398,9 +399,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     if (!p.window_open) return;
     const duration = p.duration_seconds ?? st.commissioning_window_duration_seconds ?? 0;
     // What is left, as the node counts it (window_remaining_seconds,
-    // 0.10.0; UR-P2-ui-06); from the deadline on a server before it;
-    // without either (a server before 0.1.2) the full duration is the
-    // upper bound.
+    // 0.10.0); from the deadline on a server before it; without either
+    // (a server before 0.1.2) the full duration is the upper bound.
     const left =
       p.window_remaining_seconds ?? st.window_remaining_seconds ?? secondsUntil(st.window_deadline) ?? (duration > 0 ? duration : null);
     shown = windowOf(st);
@@ -416,7 +416,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       remaining: left,
       addedFabricLabel: null,
       // The server says whether the open window admits these codes
-      // (Pairing.window_match, 0.10.0; decision 28).
+      // (Pairing.window_match, 0.10.0).
       foreignWindow: p.window_match === false,
     };
     if (left !== null && left > 0) startCountdown(left);
@@ -446,7 +446,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         }
         stopCountdown();
         flowGen++;
-        // The codes are done with: the success shows none (UR-P2-leak-08).
+        // The codes are done with: the success shows none.
         commissioning = { ...commissioning, phase: "success", window: null, remaining: null, addedFabricLabel: ev.data.label || ev.data.vendor_name || null };
         void loadFabrics();
         void loadStatus();
@@ -468,11 +468,10 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         break;
       case "window_opened":
         // A window opened elsewhere (another tab, the host) shows its
-        // codes on an idle flow, as a mount of the Pair page would
-        // (UR-P1-ui-132).
+        // codes on an idle flow, as a mount of the Pair page would.
         flowGen++;
         // A close just before belongs to the window this one replaced: its
-        // timer would end the flow on an open window (UR-P1-err-198).
+        // timer would end the flow on an open window.
         if (closedTimer) {
           clearTimeout(closedTimer);
           closedTimer = null;
@@ -485,19 +484,18 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         // the host's reassemble succeeded (PUT /node/exposure, the
         // reassemble route — another tab's included) or the host
         // publishes it for a rebuild of its own, so the stored selection
-        // is in effect and the last apply's notice is stale (UR-P4-ui-61,
-        // its other-tab path; UR-P4-ui-396).
+        // is in effect and the last apply's notice is stale (its other-tab path).
         exposureNotInEffect = false;
         void loadStatus();
         topologyEpoch++;
         break;
       case "surface_changed":
-        // No sign that the selection is in effect (UR-P4-ui-396):
-        // go-fabric raises it for any assembly whose surface drifted
-        // from the persisted one — Node.Start and an Add or Remove
-        // outside the rebuild included — it can precede a rebuild's error (a
-        // batch whose second reassembly fails), and a rebuild that
-        // changes no persisted surface raises none. The notice stays.
+        // No sign that the selection is in effect: go-fabric raises it for
+        // any assembly whose surface drifted from the persisted one —
+        // Node.Start and an Add or Remove outside the rebuild included — it
+        // can precede a rebuild's error (a batch whose second reassembly
+        // fails), and a rebuild that changes no persisted surface raises
+        // none. The notice stays.
         void loadStatus();
         topologyEpoch++;
         break;
@@ -540,7 +538,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   // After a gap in the stream the state may be stale: reload what the
-  // events would have moved (UR-P1-conc-102).
+  // events would have moved.
   function resync() {
     const read = loadStatus();
     void read.then(syncCommissioning);
@@ -583,7 +581,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // restart, a new token per process) or before the first status brought
   // one, it is answered as one without admin rights and filtered for its
   // whole life. A status with another token reopens it; the new open
-  // resyncs (UR-P3-web-191).
+  // resyncs.
   function reopenOnNewToken(s: Status) {
     if (!unsub || deps.subscribe || !s.csrf_token || s.csrf_token === streamToken) return;
     disconnect();
@@ -592,7 +590,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   // A stream refused 403 ends for good; the refusal reloads the status,
   // which turns a page that lost its rights to its notice. A later status
-  // that grants them again opens the stream again (UR-P4-ui-233).
+  // that grants them again opens the stream again.
   function onStreamDenied(code: string | undefined) {
     streamDenied = code ?? "forbidden";
     void loadStatus();
@@ -611,13 +609,11 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       if (connectedBefore) resync();
     } else {
       // Connecting again, the reload waits for the new stream's open, so
-      // no event falls between the reload and the subscription
-      // (UR-P1-conc-192).
+      // no event falls between the reload and the subscription.
       streamDenied = null;
       // The token the stream opens with is the one the shared client
       // sends now, not this store's last status: a scoped store connects
-      // before its first status, with the token the shell's probe set
-      // (UR-P4-web-195).
+      // before its first status, with the token the shell's probe set.
       streamToken = client.currentToken ? client.currentToken() : status?.csrf_token;
       unsub = subscribeStream(client.streamUrl(), applyEvent, client.openStream, {
         onResync: resync,
@@ -651,7 +647,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     get statusAt() { return statusAt; },
     /** The 403 problem code of the last status read (forbidden, host_not_allowed, origin_not_allowed), or null (0.10.0). */
     get statusDenied() { return statusDenied; },
-    /** The 403 problem code the stream was refused with, or null; the stream is reopened by a later status that grants admin rights again (UR-P4-ui-233). */
+    /** The 403 problem code the stream was refused with, or null; the stream is reopened by a later status that grants admin rights again. */
     get streamDenied() { return streamDenied; },
     /** True after an apply whose selection was stored but not rebuilt (Applied.reassembled false, 0.10.0). */
     get exposureNotInEffect() { return exposureNotInEffect; },

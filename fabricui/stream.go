@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -41,9 +41,8 @@ func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
 	h.serveSSE(r.Context(), w, swapped, func(fn func(context.Context, Event)) func() { return h.subscribeAs(admin, fn) })
 }
 
-// nodeSwapped is closed when the host sets another node into the
-// [NodeSwitch] this handler serves (UR-P2-conc-04); nil, never closed,
-// for any other source.
+// nodeSwapped is closed when the host sets another node into the [NodeSwitch]
+// this handler serves; nil, never closed, for any other source.
 func (h *handler) nodeSwapped() <-chan struct{} {
 	if a, ok := h.node.(nodeAdapter); ok {
 		if sw, ok := a.n.(*NodeSwitch); ok {
@@ -53,12 +52,12 @@ func (h *handler) nodeSwapped() <-chan struct{} {
 	return nil
 }
 
-// streamHead answers a stream request that is not a GET — a HEAD, which
-// the mux matches on a GET pattern — with the stream's headers and no
-// body, and reports whether it did. net/http discards a HEAD answer's
-// body without an error, so a stream served for HEAD would notice a
-// client's leaving only through the request's context, which a client
-// that sent one more byte never cancels (UR-P1-conc-01).
+// streamHead answers a stream request that is not a GET — a HEAD, which the
+// mux matches on a GET pattern — with the stream's headers and no body, and
+// reports whether it did. net/http discards a HEAD answer's body without an
+// error, so a stream served for HEAD would notice a client's leaving only
+// through the request's context, which a client that sent one more byte never
+// cancels.
 func streamHead(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodGet {
 		return false
@@ -102,10 +101,10 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 	// open (node.Observe) and removed when it closes.
 	defer subscribe(push)()
 
-	// Every write gets two heartbeats to complete: a client that keeps
-	// the connection and stops reading would block the next write, the
-	// heartbeat's too, for the connection's life (UR-P2-bound-33). A
-	// writer without deadlines (ErrNotSupported) goes without.
+	// Every write gets two heartbeats to complete: a client that keeps the
+	// connection and stops reading would block the next write, the heartbeat's
+	// too, for the connection's life. A writer without deadlines
+	// (ErrNotSupported) goes without.
 	writable := func() { _ = rc.SetWriteDeadline(time.Now().Add(2 * h.heartbeat)) }
 
 	writable()
@@ -114,9 +113,9 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 		return
 	}
 	if err := rc.Flush(); err != nil {
-		// A writer that cannot flush (a host middleware without Unwrap)
-		// would hold every frame back; the page would reconnect at each
-		// heartbeat without a word in the log (UR-P1-bound-14).
+		// A writer that cannot flush (a host middleware without Unwrap) would
+		// hold every frame back; the page would reconnect at each heartbeat
+		// without a word in the log.
 		if errors.Is(err, http.ErrNotSupported) {
 			h.log.WarnContext(ctx, "fabricui.stream.flush_failed", "error", err.Error())
 		}
@@ -130,14 +129,13 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 		case <-ctx.Done():
 			return
 		case <-h.done:
-			// The registry deleted this node (UR-P1-conc-11).
+			// The registry deleted this node.
 			return
 		case <-h.hostDone:
-			// The host shuts down (Options.Done, UR-P2-conc-34).
+			// The host shuts down (Options.Done).
 			return
 		case <-swapped:
-			// The host set a new node: the page reconnects and observes
-			// it (UR-P2-conc-04).
+			// The host set a new node: the page reconnects and observes it.
 			return
 		case <-tick.C:
 			writable()

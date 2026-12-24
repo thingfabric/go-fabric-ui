@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -56,9 +56,9 @@ type handler struct {
 	// attempts throttles wrong secrets per source (secretGate); nil
 	// without Options.AdminSecret.
 	attempts *attemptLimiter
-	// hooks are the host's rebuild and erase of this node (Options.
-	// Reassemble and Erase, NodeEntry's); a registry node's are replaced
-	// on every lookup, as config is (UR-P1-conc-06).
+	// hooks are the host's rebuild and erase of this node (Options.Reassemble
+	// and Erase, NodeEntry's); a registry node's are replaced on every lookup,
+	// as config is.
 	hooks    atomic.Pointer[nodeHooks]
 	warnings func(context.Context) []Warning
 	counters func(context.Context) []Counter
@@ -104,11 +104,10 @@ type handler struct {
 	regMu    sync.Mutex
 	regCache map[string]managedNode
 	// regGen counts the registry deletions (under regMu): a lookup that a
-	// deletion overtook caches nothing (UR-P1-conc-11).
+	// deletion overtook caches nothing.
 	regGen uint64
-	// done is closed by stop when the registry deletes this node: its
-	// open streams end (UR-P1-conc-11). Nil, never closed, on every other
-	// handler.
+	// done is closed by stop when the registry deletes this node: its open
+	// streams end. Nil, never closed, on every other handler.
 	done chan struct{}
 	stop func()
 
@@ -134,8 +133,8 @@ type handler struct {
 	allowHost    func(*http.Request) bool
 
 	// logMu guards fabricsErr and skipped, the states the status and the
-	// registry log on a change only: the last fabric read's error text,
-	// the registry entries' errors left out (UR-P4-leak-91).
+	// registry log on a change only: the last fabric read's error text, the
+	// registry entries' errors left out.
 	logMu      sync.Mutex
 	fabricsErr string
 	skipped    map[string]bool
@@ -209,8 +208,8 @@ func entryOf(e *NodeEntry, managed bool) nodeEntry {
 	return ne
 }
 
-// checkNodeKey refuses a key that does not match the contract's pattern,
-// is a page name of the node family or is in seen.
+// checkNodeKey refuses a key outside the contract's pattern, one that is a
+// page name of the node family or is in seen.
 func checkNodeKey(key string, seen map[string]bool) error {
 	switch {
 	case !nodeKeyPattern.MatchString(key):
@@ -257,13 +256,13 @@ func nodeEntries(o *Options) ([]nodeEntry, error) {
 	return out, nil
 }
 
-// hubOf is the hub a node's handler publishes into, always its own, and
-// the host's source beside it, which reaches admin requests only
-// (UR-P3-api-08): a host's *Events no longer carries the handler's events.
+// hubOf is the hub a node's handler publishes into, always its own, and the
+// host's source beside it, which reaches admin requests only: a host's *Events
+// no longer carries the handler's events.
 func hubOf(src EventSource) (hub *Events, extra EventSource) {
 	if ev, ok := src.(*Events); ok && ev == nil {
 		// A typed-nil *Events is no source: as extra it would pass an
-		// interface nil check and panic on Subscribe (UR-P1-err-03).
+		// interface nil check and panic on Subscribe.
 		return NewEvents(), nil
 	}
 	return NewEvents(), src
@@ -376,9 +375,9 @@ func newHandler(o Options) (*handler, error) {
 	return h, nil
 }
 
-// minAdminSecret is the shortest Options.AdminSecret (owner decision on
-// issue 102): with the attempts throttled per source, 16 visible ASCII
-// bytes leave guessing hopeless.
+// minAdminSecret is the shortest Options.AdminSecret (issue 102): with the
+// attempts throttled per source, 16 visible ASCII bytes leave guessing
+// hopeless.
 const minAdminSecret = 16
 
 // validAdminSecret refuses an Options.AdminSecret beside Options.Admin —
@@ -477,8 +476,8 @@ func (h *handler) register(mux *http.ServeMux) {
 // error. A pattern the host registers under the prefix after the mount is
 // more specific than prefix + "/" and shadows the API's route.
 func (h *handler) mount(mux *http.ServeMux) (err error) {
-	// The API's own mux is built inside the recovered section too: a
-	// pattern it refuses is an error of Mount, not a panic (UR-P1-api-02).
+	// The API's own mux is built inside the recovered section too: a pattern
+	// it refuses is an error of Mount, not a panic.
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("fabricui: mount: %v; nothing was registered", r)
@@ -494,10 +493,10 @@ func (h *handler) mount(mux *http.ServeMux) (err error) {
 	return nil
 }
 
-// apiHeaders sets the headers every answer of the API carries before the
-// route writes: no-store, because answers carry pairing codes, a token or
-// the daemon's state, which no cache keeps (UR-P0-leak-25); nosniff and
-// no-referrer as on the bundle (UR-P0-web-24).
+// apiHeaders sets the headers every answer of the API carries before the route
+// writes: no-store, because answers carry pairing codes, a token or the
+// daemon's state, which no cache keeps; nosniff and no-referrer as on the
+// bundle.
 func apiHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hdr := w.Header()
@@ -542,8 +541,8 @@ func (s *statusWriter) Write(b []byte) (int, error) {
 // deadlines.
 func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// setCommonHeaders sets what every response of the handler carries, the
-// API's and the bundle's: nosniff and no-referrer (UR-P0-web-24).
+// setCommonHeaders sets what every response of the handler carries, the API's
+// and the bundle's: nosniff and no-referrer.
 func setCommonHeaders(hdr http.Header) {
 	hdr.Set("X-Content-Type-Options", "nosniff")
 	hdr.Set("Referrer-Policy", "no-referrer")
@@ -796,7 +795,7 @@ func (h *handler) listNodes(w http.ResponseWriter, _ *http.Request) {
 
 // adminOnly refuses a request the host's Admin does not admit, or, in
 // token mode, one without the token. Mirrors loom's admin-gated route
-// group (router.go:1336-1353, `pr.With(admin)`).
+// group (router.go:1336-1353 at b40b289a, `pr.With(admin)`).
 func (h *handler) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return h.adminOnlyBecause(next, "this route needs admin rights")
 }

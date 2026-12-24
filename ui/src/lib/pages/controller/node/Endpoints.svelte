@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A node's endpoints as a tree: parts under their parent, each with the
      device types of its DeviceTypeList, Reachable and the bridged device's
      identity where it is bridged, its
@@ -16,8 +19,7 @@
   // Depth first, parts under their parent, each level in number order.
   // Every entry once (seen, by its place in the list): an entry that names
   // itself or closes a cycle does not recurse, and one whose parent is not
-  // listed (or that only a cycle reaches) follows at the top level
-  // (UR-P4-ui-306). The parts come from the node.
+  // listed (or that only a cycle reaches) follows at the top level. The parts come from the node.
   const ordered = $derived.by(() => {
     const out: { ep: NodeEndpoint; depth: number }[] = [];
     const list = detail.endpoints;

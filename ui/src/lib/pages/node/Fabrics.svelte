@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The commissioned fabrics, removing one, and the maintenance actions
      (reassemble, remove all pairings). Ported from openccu-loom
      assets/ui/src/routes/matter/MatterFabrics.svelte:1-209 at b40b289a:
@@ -96,7 +99,7 @@
   let erased = $state(false);
   let poll: ReturnType<typeof setTimeout> | null = null;
   // A page destroyed while the poll's read is in flight schedules nothing
-  // more and resyncs nothing (UR-P4-ui-298).
+  // more and resyncs nothing.
   let destroyed = false;
   onDestroy(() => {
     destroyed = true;
@@ -120,7 +123,7 @@
       erased = false;
       // A new node: everything the page holds of the old one is read
       // again, as after a gap in the stream. The host ends the old node's
-      // stream, and its reconnect resyncs too (UR-P2-conc-04).
+      // stream, and its reconnect resyncs too.
       node.resync();
     }, ERASE_POLL_MS);
   }

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The node store's reaction to the stream, ported from the event handling
 // of openccu-loom assets/ui/src/lib/stores/matter.svelte.ts:92-160 at b40b289a.
@@ -129,7 +132,7 @@ describe("node store", () => {
     // The pairing names the window open (node-pairing.200 answers a closed one, which hydrates nothing).
     const ui = testUI({ fixtures: ["node-status.200", "node-pairing.200-window"] });
     await ui.node.hydrateCommissioning();
-    // The node's 300 s, not the 180 s the deadline gives on this clock (UR-P2-ui-06).
+    // The node's 300 s, not the 180 s the deadline gives on this clock.
     expect(ui.node.commissioning).toMatchObject({ phase: "open", remaining: 300 });
     await vi.advanceTimersByTimeAsync(3000);
     expect(ui.node.commissioning.remaining).toBe(297);

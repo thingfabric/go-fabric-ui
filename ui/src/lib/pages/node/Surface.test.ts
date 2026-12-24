@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The Surface page on the node-surface fixtures: go-fabric's surface.Report
 // of the test node — the root endpoint and two bridged endpoints, a Warn, a
@@ -141,7 +144,7 @@ describe("Surface", () => {
   });
 });
 
-describe("Surface — overlapping loads (UR-P1-ui-137)", () => {
+describe("Surface — overlapping loads", () => {
   it("shows the newer answer when the older one arrives last", async () => {
     const ui = testUI({ fixtures: ["node-surface.200", "node-endpoints.200"] });
     const orig = ui.client.surface.bind(ui.client);

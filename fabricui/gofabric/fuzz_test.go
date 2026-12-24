@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
-// The standing fuzz targets of the adapter (review decision 53): the
-// phase 0 targets as permanent Fuzz functions. `go test` runs each on its
-// seeds; `make fuzz` runs each for FUZZTIME.
+// The standing fuzz targets of the adapter. `go test` runs each on its seeds;
+// `make fuzz` runs each for FUZZTIME.
 
 import (
 	"encoding/hex"

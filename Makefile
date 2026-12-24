@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2026 The go-fabric-ui Authors.
+
 # go-fabric-ui — make targets. `make help` lists them.
 GO  ?= go
 NPM ?= npm
@@ -10,7 +13,7 @@ CHECK_DIR := $(or $(TMPDIR),/tmp)/go-fabric-ui-check
 # FUZZTIME is how long make fuzz runs each target (a duration or Nx);
 # the nightly job sets 3m.
 FUZZTIME ?= 30s
-# FUZZ_TARGETS are the standing fuzz targets (decision 53), package:name.
+# FUZZ_TARGETS are the standing fuzz targets, package:name.
 FUZZ_TARGETS := \
 	./fabricui:FuzzParseHex ./fabricui:FuzzQueryWindows ./fabricui:FuzzStrings \
 	./fabricui:FuzzDecodeBodies ./fabricui:FuzzControllerBodies ./fabricui:FuzzMux \
@@ -49,7 +52,7 @@ vet: ## go vet ./...
 test: ## go test -count=1 ./... (handlers, fixtures, import guard, end-to-end on fabrictest)
 	CGO_ENABLED=0 $(GO) test -count=1 -timeout 300s ./...
 
-test-386: ## the whole suite under GOARCH=386: a 32-bit int does not cut a uint32 or int64 field (UR-P4-ctr-30)
+test-386: ## the whole suite under GOARCH=386: a 32-bit int does not cut a uint32 or int64 field
 	GOARCH=386 CGO_ENABLED=0 $(GO) test -count=1 -timeout 300s ./...
 
 race: ## go test -race (CGO_ENABLED=1 for this run only)
@@ -112,7 +115,7 @@ secrets: ## scan the tracked git history for committed secrets (gitleaks)
 web-install: ## npm ci in ui/
 	cd $(UI_DIR) && $(NPM) ci --no-audit --no-fund
 
-npm-audit: ## fail on any npm advisory of a runtime (bundled) package (decision 54)
+npm-audit: ## fail on any npm advisory of a runtime (bundled) package
 	cd $(UI_DIR) && $(NPM) audit --omit=dev --audit-level=low
 
 npm-audit-all: ## report the npm advisories of the whole tree, development packages included; never fails
@@ -175,6 +178,11 @@ version-check: ## internal/version, ui/package.json and the changelog's newest s
 	@if [ -z "$(VERSION_GO)" ] || [ "$(VERSION_GO)" != "$(VERSION_NPM)" ] || [ "$(VERSION_GO)" != "$(VERSION_LOG)" ]; then \
 		echo "version-check: internal/version=$(VERSION_GO) ui/package.json=$(VERSION_NPM) changelog=$(VERSION_LOG)"; exit 1; fi
 	@echo "version-check: $(VERSION_GO)"
+
+.PHONY: spectext-check
+spectext-check: ## compare the tracked text with the Matter specification's, whose text files MATTER_SPEC_TEXT names
+	@test -n "$$MATTER_SPEC_TEXT" || { echo "spectext-check: MATTER_SPEC_TEXT names no directory with the text of the specification: not compared"; exit 2; }
+	$(GO) test -count=1 -v -run TestSpecificationText ./script/headercheck
 
 ci: build vet test lint generate-check web-check dist-check ## the main Go and web checks; the pipeline also runs race, cover-check, vuln, licenses, secrets, pins-check, npm-audit, notices-check, version-check, contract-check, e2e-web and the 386 build and test-386
 

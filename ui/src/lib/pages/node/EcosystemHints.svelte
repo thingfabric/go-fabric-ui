@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- What each controller ecosystem needs before it pairs a node: static
      hints with the links matter.js docs/ECOSYSTEMS.md gives (ecosystems.ts),
      beside the node's own compatibility (GET /node/compatibility): the

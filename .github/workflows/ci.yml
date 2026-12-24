@@ -155,7 +155,7 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - name: npm ci
         run: make web-install
-      # An advisory on a package that ships fails (decision 54); the
+      # An advisory on a package that ships fails; the
       # development stack's advisories are reported nightly (nightly.yml).
       - name: npm audit (runtime packages)
         run: make npm-audit

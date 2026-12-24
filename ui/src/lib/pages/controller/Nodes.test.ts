@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -134,7 +137,7 @@ describe("Controller Nodes", () => {
   });
 });
 
-describe("Controller Nodes — busy per node (UR-P1-ui-169)", () => {
+describe("Controller Nodes — busy per node", () => {
   it("keeps a node's actions disabled while its call runs, whatever else runs", async () => {
     const ui = testUI({ fixtures: ["controller-nodes.200"] });
     const held: Record<string, () => void> = {};
@@ -154,7 +157,7 @@ describe("Controller Nodes — busy per node (UR-P1-ui-169)", () => {
   });
 });
 
-describe("UR-P4-ui-292: a node row opens the node through the host's routes", () => {
+describe("a node row opens the node through the host's routes", () => {
   it("follows the host's controllerNode route, not a hash built from it", async () => {
     const ui = testUI({ fixtures: ["controller-nodes.200"] });
     ui.routes = { ...ui.routes, controllerNode: "/app/controller/node/" };

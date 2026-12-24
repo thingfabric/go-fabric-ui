@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The layered layout as a golden test: the positions of the
 // node-topology.200 fixture's graph (a bridge with two devices, one with a
 // part, two fabrics, three sessions incl. one PASE) are fixed here, so a

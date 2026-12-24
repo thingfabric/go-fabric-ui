@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -42,8 +42,8 @@ func samplePath(p string) string {
 		"{index}", "1", "{cluster_hex}", "0x0006").Replace(p)
 }
 
-// Every contract path answers a method it does not list with 405 and an
-// Allow of exactly its methods, plus HEAD where GET is (decision 60).
+// Every contract path answers a method it does not list with 405 and an Allow
+// of exactly its methods, plus HEAD where GET is.
 func TestEveryPathAnswers405WithItsMethods(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{controller: NewMemoryController(), operations: sampleOperations(), second: secondNode()})
 	methods := map[string][]string{}
@@ -170,7 +170,7 @@ func TestCommission_CommissioningIDOnEveryEvent(t *testing.T) {
 	}
 }
 
-// A fabric label is bounded by 32 bytes, not characters (UR-P1-adpt-40).
+// A fabric label is bounded by 32 bytes, not characters.
 func TestFabricLabel_BoundedInBytes(t *testing.T) {
 	_, mux, _ := controllerHandler(t, nil)
 	if r := do(t, mux, http.MethodPut, "/controller/fabric/label", `{"label":"`+strings.Repeat("ä", 17)+`"}`); r.Code != http.StatusBadRequest {
@@ -181,7 +181,7 @@ func TestFabricLabel_BoundedInBytes(t *testing.T) {
 	}
 }
 
-// Removing a fabric the node does not have is 404 (decision 43).
+// Removing a fabric the node does not have is 404.
 func TestRemoveFabric_UnknownIndexIs404(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{})
 	if r := do(t, mux, http.MethodDelete, "/node/fabrics/77", ""); r.Code != http.StatusNotFound {
@@ -213,9 +213,8 @@ func TestEvents_SinceStr(t *testing.T) {
 	}
 }
 
-// The endpoint list and the endpoint's detail name a device type alike:
-// the operator's label where there is one, else the schema's name
-// (UR-P1-ui-38).
+// The endpoint list and the endpoint's detail name a device type alike: the
+// operator's label where there is one, else the schema's name.
 func TestDeviceTypeNames_OneNameAcrossTheNodeFamily(t *testing.T) {
 	for _, id := range []datatype.DeviceTypeID{0x0100, 0x0302, 0x0013, 0x000E} {
 		if got, want := schemaDeviceTypeName(id), deviceTypeName(id); got != want {
@@ -227,13 +226,12 @@ func TestDeviceTypeNames_OneNameAcrossTheNodeFamily(t *testing.T) {
 	}
 }
 
-// Every hand-written route the handler serves is an operation of the
-// contract, the open ones too (the admin guards compare admin routes
-// only): the route table of the node, registry and operation families,
-// from routes(), against the contract's operations. The controller family
-// is generated from the contract and served under one pattern
-// (UR-P4-test-266). The status guard also fails on an answered path that
-// no operation names.
+// Every hand-written route the handler serves is an operation of the contract,
+// the open ones too (the admin guards compare admin routes only): the route
+// table of the node, registry and operation families, from routes(), against
+// the contract's operations. The controller family is generated from the
+// contract and served under one pattern. The status guard also fails on an
+// answered path that no operation names.
 func TestEveryHandWrittenRouteIsInTheContract(t *testing.T) {
 	param := strings.NewReplacer("{node}", "{}", "{id}", "{}", "{ep}", "{}", "{index}", "{}", "{cluster_hex}", "{}")
 	have := map[string]bool{}

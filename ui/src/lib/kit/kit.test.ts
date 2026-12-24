@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// Ported from openccu-loom assets/ui/src/lib/components/ui/
+// Ported from openccu-loom assets/ui/src/lib/components/ui/:
 // state-components.test.ts, Button.theme.test.ts, DataTable.test.ts and
 // DataTable.group.test.ts at b40b289a.
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -65,7 +68,7 @@ describe("theme tokens on the kit", () => {
   it("renders Button variants and the focus ring with the theme's tokens, not hard-coded colours", () => {
     render(Button, { children: createRawSnippet(() => ({ render: () => "<span>Go</span>" })) });
     const cls = screen.getByRole("button").className;
-    // The fill token of decision 77 (UR-P4-ui-299).
+    // The fill token: its label reaches 4.5:1 in every palette.
     expect(cls).toContain("bg-[var(--fui-primary-fill)]");
     expect(cls).toContain("focus-visible:ring-[var(--ha-primary-color)]");
     expect(cls).not.toMatch(/\b(bg|text)-(slate|teal|brand)-\d/);

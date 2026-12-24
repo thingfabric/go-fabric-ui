@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // Ported from openccu-loom assets/ui/src/routes/matter/MatterDiagnostics.test.ts
 // at b40b289a, on the contract fixtures (the endpoint cases moved to
@@ -189,7 +192,7 @@ describe("Endpoints", () => {
     expect(params).toHaveTextContent("node.diag.params.tcp_no");
   });
 
-  it("renders two interface findings with the same code and no service (UR-P1-ui-130)", async () => {
+  it("renders two interface findings with the same code and no service", async () => {
     const m = body<Mdns>("node-mdns.200");
     m.findings = [
       { severity: "error", code: "interface_not_found", message: "Interface eth9 not found." },
@@ -201,7 +204,7 @@ describe("Endpoints", () => {
   });
 });
 
-describe("Endpoints — overlapping loads (UR-P1-ui-137)", () => {
+describe("Endpoints — overlapping loads", () => {
   it("shows the newer list when the older answer arrives last", async () => {
     const ui = testUI({ fixtures: ["node-endpoints.200", "node-surface.200"] });
     const full = body<EndpointList>("node-endpoints.200");
@@ -222,7 +225,7 @@ describe("Endpoints — overlapping loads (UR-P1-ui-137)", () => {
   });
 });
 
-describe("Diagnostics — ecosystems the catalogue does not name (UR-P1-ui-140)", () => {
+describe("Diagnostics — ecosystems the catalogue does not name", () => {
   it("shows an unknown ecosystem as its value, a known one by its label", async () => {
     const c = body<Compatibility>("node-compatibility.200");
     c.ecosystems = [{ ...c.ecosystems[0], fabric_index: 1, ecosystem: "apple" }, { ...c.ecosystems[0], fabric_index: 2, ecosystem: "tuya" }];

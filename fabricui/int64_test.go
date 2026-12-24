@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -15,10 +15,9 @@ import (
 	"thingfabric.dev/go-fabric-ui/internal/api"
 )
 
-// A uint32 at or above 2^31 stays a positive JSON number on a 32-bit
-// host (GOARCH=386/arm, the armv7 add-on): the contract's fields of that
-// range are format int64 (0.11.0, UR-P4-ctr-30). make test-386 runs this
-// package under GOARCH=386.
+// A uint32 at or above 2^31 stays a positive JSON number on a 32-bit host
+// (GOARCH=386/arm, the armv7 add-on): the contract's fields of that range are
+// format int64 (0.11.0). make test-386 runs this package under GOARCH=386.
 func TestUint32FieldsSurviveA32BitHost(t *testing.T) {
 	dv := datatype.DataVersion(0xDEADBEEF)
 	b, err := json.Marshal(clusterDetail(ClusterDetail{ID: 0xFFF1FC00, DataVersion: &dv}))
@@ -32,8 +31,8 @@ func TestUint32FieldsSurviveA32BitHost(t *testing.T) {
 	}
 }
 
-// The consent of a version at or above 2^31 decodes on a 32-bit host,
-// as the update list offers it (UR-P4-ctr-30).
+// The consent of a version at or above 2^31 decodes on a 32-bit host, as the
+// update list offers it.
 func TestConsentOfAHighVersionDecodesOnA32BitHost(t *testing.T) {
 	var b api.UpdateConsentRequest
 	if err := decodeStrict([]byte(`{"node_id_hex":"0000000000000001","vendor_id":1,"product_id":1,"target_software_version":3000000000}`), &b); err != nil {
@@ -44,9 +43,9 @@ func TestConsentOfAHighVersionDecodesOnA32BitHost(t *testing.T) {
 	}
 }
 
-// A vendor-specific device type (0xFFF1xxxx, at or above 2^31) is a
-// discovery filter value on a 32-bit host too: the query parameter is
-// x-go-type int64 (contract 0.12.0, UR-P4-ctr-260).
+// A vendor-specific device type (0xFFF1xxxx, at or above 2^31) is a discovery
+// filter value on a 32-bit host too: the query parameter is x-go-type int64
+// (contract 0.12.0).
 func TestDiscoveryOfAHighDeviceTypeOnA32BitHost(t *testing.T) {
 	_, mux, _ := controllerHandler(t, nil)
 	rec := do(t, mux, http.MethodGet, "/controller/discovery?filter=device_type&value=4293984256&timeout=1", "")
@@ -60,8 +59,7 @@ func TestDiscoveryOfAHighDeviceTypeOnA32BitHost(t *testing.T) {
 }
 
 // A cluster whose every read failed lists its attributes by id, a
-// manufacturer-specific id (at or above 2^31) last, on a 32-bit host too
-// (UR-P4-ctr-262).
+// manufacturer-specific id (at or above 2^31) last, on a 32-bit host too.
 func TestFailedAttributesSortOnA32BitHost(t *testing.T) {
 	got := failedAttributes(0x0006, []node.AttributeValue{
 		{Attribute: 0xFFF10000, Status: 0x86},

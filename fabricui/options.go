@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -89,8 +89,8 @@ type NodeSource interface {
 	// /node/sessions serves them as parameters.
 	SessionParameters() node.SessionParameters
 	// TriggerReannounce announces the node's DNS-SD records now, a no-op
-	// on an advertiser that cannot (node/reannounce.go:12-26); POST
-	// /node/mdns/reannounce.
+	// on an advertiser that cannot (go-fabric node/reannounce.go:12-26 at
+	// v0.18.0); POST /node/mdns/reannounce.
 	TriggerReannounce(ctx context.Context)
 	// DiagnosticReports, DiagnosticReport and OnDiagnosticReport are the
 	// reports the node keeps and a callback for each new one; the
@@ -310,15 +310,15 @@ type Options struct {
 	// stops the node, which is single-use (node/factory_reset.go:20-45 at
 	// v0.18.0), so the host's Erase also brings a node back — a new node
 	// on the erased store, started, as fabrictest.Device.FactoryReset
-	// does (fabrictest/device.go:396-416) — or exits for its supervisor to
-	// restart it. The handler keeps reading the NodeSource it was given:
-	// a host that builds a new node hands over a source that follows it
-	// — a [NodeSwitch] over its first node, Set after the new node
-	// started. The handler runs it detached from the request, bounded by
-	// two minutes: a client that leaves does not stop it. Nil answers 501
-	// not_implemented and reports Status.erase false, so the page offers
-	// no erase. POST /node/maintenance/factory-reset is a different
-	// action: it removes every fabric and leaves the node running.
+	// does (fabrictest/device.go:396-416 at v0.18.0) — or exits for its
+	// supervisor to restart it. The handler keeps reading the NodeSource it
+	// was given: a host that builds a new node hands over a source that
+	// follows it — a [NodeSwitch] over its first node, Set after the new node
+	// started. The handler runs it detached from the request, bounded by two
+	// minutes: a client that leaves does not stop it. Nil answers 501
+	// not_implemented and reports Status.erase false, so the page offers no
+	// erase. POST /node/maintenance/factory-reset is a different action: it
+	// removes every fabric and leaves the node running.
 	Erase func(ctx context.Context) error
 	// Events is a source of events beside the handler's own and the
 	// node's: what the host publishes (an exposure change it made outside
@@ -537,9 +537,9 @@ func Handler(o Options) http.Handler {
 	return h
 }
 
-// validPrefix accepts a clean absolute path without a trailing slash,
-// pattern characters, escapes, white space or control characters: what
-// the mux registers as given and a request can reach (UR-P1-api-02).
+// validPrefix accepts a clean absolute path without a trailing slash, pattern
+// characters, escapes, white space or control characters: what the mux
+// registers as given and a request can reach.
 func validPrefix(p string) error {
 	if !strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") || path.Clean(p) != p ||
 		strings.ContainsFunc(p, func(r rune) bool {

@@ -1,13 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // Tabs: route tabs are a navigation with aria-current, button tabs follow
-// the tab pattern with a roving tabindex and arrow keys (UR-P1-ui-138).
+// the tab pattern with a roving tabindex and arrow keys.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import Tabs from "./Tabs.svelte";
 
 afterEach(cleanup);
 
-describe("Tabs (UR-P1-ui-138)", () => {
+describe("Tabs", () => {
   it("renders route tabs as links in a navigation, the active one aria-current, no tab role", () => {
     render(Tabs, {
       items: [

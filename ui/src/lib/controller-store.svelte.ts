@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The controller family's state: the controller's status, the node list,
 // the credentials and the update queue, and the progress of a
 // commissioning, kept current by the controller stream. One instance per
@@ -58,8 +61,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let statusDenied = $state<string | null>(null);
   // The 403 problem code the stream was refused with, or null (0.10.0).
   let streamDenied = $state<string | null>(null);
-  // The id of the commissioning this page runs (decision 59): progress
-  // events of another commissioning are not shown.
+  // The id of the commissioning this page runs: progress events of
+  // another commissioning are not shown.
   let runId: string | null = null;
   let nodes = $state<ControllerNodeSummary[]>([]);
   let nodesLoading = $state(false);
@@ -103,7 +106,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   const isAdmin = () => isAdminStatus(status);
 
   // Each loader counts its calls: an answer a newer call overtook is
-  // dropped (UR-P1-conc-109).
+  // dropped.
   let statusGen = 0;
   let nodesGen = 0;
   let credentialsGen = 0;
@@ -121,7 +124,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       present = true;
       statusDenied = null;
       // A stream refused 403 ends for good; a status that grants the
-      // rights again opens it again (UR-P4-ui-233).
+      // rights again opens it again.
       if (unsub && !deps.subscribe && streamDenied !== null && !wasAdmin && isAdmin()) {
         disconnect();
         connect();
@@ -208,7 +211,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   /**
    * The node's transfer progress in percent, from its queue entry's
    * transferred / length; null without a running transfer. The one place
-   * the pages read a node's progress from (brief U13 D4).
+   * the pages read a node's progress from.
    */
   function progressOf(nodeIdHex: string): number | null {
     const e = updates?.queue.find((u) => u.node_id_hex === nodeIdHex && u.transferred !== undefined && !!u.length);
@@ -302,10 +305,10 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // queue.
         if (ev.data.update_kind === "done") deps.toast.success(deps.t("controller.updates.event_done", { version: ev.data.update_version ?? "" }));
         if (ev.data.update_kind === "failed") deps.toast.error(deps.t("controller.updates.event_failed", { error: ev.data.update_error ?? "" }));
-        // The node runs another version now (brief U13): the node list
-        // carries it. The reload of the queue below drops the update the
-        // controller no longer keeps — a done one, and a withdrawn one
-        // (0.21.0) — and a check's failure the node no longer has.
+        // The node runs another version now: the node list carries it.
+        // The reload of the queue below drops the update the controller
+        // no longer keeps — a done one, and a withdrawn one (0.21.0) —
+        // and a check's failure the node no longer has.
         if (ev.data.update_kind === "done") void loadNodes();
         if (ev.data.node_id_hex && (ev.data.update_kind === "available" || ev.data.update_kind === "withdrawn" || ev.data.update_kind === "done")) {
           const node = ev.data.node_id_hex;
@@ -341,7 +344,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   /**
    * Starts a commissioning run here: draws its id, which the request
    * carries as commissioning_id and its progress events echo, and clears
-   * the progress shown (decision 59).
+   * the progress shown.
    */
   function beginCommissioning(): string {
     runId = newCommissioningId();
@@ -350,7 +353,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   // After a gap in the stream the state may be stale: reload what the
-  // events would have moved (UR-P1-conc-102).
+  // events would have moved.
   function resync() {
     void loadStatus();
     // The node list and the queue are an admin's (0.10.0).
@@ -371,16 +374,15 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       if (connectedBefore) resync();
     } else {
       // Connecting again, the reload waits for the new stream's open, so
-      // no event falls between the reload and the subscription
-      // (UR-P1-conc-192).
-      // The stream is an admin's (0.10.0): without admin rights none is opened.
+      // no event falls between the reload and the subscription. The stream is
+      // an admin's (0.10.0): without admin rights none is opened.
       if (status !== null && !isAdmin()) return;
       streamDenied = null;
       unsub = subscribeControllerStream(client.controllerStreamUrl(), applyEvent, client.openStream, {
         onResync: resync,
         resyncOnFirstOpen: connectedBefore,
         // The refusal reloads the status: a session that lost its rights
-        // turns to the denied notice (UR-P4-ui-233).
+        // turns to the denied notice.
         onDenied: (code) => {
           streamDenied = code ?? "forbidden";
           void loadStatus();

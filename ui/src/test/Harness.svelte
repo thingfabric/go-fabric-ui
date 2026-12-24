@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Renders one page under a fabric-ui context, as a host does. -->
 <script lang="ts">
   import type { Component } from "svelte";

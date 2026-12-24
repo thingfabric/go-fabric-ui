@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -117,7 +120,7 @@ describe("Controller Node", () => {
     expect(win.querySelector("svg")).not.toBeNull();
   });
 
-  // UR-P4-ui-234: the QR encoder refuses an empty payload and one over its
+  // The QR encoder refuses an empty payload and one over its
   // capacity; the tab shows the codes without the picture.
   for (const [name, qr] of [
     ["an empty", ""],
@@ -143,7 +146,7 @@ describe("Controller Node", () => {
     expect(card).toHaveTextContent("controller.icd.mode.lit");
   });
 
-  // UR-P4-ui-291, decision 76: only the multi-admin refusal (409
+  // Only the multi-admin refusal (409
   // icd_multi_admin, 0.12.0) asks; any other 409 is an error toast.
   const ICD_IDLE = { available: true, awake: false, lit_supported: true, operating_mode: "lit", registered: false, supported: true };
   const registerAnswer = (code: string) => ({
@@ -308,7 +311,7 @@ describe("Controller Node", () => {
 });
 
 describe("Controller Node — a new nodeId and overlapping loads", () => {
-  it("drops the previous node's tab state when nodeId changes in place (UR-P1-ui-163)", async () => {
+  it("drops the previous node's tab state when nodeId changes in place", async () => {
     const acl12 = { entries: [{ auth_mode: "case", fabric_index: 2, privilege: "administer", subjects_hex: ["00000000000000AA"], targets: [] }] };
     const ui = testUI({
       fixtures: ["controller-node.200", "controller-node.200-icd", "controller-node-acl.200"],
@@ -323,7 +326,7 @@ describe("Controller Node — a new nodeId and overlapping loads", () => {
     expect(screen.getByTestId("node-title")).toHaveTextContent("Contact Sensor");
   });
 
-  it("shows the newer detail when an older reload answers last (UR-P1-conc-180)", async () => {
+  it("shows the newer detail when an older reload answers last", async () => {
     const ui = testUI({ fixtures: ["controller-node.200"] });
     const first = body<ControllerNodeDetail>("controller-node.200");
     let calls = 0;
@@ -347,7 +350,7 @@ describe("Controller Node — a new nodeId and overlapping loads", () => {
 });
 
 describe("Controller Node — ACL and binding input", () => {
-  it("refuses an ACL target endpoint that is not a number in range (UR-P1-ui-164)", async () => {
+  it("refuses an ACL target endpoint that is not a number in range", async () => {
     const ui = renderNode(L, "acl", ["controller-node-acl.200", "controller-node-acl-set.200"]);
     await screen.findByTestId("acl-entries");
     for (const bad of ["abc", "1.5", "-1", "70000"]) {
@@ -360,7 +363,7 @@ describe("Controller Node — ACL and binding input", () => {
     expect(screen.getByTestId("acl-entries")).not.toHaveTextContent("0000000000000099");
   });
 
-  it("refuses a binding endpoint or group out of range (UR-P1-ui-164)", async () => {
+  it("refuses a binding endpoint or group out of range", async () => {
     const ui = renderNode(L, "bindings", ["controller-node-bindings.200", "controller-node-bindings-set.200"]);
     await screen.findByTestId("bindings-1");
     const target = screen.getByLabelText("controller.bindings.target");
@@ -374,7 +377,7 @@ describe("Controller Node — ACL and binding input", () => {
     expect(ui.sent.some((s) => s.method === "PUT")).toBe(false);
   });
 
-  it("sends one binding write at a time (UR-P1-conc-165)", async () => {
+  it("sends one binding write at a time", async () => {
     const two = {
       endpoints: [
         {
@@ -426,7 +429,7 @@ describe("Controller Node — sharing the node with another system", () => {
   }
 });
 
-describe("Controller Node — the window tab (UR-P1-ui-166)", () => {
+describe("Controller Node — the window tab", () => {
   it("offers Close after the tab was left and shown again", async () => {
     const ui = renderNode(L, "window", ["controller-node-window.200", "controller-node-window-close.204"]);
     await screen.findByTestId("node-title");
@@ -452,7 +455,7 @@ describe("Controller Node — the window tab (UR-P1-ui-166)", () => {
   });
 });
 
-describe("Controller Node — the updates tab (UR-P1-ui-167)", () => {
+describe("Controller Node — the updates tab", () => {
   it("does not claim an empty queue when the queue could not be read", async () => {
     const ui = renderNode(L, "updates", [], { answers: { "GET /controller/updates": { status: 500, body: { code: "internal", title: "boom", status: 500, type: "x" } } } });
     await screen.findByTestId("node-updates");
@@ -461,7 +464,7 @@ describe("Controller Node — the updates tab (UR-P1-ui-167)", () => {
     expect(screen.queryByText("controller.updates.queue_empty")).toBeNull();
   });
 
-  // Decision 70: one node's failed check no longer fails the answer; the
+  // One node's failed check no longer fails the answer; the
   // check lists what was found and, per node, why a check failed.
   const checked = (found: string, failed: string) => ({
     "POST /controller/updates/check": {
@@ -473,7 +476,7 @@ describe("Controller Node — the updates tab (UR-P1-ui-167)", () => {
     },
   });
 
-  it("offers the update found for this node while another node's check failed (decision 70)", async () => {
+  it("offers the update found for this node while another node's check failed", async () => {
     const ui = renderNode(L, "updates", ["controller-updates.200"], { answers: checked(L, S) });
     await screen.findByTestId("node-updates");
     await fireEvent.click(screen.getByText("controller.updates.check"));
@@ -482,7 +485,7 @@ describe("Controller Node — the updates tab (UR-P1-ui-167)", () => {
     expect(ui.toastSpy.error).not.toHaveBeenCalled();
   });
 
-  it("shows this node's failed check where its updates would be (decision 70)", async () => {
+  it("shows this node's failed check where its updates would be", async () => {
     // The controller keeps no update for this node.
     const ui = renderNode(L, "updates", ["controller-updates.200"], { answers: { ...checked(S, L), "GET /controller/updates": { status: 200, body: { available: true, queue: [], available_updates: [] } } } });
     await screen.findByTestId("node-updates");
@@ -494,7 +497,7 @@ describe("Controller Node — the updates tab (UR-P1-ui-167)", () => {
   });
 });
 
-describe("Controller Node — forgetting an ICD registration (UR-P1-ui-176)", () => {
+describe("Controller Node — forgetting an ICD registration", () => {
   it("asks first, and sends nothing when the answer is no", async () => {
     const ui = renderNode(S, "icd", ["controller-node-icd.200", "controller-node-icd-unregister.200"], { confirm: false });
     await screen.findByTestId("node-icd");
@@ -504,7 +507,7 @@ describe("Controller Node — forgetting an ICD registration (UR-P1-ui-176)", ()
   });
 });
 
-describe("Controller Node — dates in the UI's language (UR-P1-ui-182)", () => {
+describe("Controller Node — dates in the UI's language", () => {
   // Both languages: the process's own default locale (the machine's) is
   // one of them, so on any machine one case fails without the fix.
   it("formats the commissioning time in the UI's language, not the runtime's", async () => {
@@ -516,7 +519,7 @@ describe("Controller Node — dates in the UI's language (UR-P1-ui-182)", () => 
   });
 });
 
-describe("Controller Node — the ACL refusal before the lock-out question (UR-P4-ui-66)", () => {
+describe("Controller Node — the ACL refusal before the lock-out question", () => {
   it("refuses a list with an unknown entry without asking about a lock-out first", async () => {
     const ui = renderNode(L, "acl", [], {
       answers: {
@@ -533,7 +536,7 @@ describe("Controller Node — the ACL refusal before the lock-out question (UR-P
   });
 });
 
-describe("UR-P4-ui-293: the controller node page follows its tab prop", () => {
+describe("the controller node page follows its tab prop", () => {
   it("shows the tab a new route names for the same node", async () => {
     const ui = testUI({ fixtures: ["controller-node.200", "controller-node-acl.200"] });
     const view = render(NodeHarness, { ui, nodeId: L, tab: "overview" });
@@ -543,7 +546,7 @@ describe("UR-P4-ui-293: the controller node page follows its tab prop", () => {
   });
 });
 
-describe("UR-P4-ui-294: the controller's fabric removal has a busy state (as UR-P1-ui-145)", () => {
+describe("the controller's fabric removal has a busy state", () => {
   it("does not send two removals on a double click", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package fabricui
 
@@ -509,7 +509,10 @@ func (e OnboardingEntry) LogValue() slog.Value { return slog.StringValue(e.Strin
 // ConnectionState is a node's connection state.
 type ConnectionState string
 
-// The connection states, as matter.js NodeConnectionState names them.
+// The connection states: those of go-fabric's client.ConnectionState, which
+// has the four of matter.js's NodeConnectionState
+// (packages/node/src/node/ClientNodeLifecycle.ts:16-40 at effbe215); the names
+// are the contract's.
 const (
 	ConnectionConnected           ConnectionState = "connected"
 	ConnectionDisconnected        ConnectionState = "disconnected"
@@ -753,9 +756,9 @@ type EventRecord struct {
 	Data json.RawMessage
 }
 
-// EventPriorityName is the contract's name of a Matter event priority
-// (Matter Core §10.6.6.1: 0 debug, 1 info, 2 critical); a value the
-// specification does not define is "debug".
+// EventPriorityName is the contract's name of a Matter event priority (Matter
+// Core 7.19.2.20: 0 debug, 1 info, 2 critical); a value the specification does
+// not define is "debug".
 func EventPriorityName(p uint8) string {
 	switch p {
 	case 1:
@@ -921,14 +924,14 @@ type PairOptions struct {
 	// (the device came from a DNS-SD discovery). The handler sets it to
 	// report commissioning_progress with ble (contract 0.7.1).
 	Transport func(ctx context.Context, d BLEDecision)
-	// CommissionTimeout, when positive, bounds the commissioning of a
-	// device once it is reached, apart from the search for it (go-fabric
+	// CommissionTimeout, when positive, bounds the commissioning of a device
+	// once it is reached, apart from the search for it (go-fabric
 	// controller.PairOptions.CommissionTimeout, controller/controller.go:
-	// 1135-1149 at v0.24.1): the search keeps its own bound. The handler
-	// sets it to 600 s for a code without timeout_seconds (decision 71);
-	// zero leaves the source's own default. The go-fabric adapter takes
-	// the smaller of it and a positive ControllerOptions.Pair.
-	// CommissionTimeout of the host, so a host's shorter bound stays.
+	// 1135-1149 at v0.24.1): the search keeps its own bound. The handler sets
+	// it to 600 s for a code without timeout_seconds; zero leaves the source's
+	// own default. The go-fabric adapter takes the smaller of it and a
+	// positive ControllerOptions.Pair.CommissionTimeout of the host, so a
+	// host's shorter bound stays.
 	CommissionTimeout time.Duration
 }
 
@@ -993,8 +996,8 @@ type Discovered struct {
 	Port              uint16
 	LongDiscriminator uint16
 	// HasLongDiscriminator says LongDiscriminator was given: 0 is a valid
-	// discriminator (UR-P1-adpt-65). A discovery sets it with every
-	// device it lists; a commissioning request when it names one.
+	// discriminator. A discovery sets it with every device it lists; a
+	// commissioning request when it names one.
 	HasLongDiscriminator bool
 	VendorID             datatype.VendorID
 	ProductID            uint16
@@ -1244,11 +1247,10 @@ var (
 	// ErrUnknownCredential: no stored credential with the kind and id
 	// (404).
 	ErrUnknownCredential = errors.New("fabricui: no such credential")
-	// ErrNotImplemented: the source does not serve the route yet. 501
-	// from NetworkTopology (GET /controller/topology), the one port method
-	// whose operation declares it (the diagnostics reads answer 501 from
-	// Capabilities); from any other method it is 500, as an error of no
-	// kind (decision 79).
+	// ErrNotImplemented: the source does not serve the route yet. 501 from
+	// NetworkTopology (GET /controller/topology), the one port method whose
+	// operation declares it (the diagnostics reads answer 501 from
+	// Capabilities); from any other method it is 500, as an error of no kind.
 	ErrNotImplemented = errors.New("fabricui: not implemented")
 	// ErrEndpointNotFound: the node's image holds no such endpoint (404).
 	ErrEndpointNotFound = errors.New("fabricui: no such endpoint")
@@ -1256,9 +1258,8 @@ var (
 	ErrClusterNotFound = errors.New("fabricui: no such cluster")
 	// ErrNotRead: the controller has not read the element yet. 503 from
 	// ControllerNode.ClusterDetail (GET
-	// /controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}), the
-	// one operation that declares it; from any other method it is 500
-	// (decision 79).
+	// /controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}), the one
+	// operation that declares it; from any other method it is 500.
 	ErrNotRead = errors.New("fabricui: not read yet")
 	// ErrOnboardingCode: a text that is no onboarding code (contract
 	// 0.13.0); a source reports it as an [*OnboardingInvalid].

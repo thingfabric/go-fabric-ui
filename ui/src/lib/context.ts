@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The fabric-ui context: what every page reads — the client, the host's
 // translator, toast and confirm, the node and controller stores and the
 // links between the pages. A host provides it once above the pages (provideFabricUI); the
@@ -115,7 +118,7 @@ export interface FabricUI {
   /**
    * Subscribes to the log stream (GET /operation/log/stream); returns the
    * close function. onDenied is called with the 403 problem code when the
-   * stream is refused, which ends it (UR-P4-ui-233).
+   * stream is refused, which ends it.
    */
   subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void) => () => void;
 }
@@ -163,14 +166,13 @@ const LOG_RESYNC_LIMIT = 500;
 
 /**
  * The default log subscription: the stream, and after a gap in it (a
- * reconnect, a hidden tab shown again) the newest page of the ring
- * (UR-P1-conc-102, -bound-103). Not "since the last streamed record": a
- * gap before any streamed record, or a daemon restart that numbers from 1
- * again, would read nothing (UR-P1-conc-191). The page merges by seq.
+ * reconnect, a hidden tab shown again) the newest page of the ring. Not "since the last streamed
+ * record": a gap before any streamed record, or a daemon restart that numbers from 1 again, would
+ * read nothing. The page merges by seq.
  */
 function logSubscription(client: FabricClient, onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void): () => void {
   // Read through fetch with the client's request headers (0.10.0); a
-  // refused stream (403) ends without a retry and says so (UR-P4-ui-233).
+  // refused stream (403) ends without a retry and says so.
   return subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
     onDenied: (code) => onDenied?.(code ?? "forbidden"),
     onResync: () => {

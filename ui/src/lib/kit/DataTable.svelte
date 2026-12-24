@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Ported from openccu-loom assets/ui/src/lib/components/ui/DataTable.svelte:1-469
      at b40b289a: sortable headers, an optional search box, the sort
      persisted under persistKey (the search is not: it stays with the page;
@@ -63,7 +66,7 @@
   type Persisted = { sortKey: string; sortAsc: boolean };
 
   // Read initialSort once; a persisted state wins, field by field, when it
-  // has the right type and names a sortable column (UR-P1-web-114).
+  // has the right type and names a sortable column.
   function initialState(): Persisted {
     const base: Persisted = { sortKey: initialSort?.key ?? "", sortAsc: initialSort?.asc ?? true };
     if (persistKey) {

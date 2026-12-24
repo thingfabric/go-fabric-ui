@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -18,9 +18,8 @@ import (
 )
 
 // onboardingHandler is a handler over a fresh in-memory controller in host
-// mode, whose admin check admits every request with the request header:
-// the onboarding inventory is served only with Options.Admin (owner
-// decision Q2 of brief U12).
+// mode, whose admin check admits every request with the request header: the
+// onboarding inventory is served only with Options.Admin.
 func onboardingHandler(t *testing.T) (*http.ServeMux, *MemoryController) {
 	t.Helper()
 	m := NewMemoryController()
@@ -130,8 +129,8 @@ func TestOnboarding_InventoryLifecycle(t *testing.T) {
 	if len(inv.Entries) != 3 || inv.Entries[1].HasCode {
 		t.Fatalf("after clear and decommission %+v", inv.Entries)
 	}
-	// The decommission dropped the node's code in the port (U12-R-05),
-	// and the node takes none any more.
+	// The decommission dropped the node's code in the port, and the node takes
+	// none any more.
 	m.mu.Lock()
 	_, kept := m.codes[0x13]
 	m.mu.Unlock()
@@ -143,8 +142,8 @@ func TestOnboarding_InventoryLifecycle(t *testing.T) {
 	}
 }
 
-// U12-R-06: the very code a node was paired with stays paired when it is
-// attached again; another code replaces it as attached.
+// The very code a node was paired with stays paired when it is attached again;
+// another code replaces it as attached.
 func TestOnboarding_PairedCodeStaysPaired(t *testing.T) {
 	mux, m := onboardingHandler(t)
 	withInventory(t, m)
@@ -161,8 +160,8 @@ func TestOnboarding_PairedCodeStaysPaired(t *testing.T) {
 	}
 }
 
-// U12-R-04: the contract's maxLength 512 of OnboardingCodeRequest.code is
-// enforced: a longer code is 400 bad_request and reaches no source.
+// The contract's maxLength 512 of OnboardingCodeRequest.code is enforced: a
+// longer code is 400 bad_request and reaches no source.
 func TestOnboarding_CodeMaxLength(t *testing.T) {
 	src := &failingOnboarding{MemoryController: NewMemoryController(), fail: true}
 	_, mux := newTestHandler(t, testOptions{noNode: true, controller: src, admin: func(*http.Request) bool { return true }})
@@ -178,8 +177,8 @@ func TestOnboarding_CodeMaxLength(t *testing.T) {
 	}
 }
 
-// has_onboarding_code is on GET /controller/nodes only while the
-// inventory is served (decision 8).
+// has_onboarding_code is on GET /controller/nodes only while the inventory is
+// served.
 func TestOnboarding_NodesHaveTheFlagOnlyWhenServed(t *testing.T) {
 	mux, m := onboardingHandler(t)
 	withInventory(t, m)
@@ -192,11 +191,10 @@ func TestOnboarding_NodesHaveTheFlagOnlyWhenServed(t *testing.T) {
 	}
 }
 
-// G4 (owner decision Q2): with Options.Admin nil — token mode, a valid
-// token — the three routes answer 501 and the status reports
-// onboarding_codes false although the source serves the inventory; in
-// host mode without admin rights 403; a source without the capability
-// 501 in host mode too.
+// With Options.Admin nil — token mode, a valid token — the three routes answer
+// 501 and the status reports onboarding_codes false although the source serves
+// the inventory; in host mode without admin rights 403; a source without the
+// capability 501 in host mode too.
 func TestOnboarding_TokenModeNeverServesACode(t *testing.T) {
 	_, mux, m := controllerHandler(t, nil)
 	if !m.Capabilities().OnboardingCodes {
@@ -234,9 +232,9 @@ func TestOnboarding_TokenModeNeverServesACode(t *testing.T) {
 	}
 }
 
-// G3: Cache-Control no-store on every answer of the three routes that
-// carries or refuses a secret — the 200s of GET and PUT, and the 403, 400,
-// 409 and 501 (decision 4: apiHeaders sets it before any route writes).
+// Cache-Control no-store on every answer of the three routes that carries or
+// refuses a secret — the 200s of GET and PUT, and the 403, 400, 409 and 501
+// (apiHeaders sets it before any route writes).
 func TestOnboarding_AnswersAreNoStore(t *testing.T) {
 	mux, m := onboardingHandler(t)
 	withInventory(t, m)
@@ -311,11 +309,10 @@ func (f *failingOnboarding) ClearOnboardingCode(ctx context.Context, id datatype
 	return f.MemoryController.ClearOnboardingCode(ctx, id)
 }
 
-// G7: the three handlers map errors themselves, closed — a host source's
-// ErrNodeFailed on the PUT and ErrConflict on the DELETE answer 500, not
-// an undeclared 502 or 409; ErrConflict on the PUT is the declared 409
-// conflict with a fixed detail; a mismatch field the contract does not
-// name is 500.
+// The three handlers map errors themselves, closed — a host source's
+// ErrNodeFailed on the PUT and ErrConflict on the DELETE answer 500, not an
+// undeclared 502 or 409; ErrConflict on the PUT is the declared 409 conflict
+// with a fixed detail; a mismatch field the contract does not name is 500.
 func TestOnboarding_ClosedErrorMapping(t *testing.T) {
 	src := &failingOnboarding{MemoryController: NewMemoryController()}
 	var log bytes.Buffer
@@ -398,9 +395,9 @@ type holder struct {
 	secret SecretText
 }
 
-// G2: a SecretText, an OnboardingEntry and a struct holding one in an
-// unexported field render no code under any fmt verb, slog's text and
-// JSON handlers and encoding/json.
+// A SecretText, an OnboardingEntry and a struct holding one in an unexported
+// field render no code under any fmt verb, slog's text and JSON handlers and
+// encoding/json.
 func TestSecretTextRedacts(t *testing.T) {
 	const code = "MT:Y.K9042C00KA0648G00"
 	s := NewSecretText(code)

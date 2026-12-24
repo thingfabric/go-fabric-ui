@@ -1,4 +1,7 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Spinner.svelte:1-99 at b40b289a: three threads with a
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/Spinner.svelte:1-99 at b40b289a: three threads with a
      sweeping segment; decorative, collapses to a static mark under reduced
      motion. -->
 <script lang="ts">

@@ -1,5 +1,8 @@
-// UR-P1-ctr-101 (with -162): 64-bit integers in the generic values travel
-// exactly — parsed as their source text, written back verbatim.
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// 64-bit integers in the generic values travel exactly — parsed
+// as their source text, written back verbatim.
 import { afterEach, describe, expect, it } from "vitest";
 import { createClient } from "./client";
 import { isRawJson, jsonFeatures, jsonText, JsonText, parseJson, stringifyJson } from "./json";

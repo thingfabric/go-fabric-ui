@@ -1,10 +1,14 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0. -->
+
 <!-- The rename dialog of a controller node (issue #115): the node's
      current label, at most 32 bytes, trimmed, written to the device as
      BasicInformation.NodeLabel through the attribute write — the label
      every controller reads as the node's name. A refused write stays in
-     the dialog as an error. Follows matterjs-server's node label dialog
-     (packages/dashboard/src/components/dialogs/node-label-dialog/ at
-     0bd06f2). -->
+     the dialog as an error. The steps follow matterjs-server's node label dialog
+     (packages/dashboard/src/components/dialogs/node-label-dialog/node-label-dialog.ts:34-94
+     at 8ceddf9a): it opens with the node's label, takes one save at a time and closes after
+     the write; a refused write shows there as an alert of its own. -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";

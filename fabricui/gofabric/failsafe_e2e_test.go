@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
@@ -11,12 +11,12 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-// The request's context ends after the device took our certificates and
-// before CommissioningComplete (step Reconnect 18.1): the commissioning
-// fails, and go-fabric v0.23.0 disarms the device's fail-safe on the
-// cancelled context, so the device rolls the fabric back and a second
-// attempt right after it commissions the device, instead of meeting
-// BusyWithOtherAdmin until the fail-safe expires (UR-P2-err-09).
+// The request's context ends after the device took our certificates and before
+// CommissioningComplete (step Reconnect 18.1): the commissioning fails, and
+// go-fabric v0.23.0 disarms the device's fail-safe on the cancelled context,
+// so the device rolls the fabric back and a second attempt right after it
+// commissions the device, instead of meeting BusyWithOtherAdmin until the
+// fail-safe expires.
 func TestPair_ACancelledCommissioningLeavesNoFailSafeArmed(t *testing.T) {
 	s := newCtrlSite(t)
 	sp, err := s.dev.Node().SetupPayload()

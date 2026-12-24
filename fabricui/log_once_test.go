@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -14,11 +14,11 @@ import (
 	"testing"
 )
 
-// A request without admin rights does not write a warning into the log
-// on every call while the node's fabric read fails (a stopped node
-// behind a NodeSwitch, a locked store) — the log ring only administrators
-// read is not rotated by whoever polls the open status: the warning is
-// written when the failure starts (UR-P4-leak-91).
+// A request without admin rights does not write a warning into the log on
+// every call while the node's fabric read fails (a stopped node behind a
+// NodeSwitch, a locked store) — the log ring only administrators read is not
+// rotated by whoever polls the open status: the warning is written when the
+// failure starts.
 func TestStatus_AFabricReadFailureIsLoggedOnce(t *testing.T) {
 	var log bytes.Buffer
 	n := sampleNode()
@@ -58,9 +58,9 @@ func TestStatus_AFabricReadFailureIsLoggedOnce(t *testing.T) {
 	}
 }
 
-// The same through the registry: an entry the handler skips is logged
-// once, not on every GET /nodes (UR-P4-leak-91), and once more when it
-// is listed again after it left the list (UR-P4-test-265).
+// The same through the registry: an entry the handler skips is logged once,
+// not on every GET /nodes, and once more when it is listed again after it left
+// the list.
 func TestRegistry_ASkippedEntryIsLoggedOnce(t *testing.T) {
 	var log bytes.Buffer
 	reg := newMemoryRegistry(0)
@@ -105,9 +105,9 @@ func TestRegistry_ASkippedEntryIsLoggedOnce(t *testing.T) {
 	}
 }
 
-// A fabric read that ends in a context error of its own (a store's
-// deadline) under a live request is a failure of the node, not an
-// abandoned request: it is logged (UR-P4-leak-200, UR-P4-test-392).
+// A fabric read that ends in a context error of its own (a store's deadline)
+// under a live request is a failure of the node, not an abandoned request: it
+// is logged.
 func TestStatus_AContextErrorUnderALiveRequestIsLogged(t *testing.T) {
 	for _, cause := range []error{context.DeadlineExceeded, context.Canceled} {
 		t.Run(cause.Error(), func(t *testing.T) {

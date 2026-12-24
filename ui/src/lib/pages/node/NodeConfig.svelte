@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node's configuration on its status page (Status.config, contract
      0.6.0): one read-only block for every node — where the values come
      from, the label, the address, the discriminator, vendor and product

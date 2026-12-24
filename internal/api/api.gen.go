@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 //go:build go1.22
 
@@ -1663,7 +1663,7 @@ type EventRecord struct {
 	// Name The event's name in go-fabric's schema; absent for one it does not name.
 	Name *string `json:"name,omitempty"`
 
-	// Number The node-wide event number (Matter Core §7.14.2.1); use `number_str`.
+	// Number The node-wide event number (Matter Core 7.14.1.1); use `number_str`.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Number int64 `json:"number"`
 
@@ -2216,7 +2216,7 @@ type StoredImage struct {
 	SoftwareVersion       int64  `json:"software_version"`
 	SoftwareVersionString string `json:"software_version_string"`
 
-	// SpecificationVersion The specification version recorded when the image was stored; absent when unknown.
+	// SpecificationVersion The specification version the store keeps with the image; absent when it has none.
 	SpecificationVersion *int64 `json:"specification_version,omitempty"`
 	VendorID             int    `json:"vendor_id"`
 }

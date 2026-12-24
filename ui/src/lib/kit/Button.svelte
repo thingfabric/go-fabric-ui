@@ -1,6 +1,12 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Button.svelte:1-72 at b40b289a; the disabled fills use the
-     tokens instead of the slate ramp, and a filled variant reads its fill and label from the --fui-*-fill and
-     --fui-on-* tokens, which reach 4.5:1 in every palette (decision 77, UR-P4-ui-299). -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from shadcn/ui, Copyright 2023 shadcn, MIT. -->
+
+<!-- The shape of shadcn/ui's button (apps/www/registry/default/ui/button.tsx:7-34,
+     shadcn-ui/ui at a2abc4ad): one line of base classes, a table of variants, a table
+     of sizes with its heights (h-9, h-10, h-11). Ported from openccu-loom
+     assets/ui/src/lib/components/ui/Button.svelte:1-72 at b40b289a; the disabled fills use
+     the tokens instead of the slate ramp, and a filled variant reads its fill and label from the --fui-*-fill and
+     --fui-on-* tokens, which reach 4.5:1 in every palette. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLButtonAttributes } from "svelte/elements";

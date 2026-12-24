@@ -1,0 +1,19 @@
+# path	work	reason
+contract/previous/openapi.yaml	matter.js,matterjs-server	the contract of the last release, byte for byte
+ui/src/lib/i18n/*.json	matter.js,home-assistant-matter-hub	JSON has no comments; the hints of the node pages
+*.json	-	JSON has no comments
+*.md	-	a page has no head
+*.svg	-	an image
+.gitattributes	-	a list of patterns
+.github/	-	configuration of a service
+.gitignore	-	a list of patterns
+.golangci.yaml	-	configuration of a tool
+AUTHORS	-	the list the heads name
+LICENSE	-	the licence text
+fabricui/dist/assets/	-	the bundle the build writes; its packages are listed under THIRD-PARTY-NOTICES.md, npm packages
+go.mod	-	written by the go command
+go.sum	-	written by the go command
+licenses/	-	licence texts and notices of others, verbatim
+script/coverfloor/floors.txt	-	a list a check reads
+script/headercheck/*.tsv	-	a list a check reads
+ui/.npmrc	-	configuration of a tool

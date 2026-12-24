@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The standalone shell's build. The output is committed under
 // ../fabricui/dist and embedded by the Go module; `make dist-check` rebuilds
 // it and fails on any byte of difference, so the build is reproducible:

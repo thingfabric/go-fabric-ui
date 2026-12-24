@@ -1,8 +1,11 @@
-// The pairing hints per controller ecosystem: static copy taken from
-// matter.js docs/ECOSYSTEMS.md at 862ad75f (Apple :89-99, Google :101-114,
-// Amazon :116-129, SmartThings :136-146, Home Assistant :148-153), with
-// the links the document gives and without its app version numbers. The
-// text is in the catalogues (node.pair.hints.<ecosystem>), the link labels
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
+
+// The pairing hints per controller ecosystem: the requirements and links
+// are taken from matter.js docs/ECOSYSTEMS.md at effbe2151 (Apple :89-99,
+// Google :101-113, Amazon :115-130, SmartThings :136-148, Home Assistant
+// :150-155), without its app version numbers and with a choice of its
+// links. The text is in the catalogues (node.pair.hints.<ecosystem>), the link labels
 // under node.pair.hints.<ecosystem>.<link>.
 import type { Ecosystem } from "../../api/client";
 

@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // makeTextMatcher: a search term is never run as a regular expression, so
 // a backtracking pattern typed into the search box cannot freeze the tab;
-// `|` still separates alternatives (UR-P1-ui-142).
+// `|` still separates alternatives.
 import { describe, expect, it } from "vitest";
 import { makeTextMatcher } from "./utils";
 
-describe("makeTextMatcher (UR-P1-ui-142)", () => {
+describe("makeTextMatcher", () => {
   it("answers a catastrophic-backtracking term at once", () => {
     const text = "a".repeat(25) + "b";
     const start = performance.now();

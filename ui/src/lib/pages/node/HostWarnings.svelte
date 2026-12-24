@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The host's findings about its own configuration (Status.warnings):
      a card on the status page, a collapsed list above the selection. -->
 <script lang="ts">
@@ -11,8 +14,8 @@
   let { warnings, collapsed = false }: Props = $props();
 
   const { t } = useFabricUI();
-  // Without admin rights a warning carries its code only (decision 34):
-  // one line says why, instead of a row of bare codes (UR-P4-ui-65).
+  // Without admin rights a warning carries its code only: one line says
+  // why, instead of a row of bare codes.
   const bare = $derived(warnings.length > 0 && warnings.every((w) => !w.message));
 </script>
 

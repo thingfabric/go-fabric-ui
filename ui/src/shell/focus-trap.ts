@@ -1,7 +1,10 @@
-// A modal's keyboard handling for the shell's dialogs (UR-P1-ui-117): on
-// mount the focus moves into the dialog (to the element marked
-// data-autofocus, else the first control), Tab and Shift+Tab stay inside,
-// Escape calls onEscape, and on destroy the focus returns to where it was.
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// A modal's keyboard handling for the shell's dialogs: on mount the focus
+// moves into the dialog (to the element marked data-autofocus, else the
+// first control), Tab and Shift+Tab stay inside, Escape calls onEscape,
+// and on destroy the focus returns to where it was.
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function trapFocus(node: HTMLElement, onEscape?: () => void) {

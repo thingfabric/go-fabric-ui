@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The scan's Cancel and the page's end while the camera starts
-// (UR-P1-conc-105 with -160).
+// The scan's Cancel and the page's end while the camera starts.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
@@ -36,7 +38,7 @@ async function begin() {
   return { ui, onCode, view };
 }
 
-describe("UR-P1-conc-105: Cancel or leaving while the camera starts", () => {
+describe("Cancel or leaving while the camera starts", () => {
   it("Cancel while starting stops the scan once it resolves, and nothing reaches the page", async () => {
     const { ui, onCode } = await begin();
     await fireEvent.click(screen.getByText("common.cancel"));

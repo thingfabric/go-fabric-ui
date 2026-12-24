@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The binding targets of every endpoint with a Binding cluster: add a
      unicast (node and endpoint) or group target, remove one, write the
      endpoint's list back. An endpoint whose read the node refused carries

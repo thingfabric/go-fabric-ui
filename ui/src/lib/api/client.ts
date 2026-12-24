@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The client of the node and controller routes, typed from contract/openapi.yaml
 // (schema.gen.ts). It is the TypeScript half of the contract: the tests in
 // client.test.ts read the same golden fixtures as the Go handler tests.
@@ -474,11 +477,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const need: AdminSecretNeed = throttled ? "throttled" : sent === undefined ? "required" : "rejected";
     for (const fn of [...secretListeners]) fn(need);
   }
-  // The token goes only to a base of the page's own origin (UR-P1-web-197).
+  // The token goes only to a base of the page's own origin.
   const sameOrigin = isSameOrigin(base);
 
-  // The headers of every request, the streams included (UR-P3-ctr-07);
-  // a stream's URL is tested on its own (UR-P3-web-194).
+  // The headers of every request, the streams included; a stream's URL
+  // is tested on its own.
   function requestHeaders(url?: string): Record<string, string> {
     const h: Record<string, string> = { [REQUEST_HEADER]: REQUEST_HEADER_VALUE };
     if (auth.token && (url === undefined ? sameOrigin : isSameOrigin(url))) h[TOKEN_HEADER] = auth.token;
@@ -487,7 +490,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
 
   // A stream over fetch whose open is refused with 403 forbidden while it
   // carried the token: the token is reloaded once and the stream reopened
-  // once (UR-P3-web-191). Any other end reaches the listeners as it is.
+  // once. Any other end reaches the listeners as it is.
   const openStream: EventSourceFactory = (url) => {
     const listeners = new Map<string, ((ev: MessageEvent) => void)[]>();
     let closed = false;
@@ -554,9 +557,9 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
 
   // A status route: it carries the token, and the request that fetched it
   // without (or with a stale one) was answered as one without admin
-  // rights; it is repeated once with the token (UR-P3-web-190).
-  // With the host's admin secret (0.18.0) the status hands out no token:
-  // its admin says whether the secret sent was right.
+  // rights; it is repeated once with the token. With the host's admin
+  // secret (0.18.0) the status hands out no token: its admin says whether
+  // the secret sent was right.
   async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean }>(path: string): Promise<T> {
     const sent = requestHeaders()[TOKEN_HEADER];
     const s = await call<T>("GET", path);
@@ -583,7 +586,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     if (id !== undefined && !NODE_ID_PATTERN.test(id)) throw new RangeError(`not a controller node id: "${id}"`);
     // A node key in a path matches the contract's pattern, as forNode
     // checks it: renameNode and deleteNode take theirs directly, and a dot
-    // segment would resolve to another route (UR-P4-web-235).
+    // segment would resolve to another route.
     const key = /^\/nodes\/([^/?]*)/.exec(path)?.[1];
     if (key !== undefined && !NODE_KEY_PATTERN.test(key)) throw new RangeError(`not a node key: "${key}"`);
     // An endpoint in a path is 0 to ENDPOINT_MAX, as the contract's EndpointNumber.
@@ -643,7 +646,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       // The token is the process's: the default node's status carries it,
       // or the controller's on a host without the node family. Its reads
       // are not repeated themselves: refused 403 forbidden as well, they
-      // would wait on this very reload (UR-P4-err-231).
+      // would wait on this very reload.
       for (const p of ["/node/status", "/controller/status"]) {
         try {
           const s = await call<{ csrf_token?: string }>("GET", p, { retried: true });
@@ -826,10 +829,9 @@ function eventQuery(w: EventWindow | LogWindow = {}): string {
 /**
  * Whether base addresses the page's own origin, decided as fetch resolves
  * it: against the document's base (a host page's <base href> may name
- * another origin, UR-P4-web-04), else the page's URL, the result's origin
- * compared with the page's (UR-P3-web-194). Without a page (no location)
- * against a placeholder origin, so only a base that stays on it — a path —
- * does.
+ * another origin), else the page's URL, the result's origin compared with
+ * the page's. Without a page (no location) against a placeholder origin,
+ * so only a base that stays on it — a path — does.
  */
 function isSameOrigin(base: string): boolean {
   let here = typeof location !== "undefined" ? location.href : undefined;

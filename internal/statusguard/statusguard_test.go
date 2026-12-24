@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package statusguard
 
@@ -17,9 +17,9 @@ const guardDoc = `paths:
 components:
 `
 
-// A recorded status on a path no contract operation names is reported,
-// with the request's own path; a declared status of a named path and a
-// path outside the prefixes are not (UR-P4-test-266, UR-P4-test-394).
+// A recorded status on a path no contract operation names is reported, with
+// the request's own path; a declared status of a named path and a path outside
+// the prefixes are not.
 func TestUndeclared_APathNoOperationNames(t *testing.T) {
 	var r recorder
 	r.observe("GET", "/api/v1/node/status", 200)

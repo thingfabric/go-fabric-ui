@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -17,11 +17,11 @@ import (
 	"testing"
 )
 
-// FuzzHostCheck: the Host check (decisions 37, 61) on any Host value, with
-// a predicate that records its calls. An admitted name passes the name
-// rules or the predicate admitted it; the predicate is asked at most once,
-// never for an empty Host nor for a name the rules admit; a refusal is a
-// 403 host_not_allowed without a token.
+// FuzzHostCheck: the Host check on any Host value, with a predicate that
+// records its calls. An admitted name passes the name rules or the predicate
+// admitted it; the predicate is asked at most once, never for an empty Host
+// nor for a name the rules admit; a refusal is a 403 host_not_allowed without
+// a token.
 func FuzzHostCheck(f *testing.F) {
 	for _, s := range []string{
 		"", "localhost", "LOCALHOST:8080", "a.localhost.", "127.0.0.1:80", "[::1]:1", "::1", "[fe80::1%eth0]",
@@ -63,9 +63,8 @@ func FuzzHostCheck(f *testing.F) {
 	})
 }
 
-// FuzzOrigin: an admitted Origin is http or https with a host the name
-// rules admit, or the request's own Host under a predicate's admission
-// (decisions 38, 61).
+// FuzzOrigin: an admitted Origin is http or https with a host the name rules
+// admit, or the request's own Host under a predicate's admission.
 func FuzzOrigin(f *testing.F) {
 	for _, s := range []string{
 		"", "null", "http://localhost", "https://example.com", "http://example.com:8080", "http://other.example",
@@ -107,9 +106,8 @@ func FuzzOrigin(f *testing.F) {
 	})
 }
 
-// FuzzMediaType: a body passes jsonBody only under application/json; a
-// request without a body always passes; the body read after a pass is the
-// body sent (decision 38).
+// FuzzMediaType: a body passes jsonBody only under application/json; a request
+// without a body always passes; the body read after a pass is the body sent.
 func FuzzMediaType(f *testing.F) {
 	for _, s := range []string{"", "application/json", "Application/JSON; charset=utf-8", "text/plain", "application/json-patch+json", "application/x-www-form-urlencoded", ";", "application/json;;"} {
 		f.Add(s, []byte(`{}`), false)
@@ -144,9 +142,8 @@ func FuzzMediaType(f *testing.F) {
 	})
 }
 
-// FuzzDecodeStrict: what decodeStrict accepts, encoding/json accepts too
-// and decodes to the same value; nothing it accepts holds a second value
-// (decision 43).
+// FuzzDecodeStrict: what decodeStrict accepts, encoding/json accepts too and
+// decodes to the same value; nothing it accepts holds a second value.
 func FuzzDecodeStrict(f *testing.F) {
 	for _, s := range []string{
 		`{"label":"a"}`, `{"Label":"a"}`, `{"label":"a"} {}`, `{"label":"a","x":1}`, `{}`, `[]`, `null`,
@@ -187,8 +184,8 @@ func contextWithAdmission(req *http.Request, byPredicate bool) context.Context {
 	return context.WithValue(req.Context(), hostAdmissionKey{}, hostAdmission{byPredicate: byPredicate})
 }
 
-// FuzzEventSince: since_str is a decimal event number without leading
-// zeros that round-trips exactly, else 400 (decision 44).
+// FuzzEventSince: since_str is a decimal event number without leading zeros
+// that round-trips exactly, else 400.
 func FuzzEventSince(f *testing.F) {
 	for _, s := range []string{"0", "1", "01", "18446744073709551615", "18446744073709551616", "-1", "", " 1", "1e3", "９"} {
 		f.Add(s)

@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The icon registry: Home Assistant's mdi-style names mapped onto Lucide
 // components, so a template names an icon once. Ported from openccu-loom
-// assets/ui/src/lib/icons.ts:1-20, :205-300 and resolveIcon at b40b289a,
+// assets/ui/src/lib/icons.ts at b40b289a (its registry and resolveIcon),
 // reduced to the icons the node pages use.
 import type { Component } from "svelte";
 import Ban from "@lucide/svelte/icons/ban";

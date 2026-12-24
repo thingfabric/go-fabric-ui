@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -87,9 +87,11 @@ func (a nodeAdapter) removeFabric(ctx context.Context, fabricIndex datatype.Fabr
 }
 
 // window is node.Window: Open is true for whoever opened the window, the
-// node's own included, which the AdministratorCommissioning snapshot
-// reports as WindowNotOpen (matter.js keeps those attributes for
-// administrator windows only).
+// node's own included, which the AdministratorCommissioning snapshot reports
+// as WindowNotOpen: those attributes tell of administrator windows only, as in
+// matter.js
+// (packages/node/src/behaviors/administrator-commissioning/AdministratorCommissioningServer.ts,
+// #windowOpened :193-206 at effbe215).
 func (a nodeAdapter) window() node.WindowSnapshot { return a.n.Window() }
 
 func (a nodeAdapter) openBasicWindow(ctx context.Context, creds node.WindowCredentials) error {
@@ -121,8 +123,9 @@ func (a nodeAdapter) now() time.Time { return a.n.Clock().Now() }
 func (a nodeAdapter) observe(o node.Observers) (unsubscribe func()) { return a.n.Observe(o) }
 
 // mdns reads the live advertisement and its diagnosis. Mirrors loom
-// cmd/openccu-loom/daemon_matter.go:1255-1305 (matterMdnsReporter), on the
-// facade's MDNSEnabled, MDNSServices and DiagnoseMDNS.
+// cmd/openccu-loom/daemon_matter.go:1241-1298 at b40b289a
+// (matterMdnsReporter), on the facade's MDNSEnabled, MDNSServices and
+// DiagnoseMDNS.
 func (a nodeAdapter) mdns() mdnsResponse {
 	out := mdnsResponse{Services: []mdnsService{}, Findings: []mdnsFinding{}}
 	out.Advertising = a.n.MDNSEnabled()

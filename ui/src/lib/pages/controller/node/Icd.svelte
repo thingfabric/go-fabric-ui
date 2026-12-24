@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node's ICD icd; registering this controller as its check-in
      client, or unregistering it. -->
 <script lang="ts">
@@ -38,7 +41,7 @@
     } catch (err) {
       // Other administrators' vendors may not support LIT: ask, then
       // retry. Only that refusal asks (icd_multi_admin, 0.12.0); any other
-      // 409 is the client's own state (UR-P4-ui-291, decision 76).
+      // 409 is the client's own state.
       if (!allowMultiAdmin && err instanceof ApiError && err.problem?.code === "icd_multi_admin") {
         busy = false;
         const ok = await confirm({ title: t("controller.icd.multi_admin"), body: errorText(err), confirmLabel: t("controller.icd.register") });

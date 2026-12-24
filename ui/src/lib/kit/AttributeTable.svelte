@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A cluster's attributes: id in hex, name, value as formatted JSON and
      the status it was answered with — by name for a status of the
      Interaction Model's (IM_STATUS), with its code; the code alone

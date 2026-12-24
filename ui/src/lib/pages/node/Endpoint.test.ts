@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The node's endpoint page on the node-endpoint fixtures: the lamp's
 // device types, scope, tags and labels, its clusters with their values,
@@ -27,7 +30,7 @@ describe("Node Endpoint", () => {
     renderEndpoint(2);
     expect(await screen.findByTestId("endpoint-title")).toHaveTextContent("Kitchen lamp");
     const head = screen.getByTestId("endpoint-head");
-    // The device type's name as the endpoint list names it (UR-P1-ui-38).
+    // The device type's name as the endpoint list names it.
     expect(head).toHaveTextContent("On/Off Light r3");
     expect(head).toHaveTextContent("BridgedNode r3");
     expect(head).toHaveTextContent("node.endpoints.reachable");
@@ -119,7 +122,7 @@ describe("Node Endpoint", () => {
     await waitFor(() => expect([...list.querySelectorAll("li")].map((li) => li.getAttribute("data-testid"))).toEqual(["event-12", "event-9", "event-7"]));
   });
 
-  it("lists a cluster_event that lands during an incremental read once (UR-P1-ui-131)", async () => {
+  it("lists a cluster_event that lands during an incremental read once", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ui = testUI({ fixtures: ["node-endpoint.200", "node-endpoint-events.200"] });
     const ev = { number: 12, priority: "info" as const, endpoint: 2, cluster_hex: "0x0039", event_hex: "0x0003", name: "ReachableChanged" };
@@ -140,7 +143,7 @@ describe("Node Endpoint", () => {
     expect([...list.querySelectorAll("li")].map((li) => li.getAttribute("data-testid"))).toEqual(["event-12", "event-9", "event-7"]);
   });
 
-  it("drops the previous endpoint and its baselines when the prop changes (UR-P1-ui-144)", async () => {
+  it("drops the previous endpoint and its baselines when the prop changes", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ui = testUI({ fixtures: ["node-endpoint.200", "node-endpoint-events.200"] });
     const d3 = { ...body<Record<string, unknown>>("node-endpoint.200"), endpoint_id: 3 };
@@ -167,7 +170,7 @@ describe("Node Endpoint", () => {
   });
 });
 
-describe("Node Endpoint — a cluster panel keeps its state across a reload (UR-P2-ui-191)", () => {
+describe("Node Endpoint — a cluster panel keeps its state across a reload", () => {
   it("keeps a closed panel closed when a cluster is added in front", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ff = fixtureFetch(["node-endpoint.200", "node-endpoint-events.200"]);

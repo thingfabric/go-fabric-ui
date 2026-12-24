@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -158,8 +158,8 @@ func TestControllerFixtures_FabricLabelPinned(t *testing.T) {
 	runFixture(t, mux, "controller-fabric-label.409")
 }
 
-// pingNode declares 409 and 502 (contract 0.16.0, UR-P4-api-391): a
-// source that refuses the ping, and one whose ping failed.
+// pingNode declares 409 and 502 (contract 0.16.0): a source that refuses the
+// ping, and one whose ping failed.
 func TestControllerFixtures_PingRefusedAndFailed(t *testing.T) {
 	for name, err := range map[string]error{
 		"controller-node-ping.409": fmt.Errorf("%w: the node is disabled", ErrConflict),
@@ -344,10 +344,10 @@ func TestController_SecretsStayOutOfLogsAndEvents(t *testing.T) {
 	onboardingSecretsStayOut(t)
 }
 
-// onboardingSecretsStayOut is G1 of brief U12 (contract 0.13.0): after the
-// inventory, a successful attach, an invalid one, a mismatch and a store
-// failure, neither the log nor any stream event holds a code — the
-// inventory's QR text and manual code, or a request's code.
+// onboardingSecretsStayOut (contract 0.13.0): after the inventory, a
+// successful attach, an invalid one, a mismatch and a store failure, neither
+// the log nor any stream event holds a code — the inventory's QR text and
+// manual code, or a request's code.
 func onboardingSecretsStayOut(t *testing.T) {
 	t.Helper()
 	var log bytes.Buffer
@@ -462,8 +462,8 @@ func TestControllerError_Kinds(t *testing.T) {
 		{ErrInvalidArgument, 400, codeBadRequest},
 		{ErrInvalidCredential, 400, codeBadRequest},
 		{ErrConflict, 409, codeConflict},
-		// The multi-admin refusal has its own code (0.12.0, decision 76),
-		// tested before the conflict it wraps.
+		// The multi-admin refusal has its own code (0.12.0), tested before the
+		// conflict it wraps.
 		{ErrICDMultiAdmin, 409, codeICDMultiAdmin},
 		{fmt.Errorf("register: %w", ErrICDMultiAdmin), 409, codeICDMultiAdmin},
 		{ErrNodeFailed, 502, codeNodeError},
@@ -835,9 +835,8 @@ type traceSource struct {
 
 func (c *traceSource) DiagnosticEvents() []DiagnosticEvent { return c.trace }
 
-// UR-P1-adpt-30: GET /controller/events serves the port's trace in the
-// port's order, newest first as the contract says, and does not reverse
-// it.
+// GET /controller/events serves the port's trace in the port's order, newest
+// first as the contract says, and does not reverse it.
 func TestControllerEvents_ServesThePortsOrderNewestFirst(t *testing.T) {
 	src := &traceSource{MemoryController: NewMemoryController(), trace: []DiagnosticEvent{
 		{At: memoryTime, Kind: "session", Severity: "info", Message: "newest"},

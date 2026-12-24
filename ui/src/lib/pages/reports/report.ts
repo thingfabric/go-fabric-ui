@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The diagnostic reports of both families (contract 0.24.0): the texts a
 // page shows for a report, the issue text and the issue URL. A diagnosis
 // is translated by its code and a guided step by its id where the
 // catalogue has them; otherwise go-fabric's English text is shown as the
-// report carries it (concept v14 §I.6).
+// report carries it.
 import type { DiagnosticReport, DiagnosticReportSummary, ReportDiagnosis, ReportFile, ReportHint } from "../../api/client";
 import type { Translate } from "../../i18n";
 
@@ -175,12 +178,12 @@ export function issueTitleOf(p: IssueTitleParts): string {
 }
 
 /**
- * The issue text (concept v14 §I.7): the schema version and the code on
- * top, then the Markdown of the public variant as the server rendered it.
- * The public variant is the only one an issue carries. attachment is the
- * file name of the public JSON the page saves with the issue (#146): a URL
- * cannot attach a file, so the text asks the user to, naming the file as
- * the server named it — go-fabric's issue rule wants the report as JSON.
+ * The issue text: the schema version and the code on top, then the
+ * Markdown of the public variant as the server rendered it. The public
+ * variant is the only one an issue carries. attachment is the file name of
+ * the public JSON the page saves with the issue (#146): a URL cannot
+ * attach a file, so the text asks the user to, naming the file as the
+ * server named it — go-fabric's issue rule wants the report as JSON.
  */
 export function issueText(markdown: string, r: Pick<DiagnosticReport, "kind" | "diagnosis" | "id"> & { schema?: string }, attachment?: string): string {
   return issueTextOf(markdown, { schema: r.schema || REPORT_SCHEMA, kind: r.kind, code: r.diagnosis?.code, id: r.id }, attachment);

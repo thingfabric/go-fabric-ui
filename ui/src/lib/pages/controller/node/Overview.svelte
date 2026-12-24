@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A node's record, properties and connection, and the ping (admin,
      contract 0.5.0): a Matter read of DataModelRevision, with its outcome
      per address and the sentence that says what was measured. -->
@@ -45,8 +48,7 @@
     }
   }
 
-  // The setting, not the live subscription (auto_subscribe, 0.10.0;
-  // UR-P1-ctr-168); a server before it says only whether one is active.
+  // The setting, not the live subscription (auto_subscribe, 0.10.0); a server before it says only whether one is active.
   const autoSubscribe = $derived(n.auto_subscribe ?? n.subscription_active);
 
   let busy = $state(false);

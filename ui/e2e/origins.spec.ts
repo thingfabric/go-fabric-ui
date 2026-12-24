@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // What a page of another origin gets from the shell and its API, end to
-// end in the browser (review phase 2, UR-P2-test-95): no frame of the shell
-// (frame-ancestors 'self'), no status and no stream (no CORS). The other
-// origin is a small server on localhost; the e2e server listens on
-// 127.0.0.1, another host name and so another origin.
+// end in the browser: no frame of the shell (frame-ancestors 'self'), no
+// status and no stream (no CORS). The other origin is a small server on
+// localhost; the e2e server listens on 127.0.0.1, another host name and
+// so another origin.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";

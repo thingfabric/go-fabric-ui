@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The pages on contract 0.10.0's fields: the window's remaining seconds, an
 // absent fabric count, a selection stored but not rebuilt, an endpoint's
@@ -27,7 +30,7 @@ afterEach(() => {
 const L = "0000000000000011";
 const status = (patch: Partial<Status>) => ({ status: 200, body: { ...body<Status>("node-status.200"), ...patch } });
 
-describe("the commissioning window's remaining seconds (UR-P2-ui-06)", () => {
+describe("the commissioning window's remaining seconds", () => {
   it("counts from window_remaining_seconds and the time the status was read, not from the deadline", () => {
     const st = { window_remaining_seconds: 100, window_deadline: "2000-01-01T00:00:00Z" };
     expect(windowSecondsLeft(st, 1_000_000, 1_010_500)).toBe(90);
@@ -43,7 +46,7 @@ describe("the commissioning window's remaining seconds (UR-P2-ui-06)", () => {
   });
 });
 
-describe("Status.fabric_count is optional (UR-P1-err-07)", () => {
+describe("Status.fabric_count is optional", () => {
   it("says the count is unknown when the fabric read failed", async () => {
     const st = { ...body<Status>("node-status.200") };
     delete (st as Partial<Status>).fabric_count;
@@ -52,7 +55,7 @@ describe("Status.fabric_count is optional (UR-P1-err-07)", () => {
   });
 });
 
-describe("an exposure apply whose rebuild failed (UR-P2-ui-35)", () => {
+describe("an exposure apply whose rebuild failed", () => {
   it("says the selection is stored but not in effect", async () => {
     const ui = testUI({
       fixtures: ["node-status.200", "node-exposure-schema.200", "node-exposure.200"],
@@ -70,7 +73,7 @@ describe("an exposure apply whose rebuild failed (UR-P2-ui-35)", () => {
 });
 
 describe("the controller node's tabs on 0.10.0 fields", () => {
-  it("an endpoint whose bindings read the node refused shows its status and offers no write (UR-P1-bound-37)", async () => {
+  it("an endpoint whose bindings read the node refused shows its status and offers no write", async () => {
     const ui = testUI({
       fixtures: ["controller-node.200"],
       answers: { [`GET /controller/nodes/${L}/bindings`]: { status: 200, body: { endpoints: [{ endpoint: 1, bindings: [], status: 0x7e }] } } },
@@ -80,14 +83,14 @@ describe("the controller node's tabs on 0.10.0 fields", () => {
     expect(screen.queryByText("controller.bindings.add")).toBeNull();
   });
 
-  it("the overview's toggle follows the auto-subscribe setting, not the live subscription (UR-P1-ctr-168)", async () => {
+  it("the overview's toggle follows the auto-subscribe setting, not the live subscription", async () => {
     const d = body<{ node: Record<string, unknown> }>("controller-node.200");
     const ui = testUI({ answers: { [`GET /controller/nodes/${L}`]: { status: 200, body: { ...d, node: { ...d.node, subscription_active: false, auto_subscribe: true } } } } });
     render(NodeHarness, { ui, nodeId: L, tab: "overview" });
     expect(await screen.findByText("controller.overview.unsubscribe")).toBeInTheDocument();
   });
 
-  it("the ACL add form offers CASE and Group only, and an unknown entry is not written back (UR-P1-ui-179)", async () => {
+  it("the ACL add form offers CASE and Group only, and an unknown entry is not written back", async () => {
     const ui = testUI({
       fixtures: ["controller-node.200"],
       answers: {
@@ -113,7 +116,7 @@ describe("the controller node's tabs on 0.10.0 fields", () => {
   });
 });
 
-describe("event numbers beyond 2^53 (UR-P1-ctr-113, -177)", () => {
+describe("event numbers beyond 2^53", () => {
   const ev = (n: string): EventRecord => ({ number: Number(n), number_str: n, priority: "info", endpoint: 1, cluster_hex: "0x0028", event_hex: "0x0000" }) as EventRecord;
 
   it("are merged and ordered by number_str, exactly, and the next read starts after the highest", () => {
@@ -129,7 +132,7 @@ describe("event numbers beyond 2^53 (UR-P1-ctr-113, -177)", () => {
   });
 });
 
-describe("the commissioning (UR-P1-api-18, -ui-178)", () => {
+describe("the commissioning", () => {
   it("refuses the passcodes the contract refuses", () => {
     for (const p of [11111111, 22222222, 88888888, 12345678, 87654321, 0, 99999999, 1.5]) expect(isValidPasscode(p), String(p)).toBe(false);
     for (const p of [20202021, 1, 99999998]) expect(isValidPasscode(p), String(p)).toBe(true);
@@ -146,7 +149,7 @@ describe("the commissioning (UR-P1-api-18, -ui-178)", () => {
     expect(ui.sent.some((s) => s.method === "POST")).toBe(false);
   });
 
-  it("shows the progress of its own run only, matched by commissioning_id (decision 59)", () => {
+  it("shows the progress of its own run only, matched by commissioning_id", () => {
     const ui = testUI();
     const id = ui.controller.beginCommissioning();
     expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
@@ -162,7 +165,7 @@ describe("the commissioning (UR-P1-api-18, -ui-178)", () => {
   });
 });
 
-describe("the fabric label (UR-P1-adpt-40)", () => {
+describe("the fabric label", () => {
   it("refuses a label over 32 bytes of UTF-8, though under 32 characters", async () => {
     const ui = testUI({ fixtures: ["controller-status.200", "controller-credentials.200"] });
     render(Harness, { ui, page: Settings });
@@ -176,7 +179,7 @@ describe("the fabric label (UR-P1-adpt-40)", () => {
   });
 });
 
-describe("the log without admin rights (decision 20)", () => {
+describe("the log without admin rights", () => {
   it("says the log needs admin rights and closes its stream, the info and level stay", async () => {
     const close = vi.fn();
     const ui = testUI({

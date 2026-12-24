@@ -1,15 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The shell's toasts: a host embedding the pages passes its own.
 // Mirrors openccu-loom assets/ui/src/lib/stores/toast.svelte.ts:16-59 at
 // b40b289a for the lifetimes (info and success leave after 4 s, errors
 // stay), without loom's `warn` severity and `detail` line. This module's
-// own: at most MAX_TOASTS at once, a repeated message once, a long one cut
-// (UR-P1-bound-111).
+// own: at most MAX_TOASTS at once, a repeated message once, a long one cut.
 import type { Toast } from "../lib/context";
 
 export type ToastSeverity = "info" | "success" | "error";
 export type ToastEntry = { id: number; severity: ToastSeverity; message: string };
 
-/** The most toasts shown at once; the oldest leave first (UR-P1-bound-111). */
+/** The most toasts shown at once; the oldest leave first. */
 export const MAX_TOASTS = 5;
 /** The longest message a toast shows; a longer one (an update's error text) is cut. */
 export const MAX_TOAST_CHARS = 300;
