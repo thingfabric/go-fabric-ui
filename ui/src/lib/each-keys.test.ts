@@ -29,6 +29,10 @@ const UNIQUE: Record<string, string> = {
   'lib/pages/controller/Settings.svelte :: #each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links"] as const).filter((k) => s.capabilities[k]) as k (k)':
     "a constant list of the page",
   "lib/pages/controller/node/Overview.svelte :: #each flags as f (f)": "a constant list of the page, filtered",
+  "lib/pages/controller/Links.svelte :: #each list.links as l (linkKey(l))": "the server lists one entry per source and target (fabricui linkRows)",
+  "lib/pages/controller/Links.svelte :: #each list.grants as g (grantKey(g))": "the server lists one entry per subject and target (fabricui grantRows)",
+  "lib/pages/controller/Links.svelte :: #each unreadNodes as id (id)": "the values of a Set",
+  "lib/pages/controller/Links.svelte :: #each list.other_bindings as o (endKey(o))": "the server counts per endpoint (fabricui otherRows)",
   "lib/pages/controller/Network.svelte :: #each kinds as k (k)": "TOPOLOGY_KINDS, filtered",
   "lib/kit/ClusterView.svelte :: #each lists as [key, items] (key)": "the four list names the component writes out",
   "lib/kit/DataTable.svelte :: #each columns as col (col.key)": "the columns the page defines",

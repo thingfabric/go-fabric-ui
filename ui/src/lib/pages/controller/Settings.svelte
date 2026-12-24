@@ -3,13 +3,14 @@
 
 <!-- The controller's settings: its fabric label, the stored Wi-Fi and
      Thread credentials (names only; a secret is entered once and never
-     shown again) and the controller's identity. -->
+     shown again; a Thread dataset with its channel, ids and timestamp, or as
+     damaged, and the server's doubt about one just stored, contract 0.28.0) and the controller's identity. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
-  import { FABRIC_LABEL_MAX_BYTES, utf8Length, type Credential, type CredentialRequest } from "../../api/client";
+  import { FABRIC_LABEL_MAX_BYTES, utf8Length, type Credential, type CredentialRequest, type ThreadDatasetIdentity } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -28,6 +29,8 @@
   let ssid = $state("");
   let secret = $state("");
   let busy = $state(false);
+  // The server's doubt about the dataset stored last; it stays until the next one.
+  let warning = $state<string | null>(null);
 
   onMount(async () => {
     await controller.loadStatus();
@@ -72,9 +75,11 @@
       req.dataset_hex = hex;
     }
     busy = true;
+    warning = null;
     try {
-      await client.setCredential(req);
-      toast.success(t("controller.settings.credential_saved"));
+      const stored = await client.setCredential(req);
+      if (stored?.warning) warning = stored.warning;
+      else toast.success(t("controller.settings.credential_saved"));
       id = ssid = secret = "";
       await controller.loadCredentials();
     } catch (err) {
@@ -94,6 +99,18 @@
       toast.error(errorText(err));
     }
   }
+
+  // The timestamp is the number of seconds the dataset holds, as it stands:
+  // of two datasets of one network the higher one is the current one.
+  const datasetText = (d: ThreadDatasetIdentity) =>
+    [
+      d.channel !== undefined ? t("controller.credential.channel", { channel: d.channel }) : "",
+      d.pan_id ? t("controller.credential.pan_id", { id: d.pan_id }) : "",
+      d.ext_pan_id ? t("controller.credential.ext_pan_id", { id: d.ext_pan_id }) : "",
+      d.active_timestamp_seconds !== undefined ? t("controller.credential.timestamp_raw", { value: d.active_timestamp_seconds }) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
 
   const kindOptions = $derived([
     { value: "wifi", label: t("controller.credential.kind_wifi") },
@@ -141,7 +158,12 @@
         <DataTable rows={controller.credentials} {columns} rowKey={(c) => `${c.kind}:${c.id}`} emptyMessage={t("controller.settings.credentials_empty")}>
           {#snippet cell(c, col)}
             {#if col.key === "name"}
-              {c.name}
+              <span class="break-words">{c.name}</span>
+              {#if c.dataset?.damaged}
+                <span class="mt-1 flex flex-wrap items-center gap-1 text-xs font-normal text-[var(--ha-secondary-text-color)]" data-testid="dataset-damaged"><Badge variant="danger">{t("controller.credential.damaged")}</Badge> {t("controller.credential.damaged_hint")}</span>
+              {:else if c.dataset}
+                <span class="mt-1 block text-xs font-normal text-[var(--ha-secondary-text-color)]" data-testid="dataset">{datasetText(c.dataset)}</span>
+              {/if}
             {:else if col.key === "kind"}
               <Badge variant="muted">{t(`controller.credential.kind_${c.kind}`)}</Badge>
             {:else if col.key === "id"}
@@ -173,6 +195,9 @@
         {/if}
         <Button type="submit" disabled={busy || !id.trim()}>{t("controller.settings.credential_add")}</Button>
       </form>
+      {#if warning}
+        <p class="mt-3 rounded-md border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="credential-warning">{t("controller.credential.stored_warning", { warning })}</p>
+      {/if}
       <p class="mt-1 text-xs text-[var(--ha-secondary-text-color)]">{t("controller.settings.write_only")}</p>
     {/if}
   </Card>

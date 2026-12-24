@@ -64,3 +64,28 @@ export function linkEndName(
   if (own?.node_label) return own.node_label;
   return parts.length > 1 ? t("controller.links.end", { node, part: end.endpoint }) : node;
 }
+
+/** The clusters of a device another one can control: on/off, level, lock, cover, thermostat, fan, color. */
+const ACTUATORS = new Set([0x0006, 0x0008, 0x0101, 0x0102, 0x0201, 0x0202, 0x0300]);
+
+/** Whether an endpoint is something a switch can control. */
+export function isControllable(e: { endpoint: number; clusters: readonly { id: number }[] }): boolean {
+  return e.endpoint !== 0 && e.clusters.some((c) => ACTUATORS.has(c.id));
+}
+
+/** Why a link operation was refused or failed, in a sentence. */
+export function linkRefusal(
+  t: Translate,
+  nodes: readonly ControllerNodeSummary[],
+  p: { code?: string; detail?: string; title?: string; node_id_hex?: string; needed?: number; limit?: number },
+): string {
+  const node = p.node_id_hex ? linkNodeName(t, nodes, p.node_id_hex) : t("controller.links.the_device");
+  if (p.code?.startsWith("link_")) return t(`controller.links.refuse.${p.code}`, { node, needed: p.needed ?? "?", limit: p.limit ?? "?" });
+  if (p.code === "not_found") return t("controller.links.refuse.not_found");
+  return t("controller.links.refuse.other", { error: p.detail || p.title || p.code || "" });
+}
+
+/** Seconds as "45 s", or "2:05" from a minute on. */
+export function durationText(t: Translate, seconds: number): string {
+  return seconds < 60 ? t("common.seconds_short", { n: seconds }) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
