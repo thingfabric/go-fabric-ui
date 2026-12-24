@@ -9,6 +9,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The source files name the go-fabric-ui authors ([`AUTHORS`](AUTHORS)) in their
+  copyright line, and a file with portions of another project names it there.
+  [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) lists these works;
+  [`docs/provenance.md`](docs/provenance.md) has the rules and the check.
+  The npm package carries `THIRD-PARTY-NOTICES.md` with their texts.
 - **Sharing a node is called sharing (#163).** The controller's node tab
   "Window" is now "Share" ("Teilen") and sits next to "Fabrics"; the node
   list's link has the same name. Its actions are "Share with another system" and "Stop
