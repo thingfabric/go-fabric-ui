@@ -10,7 +10,7 @@ ui/src/lib/i18n/*.json	matter.js,home-assistant-matter-hub	JSON has no comments;
 .golangci.yaml	-	configuration of a tool
 AUTHORS	-	the list the heads name
 LICENSE	-	the licence text
-fabricui/dist/	-	the bundle the build writes; its packages are listed under THIRD-PARTY-NOTICES.md, npm packages
+fabricui/dist/assets/	-	the bundle the build writes; its packages are listed under THIRD-PARTY-NOTICES.md, npm packages
 go.mod	-	written by the go command
 go.sum	-	written by the go command
 licenses/	-	licence texts and notices of others, verbatim
