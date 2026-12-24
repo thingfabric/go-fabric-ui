@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The node family's tabs and current page, on the node of the context
      around it (NodeScope): the selection tab shows when the node serves a
      selection or the host says why it serves none. -->
@@ -24,14 +27,14 @@
       .map((p) => ({ key: p, label: t(`node.tab.${p}`), href: routes[p as keyof typeof routes] })),
   );
   // An endpoint's page sits under the endpoints tab.
-  // Object.hasOwn, not in: an inherited name (…/constructor) is no page (UR-P1-ui-112).
+  // Object.hasOwn, not in: an inherited name (…/constructor) is no page.
   const wanted = $derived(route.page === "endpoint" ? "endpoints" : Object.hasOwn(pages, route.page) ? route.page : "status");
   const page = $derived(allowed(wanted) ? wanted : "status");
   const Current = $derived(pages[page]);
 </script>
 
 {#if node.streamDenied}
-  <!-- A refused stream ends for good: no event reaches the pages until a status grants the rights again (UR-P4-ui-233). -->
+  <!-- A refused stream ends for good: no event reaches the pages until a status grants the rights again. -->
   <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="status" data-testid="stream-denied">
     {t("common.stream_denied")}
   </p>

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A bridged device's identity from its endpoint's
      BridgedDeviceBasicInformation (contract 0.22.0): serial number, label,
      product name and unique id, each where the endpoint serves it. Written

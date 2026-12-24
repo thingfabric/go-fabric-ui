@@ -1,4 +1,7 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Tabs.svelte:1-107 at b40b289a: the underline and segmented
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/Tabs.svelte:1-107 at b40b289a: the underline and segmented
      weights; the active marker uses the primary token so the skin applies. -->
 <script lang="ts">
   import type { TabItem } from "./tabs";
@@ -26,6 +29,27 @@
         cn("flex gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--ha-divider-color)]", cls)
       : cn("inline-flex flex-wrap gap-0.5 rounded-lg bg-[var(--ha-secondary-background-color)] p-0.5", cls),
   );
+
+  let list = $state<HTMLElement>();
+  // The active tab and the tabs' keys and names: a render with the same ones
+  // does not take back where the user scrolled the bar to.
+  const shown = $derived([active, ...items.map((i) => `${i.key}=${i.label}`)].join("\n"));
+  let placed = false;
+
+  // A bar wider than its place shows the active tab, on opening and on every
+  // change of tab. Only the bar scrolls: scrollIntoView would move the page too.
+  $effect(() => {
+    void shown;
+    const bar = list;
+    const tab = bar?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
+    if (!bar || !tab) return;
+    const b = bar.getBoundingClientRect();
+    const r = tab.getBoundingClientRect();
+    const smooth = placed && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    placed = true;
+    if (r.left >= b.left && r.right <= b.right) return;
+    bar.scrollTo({ left: bar.scrollLeft + r.left - b.left - (b.width - r.width) / 2, behavior: smooth ? "smooth" : "instant" });
+  });
 
   // Arrow keys, Home and End move the focus between the button tabs.
   function onKeydown(e: KeyboardEvent) {
@@ -72,7 +96,7 @@
 {/snippet}
 
 {#if items.length > 0 && items.every((i) => i.href)}
-  <nav class={listClass} aria-label={ariaLabel}>
+  <nav bind:this={list} class={listClass} aria-label={ariaLabel}>
     {#each items as item (item.key)}
       {@const isActive = item.key === active}
       <a href={item.href} aria-current={isActive ? "page" : undefined} class={itemClass(isActive)} onclick={() => onSelect?.(item.key)}>
@@ -81,7 +105,7 @@
     {/each}
   </nav>
 {:else}
-  <div class={listClass} role="tablist" aria-label={ariaLabel} tabindex="-1" onkeydown={onKeydown}>
+  <div bind:this={list} class={listClass} role="tablist" aria-label={ariaLabel} tabindex="-1" onkeydown={onKeydown}>
     {#each items as item (item.key)}
       {@const isActive = item.key === active}
       <button

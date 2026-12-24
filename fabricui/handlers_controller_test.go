@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -82,6 +82,7 @@ func TestControllerFixtures(t *testing.T) {
 		"controller-discovery.200",
 		"controller-discovery.400",
 		"controller-credentials.200",
+		"controller-credentials-set.200",
 		"controller-credentials-set.204",
 		"controller-credentials-set.400",
 		"controller-credentials-remove.204",
@@ -100,6 +101,37 @@ func TestControllerFixtures(t *testing.T) {
 			_, mux, _ := controllerHandler(t, nil)
 			runFixture(t, mux, name)
 		})
+	}
+}
+
+// A node whose decommissioning was interrupted says so in the list, the
+// detail and the inventory, and can be forgotten or kept; any other node
+// refuses both with 409 conflict (contract 0.27.0).
+func TestControllerFixtures_DecommissionUnfinished(t *testing.T) {
+	interrupted := func() (*http.ServeMux, *MemoryController) {
+		_, mux, m := controllerHandler(t, nil)
+		m.nodes[0x12].unfinished, m.nodes[0x12].spec.conn = true, ConnectionDisconnected
+		return mux, m
+	}
+	const flag = `"decommission_unfinished":true`
+	mux, m := interrupted()
+	runFixture(t, mux, "controller-nodes.200-decommission-unfinished")
+	if body := do(t, mux, http.MethodGet, "/controller/nodes/0000000000000012", "").Body.String(); !strings.Contains(body, flag) {
+		t.Errorf("the detail does not carry the flag: %s", body)
+	}
+	if inv := m.OnboardingInventory(); len(inv) != 3 || inv[0].DecommissionUnfinished || !inv[1].DecommissionUnfinished {
+		t.Errorf("inventory %+v, want the flag on the second node alone", inv)
+	}
+	runFixture(t, mux, "controller-node-keep.204")
+	runFixture(t, mux, "controller-node-keep.409")
+	if n, ok := m.Node(0x12); !ok || n.DecommissionUnfinished() {
+		t.Errorf("after keep: the node is there %v, want it, and its decommissioning taken back", ok)
+	}
+	runFixture(t, mux, "controller-node-forget.409")
+	mux, m = interrupted()
+	runFixture(t, mux, "controller-node-forget.204")
+	if _, ok := m.Node(0x12); ok {
+		t.Error("the forgotten node is still there")
 	}
 }
 
@@ -127,8 +159,8 @@ func TestControllerFixtures_FabricLabelPinned(t *testing.T) {
 	runFixture(t, mux, "controller-fabric-label.409")
 }
 
-// pingNode declares 409 and 502 (contract 0.16.0, UR-P4-api-391): a
-// source that refuses the ping, and one whose ping failed.
+// pingNode declares 409 and 502 (contract 0.16.0): a source that refuses the
+// ping, and one whose ping failed.
 func TestControllerFixtures_PingRefusedAndFailed(t *testing.T) {
 	for name, err := range map[string]error{
 		"controller-node-ping.409": fmt.Errorf("%w: the node is disabled", ErrConflict),
@@ -313,10 +345,10 @@ func TestController_SecretsStayOutOfLogsAndEvents(t *testing.T) {
 	onboardingSecretsStayOut(t)
 }
 
-// onboardingSecretsStayOut is G1 of brief U12 (contract 0.13.0): after the
-// inventory, a successful attach, an invalid one, a mismatch and a store
-// failure, neither the log nor any stream event holds a code — the
-// inventory's QR text and manual code, or a request's code.
+// onboardingSecretsStayOut (contract 0.13.0): after the inventory, a
+// successful attach, an invalid one, a mismatch and a store failure, neither
+// the log nor any stream event holds a code — the inventory's QR text and
+// manual code, or a request's code.
 func onboardingSecretsStayOut(t *testing.T) {
 	t.Helper()
 	var log bytes.Buffer
@@ -431,8 +463,8 @@ func TestControllerError_Kinds(t *testing.T) {
 		{ErrInvalidArgument, 400, codeBadRequest},
 		{ErrInvalidCredential, 400, codeBadRequest},
 		{ErrConflict, 409, codeConflict},
-		// The multi-admin refusal has its own code (0.12.0, decision 76),
-		// tested before the conflict it wraps.
+		// The multi-admin refusal has its own code (0.12.0), tested before the
+		// conflict it wraps.
 		{ErrICDMultiAdmin, 409, codeICDMultiAdmin},
 		{fmt.Errorf("register: %w", ErrICDMultiAdmin), 409, codeICDMultiAdmin},
 		{ErrNodeFailed, 502, codeNodeError},
@@ -657,7 +689,7 @@ func TestMemoryCredentials_MarkDefault(t *testing.T) {
 	ctx := context.Background()
 	c := NewMemoryCredentials(nil)
 	_ = c.SetWiFi(ctx, "home", "HomeNet", "pass")
-	_ = c.SetThread(ctx, "mesh", []byte{1})
+	_, _ = c.SetThread(ctx, "mesh", []byte{1})
 	c.MarkDefault(CredentialWiFi, "home")
 	c.MarkDefault(CredentialThread, "absent")
 	list, _ := c.List(ctx)
@@ -804,9 +836,8 @@ type traceSource struct {
 
 func (c *traceSource) DiagnosticEvents() []DiagnosticEvent { return c.trace }
 
-// UR-P1-adpt-30: GET /controller/events serves the port's trace in the
-// port's order, newest first as the contract says, and does not reverse
-// it.
+// GET /controller/events serves the port's trace in the port's order, newest
+// first as the contract says, and does not reverse it.
 func TestControllerEvents_ServesThePortsOrderNewestFirst(t *testing.T) {
 	src := &traceSource{MemoryController: NewMemoryController(), trace: []DiagnosticEvent{
 		{At: memoryTime, Kind: "session", Severity: "info", Message: "newest"},

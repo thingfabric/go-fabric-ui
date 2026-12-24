@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package fabricui
 
@@ -51,6 +51,12 @@ type ControllerSource interface {
 	// Decommission removes our fabric from the node and forgets it. The
 	// handler runs it detached from the request, bounded by two minutes.
 	Decommission(ctx context.Context, id datatype.NodeID) error
+	// Forget drops a node whose decommissioning was interrupted
+	// ([ControllerNode].DecommissionUnfinished) without reaching its
+	// device; [ErrConflict] (409) for any other node. [ErrNodeNotFound] is
+	// 404; any other kind is 500 with the cause in the log. The handler
+	// runs it as Decommission (contract 0.27.0).
+	Forget(ctx context.Context, id datatype.NodeID) error
 	// SetFabricLabel sets the fabric label; the nodes get it in the
 	// background. An error wrapping [ErrConflict] says the host refuses
 	// the change, a label it pins: 409 conflict (contract 0.15.0).
@@ -120,6 +126,10 @@ type ControllerSource interface {
 	// chain — so the problem and the failed commissioning_progress carry
 	// it as report_id.
 	DiagnosticReports() DiagnosticReportSource
+	// Links is the controller's link operation (contract 0.28.0):
+	// …/controller/links serve it and capabilities.links reports it; nil
+	// serves none (the routes answer 501).
+	Links() LinkSource
 }
 
 // ControllerDiagnostics is the controller's diagnostic snapshot as GET
@@ -275,6 +285,11 @@ type ControllerNode interface {
 	ConnectionState() ConnectionState
 	SubscriptionActive() bool
 	Disabled() bool
+	// DecommissionUnfinished reports that a Decommission of the node was
+	// interrupted, so its device may have left the fabric. The controller
+	// does not connect to such a node; Decommission, Forget or
+	// KeepCommissioned settles it (contract 0.27.0).
+	DecommissionUnfinished() bool
 	// Endpoints are the image's endpoints in number order.
 	Endpoints() []NodeEndpoint
 	// EndpointDetail is one endpoint of the image with its inventory,
@@ -327,6 +342,11 @@ type ControllerNode interface {
 	Ping(ctx context.Context) (PingResult, error)
 	Enable(ctx context.Context) error
 	Disable(ctx context.Context) error
+	// KeepCommissioned takes an interrupted decommissioning back and
+	// starts the node; [ErrConflict] (409) without one. Any other kind is
+	// 500 with the cause in the log. The handler runs it as Decommission
+	// (contract 0.27.0).
+	KeepCommissioned(ctx context.Context) error
 	SetAutoSubscribe(ctx context.Context, on bool) error
 	// ICD is the node's ICD state; false for a node without ICD
 	// Management.
@@ -460,6 +480,8 @@ type OnboardingEntry struct {
 	// VendorID and ProductID are 0 when unknown.
 	VendorID  datatype.VendorID
 	ProductID uint16
+	// DecommissionUnfinished is [ControllerNode].DecommissionUnfinished.
+	DecommissionUnfinished bool
 	// HasCode reports a stored code; the fields below are zero without
 	// one.
 	HasCode bool
@@ -491,7 +513,10 @@ func (e OnboardingEntry) LogValue() slog.Value { return slog.StringValue(e.Strin
 // ConnectionState is a node's connection state.
 type ConnectionState string
 
-// The connection states, as matter.js NodeConnectionState names them.
+// The connection states: those of go-fabric's client.ConnectionState, which
+// has the four of matter.js's NodeConnectionState
+// (packages/node/src/node/ClientNodeLifecycle.ts:16-40 at effbe215); the names
+// are the contract's.
 const (
 	ConnectionConnected           ConnectionState = "connected"
 	ConnectionDisconnected        ConnectionState = "disconnected"
@@ -567,6 +592,19 @@ type NodeEndpoint struct {
 	Bridged     BridgedIdentity
 	DeviceTypes []NodeDeviceType
 	Clusters    []NodeCluster
+	// ClientClusters are the clusters the endpoint is a client of, by id
+	// (contract 0.28.0); nil while the controller has not read the list,
+	// empty for an endpoint that is a client of none.
+	ClientClusters []ClientCluster
+}
+
+// ClientCluster is a cluster an endpoint is a client of.
+type ClientCluster struct {
+	ID   datatype.ClusterID
+	Name string
+	// Propose: a link to an endpoint that serves the cluster names it unless
+	// the user says otherwise (go-fabric's link.MatchClusters).
+	Propose bool
 }
 
 // BridgedIdentity is what a bridged device's BridgedDeviceBasicInformation
@@ -735,9 +773,9 @@ type EventRecord struct {
 	Data json.RawMessage
 }
 
-// EventPriorityName is the contract's name of a Matter event priority
-// (Matter Core §10.6.6.1: 0 debug, 1 info, 2 critical); a value the
-// specification does not define is "debug".
+// EventPriorityName is the contract's name of a Matter event priority (Matter
+// Core 7.19.2.20: 0 debug, 1 info, 2 critical); a value the specification does
+// not define is "debug".
 func EventPriorityName(p uint8) string {
 	switch p {
 	case 1:
@@ -903,14 +941,14 @@ type PairOptions struct {
 	// (the device came from a DNS-SD discovery). The handler sets it to
 	// report commissioning_progress with ble (contract 0.7.1).
 	Transport func(ctx context.Context, d BLEDecision)
-	// CommissionTimeout, when positive, bounds the commissioning of a
-	// device once it is reached, apart from the search for it (go-fabric
+	// CommissionTimeout, when positive, bounds the commissioning of a device
+	// once it is reached, apart from the search for it (go-fabric
 	// controller.PairOptions.CommissionTimeout, controller/controller.go:
-	// 1135-1149 at v0.24.1): the search keeps its own bound. The handler
-	// sets it to 600 s for a code without timeout_seconds (decision 71);
-	// zero leaves the source's own default. The go-fabric adapter takes
-	// the smaller of it and a positive ControllerOptions.Pair.
-	// CommissionTimeout of the host, so a host's shorter bound stays.
+	// 1135-1149 at v0.24.1): the search keeps its own bound. The handler sets
+	// it to 600 s for a code without timeout_seconds; zero leaves the source's
+	// own default. The go-fabric adapter takes the smaller of it and a
+	// positive ControllerOptions.Pair.CommissionTimeout of the host, so a
+	// host's shorter bound stays.
 	CommissionTimeout time.Duration
 }
 
@@ -975,8 +1013,8 @@ type Discovered struct {
 	Port              uint16
 	LongDiscriminator uint16
 	// HasLongDiscriminator says LongDiscriminator was given: 0 is a valid
-	// discriminator (UR-P1-adpt-65). A discovery sets it with every
-	// device it lists; a commissioning request when it names one.
+	// discriminator. A discovery sets it with every device it lists; a
+	// commissioning request when it names one.
 	HasLongDiscriminator bool
 	VendorID             datatype.VendorID
 	ProductID            uint16
@@ -1004,7 +1042,11 @@ type CredentialStore interface {
 	SetWiFi(ctx context.Context, id, ssid, passphrase string) error
 	// SetThread stores an operational dataset (MeshCoP TLVs); an
 	// invalid one wraps [ErrInvalidCredential].
-	SetThread(ctx context.Context, id string, dataset []byte) error
+	//
+	// warning is a doubt about the dataset it stored, one English sentence
+	// without a secret — that a newer dataset of the same network is known,
+	// say; "" without one (contract 0.28.0, CredentialStored.warning).
+	SetThread(ctx context.Context, id string, dataset []byte) (warning string, err error)
 	// Remove forgets a credential; one the store does not hold wraps
 	// [ErrUnknownCredential].
 	Remove(ctx context.Context, kind CredentialKind, id string) error
@@ -1030,6 +1072,28 @@ type Credential struct {
 	// host that sets none lists no default. The lookup of a commissioning
 	// stays by the id the request names: an empty id names nothing.
 	Default bool
+	// Dataset is what a Thread dataset says about its network (contract
+	// 0.28.0, Credential.dataset); nil for a Wi-Fi credential, and from a
+	// host that does not say it.
+	Dataset *ThreadDatasetIdentity
+}
+
+// ThreadDatasetIdentity tells one Thread dataset from another without a
+// secret (the contract's ThreadDatasetIdentity). A host never fills it from
+// the bytes of a dataset that is not well formed: a field could then hold
+// bytes of a key.
+type ThreadDatasetIdentity struct {
+	// Damaged: the stored bytes are no well-formed dataset; the handler
+	// leaves every other field out then.
+	Damaged bool
+	// Channel and PANID are nil when the dataset carries none.
+	Channel *uint16
+	PANID   *uint16
+	// ExtPANID is the Extended PAN ID as hex; "" when it carries none.
+	ExtPANID string
+	// ActiveTimestamp is the active timestamp's 64-bit value, whose upper 48
+	// bits are its seconds; nil when it carries none or an invalid one.
+	ActiveTimestamp *uint64
 }
 
 // SoftwareUpdateSource is the controller's OTA provider.
@@ -1226,11 +1290,10 @@ var (
 	// ErrUnknownCredential: no stored credential with the kind and id
 	// (404).
 	ErrUnknownCredential = errors.New("fabricui: no such credential")
-	// ErrNotImplemented: the source does not serve the route yet. 501
-	// from NetworkTopology (GET /controller/topology), the one port method
-	// whose operation declares it (the diagnostics reads answer 501 from
-	// Capabilities); from any other method it is 500, as an error of no
-	// kind (decision 79).
+	// ErrNotImplemented: the source does not serve the route yet. 501 from
+	// NetworkTopology (GET /controller/topology), the one port method whose
+	// operation declares it (the diagnostics reads answer 501 from
+	// Capabilities); from any other method it is 500, as an error of no kind.
 	ErrNotImplemented = errors.New("fabricui: not implemented")
 	// ErrEndpointNotFound: the node's image holds no such endpoint (404).
 	ErrEndpointNotFound = errors.New("fabricui: no such endpoint")
@@ -1238,9 +1301,8 @@ var (
 	ErrClusterNotFound = errors.New("fabricui: no such cluster")
 	// ErrNotRead: the controller has not read the element yet. 503 from
 	// ControllerNode.ClusterDetail (GET
-	// /controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}), the
-	// one operation that declares it; from any other method it is 500
-	// (decision 79).
+	// /controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}), the one
+	// operation that declares it; from any other method it is 500.
 	ErrNotRead = errors.New("fabricui: not read yet")
 	// ErrOnboardingCode: a text that is no onboarding code (contract
 	// 0.13.0); a source reports it as an [*OnboardingInvalid].

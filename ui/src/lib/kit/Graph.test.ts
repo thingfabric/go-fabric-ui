@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The topology graph component on the node-topology.200 fixture's graph:
 // one node per graph node with its state, selection into the side panel,
@@ -129,7 +132,7 @@ describe("Graph", () => {
   });
 });
 
-describe("Graph — edges between the same pair (UR-P1-ui-139)", () => {
+describe("Graph — edges between the same pair", () => {
   it("draws two edges with the same source and target but different kinds, each with its own kind", () => {
     const g = graph();
     g.edges = [...g.edges, { kind: "link", source: "node", target: "ep:1", strength: "strong" }];

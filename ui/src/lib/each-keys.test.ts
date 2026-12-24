@@ -1,5 +1,7 @@
-// The guard of the class of UR-P1-ui-130, -131, -139 and UR-P2-ui-90: a
-// keyed {#each} throws each_key_duplicate on a repeated key, in production
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// The guard of the keyed each blocks: a keyed {#each} throws each_key_duplicate on a repeated key, in production
 // too, and the tab or page it is on renders nothing. Every keyed each in
 // the sources keys by its index, or by a key listed here with the reason
 // it cannot repeat. A key taken from data a node, a controller or a host
@@ -7,7 +9,7 @@
 // unique, so those lists key by position. An entry names the whole tag —
 // the list and its key —, so another each in the same file reusing an
 // allowed key name is not allowed with it, and one entry matches one tag
-// only (UR-P3-test-35).
+// only.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,9 +26,14 @@ const UNIQUE: Record<string, string> = {
   "lib/pages/node/EcosystemHints.svelte :: #each hint.links as link (link.key)": "ECOSYSTEM_HINTS, a constant of the page",
   'lib/pages/node/Surface.svelte :: #each [["col_attributes", c.attributes], ["col_accepted", c.accepted], ["col_generated", c.generated], ["col_events", c.events]] as [label, ids] (label)':
     "the four list names the page writes out",
-  'lib/pages/controller/Settings.svelte :: #each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports"] as const).filter((k) => s.capabilities[k]) as k (k)':
+  'lib/pages/controller/Settings.svelte :: #each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links"] as const).filter((k) => s.capabilities[k]) as k (k)':
     "a constant list of the page",
   "lib/pages/controller/node/Overview.svelte :: #each flags as f (f)": "a constant list of the page, filtered",
+  "lib/pages/controller/Links.svelte :: #each list.links as l (linkKey(l))": "the server lists one entry per source and target (fabricui linkRows)",
+  "lib/pages/controller/Links.svelte :: #each list.grants as g (grantKey(g))": "the server lists one entry per subject and target (fabricui grantRows)",
+  "lib/pages/controller/Links.svelte :: #each unreadNodes as id (id)": "the values of a Set",
+  "lib/pages/controller/Links.svelte :: #each list.other_bindings as o (endKey(o))": "the server counts per endpoint (fabricui otherRows)",
+  "lib/pages/controller/links/LinkRunView.svelte :: #each shown as r (r.id)": "the operation's own counter (link-run.svelte.ts)",
   "lib/pages/controller/Network.svelte :: #each kinds as k (k)": "TOPOLOGY_KINDS, filtered",
   "lib/kit/ClusterView.svelte :: #each lists as [key, items] (key)": "the four list names the component writes out",
   "lib/kit/DataTable.svelte :: #each columns as col (col.key)": "the columns the page defines",
@@ -93,7 +100,7 @@ function keyOf(tag: string): { key: string; index?: string } | null {
   return { key: tag.slice(open + 1, -1).trim(), index: idx?.[1] };
 }
 
-describe("keyed each blocks (UR-P2-ui-90)", () => {
+describe("keyed each blocks", () => {
   const files = sources(SRC);
   const found = new Set<string>();
   const count = new Map<string, number>();
@@ -121,7 +128,7 @@ describe("keyed each blocks (UR-P2-ui-90)", () => {
     expect(keyOf("#each rows as row (rowKey(row))")).toEqual({ key: "rowKey(row)", index: undefined });
     expect(keyOf('#each fs as f (f.code + (f.type ?? ""))')).toEqual({ key: 'f.code + (f.type ?? "")', index: undefined });
     expect(files.length).toBeGreaterThan(50);
-    // An allowed key name on another list of the same file is no entry (UR-P3-test-35).
+    // An allowed key name on another list of the same file is no entry.
     expect("lib/pages/controller/node/Overview.svelte :: #each ping.addresses.map((x) => x.address) as f (f)" in UNIQUE).toBe(false);
   });
 

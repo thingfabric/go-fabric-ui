@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The controller's onboarding inventory (contract 0.13.0, issue #68):
      one row per commissioned node — name, vendor, product, serial number,
      how its onboarding code came to be stored — the code shown on request,
@@ -40,7 +43,7 @@
   let shown = $state<Set<string>>(new Set());
   let busy = $state<Set<string>>(new Set());
   // The print block exists only while the browser prints this page
-  // (beforeprint to afterprint, U12-R-02).
+  // (beforeprint to afterprint).
   let printing = $state(false);
   let attachCard = $state<HTMLElement | null>(null);
 
@@ -80,7 +83,7 @@
     }
   }
 
-  // Only the Print button prints labels (owner, 2026-11-22): it arms the
+  // Only the Print button prints labels: it arms the
   // print, and beforeprint draws them (synchronously, before the browser
   // lays out the sheet) and scopes the print rule to this print only when
   // armed and there is something to print. A print from the browser's
@@ -148,8 +151,7 @@
     }
   }
 
-  // The dialog opens above the table: the focus moves to its field
-  // (U12-R-08).
+  // The dialog opens above the table: the focus moves to its field.
   async function openAttach(e: Entry) {
     attachFor = e;
     code = "";
@@ -270,6 +272,7 @@
 {#snippet cell(e: Entry, col: DataColumn<Entry>)}
   {#if col.key === "name"}
     <a class="text-[var(--fui-primary-text)] hover:underline" href={routes.controllerNode + e.node_id_hex}>{name(e)}</a>
+    {#if e.decommission_unfinished}<Badge variant="warning" title={t("controller.nodes.unfinished_hint")}>{t("controller.nodes.unfinished")}</Badge>{/if}
   {:else if col.key === "vendor"}
     {vendorLabel(e.vendor_name, e.vendor_id) || "—"}
   {:else if col.key === "product"}
@@ -369,7 +372,7 @@
           <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.inventory.attach_title", { name: name(attachFor) })}</h3>
           <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.inventory.attach_hint")}</p>
           {#if attachFor.has_code && attachFor.source === "paired"}
-            <!-- U12-F-02: the device accepted this code; its replacement is unproven. -->
+            <!-- The device accepted this code; its replacement is unproven. -->
             <p class="text-xs text-[var(--fui-warning-text)]" data-testid="replace-paired">{t("controller.inventory.replace_paired_hint")}</p>
           {/if}
           <form

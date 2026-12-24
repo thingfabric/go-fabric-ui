@@ -1,14 +1,17 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from home-assistant-matter-hub (RiDDiX/home-assistant-matter-hub; its licence file names no holder), Apache-2.0. -->
+
 <!-- A managed node's own card on its status page (contract 0.6.0): rename
      it (PUT /nodes/{key}/label) and delete it (DELETE /nodes/{key}) after
      two confirmations that name its label and its fabric count, since a
      deletion is final and every controller that paired the node loses it.
      Shown for a node the node list reports managed; the controls need
      admin rights (the token of token mode or Status.admin). Below them the
-     ecosystem hint for several nodes: a static copy of
-     home-assistant-matter-hub's bridge configuration warning,
-     docs-site/docs/getting-started/bridge-configuration.md:28-33 at
-     8bcefc2c (Alexa pairs reliably only on port 5540 and may refuse a
-     bridge above about 80–100 devices), with its link. -->
+     ecosystem hint for several nodes: what home-assistant-matter-hub's
+     warning on the bridge configuration says,
+     docs-site/docs/getting-started/bridge-configuration.md:32-37 at
+     8bcefc2c, in its own words (node.manage.hint.*): Alexa wants port
+     5540 and a limited number of devices. The hint links the page. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";

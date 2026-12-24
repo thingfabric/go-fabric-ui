@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 //go:build go1.22
 
@@ -171,6 +171,24 @@ func (e ConnectionState) Valid() bool {
 	}
 }
 
+// Defines values for ControllerNodeSummaryLinkSource.
+const (
+	ControllerNodeSummaryLinkSourceCapable    ControllerNodeSummaryLinkSource = "capable"
+	ControllerNodeSummaryLinkSourceEventsOnly ControllerNodeSummaryLinkSource = "events_only"
+)
+
+// Valid indicates whether the value is a known member of the ControllerNodeSummaryLinkSource enum.
+func (e ControllerNodeSummaryLinkSource) Valid() bool {
+	switch e {
+	case ControllerNodeSummaryLinkSourceCapable:
+		return true
+	case ControllerNodeSummaryLinkSourceEventsOnly:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CredentialKind.
 const (
 	CredentialKindThread CredentialKind = "thread"
@@ -318,6 +336,345 @@ func (e IcdStateOperatingMode) Valid() bool {
 	}
 }
 
+// Defines values for LinkChangeAction.
+const (
+	LinkChangeActionAdd    LinkChangeAction = "add"
+	LinkChangeActionRemove LinkChangeAction = "remove"
+)
+
+// Valid indicates whether the value is a known member of the LinkChangeAction enum.
+func (e LinkChangeAction) Valid() bool {
+	switch e {
+	case LinkChangeActionAdd:
+		return true
+	case LinkChangeActionRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkChangeKind.
+const (
+	LinkChangeKindBinding LinkChangeKind = "binding"
+	LinkChangeKindGrant   LinkChangeKind = "grant"
+)
+
+// Valid indicates whether the value is a known member of the LinkChangeKind enum.
+func (e LinkChangeKind) Valid() bool {
+	switch e {
+	case LinkChangeKindBinding:
+		return true
+	case LinkChangeKindGrant:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkCheckState.
+const (
+	LinkCheckStateNotObservable LinkCheckState = "not_observable"
+	LinkCheckStateReacted       LinkCheckState = "reacted"
+	LinkCheckStateSilent        LinkCheckState = "silent"
+)
+
+// Valid indicates whether the value is a known member of the LinkCheckState enum.
+func (e LinkCheckState) Valid() bool {
+	switch e {
+	case LinkCheckStateNotObservable:
+		return true
+	case LinkCheckStateReacted:
+		return true
+	case LinkCheckStateSilent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkDelivery.
+const (
+	LinkDeliveryAwaitWake LinkDelivery = "await_wake"
+	LinkDeliveryNow       LinkDelivery = "now"
+	LinkDeliverySleepy    LinkDelivery = "sleepy"
+)
+
+// Valid indicates whether the value is a known member of the LinkDelivery enum.
+func (e LinkDelivery) Valid() bool {
+	switch e {
+	case LinkDeliveryAwaitWake:
+		return true
+	case LinkDeliveryNow:
+		return true
+	case LinkDeliverySleepy:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkEndpointSourceReason.
+const (
+	LinkEndpointSourceReasonEventsOnly       LinkEndpointSourceReason = "events_only"
+	LinkEndpointSourceReasonNoBindingCluster LinkEndpointSourceReason = "no_binding_cluster"
+	LinkEndpointSourceReasonNoClientClusters LinkEndpointSourceReason = "no_client_clusters"
+	LinkEndpointSourceReasonNotRead          LinkEndpointSourceReason = "not_read"
+)
+
+// Valid indicates whether the value is a known member of the LinkEndpointSourceReason enum.
+func (e LinkEndpointSourceReason) Valid() bool {
+	switch e {
+	case LinkEndpointSourceReasonEventsOnly:
+		return true
+	case LinkEndpointSourceReasonNoBindingCluster:
+		return true
+	case LinkEndpointSourceReasonNoClientClusters:
+		return true
+	case LinkEndpointSourceReasonNotRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkGrantState.
+const (
+	LinkGrantStateOrphan         LinkGrantState = "orphan"
+	LinkGrantStateSubjectUnknown LinkGrantState = "subject_unknown"
+	LinkGrantStateSubjectUnread  LinkGrantState = "subject_unread"
+)
+
+// Valid indicates whether the value is a known member of the LinkGrantState enum.
+func (e LinkGrantState) Valid() bool {
+	switch e {
+	case LinkGrantStateOrphan:
+		return true
+	case LinkGrantStateSubjectUnknown:
+		return true
+	case LinkGrantStateSubjectUnread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkGrantOutcomeState.
+const (
+	LinkGrantOutcomeStateGone        LinkGrantOutcomeState = "gone"
+	LinkGrantOutcomeStateNeeded      LinkGrantOutcomeState = "needed"
+	LinkGrantOutcomeStateStands      LinkGrantOutcomeState = "stands"
+	LinkGrantOutcomeStateUnconfirmed LinkGrantOutcomeState = "unconfirmed"
+)
+
+// Valid indicates whether the value is a known member of the LinkGrantOutcomeState enum.
+func (e LinkGrantOutcomeState) Valid() bool {
+	switch e {
+	case LinkGrantOutcomeStateGone:
+		return true
+	case LinkGrantOutcomeStateNeeded:
+		return true
+	case LinkGrantOutcomeStateStands:
+		return true
+	case LinkGrantOutcomeStateUnconfirmed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkOutcomeBinding.
+const (
+	LinkOutcomeBindingPartial   LinkOutcomeBinding = "partial"
+	LinkOutcomeBindingRestored  LinkOutcomeBinding = "restored"
+	LinkOutcomeBindingUnchanged LinkOutcomeBinding = "unchanged"
+	LinkOutcomeBindingUnknown   LinkOutcomeBinding = "unknown"
+	LinkOutcomeBindingWritten   LinkOutcomeBinding = "written"
+)
+
+// Valid indicates whether the value is a known member of the LinkOutcomeBinding enum.
+func (e LinkOutcomeBinding) Valid() bool {
+	switch e {
+	case LinkOutcomeBindingPartial:
+		return true
+	case LinkOutcomeBindingRestored:
+		return true
+	case LinkOutcomeBindingUnchanged:
+		return true
+	case LinkOutcomeBindingUnknown:
+		return true
+	case LinkOutcomeBindingWritten:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkOutcomeRecovery.
+const (
+	LinkOutcomeRecoveryRetry LinkOutcomeRecovery = "retry"
+	LinkOutcomeRecoveryUndo  LinkOutcomeRecovery = "undo"
+)
+
+// Valid indicates whether the value is a known member of the LinkOutcomeRecovery enum.
+func (e LinkOutcomeRecovery) Valid() bool {
+	switch e {
+	case LinkOutcomeRecoveryRetry:
+		return true
+	case LinkOutcomeRecoveryUndo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkOutcomeStage.
+const (
+	LinkOutcomeStageACL     LinkOutcomeStage = "acl"
+	LinkOutcomeStageBinding LinkOutcomeStage = "binding"
+	LinkOutcomeStageCheck   LinkOutcomeStage = "check"
+)
+
+// Valid indicates whether the value is a known member of the LinkOutcomeStage enum.
+func (e LinkOutcomeStage) Valid() bool {
+	switch e {
+	case LinkOutcomeStageACL:
+		return true
+	case LinkOutcomeStageBinding:
+		return true
+	case LinkOutcomeStageCheck:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkProgressPhase.
+const (
+	LinkProgressPhaseFailed    LinkProgressPhase = "failed"
+	LinkProgressPhaseStarted   LinkProgressPhase = "started"
+	LinkProgressPhaseStep      LinkProgressPhase = "step"
+	LinkProgressPhaseSucceeded LinkProgressPhase = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the LinkProgressPhase enum.
+func (e LinkProgressPhase) Valid() bool {
+	switch e {
+	case LinkProgressPhaseFailed:
+		return true
+	case LinkProgressPhaseStarted:
+		return true
+	case LinkProgressPhaseStep:
+		return true
+	case LinkProgressPhaseSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkProgressStep.
+const (
+	LinkProgressStepAwaitWake      LinkProgressStep = "await_wake"
+	LinkProgressStepQueued         LinkProgressStep = "queued"
+	LinkProgressStepRead           LinkProgressStep = "read"
+	LinkProgressStepRestoreBinding LinkProgressStep = "restore_binding"
+	LinkProgressStepRetry          LinkProgressStep = "retry"
+	LinkProgressStepSleepyNode     LinkProgressStep = "sleepy_node"
+	LinkProgressStepWithdraw       LinkProgressStep = "withdraw"
+	LinkProgressStepWriteACL       LinkProgressStep = "write_acl"
+	LinkProgressStepWriteBinding   LinkProgressStep = "write_binding"
+)
+
+// Valid indicates whether the value is a known member of the LinkProgressStep enum.
+func (e LinkProgressStep) Valid() bool {
+	switch e {
+	case LinkProgressStepAwaitWake:
+		return true
+	case LinkProgressStepQueued:
+		return true
+	case LinkProgressStepRead:
+		return true
+	case LinkProgressStepRestoreBinding:
+		return true
+	case LinkProgressStepRetry:
+		return true
+	case LinkProgressStepSleepyNode:
+		return true
+	case LinkProgressStepWithdraw:
+		return true
+	case LinkProgressStepWriteACL:
+		return true
+	case LinkProgressStepWriteBinding:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkState.
+const (
+	LinkStateGrantMissing  LinkState = "grant_missing"
+	LinkStateNotRead       LinkState = "not_read"
+	LinkStateOk            LinkState = "ok"
+	LinkStateTargetUnknown LinkState = "target_unknown"
+)
+
+// Valid indicates whether the value is a known member of the LinkState enum.
+func (e LinkState) Valid() bool {
+	switch e {
+	case LinkStateGrantMissing:
+		return true
+	case LinkStateNotRead:
+		return true
+	case LinkStateOk:
+		return true
+	case LinkStateTargetUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkUnreadList.
+const (
+	LinkUnreadListAccessControl LinkUnreadList = "access_control"
+	LinkUnreadListBinding       LinkUnreadList = "binding"
+)
+
+// Valid indicates whether the value is a known member of the LinkUnreadList enum.
+func (e LinkUnreadList) Valid() bool {
+	switch e {
+	case LinkUnreadListAccessControl:
+		return true
+	case LinkUnreadListBinding:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkWarningCode.
+const (
+	LinkWarningCodeAwaitWake LinkWarningCode = "await_wake"
+	LinkWarningCodeOffline   LinkWarningCode = "offline"
+	LinkWarningCodeSleepy    LinkWarningCode = "sleepy"
+)
+
+// Valid indicates whether the value is a known member of the LinkWarningCode enum.
+func (e LinkWarningCode) Valid() bool {
+	switch e {
+	case LinkWarningCodeAwaitWake:
+		return true
+	case LinkWarningCodeOffline:
+		return true
+	case LinkWarningCodeSleepy:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MdnsFindingSeverity.
 const (
 	MdnsFindingSeverityError   MdnsFindingSeverity = "error"
@@ -398,6 +755,17 @@ const (
 	ProblemCodeHostNotAllowed         ProblemCode = "host_not_allowed"
 	ProblemCodeIcdMultiAdmin          ProblemCode = "icd_multi_admin"
 	ProblemCodeInternal               ProblemCode = "internal"
+	ProblemCodeLinkACLFull            ProblemCode = "link_acl_full"
+	ProblemCodeLinkBindingFull        ProblemCode = "link_binding_full"
+	ProblemCodeLinkCancelled          ProblemCode = "link_cancelled"
+	ProblemCodeLinkFailed             ProblemCode = "link_failed"
+	ProblemCodeLinkGrantNeeded        ProblemCode = "link_grant_needed"
+	ProblemCodeLinkLimitsUnknown      ProblemCode = "link_limits_unknown"
+	ProblemCodeLinkNodeAsleep         ProblemCode = "link_node_asleep"
+	ProblemCodeLinkNotBindable        ProblemCode = "link_not_bindable"
+	ProblemCodeLinkNotRead            ProblemCode = "link_not_read"
+	ProblemCodeLinkPlanChanged        ProblemCode = "link_plan_changed"
+	ProblemCodeLinkTooManyOperations  ProblemCode = "link_too_many_operations"
 	ProblemCodeMethodNotAllowed       ProblemCode = "method_not_allowed"
 	ProblemCodeNodeError              ProblemCode = "node_error"
 	ProblemCodeNodeIsDefault          ProblemCode = "node_is_default"
@@ -430,6 +798,28 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeIcdMultiAdmin:
 		return true
 	case ProblemCodeInternal:
+		return true
+	case ProblemCodeLinkACLFull:
+		return true
+	case ProblemCodeLinkBindingFull:
+		return true
+	case ProblemCodeLinkCancelled:
+		return true
+	case ProblemCodeLinkFailed:
+		return true
+	case ProblemCodeLinkGrantNeeded:
+		return true
+	case ProblemCodeLinkLimitsUnknown:
+		return true
+	case ProblemCodeLinkNodeAsleep:
+		return true
+	case ProblemCodeLinkNotBindable:
+		return true
+	case ProblemCodeLinkNotRead:
+		return true
+	case ProblemCodeLinkPlanChanged:
+		return true
+	case ProblemCodeLinkTooManyOperations:
 		return true
 	case ProblemCodeMethodNotAllowed:
 		return true
@@ -1093,6 +1483,18 @@ type BridgedDeviceSummary struct {
 	SerialNumber *string `json:"serial_number,omitempty"`
 }
 
+// ClientCluster defines model for ClientCluster.
+type ClientCluster struct {
+	ID    int64  `json:"id"`
+	IDHex string `json:"id_hex"`
+
+	// Name The cluster's name; empty for one the schema does not know.
+	Name string `json:"name"`
+
+	// Propose A link to an endpoint that serves the cluster names it unless the user says otherwise (0.28.0): an application cluster whose clients take their peers from Bindings (go-fabric link.MatchClusters), so neither Identify nor Groups.
+	Propose bool `json:"propose"`
+}
+
 // ClusterAttribute defines model for ClusterAttribute.
 type ClusterAttribute struct {
 	ID    int64   `json:"id"`
@@ -1220,6 +1622,9 @@ type ControllerCapabilities struct {
 	// Diagnostics The source serves the controller's diagnostics (0.9.0): `GET /controller/diagnostics`, `/controller/mdns` and `/controller/events` answer, the stream carries controller_diagnostic_event. False: the three routes answer 501.
 	Diagnostics bool `json:"diagnostics"`
 
+	// Links The source serves links (0.28.0): the `/controller/links` routes answer. False or absent: they answer 501.
+	Links *bool `json:"links,omitempty"`
+
 	// OnboardingCodes The source serves the onboarding inventory and the host has an admin check (0.13.0) or (0.18.0) an admin secret; false: `GET /controller/inventory` and `PUT`/`DELETE /controller/nodes/{id}/onboarding-code` answer 501.
 	OnboardingCodes bool `json:"onboarding_codes"`
 
@@ -1272,17 +1677,23 @@ type ControllerNodeSummary struct {
 	BridgedDevices *[]BridgedDeviceSummary `json:"bridged_devices,omitempty"`
 	CommissionedAt *time.Time              `json:"commissioned_at,omitempty"`
 	Connection     ConnectionState         `json:"connection"`
-	Disabled       bool                    `json:"disabled"`
+
+	// DecommissionUnfinished The node's decommissioning was interrupted — the controller stopped before the device's answer was stored (0.27.0, go-fabric `client.Node.DecommissionUnfinished`): the device may have left the fabric, and the controller does not connect to it. `DELETE /controller/nodes/{id}` decommissions it again, `…/forget` drops it, `…/keep` takes the decommissioning back. Absent when false.
+	DecommissionUnfinished *bool `json:"decommission_unfinished,omitempty"`
+	Disabled               bool  `json:"disabled"`
 
 	// HasOnboardingCode An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it.
 	HasOnboardingCode *bool `json:"has_onboarding_code,omitempty"`
 
 	// Icd The node has ICD Management.
-	Icd         bool    `json:"icd"`
-	NodeIDHex   string  `json:"node_id_hex"`
-	NodeLabel   *string `json:"node_label,omitempty"`
-	ProductID   *int    `json:"product_id,omitempty"`
-	ProductName *string `json:"product_name,omitempty"`
+	Icd bool `json:"icd"`
+
+	// LinkSource Whether the node can control others by a link (0.28.0). capable: an endpoint serves Binding and is a client of a cluster. events_only: none does, and an endpoint serves Switch, whose presses arrive as events only. Absent otherwise, and while the node's clusters are not known.
+	LinkSource  *ControllerNodeSummaryLinkSource `json:"link_source,omitempty"`
+	NodeIDHex   string                           `json:"node_id_hex"`
+	NodeLabel   *string                          `json:"node_label,omitempty"`
+	ProductID   *int                             `json:"product_id,omitempty"`
+	ProductName *string                          `json:"product_name,omitempty"`
 
 	// SerialNumber The node's serial number as its Basic Information names it (0.22.0); absent when unknown.
 	SerialNumber *string `json:"serial_number,omitempty"`
@@ -1293,6 +1704,9 @@ type ControllerNodeSummary struct {
 	VendorID           *int    `json:"vendor_id,omitempty"`
 	VendorName         *string `json:"vendor_name,omitempty"`
 }
+
+// ControllerNodeSummaryLinkSource Whether the node can control others by a link (0.28.0). capable: an endpoint serves Binding and is a client of a cluster. events_only: none does, and an endpoint serves Switch, whose presses arrive as events only. Absent otherwise, and while the node's clusters are not known.
+type ControllerNodeSummaryLinkSource string
 
 // ControllerPeer One of the controller's peers (0.9.0, go-fabric `diag.PeerInfo`): a node on our fabric the controller keeps a connection to.
 type ControllerPeer struct {
@@ -1367,6 +1781,9 @@ type ControllerStatus struct {
 
 // Credential defines model for Credential.
 type Credential struct {
+	// Dataset What a stored Thread dataset says about its network, beside the name (0.28.0): enough to tell a stale dataset from the current one, and no secret — neither the network key nor the PSKc nor the dataset. Absent for a Wi-Fi credential and from a host that does not say it. A member the dataset does not carry is absent.
+	Dataset *ThreadDatasetIdentity `json:"dataset,omitempty"`
+
 	// Default The host's default entry (0.7.1): the one a commissioning started without a choice would use on the host's own interfaces; the pages preselect it. Absent is false.
 	Default *bool          `json:"default,omitempty"`
 	ID      string         `json:"id"`
@@ -1400,6 +1817,12 @@ type CredentialRequest struct {
 
 // CredentialRequestKind defines model for CredentialRequest.Kind.
 type CredentialRequestKind string
+
+// CredentialStored defines model for CredentialStored.
+type CredentialStored struct {
+	// Warning The dataset is stored, and the host doubts it (0.28.0), for example since it knows a newer one of the same network: one English sentence for the user, without a secret. Absent without a doubt.
+	Warning *string `json:"warning,omitempty"`
+}
 
 // DiagnoseRequest An on-demand diagnosis (0.24.0). The controller takes `kind` and `node_id_hex`; the node family `fabric_index`, `endpoint`, `since` and, for a requestor of its OTA provider, `node_id_hex`.
 type DiagnoseRequest struct {
@@ -1660,7 +2083,7 @@ type EventRecord struct {
 	// Name The event's name in go-fabric's schema; absent for one it does not name.
 	Name *string `json:"name,omitempty"`
 
-	// Number The node-wide event number (Matter Core §7.14.2.1); use `number_str`.
+	// Number The node-wide event number (Matter Core 7.14.1.1); use `number_str`.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Number int64 `json:"number"`
 
@@ -1758,6 +2181,407 @@ type InvokeResult struct {
 	Status int `json:"status"`
 }
 
+// Link defines model for Link.
+type Link struct {
+	// Clusters One entry per Binding, the one for the whole endpoint first, then by cluster id.
+	Clusters []LinkCluster `json:"clusters"`
+	Source   LinkEnd       `json:"source"`
+
+	// State The worst of its clusters: grant_missing, target_unknown, not_read, ok.
+	State  LinkState `json:"state"`
+	Target LinkEnd   `json:"target"`
+}
+
+// LinkChange defines model for LinkChange.
+type LinkChange struct {
+	Action LinkChangeAction `json:"action"`
+
+	// ClusterHex Absent for the whole endpoint.
+	ClusterHex *string        `json:"cluster_hex,omitempty"`
+	Kind       LinkChangeKind `json:"kind"`
+
+	// Name The cluster's name; absent when unknown.
+	Name *string `json:"name,omitempty"`
+
+	// NodeIDHex The node that is written: a grant's target node, a Binding's source node.
+	NodeIDHex string `json:"node_id_hex"`
+
+	// SourceEndpoint binding: the endpoint that holds it.
+	SourceEndpoint *int `json:"source_endpoint,omitempty"`
+
+	// SubjectHex grant: the source node it lets in.
+	SubjectHex *string `json:"subject_hex,omitempty"`
+	Target     LinkEnd `json:"target"`
+}
+
+// LinkChangeAction defines model for LinkChange.Action.
+type LinkChangeAction string
+
+// LinkChangeKind defines model for LinkChange.Kind.
+type LinkChangeKind string
+
+// LinkCheck defines model for LinkCheck.
+type LinkCheck struct {
+	// ClusterHex reacted: the cluster that changed.
+	ClusterHex *string `json:"cluster_hex,omitempty"`
+	Name       *string `json:"name,omitempty"`
+
+	// NotObservable The targets the controller gets no reports of, whatever the state: nothing can be said about them. Absent when there is none.
+	NotObservable *[]LinkEnd `json:"not_observable,omitempty"`
+
+	// State reacted: a linked cluster of a target changed. silent: none did in the time. not_observable: the controller gets no reports of the clusters, so nothing can be said.
+	State  LinkCheckState `json:"state"`
+	Target *LinkEnd       `json:"target,omitempty"`
+}
+
+// LinkCheckState reacted: a linked cluster of a target changed. silent: none did in the time. not_observable: the controller gets no reports of the clusters, so nothing can be said.
+type LinkCheckState string
+
+// LinkCheckRequest defines model for LinkCheckRequest.
+type LinkCheckRequest struct {
+	Targets []LinkTarget `json:"targets"`
+
+	// TimeoutSeconds How long to watch; absent is 30.
+	TimeoutSeconds *int `json:"timeout_seconds,omitempty"`
+}
+
+// LinkCluster defines model for LinkCluster.
+type LinkCluster struct {
+	// ClusterHex Absent for the Binding without a cluster, which is for the whole endpoint.
+	ClusterHex *string `json:"cluster_hex,omitempty"`
+
+	// Name The cluster's name; absent for the whole endpoint and for one the schema does not know.
+	Name *string `json:"name,omitempty"`
+
+	// State How a Binding stands (0.28.0). Every state can be removed.
+	// ok: a grant on the target covers it, or it needs none (a target on
+	// the source's own node). grant_missing: the target refuses the
+	// source; `planLinks` and `createLinks` with the same source, target
+	// and cluster add the grant. target_unknown: the controller holds no
+	// node with the target's id — it left the fabric, or another
+	// controller of the fabric has it, which the page says before it
+	// removes the link. not_read: the controller does not know the
+	// target's access control; `planLinks` with the same source, target
+	// and cluster reads it.
+	State LinkState `json:"state"`
+}
+
+// LinkDelivery What becomes of a request to the node now (0.28.0). now: it goes out to a node that is awake as far as the controller knows. await_wake: the node sleeps, and the request waits until it reports awake. sleepy: the node sleeps between messages and gives no sign when it is awake, so the answer may come late.
+type LinkDelivery string
+
+// LinkEnd defines model for LinkEnd.
+type LinkEnd struct {
+	Endpoint  int    `json:"endpoint"`
+	NodeIDHex string `json:"node_id_hex"`
+}
+
+// LinkEndRef defines model for LinkEndRef.
+type LinkEndRef struct {
+	Endpoint  int    `json:"endpoint"`
+	NodeIDHex string `json:"node_id_hex"`
+}
+
+// LinkEndpoint defines model for LinkEndpoint.
+type LinkEndpoint struct {
+	ClientClusters []ClientCluster `json:"client_clusters"`
+	Connection     ConnectionState `json:"connection"`
+
+	// Delivery What becomes of a request to the node now (0.28.0). now: it goes out to a node that is awake as far as the controller knows. await_wake: the node sleeps, and the request waits until it reports awake. sleepy: the node sleeps between messages and gives no sign when it is awake, so the answer may come late.
+	Delivery    LinkDelivery     `json:"delivery"`
+	DeviceTypes []NodeDeviceType `json:"device_types"`
+	Endpoint    int              `json:"endpoint"`
+	Name        *string          `json:"name,omitempty"`
+	NodeIDHex   string           `json:"node_id_hex"`
+
+	// NodeLabel A bridged device's own label; absent otherwise.
+	NodeLabel      *string       `json:"node_label,omitempty"`
+	ServerClusters []NodeCluster `json:"server_clusters"`
+
+	// Source The endpoint can be the source of a link: it serves Binding and is a client of a cluster.
+	Source bool `json:"source"`
+
+	// SourceReason Why it cannot, present when `source` is false. not_read: its Descriptor's lists are not known. events_only: it serves Switch and reports presses as events only. no_binding_cluster: it has no place for a Binding. no_client_clusters: it sends no commands.
+	SourceReason *LinkEndpointSourceReason `json:"source_reason,omitempty"`
+}
+
+// LinkEndpointSourceReason Why it cannot, present when `source` is false. not_read: its Descriptor's lists are not known. events_only: it serves Switch and reports presses as events only. no_binding_cluster: it has no place for a Binding. no_client_clusters: it sends no commands.
+type LinkEndpointSourceReason string
+
+// LinkEndpointList defines model for LinkEndpointList.
+type LinkEndpointList struct {
+	Endpoints []LinkEndpoint `json:"endpoints"`
+}
+
+// LinkGrant Grants for one source node on one target endpoint that no known Binding needs (0.28.0); `removeLinks` with `grants` removes them.
+type LinkGrant struct {
+	Clusters []LinkGrantCluster `json:"clusters"`
+
+	// State orphan: the subject's Bindings are all known and none needs
+	// them. subject_unknown: the controller holds no node with the
+	// subject's id; it may have left the fabric, or be a node of
+	// another controller of the fabric that still needs them, which
+	// the page says before it removes them. subject_unread: not all
+	// of the subject's Bindings are known; `removeLinks` reads them
+	// first and refuses with `link_grant_needed` when one needs them.
+	State LinkGrantState `json:"state"`
+
+	// SubjectHex The node that is granted control.
+	SubjectHex string  `json:"subject_hex"`
+	Target     LinkEnd `json:"target"`
+}
+
+// LinkGrantState orphan: the subject's Bindings are all known and none needs
+// them. subject_unknown: the controller holds no node with the
+// subject's id; it may have left the fabric, or be a node of
+// another controller of the fabric that still needs them, which
+// the page says before it removes them. subject_unread: not all
+// of the subject's Bindings are known; `removeLinks` reads them
+// first and refuses with `link_grant_needed` when one needs them.
+type LinkGrantState string
+
+// LinkGrantCluster defines model for LinkGrantCluster.
+type LinkGrantCluster struct {
+	// ClusterHex Absent for the whole endpoint.
+	ClusterHex *string `json:"cluster_hex,omitempty"`
+	Name       *string `json:"name,omitempty"`
+}
+
+// LinkGrantOutcome defines model for LinkGrantOutcome.
+type LinkGrantOutcome struct {
+	// ClusterHex Absent for the whole endpoint.
+	ClusterHex *string `json:"cluster_hex,omitempty"`
+
+	// Detail Why it could not be written or taken back, when that is known.
+	Detail *string `json:"detail,omitempty"`
+	Name   *string `json:"name,omitempty"`
+
+	// State Whether the target holds the grant now. unconfirmed: the write that takes it off was sent, no answer came and the node could not be looked at again, so it may or may not. needed: it stands and stays, since a Binding someone else wrote meanwhile needs it.
+	State      LinkGrantOutcomeState `json:"state"`
+	SubjectHex string                `json:"subject_hex"`
+	Target     LinkEnd               `json:"target"`
+}
+
+// LinkGrantOutcomeState Whether the target holds the grant now. unconfirmed: the write that takes it off was sent, no answer came and the node could not be looked at again, so it may or may not. needed: it stands and stays, since a Binding someone else wrote meanwhile needs it.
+type LinkGrantOutcomeState string
+
+// LinkGrantTarget Grants for one source node on one target endpoint, as a `LinkGrant` lists them: `clusters_hex` or `all_clusters`, exactly one of them (else 400).
+type LinkGrantTarget struct {
+	// AllClusters The whole endpoint: one Binding without a cluster, granted for every cluster of the endpoint. Instead of `clusters_hex`.
+	AllClusters *bool `json:"all_clusters,omitempty"`
+
+	// ClustersHex The clusters, each as hex; not with `all_clusters`.
+	ClustersHex *[]string `json:"clusters_hex,omitempty"`
+	Endpoint    int       `json:"endpoint"`
+
+	// NodeIDHex The target node.
+	NodeIDHex  string `json:"node_id_hex"`
+	SubjectHex string `json:"subject_hex"`
+}
+
+// LinkList defines model for LinkList.
+type LinkList struct {
+	// Grants The grants no known Binding needs, by target, then subject.
+	Grants []LinkGrant `json:"grants"`
+
+	// Links By source, then target.
+	Links []Link `json:"links"`
+
+	// OtherBindings How many Bindings of an endpoint are no links: to a group, or without a node and an endpoint. They are left as they are.
+	OtherBindings []OtherBindings `json:"other_bindings"`
+	Unread        []LinkUnread    `json:"unread"`
+}
+
+// LinkOperation defines model for LinkOperation.
+type LinkOperation struct {
+	// Progress The operation's last event: started or step while it runs, else its end with `result`, or `code` and `link_outcome`.
+	Progress LinkProgress `json:"progress"`
+
+	// Wait The wait the operation is in: the event of a queued, await_wake or sleepy_node step that still holds, `remaining_seconds` as of this answer. `progress` is then this event or the step it announced. Absent when it waits for nothing.
+	Wait *LinkProgress `json:"wait,omitempty"`
+}
+
+// LinkOutcome What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device.
+type LinkOutcome struct {
+	// Binding The source's Bindings: unchanged; written — as asked: a removal took them off before it failed, and its grants still have to go; restored — changed and written back; partial — changed, and writing them back failed; unknown — they could not be read after the failure.
+	Binding LinkOutcomeBinding `json:"binding"`
+
+	// Changed Something is, or may be, other than before the operation. False: nothing was changed, or all of it was taken back.
+	Changed bool `json:"changed"`
+
+	// Grants createLinks: the grants it had written. removeLinks: the grants it was to remove.
+	Grants []LinkGrantOutcome `json:"grants"`
+
+	// NodeIDHex The node it failed on; absent when that is not known.
+	NodeIDHex *string `json:"node_id_hex,omitempty"`
+
+	// Recovery The action that follows. retry: the same request again — createLinks after a new plan; for removeLinks it finishes the removal. undo: `removeLinks` with the same source and targets takes off what a failed createLinks left; a retry is possible as well.
+	Recovery LinkOutcomeRecovery `json:"recovery"`
+
+	// Stage Where it failed: check — looking at the devices' lists before the first write; acl — a target's grants; binding — the source's Bindings.
+	Stage LinkOutcomeStage `json:"stage"`
+}
+
+// LinkOutcomeBinding The source's Bindings: unchanged; written — as asked: a removal took them off before it failed, and its grants still have to go; restored — changed and written back; partial — changed, and writing them back failed; unknown — they could not be read after the failure.
+type LinkOutcomeBinding string
+
+// LinkOutcomeRecovery The action that follows. retry: the same request again — createLinks after a new plan; for removeLinks it finishes the removal. undo: `removeLinks` with the same source and targets takes off what a failed createLinks left; a retry is possible as well.
+type LinkOutcomeRecovery string
+
+// LinkOutcomeStage Where it failed: check — looking at the devices' lists before the first write; acl — a target's grants; binding — the source's Bindings.
+type LinkOutcomeStage string
+
+// LinkPlan defines model for LinkPlan.
+type LinkPlan struct {
+	// Changes What would be written, in order.
+	Changes []LinkChange `json:"changes"`
+
+	// Empty Nothing is missing: every link asked for stands with its grant.
+	Empty bool `json:"empty"`
+
+	// Plan A digest of `changes`, which `createLinks` takes back.
+	Plan string `json:"plan"`
+
+	// Warnings The nodes of the request that will be slow to answer, or may not.
+	Warnings []LinkWarning `json:"warnings"`
+}
+
+// LinkPlanRequest defines model for LinkPlanRequest.
+type LinkPlanRequest struct {
+	Source  LinkEndRef   `json:"source"`
+	Targets []LinkTarget `json:"targets"`
+}
+
+// LinkProgress The payload of link_progress (0.28.0). A wait for a node is told
+// before the step that waits: await_wake or sleepy_node, then at once
+// the step on the same node (read, write_acl, write_binding,
+// restore_binding, withdraw), and only then the request waits. So the
+// wait holds through that one step, until the next event after it. A
+// queued step holds until the next event.
+type LinkProgress struct {
+	// CheckIn await_wake: when the node is expected to report awake; absent when nothing tells.
+	CheckIn *time.Time `json:"check_in,omitempty"`
+
+	// Code failed: the problem's `code`.
+	Code *string `json:"code,omitempty"`
+
+	// Deadline queued: when this operation gives up waiting. await_wake: when the wait ends without the node. sleepy_node: about when the attempt is given up without an answer, not when the node wakes. Absent when nothing bounds it.
+	Deadline *time.Time `json:"deadline,omitempty"`
+
+	// Limit failed: as the problem's.
+	Limit *int `json:"limit,omitempty"`
+
+	// LinkOutcome What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device.
+	LinkOutcome *LinkOutcome `json:"link_outcome,omitempty"`
+
+	// Needed failed: as the problem's.
+	Needed *int `json:"needed,omitempty"`
+
+	// NodeIDHex step: the node. failed: as the problem's.
+	NodeIDHex *string           `json:"node_id_hex,omitempty"`
+	Operation string            `json:"operation"`
+	Phase     LinkProgressPhase `json:"phase"`
+
+	// RemainingSeconds The seconds until `deadline` when the event was written, for a countdown that does not rest on the client's clock.
+	RemainingSeconds *int `json:"remaining_seconds,omitempty"`
+
+	// Result What was written (0.28.0). The link list follows when the nodes report their change (`node_updated`).
+	Result *LinkResult `json:"result,omitempty"`
+
+	// Seq The event's number within the operation, from 1 without a gap: an answer of `getLinkOperation` with a lower one than an event seen is older than it.
+	Seq int `json:"seq"`
+
+	// Step step: what begins on the node. queued: another operation works on it, and this one goes on when that has ended. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
+	Step *LinkProgressStep `json:"step,omitempty"`
+}
+
+// LinkProgressPhase defines model for LinkProgress.Phase.
+type LinkProgressPhase string
+
+// LinkProgressStep step: what begins on the node. queued: another operation works on it, and this one goes on when that has ended. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
+type LinkProgressStep string
+
+// LinkRemovalRequest `targets` with their one `source`, `grants`, or both.
+type LinkRemovalRequest struct {
+	Grants *[]LinkGrantTarget `json:"grants,omitempty"`
+
+	// Operation As in `LinkRequest`.
+	Operation string        `json:"operation"`
+	Source    *LinkEndRef   `json:"source,omitempty"`
+	Targets   *[]LinkTarget `json:"targets,omitempty"`
+
+	// WaitSeconds As in `LinkRequest`.
+	WaitSeconds *int `json:"wait_seconds,omitempty"`
+}
+
+// LinkRequest defines model for LinkRequest.
+type LinkRequest struct {
+	// Operation The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` when an operation with it runs or ran a short while ago: `getLinkOperation` says how it stands. At most 16 operations run at once, then 409 `link_too_many_operations`.
+	Operation string `json:"operation"`
+
+	// Plan `LinkPlan.plan` of the plan the user approved.
+	Plan    string       `json:"plan"`
+	Source  LinkEndRef   `json:"source"`
+	Targets []LinkTarget `json:"targets"`
+
+	// WaitSeconds How long a request to a sleeping node waits for it to wake; absent is 120.
+	WaitSeconds *int `json:"wait_seconds,omitempty"`
+}
+
+// LinkResult What was written (0.28.0). The link list follows when the nodes report their change (`node_updated`).
+type LinkResult struct {
+	Changes []LinkChange `json:"changes"`
+
+	// Retries How many writes were repeated because the list changed in between.
+	Retries int `json:"retries"`
+
+	// UnknownNodes removeLinks: the target nodes the controller does not hold. Their Bindings went; whether a grant stands on them could not be looked at.
+	UnknownNodes []string `json:"unknown_nodes"`
+}
+
+// LinkState How a Binding stands (0.28.0). Every state can be removed.
+// ok: a grant on the target covers it, or it needs none (a target on
+// the source's own node). grant_missing: the target refuses the
+// source; `planLinks` and `createLinks` with the same source, target
+// and cluster add the grant. target_unknown: the controller holds no
+// node with the target's id — it left the fabric, or another
+// controller of the fabric has it, which the page says before it
+// removes the link. not_read: the controller does not know the
+// target's access control; `planLinks` with the same source, target
+// and cluster reads it.
+type LinkState string
+
+// LinkTarget A target endpoint with what the link names on it: `clusters_hex` or `all_clusters`, exactly one of them (else 400). To name both Bindings of one endpoint, list the endpoint twice.
+type LinkTarget struct {
+	// AllClusters The whole endpoint: one Binding without a cluster, granted for every cluster of the endpoint. Instead of `clusters_hex`.
+	AllClusters *bool `json:"all_clusters,omitempty"`
+
+	// ClustersHex The clusters, each as hex; not with `all_clusters`.
+	ClustersHex *[]string `json:"clusters_hex,omitempty"`
+	Endpoint    int       `json:"endpoint"`
+	NodeIDHex   string    `json:"node_id_hex"`
+}
+
+// LinkUnread A list the controller's image of a node does not hold (0.28.0), so the links may be more than those shown. `POST /controller/nodes/{id}/interview` reads the node again.
+type LinkUnread struct {
+	// Endpoint binding: the endpoint whose Bindings are not known; absent when no endpoint of the node is known.
+	Endpoint  *int           `json:"endpoint,omitempty"`
+	List      LinkUnreadList `json:"list"`
+	NodeIDHex string         `json:"node_id_hex"`
+}
+
+// LinkUnreadList defines model for LinkUnread.List.
+type LinkUnreadList string
+
+// LinkWarning defines model for LinkWarning.
+type LinkWarning struct {
+	// Code await_wake and sleepy as in `LinkDelivery`; offline: the node is not connected, and sleeps in neither way.
+	Code      LinkWarningCode `json:"code"`
+	NodeIDHex string          `json:"node_id_hex"`
+}
+
+// LinkWarningCode await_wake and sleepy as in `LinkDelivery`; offline: the node is not connected, and sleeps in neither way.
+type LinkWarningCode string
+
 // MdnsFinding defines model for MdnsFinding.
 type MdnsFinding struct {
 	Code     string              `json:"code"`
@@ -1792,10 +2616,12 @@ type NodeDeviceType struct {
 
 // NodeEndpoint defines model for NodeEndpoint.
 type NodeEndpoint struct {
-	Clusters    []NodeCluster    `json:"clusters"`
-	DeviceTypes []NodeDeviceType `json:"device_types"`
-	Endpoint    int              `json:"endpoint"`
-	Name        *string          `json:"name,omitempty"`
+	// ClientClusters The clusters the endpoint is a client of, its Descriptor's ClientList, by id (0.28.0); empty when it is one of none, absent while the controller has not read the list.
+	ClientClusters *[]ClientCluster `json:"client_clusters,omitempty"`
+	Clusters       []NodeCluster    `json:"clusters"`
+	DeviceTypes    []NodeDeviceType `json:"device_types"`
+	Endpoint       int              `json:"endpoint"`
+	Name           *string          `json:"name,omitempty"`
 
 	// NodeLabel BridgedDeviceBasicInformation NodeLabel, where the endpoint serves it (0.22.0); absent when it does not or the value is empty.
 	NodeLabel *string `json:"node_label,omitempty"`
@@ -1929,6 +2755,9 @@ type OnboardingInventoryEntry struct {
 	// Checks The identity checks an attached code passed; a check runs only when the node's side of it is known. All false for a paired code. No check proves the passcode or the unit.
 	Checks *OnboardingChecks `json:"checks,omitempty"`
 
+	// DecommissionUnfinished As the node's `ControllerNodeSummary.decommission_unfinished` (0.27.0); absent when false.
+	DecommissionUnfinished *bool `json:"decommission_unfinished,omitempty"`
+
 	// HasCode A code is stored; the fields below are absent without one.
 	HasCode bool `json:"has_code"`
 
@@ -1960,6 +2789,13 @@ type OnboardingInventoryEntry struct {
 
 // OnboardingSource `paired`: the device accepted the code's passcode at commissioning. `attached`: added afterwards, its passcode unproven.
 type OnboardingSource string
+
+// OtherBindings defines model for OtherBindings.
+type OtherBindings struct {
+	Count     int    `json:"count"`
+	Endpoint  int    `json:"endpoint"`
+	NodeIDHex string `json:"node_id_hex"`
+}
 
 // PendingUpdate defines model for PendingUpdate.
 type PendingUpdate struct {
@@ -2032,6 +2868,18 @@ type Problem struct {
 	// Field onboarding_code_mismatch (0.13.0): the identity field in which the code differs from the node (go-fabric client.OnboardingMismatchError.Field).
 	Field    *ProblemField `json:"field,omitempty"`
 	Instance *string       `json:"instance,omitempty"`
+
+	// Limit link_acl_full (0.28.0): the access-control entries the node allows the fabric.
+	Limit *int `json:"limit,omitempty"`
+
+	// LinkOutcome What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device.
+	LinkOutcome *LinkOutcome `json:"link_outcome,omitempty"`
+
+	// Needed link_acl_full (0.28.0): the access-control entries the plan needs on the node.
+	Needed *int `json:"needed,omitempty"`
+
+	// NodeIDHex A `link_*` problem (0.28.0): the node it is about; absent when none is named.
+	NodeIDHex *string `json:"node_id_hex,omitempty"`
 
 	// NodeValue onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one.
 	NodeValue *int `json:"node_value,omitempty"`
@@ -2210,7 +3058,7 @@ type StoredImage struct {
 	SoftwareVersion       int64  `json:"software_version"`
 	SoftwareVersionString string `json:"software_version_string"`
 
-	// SpecificationVersion The specification version recorded when the image was stored; absent when unknown.
+	// SpecificationVersion The specification version the store keeps with the image; absent when it has none.
 	SpecificationVersion *int64 `json:"specification_version,omitempty"`
 	VendorID             int    `json:"vendor_id"`
 }
@@ -2276,6 +3124,25 @@ type TermsAcknowledgement struct {
 
 	// Version The version of the terms the user accepted.
 	Version int `json:"version"`
+}
+
+// ThreadDatasetIdentity What a stored Thread dataset says about its network, beside the name (0.28.0): enough to tell a stale dataset from the current one, and no secret — neither the network key nor the PSKc nor the dataset. Absent for a Wi-Fi credential and from a host that does not say it. A member the dataset does not carry is absent.
+type ThreadDatasetIdentity struct {
+	// ActiveTimestamp The active timestamp's 64-bit value in decimal, exact; of two datasets of one network the higher is the later. Absent without a valid one.
+	ActiveTimestamp *string `json:"active_timestamp,omitempty"`
+
+	// ActiveTimestampSeconds The seconds of the active timestamp, its upper 48 bits, the number OpenThread's command line prints.
+	ActiveTimestampSeconds *int64 `json:"active_timestamp_seconds,omitempty"`
+	Channel                *int   `json:"channel,omitempty"`
+
+	// Damaged The stored bytes are no well-formed dataset; every other member is absent then, since a field could hold bytes of another one. Absent is false.
+	Damaged *bool `json:"damaged,omitempty"`
+
+	// ExtPanID The Extended PAN ID as uppercase hex: two datasets with the same one are of one network.
+	ExtPanID *string `json:"ext_pan_id,omitempty"`
+
+	// PanID The PAN ID as four uppercase hex digits.
+	PanID *string `json:"pan_id,omitempty"`
 }
 
 // TopologyDetail defines model for TopologyDetail.
@@ -2545,6 +3412,18 @@ type DiagnoseControllerJSONRequestBody = DiagnoseRequest
 
 // SetFabricLabelJSONRequestBody defines body for SetFabricLabel for application/json ContentType.
 type SetFabricLabelJSONRequestBody = FabricLabelRequest
+
+// CreateLinksJSONRequestBody defines body for CreateLinks for application/json ContentType.
+type CreateLinksJSONRequestBody = LinkRequest
+
+// CheckLinksJSONRequestBody defines body for CheckLinks for application/json ContentType.
+type CheckLinksJSONRequestBody = LinkCheckRequest
+
+// PlanLinksJSONRequestBody defines body for PlanLinks for application/json ContentType.
+type PlanLinksJSONRequestBody = LinkPlanRequest
+
+// RemoveLinksJSONRequestBody defines body for RemoveLinks for application/json ContentType.
+type RemoveLinksJSONRequestBody = LinkRemovalRequest
 
 // SetNodeACLJSONRequestBody defines body for SetNodeACL for application/json ContentType.
 type SetNodeACLJSONRequestBody = ACLWriteRequest
@@ -3516,6 +4395,30 @@ type ServerInterface interface {
 	// GetOnboardingInventory Every commissioned node with the onboarding code kept for it (0.13.0). The codes are secrets.
 	// (GET /controller/inventory)
 	GetOnboardingInventory(w http.ResponseWriter, r *http.Request)
+	// ListLinks Every link of the controller's nodes, and the grants no link needs.
+	// (GET /controller/links)
+	ListLinks(w http.ResponseWriter, r *http.Request)
+	// CreateLinks Write the links a plan names; answers when the operation ends.
+	// (POST /controller/links)
+	CreateLinks(w http.ResponseWriter, r *http.Request)
+	// CheckLinks Watch targets for a reaction while the user tries a link.
+	// (POST /controller/links/check)
+	CheckLinks(w http.ResponseWriter, r *http.Request)
+	// ListLinkEndpoints Every endpoint of every node, as a possible source or target of a link.
+	// (GET /controller/links/endpoints)
+	ListLinkEndpoints(w http.ResponseWriter, r *http.Request)
+	// CancelLinkOperation Cancel a running createLinks or removeLinks.
+	// (DELETE /controller/links/operations/{operation})
+	CancelLinkOperation(w http.ResponseWriter, r *http.Request, operation string)
+	// GetLinkOperation Where a createLinks or removeLinks stands, or how it ended.
+	// (GET /controller/links/operations/{operation})
+	GetLinkOperation(w http.ResponseWriter, r *http.Request, operation string)
+	// PlanLinks What creating links would write; writes nothing.
+	// (POST /controller/links/plan)
+	PlanLinks(w http.ResponseWriter, r *http.Request)
+	// RemoveLinks Remove links of one source endpoint, and grants no link needs; answers when the operation ends.
+	// (POST /controller/links/remove)
+	RemoveLinks(w http.ResponseWriter, r *http.Request)
 	// GetControllerMdns What keeps the controller's DNS-SD from working (0.9.0).
 	// (GET /controller/mdns)
 	GetControllerMdns(w http.ResponseWriter, r *http.Request)
@@ -3573,6 +4476,9 @@ type ServerInterface interface {
 	// RemoveNodeFabric Remove another administrator's fabric from the node (RemoveFabric).
 	// (DELETE /controller/nodes/{id}/fabrics/{index})
 	RemoveNodeFabric(w http.ResponseWriter, r *http.Request, id NodeID, index int)
+	// ForgetNode Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+	// (POST /controller/nodes/{id}/forget)
+	ForgetNode(w http.ResponseWriter, r *http.Request, id NodeID)
 	// GetNodeIcd The node's intermittently-connected-device state.
 	// (GET /controller/nodes/{id}/icd)
 	GetNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID)
@@ -3585,6 +4491,9 @@ type ServerInterface interface {
 	// InterviewNode Read the whole node again, without data version filters.
 	// (POST /controller/nodes/{id}/interview)
 	InterviewNode(w http.ResponseWriter, r *http.Request, id NodeID)
+	// KeepNode Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+	// (POST /controller/nodes/{id}/keep)
+	KeepNode(w http.ResponseWriter, r *http.Request, id NodeID)
 	// ClearNodeOnboardingCode Remove the node's stored onboarding code (0.13.0); 204 also when it had none.
 	// (DELETE /controller/nodes/{id}/onboarding-code)
 	ClearNodeOnboardingCode(w http.ResponseWriter, r *http.Request, id NodeID)
@@ -3941,6 +4850,142 @@ func (siw *ServerInterfaceWrapper) GetOnboardingInventory(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOnboardingInventory(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListLinks operation middleware
+func (siw *ServerInterfaceWrapper) ListLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLinks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateLinks operation middleware
+func (siw *ServerInterfaceWrapper) CreateLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateLinks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckLinks operation middleware
+func (siw *ServerInterfaceWrapper) CheckLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckLinks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListLinkEndpoints operation middleware
+func (siw *ServerInterfaceWrapper) ListLinkEndpoints(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLinkEndpoints(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelLinkOperation operation middleware
+func (siw *ServerInterfaceWrapper) CancelLinkOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operation" -------------
+	var operation string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operation", r.PathValue("operation"), &operation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelLinkOperation(w, r, operation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLinkOperation operation middleware
+func (siw *ServerInterfaceWrapper) GetLinkOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operation" -------------
+	var operation string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operation", r.PathValue("operation"), &operation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLinkOperation(w, r, operation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PlanLinks operation middleware
+func (siw *ServerInterfaceWrapper) PlanLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PlanLinks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveLinks operation middleware
+func (siw *ServerInterfaceWrapper) RemoveLinks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveLinks(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4498,6 +5543,32 @@ func (siw *ServerInterfaceWrapper) RemoveNodeFabric(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ForgetNode operation middleware
+func (siw *ServerInterfaceWrapper) ForgetNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ForgetNode(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetNodeIcd operation middleware
 func (siw *ServerInterfaceWrapper) GetNodeIcd(w http.ResponseWriter, r *http.Request) {
 
@@ -4593,6 +5664,32 @@ func (siw *ServerInterfaceWrapper) InterviewNode(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.InterviewNode(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// KeepNode operation middleware
+func (siw *ServerInterfaceWrapper) KeepNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.KeepNode(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4974,6 +6071,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/inventory", wrapper.GetOnboardingInventory)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/nodes/{id}", wrapper.DecommissionNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}", wrapper.GetControllerNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/nodes/{id}/forget", wrapper.ForgetNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/nodes/{id}/keep", wrapper.KeepNode)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/nodes/{id}/onboarding-code", wrapper.ClearNodeOnboardingCode)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/controller/nodes/{id}/onboarding-code", wrapper.SetNodeOnboardingCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}/endpoints/{ep}", wrapper.GetNodeEndpoint)
@@ -5000,6 +6099,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/nodes/{id}/fabrics/{index}", wrapper.RemoveNodeFabric)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/commission", wrapper.CommissionNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/discovery", wrapper.DiscoverDevices)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/links", wrapper.ListLinks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links", wrapper.CreateLinks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/links/endpoints", wrapper.ListLinkEndpoints)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/plan", wrapper.PlanLinks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/remove", wrapper.RemoveLinks)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/links/operations/{operation}", wrapper.CancelLinkOperation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/links/operations/{operation}", wrapper.GetLinkOperation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/check", wrapper.CheckLinks)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/credentials", wrapper.RemoveCredential)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/credentials", wrapper.ListCredentials)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/controller/credentials", wrapper.SetCredential)
@@ -5340,6 +6447,20 @@ type SetCredentialRequestObject struct {
 
 type SetCredentialResponseObject interface {
 	VisitSetCredentialResponse(w http.ResponseWriter) error
+}
+
+type SetCredential200JSONResponse CredentialStored
+
+func (response SetCredential200JSONResponse) VisitSetCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type SetCredential204Response struct {
@@ -6140,6 +7261,946 @@ func (response GetOnboardingInventory501ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinksRequestObject struct {
+}
+
+type ListLinksResponseObject interface {
+	VisitListLinksResponse(w http.ResponseWriter) error
+}
+
+type ListLinks200JSONResponse LinkList
+
+func (response ListLinks200JSONResponse) VisitListLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinks403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListLinks403ApplicationProblemPlusJSONResponse) VisitListLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinks500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListLinks500ApplicationProblemPlusJSONResponse) VisitListLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinks501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListLinks501ApplicationProblemPlusJSONResponse) VisitListLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinksRequestObject struct {
+	Body *CreateLinksJSONRequestBody
+}
+
+type CreateLinksResponseObject interface {
+	VisitCreateLinksResponse(w http.ResponseWriter) error
+}
+
+type CreateLinks200JSONResponse LinkResult
+
+func (response CreateLinks200JSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateLinks400ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks403ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks404ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks409ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks413ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks415ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks500ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks500ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks501ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks501ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks502ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks502ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks503ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinksRequestObject struct {
+	Body *CheckLinksJSONRequestBody
+}
+
+type CheckLinksResponseObject interface {
+	VisitCheckLinksResponse(w http.ResponseWriter) error
+}
+
+type CheckLinks200JSONResponse LinkCheck
+
+func (response CheckLinks200JSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CheckLinks400ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks403ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks403ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks404ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks404ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks413ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks413ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks415ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks415ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks500ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks500ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks501ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks501ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks503ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinkEndpointsRequestObject struct {
+}
+
+type ListLinkEndpointsResponseObject interface {
+	VisitListLinkEndpointsResponse(w http.ResponseWriter) error
+}
+
+type ListLinkEndpoints200JSONResponse LinkEndpointList
+
+func (response ListLinkEndpoints200JSONResponse) VisitListLinkEndpointsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinkEndpoints403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListLinkEndpoints403ApplicationProblemPlusJSONResponse) VisitListLinkEndpointsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinkEndpoints500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListLinkEndpoints500ApplicationProblemPlusJSONResponse) VisitListLinkEndpointsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLinkEndpoints501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListLinkEndpoints501ApplicationProblemPlusJSONResponse) VisitListLinkEndpointsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelLinkOperationRequestObject struct {
+	Operation string `json:"operation"`
+}
+
+type CancelLinkOperationResponseObject interface {
+	VisitCancelLinkOperationResponse(w http.ResponseWriter) error
+}
+
+type CancelLinkOperation204Response struct {
+}
+
+func (response CancelLinkOperation204Response) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CancelLinkOperation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CancelLinkOperation400ApplicationProblemPlusJSONResponse) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelLinkOperation403ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelLinkOperation403ApplicationProblemPlusJSONResponse) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelLinkOperation404ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelLinkOperation404ApplicationProblemPlusJSONResponse) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelLinkOperation500ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelLinkOperation500ApplicationProblemPlusJSONResponse) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelLinkOperation501ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelLinkOperation501ApplicationProblemPlusJSONResponse) VisitCancelLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperationRequestObject struct {
+	Operation string `json:"operation"`
+}
+
+type GetLinkOperationResponseObject interface {
+	VisitGetLinkOperationResponse(w http.ResponseWriter) error
+}
+
+type GetLinkOperation200JSONResponse LinkOperation
+
+func (response GetLinkOperation200JSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetLinkOperation400ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation403ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation404ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation500ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLinkOperation501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLinkOperation501ApplicationProblemPlusJSONResponse) VisitGetLinkOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinksRequestObject struct {
+	Body *PlanLinksJSONRequestBody
+}
+
+type PlanLinksResponseObject interface {
+	VisitPlanLinksResponse(w http.ResponseWriter) error
+}
+
+type PlanLinks200JSONResponse LinkPlan
+
+func (response PlanLinks200JSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PlanLinks400ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks403ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks403ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks404ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks404ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks409ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks409ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks413ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks413ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks415ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks415ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks500ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks500ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks501ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks501ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks502ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks502ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PlanLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks503ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinksRequestObject struct {
+	Body *RemoveLinksJSONRequestBody
+}
+
+type RemoveLinksResponseObject interface {
+	VisitRemoveLinksResponse(w http.ResponseWriter) error
+}
+
+type RemoveLinks200JSONResponse LinkResult
+
+func (response RemoveLinks200JSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveLinks400ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks403ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks404ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks409ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks413ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks413ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks415ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks415ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks500ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks500ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks501ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks501ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks502ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks502ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks503ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8147,6 +10208,94 @@ func (response RemoveNodeFabric502ApplicationProblemPlusJSONResponse) VisitRemov
 	return err
 }
 
+type ForgetNodeRequestObject struct {
+	ID NodeID `json:"id"`
+}
+
+type ForgetNodeResponseObject interface {
+	VisitForgetNodeResponse(w http.ResponseWriter) error
+}
+
+type ForgetNode204Response struct {
+}
+
+func (response ForgetNode204Response) VisitForgetNodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ForgetNode400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ForgetNode400ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode403ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode403ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode404ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode404ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode409ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode409ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ForgetNode500ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode500ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetNodeIcdRequestObject struct {
 	ID NodeID `json:"id"`
 }
@@ -8599,6 +10748,94 @@ func (response InterviewNode502ApplicationProblemPlusJSONResponse) VisitIntervie
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNodeRequestObject struct {
+	ID NodeID `json:"id"`
+}
+
+type KeepNodeResponseObject interface {
+	VisitKeepNodeResponse(w http.ResponseWriter) error
+}
+
+type KeepNode204Response struct {
+}
+
+func (response KeepNode204Response) VisitKeepNodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type KeepNode400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response KeepNode400ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode403ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode403ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode404ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode404ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode409ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode409ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode500ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode500ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9754,6 +11991,30 @@ type StrictServerInterface interface {
 	// GetOnboardingInventory Every commissioned node with the onboarding code kept for it (0.13.0). The codes are secrets.
 	// (GET /controller/inventory)
 	GetOnboardingInventory(ctx context.Context, request GetOnboardingInventoryRequestObject) (GetOnboardingInventoryResponseObject, error)
+	// ListLinks Every link of the controller's nodes, and the grants no link needs.
+	// (GET /controller/links)
+	ListLinks(ctx context.Context, request ListLinksRequestObject) (ListLinksResponseObject, error)
+	// CreateLinks Write the links a plan names; answers when the operation ends.
+	// (POST /controller/links)
+	CreateLinks(ctx context.Context, request CreateLinksRequestObject) (CreateLinksResponseObject, error)
+	// CheckLinks Watch targets for a reaction while the user tries a link.
+	// (POST /controller/links/check)
+	CheckLinks(ctx context.Context, request CheckLinksRequestObject) (CheckLinksResponseObject, error)
+	// ListLinkEndpoints Every endpoint of every node, as a possible source or target of a link.
+	// (GET /controller/links/endpoints)
+	ListLinkEndpoints(ctx context.Context, request ListLinkEndpointsRequestObject) (ListLinkEndpointsResponseObject, error)
+	// CancelLinkOperation Cancel a running createLinks or removeLinks.
+	// (DELETE /controller/links/operations/{operation})
+	CancelLinkOperation(ctx context.Context, request CancelLinkOperationRequestObject) (CancelLinkOperationResponseObject, error)
+	// GetLinkOperation Where a createLinks or removeLinks stands, or how it ended.
+	// (GET /controller/links/operations/{operation})
+	GetLinkOperation(ctx context.Context, request GetLinkOperationRequestObject) (GetLinkOperationResponseObject, error)
+	// PlanLinks What creating links would write; writes nothing.
+	// (POST /controller/links/plan)
+	PlanLinks(ctx context.Context, request PlanLinksRequestObject) (PlanLinksResponseObject, error)
+	// RemoveLinks Remove links of one source endpoint, and grants no link needs; answers when the operation ends.
+	// (POST /controller/links/remove)
+	RemoveLinks(ctx context.Context, request RemoveLinksRequestObject) (RemoveLinksResponseObject, error)
 	// GetControllerMdns What keeps the controller's DNS-SD from working (0.9.0).
 	// (GET /controller/mdns)
 	GetControllerMdns(ctx context.Context, request GetControllerMdnsRequestObject) (GetControllerMdnsResponseObject, error)
@@ -9811,6 +12072,9 @@ type StrictServerInterface interface {
 	// RemoveNodeFabric Remove another administrator's fabric from the node (RemoveFabric).
 	// (DELETE /controller/nodes/{id}/fabrics/{index})
 	RemoveNodeFabric(ctx context.Context, request RemoveNodeFabricRequestObject) (RemoveNodeFabricResponseObject, error)
+	// ForgetNode Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+	// (POST /controller/nodes/{id}/forget)
+	ForgetNode(ctx context.Context, request ForgetNodeRequestObject) (ForgetNodeResponseObject, error)
 	// GetNodeIcd The node's intermittently-connected-device state.
 	// (GET /controller/nodes/{id}/icd)
 	GetNodeIcd(ctx context.Context, request GetNodeIcdRequestObject) (GetNodeIcdResponseObject, error)
@@ -9823,6 +12087,9 @@ type StrictServerInterface interface {
 	// InterviewNode Read the whole node again, without data version filters.
 	// (POST /controller/nodes/{id}/interview)
 	InterviewNode(ctx context.Context, request InterviewNodeRequestObject) (InterviewNodeResponseObject, error)
+	// KeepNode Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+	// (POST /controller/nodes/{id}/keep)
+	KeepNode(ctx context.Context, request KeepNodeRequestObject) (KeepNodeResponseObject, error)
 	// ClearNodeOnboardingCode Remove the node's stored onboarding code (0.13.0); 204 also when it had none.
 	// (DELETE /controller/nodes/{id}/onboarding-code)
 	ClearNodeOnboardingCode(ctx context.Context, request ClearNodeOnboardingCodeRequestObject) (ClearNodeOnboardingCodeResponseObject, error)
@@ -10218,6 +12485,230 @@ func (sh *strictHandler) GetOnboardingInventory(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOnboardingInventoryResponseObject); ok {
 		if err := validResponse.VisitGetOnboardingInventoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListLinks operation middleware
+func (sh *strictHandler) ListLinks(w http.ResponseWriter, r *http.Request) {
+	var request ListLinksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListLinks(ctx, request.(ListLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLinksResponseObject); ok {
+		if err := validResponse.VisitListLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateLinks operation middleware
+func (sh *strictHandler) CreateLinks(w http.ResponseWriter, r *http.Request) {
+	var request CreateLinksRequestObject
+
+	var body CreateLinksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateLinks(ctx, request.(CreateLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateLinksResponseObject); ok {
+		if err := validResponse.VisitCreateLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckLinks operation middleware
+func (sh *strictHandler) CheckLinks(w http.ResponseWriter, r *http.Request) {
+	var request CheckLinksRequestObject
+
+	var body CheckLinksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckLinks(ctx, request.(CheckLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckLinksResponseObject); ok {
+		if err := validResponse.VisitCheckLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListLinkEndpoints operation middleware
+func (sh *strictHandler) ListLinkEndpoints(w http.ResponseWriter, r *http.Request) {
+	var request ListLinkEndpointsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListLinkEndpoints(ctx, request.(ListLinkEndpointsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLinkEndpoints")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLinkEndpointsResponseObject); ok {
+		if err := validResponse.VisitListLinkEndpointsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelLinkOperation operation middleware
+func (sh *strictHandler) CancelLinkOperation(w http.ResponseWriter, r *http.Request, operation string) {
+	var request CancelLinkOperationRequestObject
+
+	request.Operation = operation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelLinkOperation(ctx, request.(CancelLinkOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelLinkOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelLinkOperationResponseObject); ok {
+		if err := validResponse.VisitCancelLinkOperationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLinkOperation operation middleware
+func (sh *strictHandler) GetLinkOperation(w http.ResponseWriter, r *http.Request, operation string) {
+	var request GetLinkOperationRequestObject
+
+	request.Operation = operation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetLinkOperation(ctx, request.(GetLinkOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLinkOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLinkOperationResponseObject); ok {
+		if err := validResponse.VisitGetLinkOperationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PlanLinks operation middleware
+func (sh *strictHandler) PlanLinks(w http.ResponseWriter, r *http.Request) {
+	var request PlanLinksRequestObject
+
+	var body PlanLinksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PlanLinks(ctx, request.(PlanLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PlanLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PlanLinksResponseObject); ok {
+		if err := validResponse.VisitPlanLinksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveLinks operation middleware
+func (sh *strictHandler) RemoveLinks(w http.ResponseWriter, r *http.Request) {
+	var request RemoveLinksRequestObject
+
+	var body RemoveLinksJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveLinks(ctx, request.(RemoveLinksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveLinks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveLinksResponseObject); ok {
+		if err := validResponse.VisitRemoveLinksResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10762,6 +13253,32 @@ func (sh *strictHandler) RemoveNodeFabric(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ForgetNode operation middleware
+func (sh *strictHandler) ForgetNode(w http.ResponseWriter, r *http.Request, id NodeID) {
+	var request ForgetNodeRequestObject
+
+	request.ID = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ForgetNode(ctx, request.(ForgetNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ForgetNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ForgetNodeResponseObject); ok {
+		if err := validResponse.VisitForgetNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetNodeIcd operation middleware
 func (sh *strictHandler) GetNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID) {
 	var request GetNodeIcdRequestObject
@@ -10879,6 +13396,32 @@ func (sh *strictHandler) InterviewNode(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(InterviewNodeResponseObject); ok {
 		if err := validResponse.VisitInterviewNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// KeepNode operation middleware
+func (sh *strictHandler) KeepNode(w http.ResponseWriter, r *http.Request, id NodeID) {
+	var request KeepNodeRequestObject
+
+	request.ID = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.KeepNode(ctx, request.(KeepNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "KeepNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(KeepNodeResponseObject); ok {
+		if err := validResponse.VisitKeepNodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

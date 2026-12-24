@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The offline hint on a node's page (contract 0.24.0): while the node is
      not connected and the controller kept a reachability report of it,
      the newest report's diagnosis, opened on a click with its guided

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.25.0
+  version: 0.27.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -444,6 +444,10 @@ paths:
         endpoint. An unknown kind lists nothing. `diagnose_kinds` (0.25.0)
         names the host's own kinds the node's report source cuts on
         demand beside go-fabric's (`POST`); absent when it cuts none.
+        (0.26.0) While the node is pending, the host's report source
+        (`Options.NodeReports`, `NodeEntry.Reports`) is listed when the
+        host set one — a failed start's report, say; without one, 503
+        `node_pending` as every node route.
       parameters:
         - $ref: "#/components/parameters/ReportKind"
         - $ref: "#/components/parameters/ReportFabric"
@@ -477,7 +481,11 @@ paths:
         stream reports the new report as `diagnostic_report`. 400 for a
         kind the node does not cut or a member its kind does not take; 404 for a fabric, endpoint or
         requestor the node neither serves nor recorded; 501 when the node
-        keeps no recorder for the kind.
+        keeps no recorder for the kind. (0.26.0) While the node is
+        pending, the host's report source decides when the host set one:
+        it may cut a kind of its own, and its refusal of go-fabric's kinds
+        (the pending node's) answers 503 `node_pending`; without one, 503
+        `node_pending`.
       requestBody:
         required: true
         content:
@@ -516,7 +524,9 @@ paths:
         as recorded: no secret, but every identifier, for the operator and
         an assistant they trust. The answer carries `Content-Disposition:
         attachment` with a file name of the kind, the id and the variant.
-        404 for an id the node does not keep.
+        404 for an id the node does not keep. (0.26.0) While the node is
+        pending, read from the host's report source when the host set one;
+        without one, 503 `node_pending`.
       parameters:
         - $ref: "#/components/parameters/ReportVariant"
         - $ref: "#/components/parameters/ReportFormat"
@@ -724,7 +734,9 @@ paths:
         The stream is served while the node is pending (0.23.0) and ends
         when the node's state moves (pending to running, running to
         pending, a new pending reason) or the host swaps the node: a page
-        reconnects and reads the status again.
+        reconnects and reads the status again. While pending it carries
+        `diagnostic_report` from the host's report source when the host
+        set one (0.26.0).
       responses:
         "200":
           description: The event stream.
@@ -1579,6 +1591,46 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+  /controller/nodes/{id}/forget:
+    parameters:
+      - $ref: "#/components/parameters/NodeID"
+    post:
+      tags: [controller]
+      operationId: forgetNode
+      x-admin: true
+      summary: Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+      description: |
+        Only for a node with `decommission_unfinished`; 409 `conflict` for any
+        other, which `DELETE /controller/nodes/{id}` decommissions. For a
+        device that does not answer because it left the fabric already. A
+        device that was only switched off still holds the fabric and needs a
+        factory reset.
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+  /controller/nodes/{id}/keep:
+    parameters:
+      - $ref: "#/components/parameters/NodeID"
+    post:
+      tags: [controller]
+      operationId: keepNode
+      x-admin: true
+      summary: Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+      description: |
+        Only for a node with `decommission_unfinished`; 409 `conflict` for any
+        other. The device is not asked: one that left the fabric already
+        stays unreachable.
+      responses:
+        "204": { description: Done. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/onboarding-code:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2785,6 +2837,7 @@ components:
         state: { $ref: "#/components/schemas/NodeState" }
         pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason." }
         pending_since: { type: string, format: date-time, description: "Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending." }
+        pending_report: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "(0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one." }
         listening: { type: boolean }
         listen_addr: { type: string }
         healthy: { type: boolean, description: Absent when the node runs no health probe. }
@@ -3180,7 +3233,9 @@ components:
         yet (a pending `NodeSwitch`), for `pending_reason` since
         `pending_since`; the node routes that read the node answer 503
         `node_pending` with the reason, the selection routes and the node
-        stream are served, and the stream ends when the node starts, so a
+        stream are served, and (0.26.0) the three report routes serve the
+        host's report source when it set one (`pending_report` names the
+        report that explains the state), and the stream ends when the node starts, so a
         page reads the status again on its reconnection. `running`: the
         node is served. A node may go from running back to pending (an
         erase, until the new node started).
@@ -3677,6 +3732,7 @@ components:
         commissioned_at: { type: string, format: date-time }
         auto_subscribe: { type: boolean, description: "The auto-subscribe setting, not the live subscription (`subscription_active`) (0.10.0)." }
         has_onboarding_code: { type: boolean, description: "An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it." }
+        decommission_unfinished: { type: boolean, description: "The node's decommissioning was interrupted — the controller stopped before the device's answer was stored (0.27.0, go-fabric `client.Node.DecommissionUnfinished`): the device may have left the fabric, and the controller does not connect to it. `DELETE /controller/nodes/{id}` decommissions it again, `…/forget` drops it, `…/keep` takes the decommissioning back. Absent when false." }
         software_version: { type: string, description: "The node's software version as its Basic Information names it (0.19.0); absent when unknown." }
         serial_number: { type: string, description: "The node's serial number as its Basic Information names it (0.22.0); absent when unknown." }
         bridged_devices:
@@ -3718,6 +3774,7 @@ components:
         product_id: { type: integer, minimum: 0, maximum: 65535, description: Absent when unknown. }
         product_name: { type: string }
         serial_number: { type: string }
+        decommission_unfinished: { type: boolean, description: "As the node's `ControllerNodeSummary.decommission_unfinished` (0.27.0); absent when false." }
         has_code: { type: boolean, description: "A code is stored; the fields below are absent without one." }
         qr_code: { type: string, description: "Secret. The QR code's text (`MT:…`), drawn by the page; absent when the stored code is a manual pairing code, from which no QR code is made up." }
         manual_code: { type: string, description: "Secret. The manual pairing code, 11 or 21 digits without separators." }
@@ -4575,6 +4632,13 @@ components:
               key: { type: string }
               value: { type: string }
         text: { type: string }
+        ref:
+          type: object
+          description: "(0.26.0) The host's own report about the same operation (go-fabric diagreport.SectionRef). path is relative to the host's base: no scheme, no leading slash, no dot segment, no query; segments of letters, digits and ._~- (go-fabric drops any other path). In the public variant an id shaped like a random report id stays and any other is hashed, and the path keeps the segments that are the id or carry no digit."
+          required: [id]
+          properties:
+            id: { type: string }
+            path: { type: string, pattern: "^[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$", maxLength: 256 }
     BLEDecision:
       type: object
       description: "commissioning_progress (0.7.1): whether a commissioning from a code searches over Bluetooth LE and, if not, why — once, before the first step, while the event's phase stays started. no_central: the host has no central; network_only: the request ruled BLE out; code_without_ble: the QR code's discovery capabilities do not name BLE; no_network: the request names no credential, and a device on BLE has no network yet. A commissioning of a discovered device carries none."

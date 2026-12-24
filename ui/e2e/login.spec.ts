@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The host's admin secret in the browser (contract 0.18.0): the second
 // e2e server runs with Options.AdminSecret. The status hands out no token,
 // the shell asks for the secret, refuses a wrong one, keeps the right one

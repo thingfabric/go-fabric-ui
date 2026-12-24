@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Ported from openccu-loom internal/north/rest/handlers/matter_test.go,
 // matter_exposures_test.go and matter_commissioning_emitter_test.go at
@@ -229,10 +229,10 @@ func TestPairing_ForgetsAFreshWindowTheNodeNoLongerServes(t *testing.T) {
 	}
 }
 
-// A fresh window replaced by another basic window on the same
-// discriminator, or on an unannounced one, is told apart by its OpenedAt:
-// the pairing answer no longer carries the fresh window's passcode, and
-// the window it reports does not admit the codes (UR-P3-test-32).
+// A fresh window replaced by another basic window on the same discriminator,
+// or on an unannounced one, is told apart by its OpenedAt: the pairing answer
+// no longer carries the fresh window's passcode, and the window it reports
+// does not admit the codes.
 func TestPairing_ReplacedFreshWindowIsToldByItsOpening(t *testing.T) {
 	for name, unannounced := range map[string]bool{"same discriminator": false, "unannounced": true} {
 		t.Run(name, func(t *testing.T) {
@@ -263,8 +263,8 @@ func TestPairing_ReplacedFreshWindowIsToldByItsOpening(t *testing.T) {
 	}
 }
 
-// The status and the pairing answer report the seconds until the open
-// window closes, and nothing while none is open (decisions 28, 44).
+// The status and the pairing answer report the seconds until the open window
+// closes, and nothing while none is open.
 func TestWindow_RemainingSeconds(t *testing.T) {
 	n := sampleNode()
 	_, mux := newTestHandler(t, testOptions{node: n})
@@ -383,9 +383,8 @@ func TestFreshCredentials_ComeFromTheNode(t *testing.T) {
 	}
 }
 
-// UR-P1-conc-05: a close that a fresh open overtakes between the node's
-// close and the handler's forgetting does not drop the new window's
-// credentials.
+// A close that a fresh open overtakes between the node's close and the
+// handler's forgetting does not drop the new window's credentials.
 func TestPairing_CloseKeepsTheCredentialsOfAWindowOpenedMeanwhile(t *testing.T) {
 	n := sampleNode()
 	_, mux := newTestHandler(t, testOptions{node: n})
@@ -406,11 +405,11 @@ func TestPairing_CloseKeepsTheCredentialsOfAWindowOpenedMeanwhile(t *testing.T) 
 	}
 }
 
-// The node opened the fresh window but could not publish its record, so
-// its snapshot names no discriminator (go-fabric records it once
-// published); the window is still the one this handler opened, and GET
-// /node/pairing serves its codes (UR-P2-err-02). Before, the handler
-// forgot them and answered the configured codes for the open window.
+// The node opened the fresh window but could not publish its record, so its
+// snapshot names no discriminator (go-fabric records it once published); the
+// window is still the one this handler opened, and GET /node/pairing serves
+// its codes. Before, the handler forgot them and answered the configured codes
+// for the open window.
 func TestPairing_KeepsTheFreshWindowWhoseRecordWasNotPublished(t *testing.T) {
 	n := sampleNode()
 	n.unannounced = true
@@ -428,9 +427,9 @@ func TestPairing_KeepsTheFreshWindowWhoseRecordWasNotPublished(t *testing.T) {
 	}
 }
 
-// Two opens that land together: the second waits for the first and finds
-// its window open, 409, instead of replacing it with codes of its own and
-// leaving the first caller's codes dead (UR-P2-conc-07).
+// Two opens that land together: the second waits for the first and finds its
+// window open, 409, instead of replacing it with codes of its own and leaving
+// the first caller's codes dead.
 func TestOpenWindow_ConcurrentOpensOneWins(t *testing.T) {
 	n := sampleNode()
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -466,7 +465,7 @@ func TestOpenWindow_ConcurrentOpensOneWins(t *testing.T) {
 }
 
 // The fresh window's credentials are forgotten when the node closes the
-// window, not held until the next GET /node/pairing (UR-P2-leak-08).
+// window, not held until the next GET /node/pairing.
 func TestPairing_ForgetsTheFreshCredentialsWhenTheWindowCloses(t *testing.T) {
 	n := sampleNode()
 	h, mux := newTestHandler(t, testOptions{node: n})

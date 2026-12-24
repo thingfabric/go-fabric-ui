@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The Home Assistant theme bridge. Inside Home Assistant's Ingress frame
 // (same origin) it mirrors the live theme: it copies Home Assistant's CSS
 // variables off the parent document onto our :root and follows its
@@ -99,7 +102,7 @@ export function parseRgb(value: string): [number, number, number] | null {
 
 // A CSS colour of any syntax (a name, hsl(), color-mix()) as [r,g,b]: the
 // forms parseRgb reads directly, else what the browser computes for it on
-// a probe element (UR-P1-ui-118).
+// a probe element.
 export function resolveRgb(value: string, doc: Document = document): [number, number, number] | null {
   const direct = parseRgb(value);
   if (direct || !value.trim()) return direct;

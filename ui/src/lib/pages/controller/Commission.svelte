@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Commissioning: a QR payload or a manual pairing code, or a device a
      discovery found and its passcode; the stored credential that puts a
      Wi-Fi or Thread device on its network; the progress from the stream
@@ -55,8 +58,7 @@
   // request it refused, held for the one retry with the acknowledgement.
   let termsRequired = $state<{ version: number; deadline: number | null } | null>(null);
   let retry = $state<CommissionRequest | null>(null);
-  // Closing the terms block ends the retry: the code it holds goes
-  // (UR-P2-leak-08).
+  // Closing the terms block ends the retry: the code it holds goes.
   $effect(() => {
     if (!termsOpen) untrack(() => (retry = null));
   });
@@ -151,7 +153,7 @@
       // A copy: the request held for a terms retry stays without the
       // network and terms of this attempt, which the retry sets anew.
       // Each attempt is a run of its own: its id matches its progress
-      // events (decision 59).
+      // events.
       result = await client.commission(withNetwork({ ...req, commissioning_id: controller.beginCommissioning() }));
       toast.success(t("controller.commission.done", { name: nodeName(result.node) }));
       void controller.loadNodes();
@@ -206,7 +208,7 @@
     try {
       devices = (await client.discover({ timeout: 5 })).devices;
       // A passcode typed for a device this search no longer lists goes
-      // with it (UR-P2-leak-08).
+      // with it.
       const listed = new Set(devices.map((d) => d.instance_name));
       passcodes = Object.fromEntries(Object.entries(passcodes).filter(([name]) => listed.has(name)));
       searched = true;
@@ -219,7 +221,7 @@
 
   async function pair(d: Discovered) {
     const pin = Number((passcodes[d.instance_name] ?? "").trim());
-    // A passcode the contract refuses (400) is refused here first (UR-P1-ui-178).
+    // A passcode the contract refuses (400) is refused here first.
     if (!isValidPasscode(pin)) {
       toast.error(t("controller.commission.passcode_invalid"));
       return;

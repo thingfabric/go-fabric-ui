@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The offline hint on a node's page (contract 0.24.0, review M3): the
-// newest reachability report of a node that is not connected, opened on a
-// click; another node or a reconnect drops the report shown.
+// The offline hint on a node's page (contract 0.24.0): the newest
+// reachability report of a node that is not connected, opened on a click;
+// another node or a reconnect drops the report shown.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";

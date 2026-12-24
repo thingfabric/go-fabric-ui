@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Ported from openccu-loom internal/north/rest/handlers/matter_sessions_test.go
 // and matter_events_test.go at b40b289a, plus the endpoint, mDNS and

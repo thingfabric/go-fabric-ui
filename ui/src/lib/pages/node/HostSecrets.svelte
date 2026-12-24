@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The host's secrets (Status.host_secrets, contract 0.17.0, issue 100):
      values an administrator needs and nobody else may read, such as an API
      token the host created. The server sends them to an admin only; the

@@ -1,0 +1,58 @@
+{
+  "route": "POST /controller/links/remove",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/remove",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 1
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ],
+      "operation": "page-0002"
+    }
+  },
+  "response": {
+    "status": 502,
+    "body": {
+      "code": "link_failed",
+      "detail": "fabricui: the node failed: no answer",
+      "instance": "/api/v1/controller/links/remove",
+      "link_outcome": {
+        "binding": "written",
+        "changed": true,
+        "grants": [
+          {
+            "cluster_hex": "0x0006",
+            "detail": "no answer",
+            "name": "OnOff",
+            "state": "unconfirmed",
+            "subject_hex": "0000000000000021",
+            "target": {
+              "endpoint": 1,
+              "node_id_hex": "0000000000000022"
+            }
+          }
+        ],
+        "node_id_hex": "0000000000000022",
+        "recovery": "retry",
+        "stage": "acl"
+      },
+      "node_id_hex": "0000000000000022",
+      "status": 502,
+      "title": "The operation failed",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_failed"
+    }
+  }
+}

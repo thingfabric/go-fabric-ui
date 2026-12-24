@@ -1,8 +1,11 @@
-// The shell's toasts stay bounded (UR-P1-bound-111).
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// The shell's toasts stay bounded.
 import { describe, expect, it } from "vitest";
 import { createToasts, MAX_TOASTS, MAX_TOAST_CHARS } from "./toast.svelte";
 
-describe("UR-P1-bound-111: error toasts are bounded", () => {
+describe("error toasts are bounded", () => {
   it("keeps at most the cap, the newest, and collapses a repeated message", () => {
     const t = createToasts();
     for (let i = 0; i < 50; i++) t.toast.error(`update failed ${i}`);

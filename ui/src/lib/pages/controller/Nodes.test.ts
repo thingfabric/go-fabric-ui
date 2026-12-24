@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
@@ -63,6 +66,46 @@ describe("Controller Nodes", () => {
     expect(ui.sent.some((s) => s.method === "DELETE" && s.path.endsWith("/controller/nodes/0000000000000012"))).toBe(true);
   });
 
+  // Contract 0.27.0: a node whose removal was interrupted says so and offers
+  // the ways out in place of the actions that need its device.
+  it("keeps, forgets or removes a node whose removal was interrupted", async () => {
+    const ui = testUI({ fixtures: ["controller-nodes.200-decommission-unfinished", "controller-node-keep.204", "controller-node-forget.204", "controller-node-decommission.204"] });
+    render(Harness, { ui, page: Nodes });
+    const row = () => within(screen.getByText("Contact Sensor").closest("tr")!);
+    await screen.findByText("Contact Sensor");
+    expect(row().getByText("controller.nodes.unfinished")).toHaveAttribute("title", "controller.nodes.unfinished_hint");
+    expect(row().queryByText("controller.nodes.interview")).toBeNull();
+    const other = within(screen.getByText("Kitchen").closest("tr")!);
+    expect(other.queryByText("controller.nodes.unfinished")).toBeNull();
+    expect(other.queryByText("controller.nodes.keep")).toBeNull();
+    expect(other.queryByText("controller.nodes.forget")).toBeNull();
+
+    await fireEvent.click(row().getByText("controller.nodes.keep"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.nodes.kept"));
+    expect(ui.confirmSpy).not.toHaveBeenCalled();
+    await waitFor(() => expect(row().getByText("controller.nodes.forget").closest("button")).toBeEnabled());
+    await fireEvent.click(row().getByText("controller.nodes.forget"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.nodes.forgotten"));
+    expect((ui.confirmSpy.mock.calls[0] as unknown as [{ body: string }])[0].body).toContain("controller.nodes.forget_confirm_body");
+    await waitFor(() => expect(row().getByText("common.remove").closest("button")).toBeEnabled());
+    await fireEvent.click(row().getByText("common.remove"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.nodes.removed"));
+    const sent = ui.sent.filter((s) => s.method !== "GET").map((s) => `${s.method} ${s.path}`);
+    expect(sent).toEqual([
+      "POST /api/v1/controller/nodes/0000000000000012/keep",
+      "POST /api/v1/controller/nodes/0000000000000012/forget",
+      "DELETE /api/v1/controller/nodes/0000000000000012",
+    ]);
+  });
+
+  it("does not forget without the confirmation", async () => {
+    const ui = testUI({ fixtures: ["controller-nodes.200-decommission-unfinished"], confirm: false });
+    render(Harness, { ui, page: Nodes });
+    await fireEvent.click(await screen.findByText("controller.nodes.forget"));
+    await waitFor(() => expect(ui.confirmSpy).toHaveBeenCalled());
+    expect(ui.sent.some((s) => s.method === "POST")).toBe(false);
+  });
+
   // A stored onboarding code goes with the node (0.13.0): the confirmation
   // says so only for a node that has one.
   it("warns of the stored onboarding code only for a node that has one", async () => {
@@ -94,7 +137,7 @@ describe("Controller Nodes", () => {
   });
 });
 
-describe("Controller Nodes — busy per node (UR-P1-ui-169)", () => {
+describe("Controller Nodes — busy per node", () => {
   it("keeps a node's actions disabled while its call runs, whatever else runs", async () => {
     const ui = testUI({ fixtures: ["controller-nodes.200"] });
     const held: Record<string, () => void> = {};
@@ -114,7 +157,7 @@ describe("Controller Nodes — busy per node (UR-P1-ui-169)", () => {
   });
 });
 
-describe("UR-P4-ui-292: a node row opens the node through the host's routes", () => {
+describe("a node row opens the node through the host's routes", () => {
   it("follows the host's controllerNode route, not a hash built from it", async () => {
     const ui = testUI({ fixtures: ["controller-nodes.200"] });
     ui.routes = { ...ui.routes, controllerNode: "/app/controller/node/" };

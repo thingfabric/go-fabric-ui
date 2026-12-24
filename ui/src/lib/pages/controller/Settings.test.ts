@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -54,13 +57,13 @@ describe("Controller Settings", () => {
 });
 
 describe("Controller Settings — capabilities and the credential form", () => {
-  it("shows the diagnostics capability (UR-P1-ui-174)", async () => {
+  it("shows the diagnostics capability", async () => {
     render(Harness, { ui: testUI({ fixtures: ["controller-status.200", "controller-credentials.200"] }), page: Settings });
     const info = await screen.findByTestId("controller-info");
     expect(info).toHaveTextContent("controller.settings.cap.diagnostics");
   });
 
-  it("clears the typed secret when the kind changes, and refuses a dataset that is not hex bytes (UR-P1-ui-175)", async () => {
+  it("clears the typed secret when the kind changes, and refuses a dataset that is not hex bytes", async () => {
     const ui = testUI({ fixtures: ["controller-status.200", "controller-credentials.200", "controller-credentials-set.204"] });
     render(Harness, { ui, page: Settings });
     await screen.findByText("HomeNet");
@@ -79,9 +82,9 @@ describe("Controller Settings — capabilities and the credential form", () => {
   });
 });
 
-describe("Controller Settings — the label's limit (UR-P4-ui-64)", () => {
-  // The rule is 32 bytes of UTF-8 (decision 52): the hint names bytes and
-  // the limit, as the refusal does.
+describe("Controller Settings — the label's limit", () => {
+  // The rule is 32 bytes of UTF-8: the hint names bytes and the limit,
+  // as the refusal does.
   it("states the limit in bytes, in both catalogues", async () => {
     const ui = testUI({ fixtures: ["controller-status.200", "controller-credentials.200"] });
     render(Harness, { ui, page: Settings });
@@ -90,5 +93,37 @@ describe("Controller Settings — the label's limit (UR-P4-ui-64)", () => {
     const de = createTranslator(() => "de");
     expect(en("controller.settings.label_hint", { max: 32 })).toMatch(/32 bytes/);
     expect(de("controller.settings.label_hint", { max: 32 })).toMatch(/32 Bytes/);
+  });
+});
+
+describe("Controller Settings — Thread datasets (0.28.0)", () => {
+  const status = ["controller-status.200", "controller-credentials.200", "controller-credentials-set.200", "controller-credentials-set.200-warning"];
+  const store = async (id: string, hex: string) => {
+    await fireEvent.change(screen.getByLabelText("Kind"), { target: { value: "thread" } });
+    await fireEvent.input(await screen.findByLabelText("ID"), { target: { value: id } });
+    await fireEvent.input(document.querySelector('input[type="password"]')!, { target: { value: hex } });
+    await fireEvent.submit(document.querySelector('[data-testid="credentials"] form')!);
+  };
+
+  it("tells one dataset from another, and names a damaged one", async () => {
+    const list = structuredClone(fixture("controller-credentials.200").response.body) as { credentials: unknown[] };
+    list.credentials.push({ kind: "thread", id: "old", name: "old", dataset: { damaged: true } });
+    const ui = testUI({ fixtures: status, answers: { "GET /controller/credentials": { status: 200, body: list } }, t: createTranslator(() => "en") });
+    render(Harness, { ui, page: Settings });
+    expect(await screen.findByTestId("dataset")).toHaveTextContent("Channel 15 · PAN ID BEEF · Extended PAN ID DEAD00BEEF00CAFE · Timestamp 1766500000");
+    expect(screen.getByTestId("dataset-damaged")).toHaveTextContent("Damaged The stored dataset cannot be read. Store it again.");
+  });
+
+  it("keeps the server's doubt about a stored dataset on the page until the next one", async () => {
+    const ui = testUI({ fixtures: status, t: createTranslator(() => "en") });
+    render(Harness, { ui, page: Settings });
+    await screen.findByTestId("dataset");
+    await store("mesh", "03044d657368");
+    expect(await screen.findByRole("alert")).toHaveTextContent('Stored, but the server reports: a newer dataset than "mesh" is known');
+    expect(ui.toastSpy.success).not.toHaveBeenCalled();
+    ui.answer("PUT /controller/credentials", { status: 200, body: {} });
+    await store("attic", "0304417474");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

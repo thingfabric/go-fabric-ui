@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The fabric-ui context: what every page reads — the client, the host's
 // translator, toast and confirm, the node and controller stores and the
 // links between the pages. A host provides it once above the pages (provideFabricUI); the
 // standalone shell provides its own.
 import { getContext, hasContext, setContext } from "svelte";
-import { NODE_ID_PATTERN, type FabricClient, type LogRecord, type TopologyRef } from "./api/client";
+import { ENDPOINT_MAX, NODE_ID_PATTERN, type FabricClient, type LogRecord, type TopologyRef } from "./api/client";
 import { subscribeLogStream } from "./api/stream";
 import { defaultT, type Translate } from "./i18n";
 import { createNodeStore, type NodeStore, type NodeStoreDeps, type Toast } from "./store.svelte";
@@ -44,6 +47,10 @@ export interface Routes {
   controllerInventory: string;
   /** The controller's software updates: the nodes' updates and the stored images (contract 0.19.0). */
   controllerUpdates: string;
+  /** The nodes page's link tab (contract 0.28.0). */
+  controllerLinks: string;
+  /** The page that creates or repairs a link (contract 0.28.0); linkWizardHref appends what is chosen already. */
+  controllerLinkNew: string;
   /** The prefix of one node's page; the page appends the node's 16-digit hex id. */
   controllerNode: string;
   /** The Operation page (contract 0.5.0). */
@@ -67,6 +74,8 @@ export const defaultRoutes: Routes = {
   controllerDiagnostics: "#/controller/diagnostics",
   controllerInventory: "#/controller/inventory",
   controllerUpdates: "#/controller/updates",
+  controllerLinks: "#/controller/nodes?tab=links",
+  controllerLinkNew: "#/controller/links/new",
   controllerNode: "#/controller/node/",
   operation: "#/operation",
 };
@@ -83,6 +92,53 @@ export function routesForNode(routes: Routes, key: string | undefined): Routes {
   if (!key) return routes;
   const out = { ...routes };
   for (const r of NODE_ROUTES) out[r] = routes[r].replace(/^#\/node\//, `#/node/${encodeURIComponent(key)}/`);
+  return out;
+}
+
+/** One end chosen before the link page opens; without an endpoint, the node alone. */
+export interface LinkPresetEnd {
+  node_id_hex: string;
+  endpoint?: number;
+}
+
+/**
+ * What is chosen before the link page opens. A source opens it at the
+ * targets, a target at the sources; with both ends, their endpoints and the
+ * clusters — a link to repair or to check — it opens at the review.
+ */
+export interface LinkPreset {
+  source?: LinkPresetEnd;
+  target?: LinkPresetEnd;
+  /** The clusters as hex, and "all" for the whole endpoint. */
+  clusters?: string[];
+}
+
+/** The link page's address with preset: source, source_ep, target, target_ep, clusters (comma-separated). */
+export function linkWizardHref(routes: Pick<Routes, "controllerLinkNew">, preset: LinkPreset = {}): string {
+  const q: string[] = [];
+  for (const side of ["source", "target"] as const) {
+    const end = preset[side];
+    if (!end) continue;
+    q.push(`${side}=${end.node_id_hex}`);
+    if (end.endpoint !== undefined) q.push(`${side}_ep=${end.endpoint}`);
+  }
+  if (preset.clusters?.length) q.push(`clusters=${preset.clusters.join(",")}`);
+  if (q.length === 0) return routes.controllerLinkNew;
+  return routes.controllerLinkNew + (routes.controllerLinkNew.includes("?") ? "&" : "?") + q.join("&");
+}
+
+/** The preset of a query linkWizardHref wrote; a part that does not read is left out. */
+export function linkPresetOf(query: string | URLSearchParams): LinkPreset {
+  const q = new URLSearchParams(query);
+  const out: LinkPreset = {};
+  for (const side of ["source", "target"] as const) {
+    const node = q.get(side) ?? "";
+    if (!NODE_ID_PATTERN.test(node)) continue;
+    const ep = q.get(`${side}_ep`) ?? "";
+    out[side] = { node_id_hex: node.toUpperCase().padStart(16, "0"), ...(/^\d+$/.test(ep) && Number(ep) <= ENDPOINT_MAX ? { endpoint: Number(ep) } : {}) };
+  }
+  const clusters = (q.get("clusters") ?? "").split(",").filter((c) => c === "all" || /^0x[0-9a-f]{1,8}$/i.test(c));
+  if (clusters.length > 0) out.clusters = clusters;
   return out;
 }
 
@@ -115,7 +171,7 @@ export interface FabricUI {
   /**
    * Subscribes to the log stream (GET /operation/log/stream); returns the
    * close function. onDenied is called with the 403 problem code when the
-   * stream is refused, which ends it (UR-P4-ui-233).
+   * stream is refused, which ends it.
    */
   subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void) => () => void;
 }
@@ -163,14 +219,13 @@ const LOG_RESYNC_LIMIT = 500;
 
 /**
  * The default log subscription: the stream, and after a gap in it (a
- * reconnect, a hidden tab shown again) the newest page of the ring
- * (UR-P1-conc-102, -bound-103). Not "since the last streamed record": a
- * gap before any streamed record, or a daemon restart that numbers from 1
- * again, would read nothing (UR-P1-conc-191). The page merges by seq.
+ * reconnect, a hidden tab shown again) the newest page of the ring. Not "since the last streamed
+ * record": a gap before any streamed record, or a daemon restart that numbers from 1 again, would
+ * read nothing. The page merges by seq.
  */
 function logSubscription(client: FabricClient, onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void): () => void {
   // Read through fetch with the client's request headers (0.10.0); a
-  // refused stream (403) ends without a retry and says so (UR-P4-ui-233).
+  // refused stream (403) ends without a retry and says so.
   return subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
     onDenied: (code) => onDenied?.(code ?? "forbidden"),
     onResync: () => {

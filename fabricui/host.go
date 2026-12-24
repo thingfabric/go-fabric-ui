@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -40,12 +40,11 @@ func hostName(hostport string) string {
 	return strings.TrimSuffix(strings.ToLower(name), ".")
 }
 
-// nameAllowed reports whether name passes the name rules: a loopback
-// name (localhost, *.localhost), an IP address without a zone, or an
-// entry of Options.AllowedHosts. *.localhost is admitted on the
-// assumption that the client resolves it to loopback (RFC 6761 §6.3); a
-// client that asks a resolver for it trusts that resolver (decision 37
-// (a), UR-P4-auth-05).
+// nameAllowed reports whether name passes the name rules: a loopback name
+// (localhost, *.localhost), an IP address without a zone, or an entry of
+// Options.AllowedHosts. *.localhost is admitted on the assumption that the
+// client resolves it to loopback (RFC 6761 §6.3); a client that asks a
+// resolver for it trusts that resolver.
 func (h *handler) nameAllowed(name string) bool {
 	switch {
 	case name == "":

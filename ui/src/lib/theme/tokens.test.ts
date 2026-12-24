@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from Home Assistant frontend, Copyright The Home Assistant Authors, Apache-2.0.
+
 // The standalone palette's text tokens reach WCAG AA (4.5:1) on the card
-// background, light and dark (UR-P1-ui-172). Only our own palette is
-// checked: the HA skin's literals are Home Assistant's defaults, and inside
-// a panel the host's theme rules.
+// background, light and dark. Only our own palette is checked: the HA
+// skin's literals are Home Assistant's defaults, and inside a panel the
+// host's theme rules.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -51,7 +54,7 @@ function contrast(a: string, b: string): number {
 
 const TEXT = ["--ha-primary-color", "--ha-error-color", "--ha-warning-color", "--ha-success-color", "--ha-info-color", "--ha-secondary-text-color"];
 
-describe("the standalone palette's text contrast (UR-P1-ui-172)", () => {
+describe("the standalone palette's text contrast", () => {
   for (const [name, sel] of [
     ["light", ":root,\n:host"],
     ["dark", "html.dark,\n:host(.dark)"],
@@ -65,9 +68,9 @@ describe("the standalone palette's text contrast (UR-P1-ui-172)", () => {
   }
 });
 
-// The status text tokens (owner decision 31): --fui-*-text reach 4.5:1 on
-// the card, and on a badge's 15% tint of the status colour, in all four
-// palettes — standalone light and dark, and the HA skin's fallbacks (Home
+// The status text tokens: --fui-*-text reach 4.5:1 on the card, and on a
+// badge's 15% tint of the status colour, in all four palettes —
+// standalone light and dark, and the HA skin's fallbacks (Home
 // Assistant's defaults) light and dark. The HA colours stay for areas,
 // borders and icons.
 type RGB = [number, number, number];
@@ -122,7 +125,7 @@ const HA = 'html[data-skin="ha"],\n:host([data-skin="ha"])';
 const HA_DARK = 'html[data-skin="ha"].dark,\n:host([data-skin="ha"].dark)';
 const STATUS = ["primary", "error", "warning", "success", "info"] as const;
 
-describe("the status text tokens (UR-P1-ui-172, decision 31)", () => {
+describe("the status text tokens", () => {
   for (const [name, sels] of [
     ["standalone light", [ROOT]],
     ["standalone dark", [ROOT, DARK]],
@@ -145,12 +148,12 @@ describe("the status text tokens (UR-P1-ui-172, decision 31)", () => {
   }
 });
 
-// The labels on a fill (decision 77, UR-P4-ui-299): a filled button's label
-// reaches 4.5:1 on its fill, at rest and hovered, in all four palettes;
-// Button.svelte reads these tokens and no other colour for its fills.
+// The labels on a fill: a filled button's label reaches 4.5:1 on its
+// fill, at rest and hovered, in all four palettes; Button.svelte reads
+// these tokens and no other colour for its fills.
 const button = fs.readFileSync(path.resolve(process.cwd(), "src/lib/kit/Button.svelte"), "utf8");
 
-describe("the labels on a fill (decision 77, UR-P4-ui-299)", () => {
+describe("the labels on a fill", () => {
   for (const [name, sels] of [
     ["standalone light", [ROOT]],
     ["standalone dark", [ROOT, DARK]],
@@ -184,7 +187,7 @@ describe("the labels on a fill (decision 77, UR-P4-ui-299)", () => {
   });
 });
 
-describe("secondary text, the empty state's description (decision 77, UR-P4-ui-300)", () => {
+describe("secondary text, the empty state's description", () => {
   for (const [name, sels] of [
     ["standalone light", [ROOT]],
     ["standalone dark", [ROOT, DARK]],

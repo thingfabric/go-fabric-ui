@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The controller's diagnostics (contract 0.9.0, issue #60): discovery
      (GET /controller/mdns, the DNS-SD findings), the open sessions and the
      peers (GET /controller/diagnostics: one row per peer with its
@@ -98,15 +101,15 @@
   onMount(() => {
     void load();
     // The peers are named from the node list, which only a stream reload
-    // or another page loaded: a page opened first loads it itself
-    // (UR-P4-ui-301). An admin's route, as this page's are.
+    // or another page loaded: a page opened first loads it itself. An admin's route, as this page's
+    // are.
     if (controller.nodes.length === 0 && (controller.status === null || controller.isAdmin)) void controller.loadNodes();
   });
 
   // A session's peer links to its page only when the controller holds the
   // node: a registered peer of this answer or a listed node. A PASE
   // session (peer 0) and a peer the controller did not commission would
-  // lead to "No such node" (UR-P4-ui-303).
+  // lead to "No such node".
   const linkable = $derived(
     new Set([...peers.filter((p) => p.registered).map((p) => p.node_id_hex), ...controller.nodes.map((n) => n.node_id_hex)]),
   );

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -36,9 +36,9 @@ func contractOperations(t *testing.T) []string {
 }
 
 // Every answer of every route of the contract — JSON, problem, stream —
-// carries Cache-Control: no-store (UR-P0-leak-25), X-Content-Type-Options:
-// nosniff and Referrer-Policy: no-referrer (UR-P0-web-24); so does the 404
-// of a path the contract does not name.
+// carries Cache-Control: no-store, X-Content-Type-Options: nosniff and
+// Referrer-Policy: no-referrer; so does the 404 of a path the contract does
+// not name.
 func TestAPI_EveryRouteAnswersWithTheSecurityHeaders(t *testing.T) {
 	ops := contractOperations(t)
 	if len(ops) < 80 {
@@ -73,7 +73,7 @@ func TestAPI_EveryRouteAnswersWithTheSecurityHeaders(t *testing.T) {
 
 // A page of another origin reads no answer of the API: no route sends an
 // Access-Control-* header to a request that names another origin, and no
-// preflight is answered with success (UR-P2-test-95; a guard, green).
+// preflight is answered with success.
 func TestAPI_NoRouteAdmitsAnotherOrigin(t *testing.T) {
 	ops := contractOperations(t)
 	_, mux := newTestHandler(t, testOptions{

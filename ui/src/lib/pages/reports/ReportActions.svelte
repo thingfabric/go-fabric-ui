@@ -1,10 +1,13 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- What a user does with a report (contract 0.24.0): download it in the
      public variant (Markdown or JSON, every identifier replaced) or,
      explicitly, in full (JSON, as recorded); copy the issue text; open an
      issue at the host's issue URL (Status.issue_url /
      ControllerStatus.issue_url) when the host configured one. Copy and
      issue take the public variant only: what leaves the page for a public
-     tracker never carries an identifier (concept v14 §I.6, §I.7).
+     tracker never carries an identifier.
      An issue URL cannot attach a file, and go-fabric's issue rule wants
      the report attached as public JSON (#146): copy and issue also save
      that file, and the issue text names it and asks to attach it.

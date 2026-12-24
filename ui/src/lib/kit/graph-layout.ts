@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The layered layout of a topology graph (GET /node/topology,
 // GET /controller/topology): a pure function, so its positions are a
-// golden test. No graph library (concept v13 E.4): columns by signed depth
-// from the root, rows in input order, cubic edge paths, node sizes from
-// the label's length.
+// golden test. No graph library: columns by signed depth from the root,
+// rows in input order, cubic edge paths, node sizes from the label's
+// length.
 import type { TopologyEdge, TopologyNode } from "../api/client";
 
 /** Every node kind of the contract, for the translations a page needs. */

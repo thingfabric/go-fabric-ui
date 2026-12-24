@@ -1,0 +1,39 @@
+{
+  "route": "POST /controller/links/plan",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/plan",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 1
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "changes": [],
+      "empty": true,
+      "plan": "T1PNoYwrqgwDVLtfmj7L5e0Sq02OEbqHPC8RFhICuUU",
+      "warnings": [
+        {
+          "code": "await_wake",
+          "node_id_hex": "0000000000000021"
+        }
+      ]
+    }
+  }
+}

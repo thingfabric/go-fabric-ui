@@ -1,4 +1,7 @@
-<!-- The controller's software updates (brief U13, issues #107 and #108).
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- The controller's software updates (issues #107 and #108).
      On top, one row per commissioned node: the version it runs, the
      version the last check found, its queue entry with the transfer's
      progress, the consent to the found update and the node's check error;

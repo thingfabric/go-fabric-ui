@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// The throttle of wrong admin secrets (issue 102, owner decision
-// 2026-12-04): per source, a bounded table with expiry.
+// The throttle of wrong admin secrets (issue 102): per source, a bounded table
+// with expiry.
 const (
 	// attemptWindow is the window a source's wrong secrets are counted
 	// in, from its first; the entry expires with it.

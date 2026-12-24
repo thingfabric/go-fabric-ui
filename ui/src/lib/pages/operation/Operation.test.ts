@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
@@ -111,7 +114,7 @@ describe("operation log helpers", () => {
   });
 });
 
-describe("Operation — admin rights (UR-P1-ui-133)", () => {
+describe("Operation — admin rights", () => {
   it("shows the level without the select when neither status grants admin rights", async () => {
     const st = body<Record<string, unknown>>("node-status.200");
     const ui = testUI({
@@ -129,7 +132,7 @@ describe("Operation — admin rights (UR-P1-ui-133)", () => {
 });
 
 describe("Operation — paused backlog and restarts", () => {
-  it("starts over when a restarted daemon numbers its records from the start again (UR-P1-ui-143)", async () => {
+  it("starts over when a restarted daemon numbers its records from the start again", async () => {
     const { push } = renderOperation();
     const before = await screen.findAllByTestId("log-record");
     expect(before.length).toBeGreaterThan(1);
@@ -139,7 +142,7 @@ describe("Operation — paused backlog and restarts", () => {
   });
 });
 
-describe("Operation — mounted alone on a controller-only host (UR-P1-ui-196)", () => {
+describe("Operation — mounted alone on a controller-only host", () => {
   it("learns the token from the controller's status when the node family answers 404", async () => {
     const ui = testUI({
       fixtures: ["operation-info.200", "operation-log-level.200", "operation-log.200", "controller-status.200"],
@@ -151,7 +154,7 @@ describe("Operation — mounted alone on a controller-only host (UR-P1-ui-196)",
   });
 });
 
-describe("UR-P4-ui-233: a refused log stream is shown", () => {
+describe("a refused log stream is shown", () => {
   it("the log section turns to the notice when the stream is refused after the ring was read", async () => {
     const { deny } = renderOperation();
     await screen.findAllByTestId("log-record");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
@@ -13,11 +13,11 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-// An administrator's basic window — OpenBasicCommissioningWindow from a
-// paired controller, on a node that serves the Basic feature — reads
-// window_kind administrator_basic on the node's status, as go-fabric
-// v0.23.0 reports it (node.WindowAdministratorBasic; decision 30: v0.22.2
-// said enhanced). basic stays the host's window on fresh credentials.
+// An administrator's basic window — OpenBasicCommissioningWindow from a paired
+// controller, on a node that serves the Basic feature — reads window_kind
+// administrator_basic on the node's status, as go-fabric v0.23.0 reports it
+// (node.WindowAdministratorBasic; v0.22.2 said enhanced). basic stays the
+// host's window on fresh credentials.
 func TestEndToEnd_AnAdministratorsBasicWindowReadsAdministratorBasic(t *testing.T) {
 	s := newCtrlSiteWith(t, ctrlSiteOptions{configure: func(cfg *node.Config) { cfg.Commissioning.BasicCommissioning = true }})
 	sp, err := s.dev.Node().SetupPayload()
@@ -48,9 +48,9 @@ func TestEndToEnd_AnAdministratorsBasicWindowReadsAdministratorBasic(t *testing.
 	if !st.Open || st.Kind != "administrator_basic" {
 		t.Fatalf("after an administrator's basic window: open %v, kind %q", st.Open, st.Kind)
 	}
-	// The window runs on the node's configured passcode and
-	// discriminator, so the configured codes of GET /node/pairing
-	// commission through it: window_match is true (UR-P4-ctr-193).
+	// The window runs on the node's configured passcode and discriminator, so
+	// the configured codes of GET /node/pairing commission through it:
+	// window_match is true.
 	var p struct {
 		Source string `json:"source"`
 		Open   bool   `json:"window_open"`

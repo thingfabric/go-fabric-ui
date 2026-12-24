@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The node list of the node family (GET /nodes) and the node registry's
 // writes (contract 0.6.0): one store per context, shared by the shell's
 // selector and every node's pages (NodeScope keeps it), reloaded after each

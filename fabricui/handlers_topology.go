@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -80,12 +80,12 @@ type topologyGraph struct {
 	Edges  []topologyEdge `json:"edges"`
 }
 
-// topology serves GET /node/topology: the node, its bridge and the
-// controllers talking to it as one graph, built from the three facade
-// reads the endpoints, fabrics and sessions routes already serve
-// (node.Topology, FabricInfos, SessionDiagnostics) — concept U3 §C.2. The
-// graph is assembled here rather than in the page so both families share
-// one contract type (brief U3a decision 0.1).
+// topology serves GET /node/topology: the node, its bridge and the controllers
+// talking to it as one graph, built from the three facade reads the endpoints,
+// fabrics and sessions routes already serve (node.Topology, FabricInfos,
+// SessionDiagnostics); docs/contract.md, "The topology graph", describes it.
+// The graph is assembled here rather than in the page so both families share
+// one contract type.
 func (h *handler) topology(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return

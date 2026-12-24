@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The host's admin secret (contract 0.18.0, Options.AdminSecret): the
 // status hands out no token; the client sends the user's entry in the token

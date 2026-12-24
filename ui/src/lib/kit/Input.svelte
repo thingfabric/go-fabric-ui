@@ -1,4 +1,9 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Input.svelte:1-24 at b40b289a. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from shadcn/ui, Copyright 2023 shadcn, MIT. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/Input.svelte:1-24 at b40b289a, whose
+     classes follow shadcn/ui's input (apps/www/registry/new-york/ui/input.tsx:8-22,
+     shadcn-ui/ui at a2abc4ad). -->
 <script lang="ts">
   import type { HTMLInputAttributes } from "svelte/elements";
   import { cn } from "./utils";

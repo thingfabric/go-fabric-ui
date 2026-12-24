@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// Six rules of the client that no other test held (UR-P4-test-322): each
-// case fails when its rule is dropped.
+// Six rules of the client that no other test held: each case fails when
+// its rule is dropped.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createClient, type FabricClient } from "./api/client";
 import { fetchEventSource } from "./api/stream";
@@ -17,7 +20,7 @@ const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { sta
 const forbidden = (code = "forbidden") => json({ code, title: "Refused", status: 403, type: "x" }, 403);
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-describe("UR-P4-test-322: the client's rules", () => {
+describe("the client's rules", () => {
   // Rule 1: cookies go to the page's own origin only.
   it("a call is sent with credentials same-origin", async () => {
     const seen: (RequestCredentials | undefined)[] = [];
@@ -31,7 +34,7 @@ describe("UR-P4-test-322: the client's rules", () => {
   });
 
   // Rule 3: a call is repeated once at most, even when every reload brings
-  // another token (the bound UR-P4-err-231's fix leans on).
+  // another token: the bound on a reload that waits for itself.
   it("a call refused 403 forbidden is repeated once, not again on a second refusal", async () => {
     let n = 0;
     const posts: string[] = [];

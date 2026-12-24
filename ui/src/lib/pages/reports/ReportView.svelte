@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- One diagnostic report (contract 0.24.0): the diagnosis — its sentence,
      who acts on it, the guided steps in order and the evidence —, the
      active probes' findings, the fabrics it concerns, the operation's

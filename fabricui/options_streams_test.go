@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -28,8 +28,7 @@ func openStream(ctx context.Context, t *testing.T, srv *httptest.Server, path st
 }
 
 // One stream more than Options.MaxStreams is 503 too_many_streams with
-// Retry-After: 5, whichever kind it is; a stream that ends frees its
-// place (decision 42).
+// Retry-After: 5, whichever kind it is; a stream that ends frees its place.
 func TestStreams_MaxStreams(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{controller: NewMemoryController(), operations: sampleOperations()})
 	h.streams.max = 2
@@ -55,7 +54,7 @@ func TestStreams_MaxStreams(t *testing.T) {
 	}
 }
 
-// Closing Options.Done ends every open stream (decision 51).
+// Closing Options.Done ends every open stream.
 func TestStreams_DoneEndsThem(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{controller: NewMemoryController()})
 	done := make(chan struct{})
@@ -74,8 +73,7 @@ func TestStreams_DoneEndsThem(t *testing.T) {
 }
 
 // NewHandler refuses what Handler panics on: a negative MaxStreams and a
-// Prefix other than the default (decisions 48, 49); Mount keeps any
-// valid prefix.
+// Prefix other than the default; Mount keeps any valid prefix.
 func TestNewHandler_RefusesInvalidOptions(t *testing.T) {
 	for name, o := range map[string]Options{
 		"negative MaxStreams": {MaxStreams: -1},

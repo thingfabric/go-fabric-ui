@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The status has three readers (loadStatus, hydrateCommissioning, openWindow):
 // an answer one of them overtook must not leave the store loading, without
-// a status, or on a stale stream (UR-P4-conc-230).
+// a status, or on a stale stream.
 import { describe, expect, it } from "vitest";
 import { createClient, TOKEN_HEADER } from "./api/client";
 import { createNodeStore, type NodeStoreDeps } from "./store.svelte";
@@ -19,7 +22,7 @@ function held() {
 }
 const ST = { enabled: true, commissioning_window_open: false, fabric_count: 0, endpoint_count: 1 };
 
-describe("UR-P4-conc-230: a hydrate overtakes a loadStatus in flight", () => {
+describe("a hydrate overtakes a loadStatus in flight", () => {
   it("statusLoading ends when both have answered", async () => {
     const { client, pending } = held();
     const store = createNodeStore(client, { ...deps, subscribe: () => () => {} });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -32,9 +32,9 @@ func hooksOnClosedController(t *testing.T) (*Hooks, *atomic.Int32) {
 	return h, &events
 }
 
-// Regression (PR #12 CI): a node_updated timer that fires after the
-// controller's registry is gone drops its event instead of panicking, and
-// Close stops the pending timers so none fires.
+// A node_updated timer that fires after the controller's registry is gone
+// drops its event instead of panicking, and Close stops the pending timers so
+// none fires.
 func TestHooks_TimerAfterCloseDropsTheEvent(t *testing.T) {
 	h, events := hooksOnClosedController(t)
 	h.updated(t.Context(), "n1")
@@ -86,8 +86,7 @@ func TestHooks_ConcurrentCloseAndUpdates(t *testing.T) {
 }
 
 // Decommissioned forgets the node: its id leaves ids and its pending
-// node_updated timer is stopped, so no node_updated follows node_removed
-// (UR-P1-bound-68).
+// node_updated timer is stopped, so no node_updated follows node_removed.
 func TestHooks_DecommissionedForgetsTheNode(t *testing.T) {
 	h, _ := hooksOnClosedController(t)
 	defer h.Close()
@@ -105,8 +104,8 @@ func TestHooks_DecommissionedForgetsTheNode(t *testing.T) {
 	}
 }
 
-// A source without hooks releases its subscriptions through its own
-// Close (UR-P1-api-67); Close is idempotent.
+// A source without hooks releases its subscriptions through its own Close;
+// Close is idempotent.
 func TestSource_CloseWithoutHooks(t *testing.T) {
 	src := ControllerOf(&controller.Controller{}, ControllerOptions{})
 	s := src.(*source)
@@ -122,8 +121,8 @@ func TestSource_CloseWithoutHooks(t *testing.T) {
 	}
 }
 
-// Close cancels a running label push and returns only once it ended; a
-// label set after Close starts none (UR-P1-conc-62).
+// Close cancels a running label push and returns only once it ended; a label
+// set after Close starts none.
 func TestSource_CloseEndsTheLabelPush(t *testing.T) {
 	s := ControllerOf(&controller.Controller{}, ControllerOptions{}).(*source)
 	started := make(chan struct{})
@@ -150,9 +149,8 @@ func TestSource_CloseEndsTheLabelPush(t *testing.T) {
 	}
 }
 
-// Close waits for a node_updated callback that is already running: when
-// it returns, nothing of the hooks touches the controller any more
-// (UR-P1-conc-62).
+// Close waits for a node_updated callback that is already running: when it
+// returns, nothing of the hooks touches the controller any more.
 func TestHooks_CloseWaitsForARunningTimer(t *testing.T) {
 	h, _ := hooksOnClosedController(t)
 	h.delay = time.Millisecond
@@ -179,9 +177,9 @@ func TestHooks_CloseWaitsForARunningTimer(t *testing.T) {
 	}
 }
 
-// A label set on a controller without a fabric is the controller's
-// failure, 500 as PUT /controller/fabric/label declares, not a node's
-// 502 (UR-P4-test-33; the status guard of main_test.go holds it).
+// A label set on a controller without a fabric is the controller's failure,
+// 500 as PUT /controller/fabric/label declares, not a node's 502 (the status
+// guard of main_test.go holds it).
 func TestSource_FabricLabelWithoutAFabricIs500(t *testing.T) {
 	src := ControllerOf(&controller.Controller{}, ControllerOptions{})
 	rec := httptest.NewRecorder()
@@ -194,11 +192,10 @@ func TestSource_FabricLabelWithoutAFabricIs500(t *testing.T) {
 	}
 }
 
-// A local id whose node was removed and that a node commissioned later
-// holds again raises node_removed again when that node goes: Commissioned
-// clears the id's mark in gone (UR-P4-adpt-201, UR-P4-adpt-393). The
-// registry is a real controller's, without a device; the node id is
-// placed in ids as the hooks learn it from a commissioned node.
+// A local id whose node was removed and that a node commissioned later holds
+// again raises node_removed again when that node goes: Commissioned clears the
+// id's mark in gone. The registry is a real controller's, without a device;
+// the node id is placed in ids as the hooks learn it from a commissioned node.
 func TestHooks_AReaddedLocalIDIsRemovedAgain(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	cfg := site.ControllerConfig(fabrictest.ControllerOptions{Label: "hooks"})

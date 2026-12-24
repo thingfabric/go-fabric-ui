@@ -1,5 +1,8 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//EmptyState.svelte:1-46 at b40b289a; the description is
-     text to read, in the secondary text colour, not the disabled one (decision 77, UR-P4-ui-300). -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/EmptyState.svelte:1-46 at b40b289a; the description is
+     text to read, in the secondary text colour, not the disabled one. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { cn } from "./utils";

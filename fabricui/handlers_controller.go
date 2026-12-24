@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
 
 package fabricui
 
@@ -15,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -51,7 +52,7 @@ const (
 // maxLongDiscriminator is the largest 12-bit long discriminator.
 const maxLongDiscriminator = 0x0FFF
 
-// maxReadPaths bounds a targeted read (decision 0.4: no full inventory).
+// maxReadPaths bounds a targeted read.
 const maxReadPaths = 32
 
 // controllerAdmin holds the controller routes the contract marks
@@ -64,6 +65,8 @@ var controllerAdmin = map[string]bool{
 	"GET /controller/diagnostic-reports/{report}":                      true,
 	"DELETE /controller/nodes/{id}":                                    true,
 	"POST /controller/nodes/{id}/interview":                            true,
+	"POST /controller/nodes/{id}/forget":                               true,
+	"POST /controller/nodes/{id}/keep":                                 true,
 	"POST /controller/nodes/{id}/enable":                               true,
 	"POST /controller/nodes/{id}/disable":                              true,
 	"POST /controller/nodes/{id}/auto-subscribe":                       true,
@@ -105,6 +108,14 @@ var controllerAdmin = map[string]bool{
 	"GET /controller/inventory":                                        true,
 	"PUT /controller/nodes/{id}/onboarding-code":                       true,
 	"DELETE /controller/nodes/{id}/onboarding-code":                    true,
+	"GET /controller/links":                                            true,
+	"POST /controller/links":                                           true,
+	"GET /controller/links/endpoints":                                  true,
+	"POST /controller/links/plan":                                      true,
+	"POST /controller/links/remove":                                    true,
+	"DELETE /controller/links/operations/{operation}":                  true,
+	"GET /controller/links/operations/{operation}":                     true,
+	"POST /controller/links/check":                                     true,
 }
 
 // controllerBodies are the request bodies of the controller routes by
@@ -126,6 +137,10 @@ var controllerBodies = map[string]any{
 	"POST /controller/updates/consent":           api.ConsentUpdateJSONRequestBody{},
 	"PUT /controller/nodes/{id}/onboarding-code": api.SetNodeOnboardingCodeJSONRequestBody{},
 	"POST /controller/diagnostic-reports":        api.DiagnoseControllerJSONRequestBody{},
+	"POST /controller/links":                     api.CreateLinksJSONRequestBody{},
+	"POST /controller/links/plan":                api.PlanLinksJSONRequestBody{},
+	"POST /controller/links/remove":              api.RemoveLinksJSONRequestBody{},
+	"POST /controller/links/check":               api.CheckLinksJSONRequestBody{},
 }
 
 // controllerServer implements the generated strict server interface: the
@@ -218,10 +233,10 @@ func serviceUnready(title, detail string) error {
 
 // controllerError writes the problem of a handler body's error: its own
 // problem, a port error by its kind, 500 for anything else (logged, no
-// detail). ErrNotImplemented and ErrNotRead are among the rest: the
-// operations that declare 501 or 503 for them turn them into their
-// problem themselves (notImplemented, notRead), so another route
-// answers no status its operation does not declare (decisions 47, 79).
+// detail). ErrNotImplemented and ErrNotRead are among the rest: the operations
+// that declare 501 or 503 for them turn them into their problem themselves
+// (notImplemented, notRead), so another route answers no status its operation
+// does not declare.
 func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err error) {
 	if id, ok := reportIDOf(err); ok {
 		// A failed operation that left a diagnostic report names it in
@@ -234,6 +249,10 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 	}
 	if p, ok := errors.AsType[*mismatchProblem](err); ok {
 		writeOnboardingMismatch(w, r, p.m)
+		return
+	}
+	if p, ok := errors.AsType[*linkProblem](err); ok {
+		h.writeLinkProblem(w, r, p)
 		return
 	}
 	var terms *ErrTermsRequired
@@ -253,7 +272,7 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 	case errors.Is(err, ErrInvalidArgument), errors.Is(err, ErrInvalidCredential):
 		writeProblem(w, r, http.StatusBadRequest, codeBadRequest, "Invalid request", err.Error())
 	case errors.Is(err, ErrICDMultiAdmin):
-		// Before ErrConflict, which it wraps (decision 76).
+		// Before ErrConflict, which it wraps.
 		writeProblem(w, r, http.StatusConflict, codeICDMultiAdmin, "Other administrators may not support LIT", err.Error())
 	case errors.Is(err, ErrConflict):
 		writeProblem(w, r, http.StatusConflict, codeConflict, "Refused by the node", err.Error())
@@ -418,10 +437,10 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		UpdateImages:    s.updateImages() != nil,
 		// diagnostic_reports (0.24.0).
 		DiagnosticReports: ptr(s.src.DiagnosticReports() != nil),
+		Links:             ptr(s.src.Links() != nil),
 	}
 	if !admin {
-		// Without admin rights the identity members are empty or 0
-		// (decision 57).
+		// Without admin rights the identity members are empty or 0.
 		st := api.GetControllerStatus200JSONResponse{Enabled: true, Capabilities: caps}
 		st.IssueURL = optString(s.h.issueURL)
 		s.statusAuth(&st, admin)
@@ -481,8 +500,9 @@ func (s *controllerServer) ListControllerNodes(context.Context, api.ListControll
 		}
 	}
 	for _, n := range s.src.Nodes() {
-		sum := nodeSummary(n)
-		sum.BridgedDevices = bridgedDevices(n.Endpoints())
+		eps := n.Endpoints()
+		sum := nodeSummary(n, eps)
+		sum.BridgedDevices = bridgedDevices(eps)
 		if codes != nil {
 			sum.HasOnboardingCode = ptr(codes[n.ID()])
 		}
@@ -491,7 +511,7 @@ func (s *controllerServer) ListControllerNodes(context.Context, api.ListControll
 	return out, nil
 }
 
-func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
+func nodeSummary(n ControllerNode, eps []NodeEndpoint) api.ControllerNodeSummary {
 	b, rec := n.Basic(), n.Record()
 	_, icd := n.ICD()
 	var auto *bool
@@ -514,7 +534,18 @@ func nodeSummary(n ControllerNode) api.ControllerNodeSummary {
 		CommissionedAt:     optTime(rec.CommissionedAt),
 		SoftwareVersion:    optString(b.SoftwareVersion),
 		SerialNumber:       optString(b.SerialNumber),
+
+		DecommissionUnfinished: optTrue(n.DecommissionUnfinished()),
+		LinkSource:             linkSourceOf(eps),
 	}
+}
+
+// optTrue is a flag the contract leaves out when it is false.
+func optTrue(b bool) *bool {
+	if !b {
+		return nil
+	}
+	return &b
 }
 
 // bridgedDevices is the node list's bridged_devices (0.22.0): the
@@ -544,9 +575,9 @@ func nonNil[T any](s []T) []T {
 }
 
 func nodeDetail(n ControllerNode) api.ControllerNodeDetail {
-	rec, p, b := n.Record(), n.Properties(), n.Basic()
+	rec, p, b, eps := n.Record(), n.Properties(), n.Basic(), n.Endpoints()
 	d := api.ControllerNodeDetail{
-		Node: nodeSummary(n),
+		Node: nodeSummary(n, eps),
 		Record: api.NodeRecord{
 			FabricIndex:         int(rec.FabricIndex),
 			FabricIndexOnPeer:   nonZero(rec.FabricIndexOnPeer),
@@ -587,26 +618,46 @@ func nodeDetail(n ControllerNode) api.ControllerNodeDetail {
 	for _, t := range p.DeviceTypes {
 		d.Properties.DeviceTypes = append(d.Properties.DeviceTypes, int64(t))
 	}
-	eps := n.Endpoints()
 	for i := range eps {
 		ep := &eps[i]
 		e := api.NodeEndpoint{
-			Endpoint: int(ep.Number), Name: optString(ep.Name), Reachable: ep.Reachable, DeviceTypes: []api.NodeDeviceType{}, Clusters: []api.NodeCluster{},
+			Endpoint: int(ep.Number), Name: optString(ep.Name), Reachable: ep.Reachable, DeviceTypes: nodeDeviceTypes(ep), Clusters: nodeClusters(ep),
 			SerialNumber: optString(ep.Bridged.SerialNumber), NodeLabel: optString(ep.Bridged.NodeLabel),
 			ProductName: optString(ep.Bridged.ProductName), UniqueID: optString(ep.Bridged.UniqueID),
 		}
 		if ep.Parent != nil {
 			e.Parent = ptr(int(*ep.Parent))
 		}
-		for _, dt := range ep.DeviceTypes {
-			e.DeviceTypes = append(e.DeviceTypes, api.NodeDeviceType{ID: int64(dt.ID), IDHex: hexID(dt.ID), Name: dt.Name, Revision: nonZero(dt.Revision)})
-		}
-		for _, c := range ep.Clusters {
-			e.Clusters = append(e.Clusters, api.NodeCluster{ID: int64(c.ID), IDHex: hexID(c.ID), Name: c.Name, Revision: int(c.Revision), Features: nonNil(c.Features)})
+		if ep.ClientClusters != nil {
+			e.ClientClusters = ptr(clientClusters(ep))
 		}
 		d.Endpoints = append(d.Endpoints, e)
 	}
 	return d
+}
+
+func nodeDeviceTypes(ep *NodeEndpoint) []api.NodeDeviceType {
+	out := make([]api.NodeDeviceType, 0, len(ep.DeviceTypes))
+	for _, dt := range ep.DeviceTypes {
+		out = append(out, api.NodeDeviceType{ID: int64(dt.ID), IDHex: hexID(dt.ID), Name: dt.Name, Revision: nonZero(dt.Revision)})
+	}
+	return out
+}
+
+func nodeClusters(ep *NodeEndpoint) []api.NodeCluster {
+	out := make([]api.NodeCluster, 0, len(ep.Clusters))
+	for _, c := range ep.Clusters {
+		out = append(out, api.NodeCluster{ID: int64(c.ID), IDHex: hexID(c.ID), Name: c.Name, Revision: int(c.Revision), Features: nonNil(c.Features)})
+	}
+	return out
+}
+
+func clientClusters(ep *NodeEndpoint) []api.ClientCluster {
+	out := make([]api.ClientCluster, 0, len(ep.ClientClusters))
+	for _, c := range ep.ClientClusters {
+		out = append(out, api.ClientCluster{ID: int64(c.ID), IDHex: hexID(c.ID), Name: c.Name, Propose: c.Propose})
+	}
+	return out
 }
 
 func (s *controllerServer) GetControllerNode(_ context.Context, req api.GetControllerNodeRequestObject) (api.GetControllerNodeResponseObject, error) {
@@ -687,8 +738,8 @@ func elements(in []ClusterElement) []api.ClusterElement {
 	return out
 }
 
-// GetNodeEndpoint serves one endpoint of the controller's image: a
-// read-only inventory, no interaction (owner decision U4 0.1 amends 0.4).
+// GetNodeEndpoint serves one endpoint of the controller's image: a read-only
+// inventory, no interaction.
 func (s *controllerServer) GetNodeEndpoint(_ context.Context, req api.GetNodeEndpointRequestObject) (api.GetNodeEndpointResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
@@ -751,14 +802,40 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 		return nil, err
 	}
 	// Detached, as the registry's Delete: a client that leaves between the
-	// node's RemoveFabric and its deletion would leave a record of a node
-	// that is no longer on the fabric (UR-P2-err-31).
+	// node's RemoveFabric and its deletion would leave a record of a node that
+	// is no longer on the fabric.
 	dctx, cancel := detached(ctx)
 	defer cancel()
 	if err := s.src.Decommission(dctx, n.ID()); err != nil {
 		return nil, err
 	}
 	return api.DecommissionNode204Response{}, nil
+}
+
+func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeRequestObject) (api.ForgetNodeResponseObject, error) {
+	n, err := s.node(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	dctx, cancel := detached(ctx)
+	defer cancel()
+	if err := s.src.Forget(dctx, n.ID()); err != nil {
+		return nil, declared(err, kinds400, kinds404, kinds409)
+	}
+	return api.ForgetNode204Response{}, nil
+}
+
+func (s *controllerServer) KeepNode(ctx context.Context, req api.KeepNodeRequestObject) (api.KeepNodeResponseObject, error) {
+	n, err := s.node(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	dctx, cancel := detached(ctx)
+	defer cancel()
+	if err := n.KeepCommissioned(dctx); err != nil {
+		return nil, declared(err, kinds400, kinds404, kinds409)
+	}
+	return api.KeepNode204Response{}, nil
 }
 
 // PingNode serves POST /controller/nodes/{id}/ping: the port's outcome,
@@ -772,7 +849,7 @@ func (s *controllerServer) PingNode(ctx context.Context, req api.PingNodeRequest
 	}
 	res, err := n.Ping(ctx)
 	if err != nil {
-		// 409 and 502 declared since contract 0.16.0 (UR-P4-api-391).
+		// 409 and 502 declared since contract 0.16.0.
 		return nil, declared(err, kinds400, kinds404, kinds409, kinds502)
 	}
 	return api.PingNode200JSONResponse(pingResult(&res)), nil
@@ -1018,11 +1095,11 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 	return out, nil
 }
 
-// readOne reads one attribute and answers its JSON; a status the node
-// answers for it is a node error, and so is null: every attribute read
-// through it (ACL, Fabrics, CurrentFabricIndex) is non-nullable, and
-// json.Unmarshal of null leaves the zero value without an error — no
-// ACL, no fabric, fabric index 0 (UR-P1-err-31).
+// readOne reads one attribute and answers its JSON; a status the node answers
+// for it is a node error, and so is null: every attribute read through it
+// (ACL, Fabrics, CurrentFabricIndex) is non-nullable, and json.Unmarshal of
+// null leaves the zero value without an error — no ACL, no fabric, fabric
+// index 0.
 func readOne(ctx context.Context, n ControllerNode, path AttributePath, filtered bool) (json.RawMessage, error) {
 	values, err := n.Read(ctx, []AttributePath{path}, filtered)
 	if err != nil {
@@ -1136,11 +1213,13 @@ func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLReq
 }
 
 // SetNodeACL writes our fabric's entries in one write of the ACL. A CASE
-// subject naming the node itself is left out (a Group entry's subject is a
-// group id, a PASE entry's a passcode id: neither names a node), and an
-// entry left without subjects dropped — a node always has access to itself — as
-// go-fabric-server's set_acl_entry does after matterjs-server
-// (ControllerCommandHandler.ts:2618-2668 at 0bd06f2).
+// subject naming the node itself is left out, since a node needs no entry for
+// its own access, and an entry left without subjects is dropped. A Group
+// entry's subject is a group id and a PASE entry's a passcode id: neither
+// names a node, so both are kept. matterjs-server
+// (packages/ws-controller/src/controller/ControllerCommandHandler.ts:3109-3122
+// at 8ceddf9a) and go-fabric-server's set_acl_entry leave the node's id out of
+// the entries of every auth mode.
 func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLRequestObject) (api.SetNodeACLResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
@@ -1236,8 +1315,7 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 	if len(paths) == 0 {
 		return out, nil
 	}
-	// The read is chunked at maxReadPaths, as a targeted read is bounded
-	// (UR-P1-bound-37).
+	// The read is chunked at maxReadPaths, as a targeted read is bounded.
 	var values []AttributeValue
 	for chunk := range slices.Chunk(paths, maxReadPaths) {
 		vs, err := n.Read(ctx, chunk, true)
@@ -1248,9 +1326,8 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 	}
 	for _, v := range values {
 		if v.Status != 0 {
-			// The answer holds every Binding endpoint: one the node
-			// refuses carries its status and no bindings (0.10.0,
-			// UR-P1-bound-37).
+			// The answer holds every Binding endpoint: one the node refuses
+			// carries its status and no bindings (0.10.0).
 			out.Endpoints = append(out.Endpoints, api.EndpointBindings{Endpoint: int(v.Path.Endpoint), Bindings: []api.BindingTarget{}, Status: ptr(int(v.Status))})
 			continue
 		}
@@ -1479,16 +1556,15 @@ func (s *controllerServer) RemoveNodeFabric(ctx context.Context, req api.RemoveN
 		return nil, fmt.Errorf("%w: RemoveFabric answered status %#x", ErrNodeFailed, res.Status)
 	}
 	if res.HasResponse {
-		// A NOCResponse the adapter could not decode (Response nil) has
-		// no status to judge: no success (UR-P2-adpt-36).
+		// A NOCResponse the adapter could not decode (Response nil) has no
+		// status to judge: no success.
 		if err := json.Unmarshal(res.Response, &noc); err != nil {
 			return nil, fmt.Errorf("%w: RemoveFabric answered a NOCResponse that does not decode", ErrNodeFailed)
 		}
 		switch noc.StatusCode {
 		case 0:
 		case nocInvalidFabricIndex:
-			// The node holds no such fabric: 404 (contract 0.11.0,
-			// UR-P1-err-33).
+			// The node holds no such fabric: 404 (contract 0.11.0).
 			return nil, &apiProblem{http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", req.Index)}
 		default:
 			return nil, fmt.Errorf("%w: RemoveFabric answered NOCResponse status %d", ErrNodeFailed, noc.StatusCode)
@@ -1562,15 +1638,13 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 		defer cancel()
 	case !hasCode:
 		// A discovered device's commissioning is bounded at 600 s, the
-		// contract's maximum: go-fabric bounds it by ctx and the device's
-		// own budgets only, and by ctx only until CommissioningComplete is
+		// contract's maximum: go-fabric bounds it by ctx and the device's own
+		// budgets only, and by ctx only until CommissioningComplete is
 		// started; from there each exchange's response timeout bounds it
-		// (controller/commissioner/commissioner.go:339-347 at v0.30.0).
-		// A code's ctx is not: go-fabric's Pair bounds
-		// its search for the device at one minute only while ctx has no
-		// deadline; its commissioning gets the 600 s as
-		// PairOptions.CommissionTimeout below (decision 71, UR-P4-bound-02;
-		// decision 80, go-fabric#554).
+		// (controller/commissioner/commissioner.go:339-347 at v0.30.0). A
+		// code's ctx is not: go-fabric's Pair bounds its search for the device
+		// at one minute only while ctx has no deadline; its commissioning gets
+		// the 600 s as PairOptions.CommissionTimeout below (go-fabric#554).
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, defaultCommissionTimeout)
 		defer cancel()
@@ -1579,8 +1653,8 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 	if hasCode && b.TimeoutSeconds == nil {
 		opts.CommissionTimeout = defaultCommissionTimeout
 	}
-	// Every progress event carries the commissioning's id: the client's,
-	// or one drawn here (contract 0.10.0, UR-P1-api-18).
+	// Every progress event carries the commissioning's id: the client's, or
+	// one drawn here (contract 0.10.0).
 	cid := newCommissioningID()
 	if b.CommissioningID != nil {
 		cid = *b.CommissioningID
@@ -1608,8 +1682,7 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 	} else {
 		d := Discovered{InstanceName: b.Discovered.InstanceName}
 		if b.Discovered.LongDiscriminator != nil {
-			// 0 is a valid discriminator, told from "not sent" by the flag
-			// (UR-P1-adpt-65).
+			// 0 is a valid discriminator, told from "not sent" by the flag.
 			d.LongDiscriminator = uint16(*b.Discovered.LongDiscriminator) //nolint:gosec // range-checked above
 			d.HasLongDiscriminator = true
 		}
@@ -1714,9 +1787,34 @@ func (s *controllerServer) ListCredentials(ctx context.Context, _ api.ListCreden
 		if e.Default {
 			c.Default = ptr(true)
 		}
+		c.Dataset = datasetIdentity(e.Dataset)
 		out.Credentials = append(out.Credentials, c)
 	}
 	return out, nil
+}
+
+// invalidTimestamp is the 64-bit value of an active timestamp that is none:
+// every bit set.
+const invalidTimestamp = math.MaxUint64
+
+// datasetIdentity is the contract's identity of a Thread dataset; of a damaged
+// one nothing but that it is damaged, whatever the store filled.
+func datasetIdentity(d *ThreadDatasetIdentity) *api.ThreadDatasetIdentity {
+	switch {
+	case d == nil:
+		return nil
+	case d.Damaged:
+		return &api.ThreadDatasetIdentity{Damaged: ptr(true)}
+	}
+	out := api.ThreadDatasetIdentity{Channel: optUint(d.Channel), ExtPanID: optString(strings.ToUpper(d.ExtPANID))}
+	if d.PANID != nil {
+		out.PanID = ptr(fmt.Sprintf("%04X", *d.PANID))
+	}
+	if ts := d.ActiveTimestamp; ts != nil && *ts != invalidTimestamp {
+		out.ActiveTimestamp = ptr(strconv.FormatUint(*ts, 10))
+		out.ActiveTimestampSeconds = ptr(int64(*ts >> 16)) //nolint:gosec // 48 bits
+	}
+	return &out
 }
 
 // SetCredential stores a credential; the passphrase and the dataset are
@@ -1751,7 +1849,11 @@ func (s *controllerServer) SetCredential(ctx context.Context, req api.SetCredent
 		if herr != nil {
 			return nil, badRequest("dataset_hex is not hex")
 		}
-		err = c.SetThread(ctx, b.ID, ds)
+		warning, serr := c.SetThread(ctx, b.ID, ds)
+		if serr != nil {
+			return nil, declared(serr, kinds400)
+		}
+		return api.SetCredential200JSONResponse{Warning: optString(warning)}, nil
 	default:
 		return nil, badRequest("kind: %q is not wifi or thread", b.Kind)
 	}
@@ -1777,9 +1879,9 @@ func (s *controllerServer) RemoveCredential(ctx context.Context, req api.RemoveC
 
 // --- fabric label ---
 
-// maxFabricLabel is the longest fabric label in characters (matter.js
-// Fabric.setLabel, packages/protocol/src/fabric/Fabric.ts:193-196 at
-// 862ad75f, as go-fabric's commissioner.MaxLabelLength).
+// maxFabricLabel is the longest fabric label in bytes of UTF-8, the bound of
+// go-fabric's commissioner.MaxLabelLength and of matter.js (Fabric.setLabel,
+// packages/protocol/src/fabric/Fabric.ts:193-198 at effbe215).
 const maxFabricLabel = 32
 
 func (s *controllerServer) SetFabricLabel(ctx context.Context, req api.SetFabricLabelRequestObject) (api.SetFabricLabelResponseObject, error) {
@@ -1787,8 +1889,7 @@ func (s *controllerServer) SetFabricLabel(ctx context.Context, req api.SetFabric
 		return nil, badRequest("the body {label} is required")
 	}
 	if len(req.Body.Label) > maxFabricLabel {
-		// The node's label is 32 bytes of UTF-8 (contract 0.10.0,
-		// UR-P1-adpt-40).
+		// Bytes, not characters (contract 0.10.0).
 		return nil, badRequest("label: longer than %d bytes", maxFabricLabel)
 	}
 	if err := s.src.SetFabricLabel(ctx, req.Body.Label); err != nil {
@@ -1891,8 +1992,8 @@ func (s *controllerServer) CheckUpdates(ctx context.Context, _ api.CheckUpdatesR
 		return nil, fmt.Errorf("update check: %v", err) //nolint:errorlint // no port kind: 500, never a node's 502
 	}
 	out := api.CheckUpdates200JSONResponse{Updates: []api.AvailableUpdate{}}
-	// A node whose check failed does not fail the others' (contract
-	// 0.11.0, decision 70): its error is listed beside the updates.
+	// A node whose check failed does not fail the others' (contract 0.11.0):
+	// its error is listed beside the updates.
 	if len(failures) > 0 {
 		errs := make([]api.UpdateCheckError, 0, len(failures))
 		for _, f := range failures {
@@ -2031,9 +2132,8 @@ func (c controllerStream) VisitControllerStreamResponse(w http.ResponseWriter) e
 	return nil
 }
 
-// streamHeadOnly answers a HEAD on the controller stream with the
-// stream's headers only, as streamHead does for the node and log streams
-// (UR-P1-conc-01).
+// streamHeadOnly answers a HEAD on the controller stream with the stream's
+// headers only, as streamHead does for the node and log streams.
 func streamHeadOnly(f api.StrictHandlerFunc, operationID string) api.StrictHandlerFunc {
 	if operationID != "ControllerStream" {
 		return f
@@ -2112,9 +2212,10 @@ type controllerEventData struct {
 	ReportID *string `json:"report_id,omitempty"`
 }
 
-// invalidPasscodes are the setup passcodes a device may not use (Matter
-// Core §5.1.7.1): 11111111 … 88888888, 12345678 and 87654321; the page
-// refuses the same list (UR-P1-ui-178).
+// invalidPasscodes are the setup passcodes a device may not use (Matter Core
+// 5.1.7.1), but for the two the range of the request leaves out (0 and
+// 99999999): 11111111 … 88888888, 12345678 and 87654321; the page refuses the
+// same list.
 var invalidPasscodes = []int{11111111, 22222222, 33333333, 44444444, 55555555, 66666666, 77777777, 88888888, 12345678, 87654321}
 
 // commissioningIDPattern is the contract's CommissionRequest.commissioning_id.
@@ -2339,11 +2440,10 @@ func (s *controllerServer) diagnosticsServed() bool {
 // maxOnboardingCode is OnboardingCodeRequest.code's maxLength.
 const maxOnboardingCode = 512
 
-// onboardingServed is capabilities.onboarding_codes: the source's
-// statement, and a real admin gate — a host that decides admin rights or
-// the host's admin secret (owner decision on issue 102). Token mode with
-// a drawn token never serves a passcode (owner decision Q2): its token is
-// handed to whoever reaches GET /controller/status.
+// onboardingServed is capabilities.onboarding_codes: the source's statement,
+// and a real admin gate — a host that decides admin rights or the host's admin
+// secret (issue 102). Token mode with a drawn token never serves a passcode:
+// its token is handed to whoever reaches GET /controller/status.
 func (s *controllerServer) onboardingServed() bool {
 	return s.h.gated() && s.src.Capabilities().OnboardingCodes
 }
@@ -2359,16 +2459,16 @@ type mismatchProblem struct{ m *OnboardingMismatch }
 
 func (p *mismatchProblem) Error() string { return p.m.Error() }
 
-// opaqueError hides an error's kind from controllerError, which then
-// answers 500 and logs its text: the onboarding routes map their errors
-// themselves, closed (U12 decision 2), so a source's ErrNodeFailed or a
-// DELETE's ErrConflict answers no status the operation does not declare.
+// opaqueError hides an error's kind from controllerError, which then answers
+// 500 and logs its text: the onboarding routes map their errors themselves,
+// closed, so a source's ErrNodeFailed or a DELETE's ErrConflict answers no
+// status the operation does not declare.
 type opaqueError struct{ err error }
 
 func (e opaqueError) Error() string { return e.err.Error() }
 
 // The port's kinds by the status controllerError answers them with.
-// ErrICDMultiAdmin wraps ErrConflict (decision 76), so kinds409 holds it.
+// ErrICDMultiAdmin wraps ErrConflict, so kinds409 holds it.
 var (
 	kinds400 = []error{ErrInvalidArgument, ErrInvalidCredential}
 	kinds404 = []error{ErrNodeNotFound, ErrEndpointNotFound, ErrClusterNotFound, ErrNoDevice, ErrUnknownCredential}
@@ -2376,12 +2476,12 @@ var (
 	kinds502 = []error{ErrNodeFailed, context.DeadlineExceeded}
 )
 
-// declared closes a source's error to the statuses its operation
-// declares (UR-P4-api-391, as decision 79 closed 501 and 503): a problem
-// the handler built and an error of one of kinds go to controllerError as
-// they are; any other kind is opaqueError, 500 with the cause in the log.
-// A cancellation stays itself, so a client that left is logged as
-// abandoned, not as a failure (serverError, UR-P1-err-12).
+// declared closes a source's error to the statuses its operation declares (as
+// 501 and 503 are answered only where declared): a problem the handler built
+// and an error of one of kinds go to controllerError as they are; any other
+// kind is opaqueError, 500 with the cause in the log. A cancellation stays
+// itself, so a client that left is logged as abandoned, not as a failure
+// (serverError).
 func declared(err error, kinds ...[]error) error {
 	if _, ok := errors.AsType[*apiProblem](err); ok || errors.Is(err, context.Canceled) {
 		return err
@@ -2436,6 +2536,8 @@ func onboardingEntryOf(e *OnboardingEntry) api.OnboardingInventoryEntry {
 		ProductName:  optString(e.ProductName),
 		SerialNumber: optString(e.SerialNumber),
 		HasCode:      e.HasCode,
+
+		DecommissionUnfinished: optTrue(e.DecommissionUnfinished),
 	}
 	if !e.HasCode {
 		return out
@@ -2478,8 +2580,8 @@ func (s *controllerServer) SetNodeOnboardingCode(ctx context.Context, req api.Se
 	if req.Body == nil || strings.TrimSpace(req.Body.Code) == "" {
 		return nil, badRequest("code: empty")
 	}
-	// The contract's maxLength (U12-R-04); the generated server does not
-	// check it. The detail names the rule, never the text.
+	// The contract's maxLength; the generated server does not check it. The
+	// detail names the rule, never the text.
 	if utf8.RuneCountInString(req.Body.Code) > maxOnboardingCode {
 		return nil, badRequest("code: longer than %d characters", maxOnboardingCode)
 	}

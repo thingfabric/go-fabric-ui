@@ -1,10 +1,12 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The daemon's operation, beside both page families (contract 0.5.0):
      what it is (version, go-fabric, uptime), the level it logs at (admin
      sets it), and its log — the ring of GET /operation/log, then every
      record GET /operation/log/stream appends, with pause, a level and text
      filter and copy. A host without an operations port answers 503: the
-     page says so instead. Better than matterjs-server's dashboard, which
-     has a log-level dialog and no log view (concept U5 E). -->
+     page says so instead. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
@@ -94,14 +96,13 @@
     // The stream first: a record logged while the ring is read is kept,
     // and mergeRecords drops the one both deliver.
     // A stream refused later (a session that lost its rights) ends; the
-    // log section says why (UR-P4-ui-233).
+    // log section says why.
     closeLog = subscribeLog(append, (code) => (logDenied = code));
     const close = () => closeLog?.();
     void load();
     // A host page that mounts the operation alone has read no status: the
     // node's first, and on a host without the node family (or a node
-    // status that fails) the controller's, whose token or admin member says admin
-    // (UR-P1-ui-196, -ui-133).
+    // status that fails) the controller's, whose token or admin member says admin.
     if (node.status === null && controller.status === null && !node.statusLoading) {
       void node.loadStatus().then(() => {
         if (node.status === null && controller.status === null) void controller.loadStatus();

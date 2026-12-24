@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Pairing: open a commissioning window, show its QR code, manual code and
      countdown, close it, and report the controller that paired. Ported from
      openccu-loom assets/ui/src/routes/matter/MatterPair.svelte:1-279 at
@@ -7,7 +10,7 @@
      admin rights the page reads no codes (GET /pairing is admin-only) and
      shows the window's state from the status. A window opened elsewhere
      while the pairing answers the configured codes shows them with a
-     notice that they may not open it (UR-P1-err-04, decision 28). A node
+     notice that they may not open it. A node
      the host has not started yet (state pending, contract 0.23.0) offers
      no window, no codes and no hints, only the host's reason; the form
      follows once a status says running. -->
@@ -29,8 +32,7 @@
   let opening = $state(false);
   let closing = $state(false);
   // The last close left a window open: on a node without a fabric
-  // go-fabric reopens the node's own window on its configured codes
-  // (decision 73).
+  // go-fabric reopens the node's own window on its configured codes.
   let ownWindowBack = $state(false);
   let selectedDuration = $state(300);
 
@@ -62,8 +64,8 @@
   // Without admin rights: the window the status names, and what is left of it.
   const viewerWindowOpen = $derived(node.status?.enabled === true && node.status.commissioning_window_open);
   // A clock for it: Date.now() alone is not tracked, and the number would
-  // stand still between two status reads (UR-P4-ui-60). It ticks only
-  // while such a window is shown.
+  // stand still between two status reads. It ticks only while such a
+  // window is shown.
   let now = $state(Date.now());
   $effect(() => {
     if (!viewerWindowOpen || phase !== "idle" || isAdmin) return;
@@ -106,7 +108,7 @@
 
   // After the close the page shows what the node reports, not a bare
   // "closed": the window that is open again with its codes, or that none
-  // is (decision 73).
+  // is.
   async function closeWindow() {
     closing = true;
     ownWindowBack = false;
@@ -161,7 +163,8 @@
     </Card>
   {:else if phase === "idle"}
     <Card class="p-6">
-      <h2 class="mb-4 text-base font-semibold text-[var(--ha-primary-text-color)]">{t("node.pair.window_open_duration")}</h2>
+      <h2 class="text-base font-semibold text-[var(--ha-primary-text-color)]">{alreadyPaired ? t("node.pair.title_share") : t("node.pair.title")}</h2>
+      <p class="mb-4 text-xs text-[var(--ha-secondary-text-color)]" data-testid="pair-subtitle">{t("node.pair.subtitle")}</p>
       {#if alreadyPaired}
         <p class="mb-4 text-sm text-[var(--ha-secondary-text-color)]">{t("node.pair.already_paired", { count: fabricCount })}</p>
       {/if}
@@ -239,7 +242,7 @@
           </div>
         </details>
         <Button variant="outline" size="sm" disabled={closing} onclick={() => void closeWindow()}>
-          {closing ? t("common.saving") : t("node.pair.close_window")}
+          {closing ? t("common.saving") : alreadyPaired && !foreignWindow ? t("node.pair.stop_sharing") : t("node.pair.close_window")}
         </Button>
       </div>
     </Card>

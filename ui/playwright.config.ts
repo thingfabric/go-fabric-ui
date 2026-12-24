@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The browser smoke tests (make e2e-web): Chromium only, one smoke per
 // page against the Go server of fabricui's TestServeE2EWeb — the committed
 // bundle and the API on the handler tests' doubles. make e2e-web builds the

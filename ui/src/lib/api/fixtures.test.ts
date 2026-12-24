@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Every contract fixture is read by a TypeScript test; the Go suite holds
 // the same check for its side (fabricui TestEveryFixtureIsUsedByTheGoTests).
 import fs from "node:fs";

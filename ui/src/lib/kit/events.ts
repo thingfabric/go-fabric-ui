@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The event lists' merge: the routes answer "numbered since or later",
-// and a node's numbers need not arrive in order or once (UR-P1-ui-131,
-// UR-P2-ui-90).
+// and a node's numbers need not arrive in order or once.
 import type { EventRecord } from "../api/client";
 
 /**

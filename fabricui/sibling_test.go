@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -15,9 +15,9 @@ import (
 	"unsafe"
 )
 
-// A request under a name of Options.AllowedHosts with an Origin of that
-// name is an admin's on every node, not only the default one: sibling
-// carries allowedHosts and allowHost (UR-P4-auth-01).
+// A request under a name of Options.AllowedHosts with an Origin of that name
+// is an admin's on every node, not only the default one: sibling carries
+// allowedHosts and allowHost.
 func TestSibling_StatusAdminUnderAListedOrigin(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{admin: func(*http.Request) bool { return true }, second: secondNode()})
 	hdr := map[string]string{"Host": "example.com", "Origin": "http://example.com", RequestHeader: "1"}
@@ -29,8 +29,8 @@ func TestSibling_StatusAdminUnderAListedOrigin(t *testing.T) {
 	}
 }
 
-// The same on the node stream: the second node's stream under a listed
-// Origin is an admin's, unfiltered (UR-P4-auth-01).
+// The same on the node stream: the second node's stream under a listed Origin
+// is an admin's, unfiltered.
 func TestSibling_StreamUnfilteredUnderAListedOrigin(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{admin: func(*http.Request) bool { return true }, second: secondNode()})
 	srv := httptest.NewServer(mux)
@@ -75,11 +75,11 @@ func TestSibling_StreamUnfilteredUnderAListedOrigin(t *testing.T) {
 	}
 }
 
-// sibling copies every field of the default node's handler but those
-// that are the node's own or the default node's alone. Every shared field
-// is made non-zero on the parent first — whatever the set-up left zero,
-// the token included — so a field added to handler fails here until
-// sibling carries it or the list names it (UR-P4-test-194).
+// sibling copies every field of the default node's handler but those that are
+// the node's own or the default node's alone. Every shared field is made
+// non-zero on the parent first — whatever the set-up left zero, the token
+// included — so a field added to handler fails here until sibling carries it
+// or the list names it.
 func TestSibling_CopiesEverySharedField(t *testing.T) {
 	h, _ := newTestHandler(t, testOptions{second: secondNode()})
 	own := map[string]bool{
@@ -89,7 +89,7 @@ func TestSibling_CopiesEverySharedField(t *testing.T) {
 		"logMu": true, "fabricsErr": true, "skipped": true,
 		// the default handler's alone: the controller family, the node
 		// list and the registry's cache
-		"ctrl": true, "nodes": true, "served": true, "keyed": true, "regMu": true, "regCache": true, "regGen": true,
+		"ctrl": true, "linkOps": true, "nodes": true, "served": true, "keyed": true, "regMu": true, "regCache": true, "regGen": true,
 	}
 	candidates := []any{newMemoryRegistry(0), sampleOperations()}
 	parent := reflect.ValueOf(h).Elem()
@@ -146,7 +146,7 @@ func TestSibling_CopiesEverySharedField(t *testing.T) {
 }
 
 // A node the registry created is served by a sibling too: under a listed
-// Origin it answers an admin as the default node does (UR-P4-auth-01).
+// Origin it answers an admin as the default node does.
 func TestSibling_RegistryNodeAdminUnderAListedOrigin(t *testing.T) {
 	reg := newMemoryRegistry(0)
 	if _, err := reg.Create(context.Background(), NodeSpec{Label: "Kitchen"}); err != nil {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The Topology page on the node-topology fixtures: the graph of a bridge
 // with two devices (one with a part), two fabrics and three sessions, the
@@ -94,7 +97,7 @@ describe("Topology", () => {
   });
 });
 
-describe("Topology — overlapping loads (UR-P1-ui-137)", () => {
+describe("Topology — overlapping loads", () => {
   it("shows the newer graph when the older answer arrives last", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const ui = testUI({ fixtures: ["node-topology.200"] });
@@ -119,7 +122,7 @@ describe("Topology — overlapping loads (UR-P1-ui-137)", () => {
   });
 });
 
-describe("UR-P4-ui-305: a failed reload keeps the drawn graph", () => {
+describe("a failed reload keeps the drawn graph", () => {
   it("keeps the graph and says the failure in a toast, as the controller's network does", async () => {
     const ui = testUI({ fixtures: ["node-status.200", "node-topology.200"] });
     render(Harness, { ui, page: Topology });

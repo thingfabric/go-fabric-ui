@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -33,11 +33,10 @@ func productFailed(cause error, nodes ...datatype.NodeID) error {
 	return pe
 }
 
-// go-fabric's QueryUpdates returns the updates of the products whose
-// check succeeded with one ProductCheckError per failed product: Check
-// keeps the updates and names every node of a failed product with its
-// product's cause, without checking any node again (decision 70,
-// UR-P4-adpt-192, decision 80).
+// go-fabric's QueryUpdates returns the updates of the products whose check
+// succeeded with one ProductCheckError per failed product: Check keeps the
+// updates and names every node of a failed product with its product's cause,
+// without checking any node again.
 func TestUpdates_CheckNamesTheNodesOfEachFailedProduct(t *testing.T) {
 	download := errors.New("download failed")
 	checksum := errors.New("the ledger record states no checksum")
@@ -55,8 +54,8 @@ func TestUpdates_CheckNamesTheNodesOfEachFailedProduct(t *testing.T) {
 		id    datatype.NodeID
 		cause error
 	}{{2, download}, {4, download}, {3, checksum}}
-	// Each node carries its own product's cause, not the joined error
-	// with every product's (UR-P4-test-402).
+	// Each node carries its own product's cause, not the joined error with
+	// every product's.
 	for i, w := range want {
 		if failures[i].NodeID != w.id || failures[i].Err != w.cause { //nolint:errorlint // the cause itself, not one it wraps
 			t.Errorf("failure %d: %+v, want node %d with exactly %v", i, failures[i], w.id, w.cause)
@@ -82,8 +81,8 @@ func TestUpdates_CheckAnErrorWithoutAProduct(t *testing.T) {
 	}
 }
 
-// Products that name no node leave nothing to attribute: the check
-// failed as a whole, not a partial result with no errors (UR-P4-doc-407).
+// Products that name no node leave nothing to attribute: the check failed as a
+// whole, not a partial result with no errors.
 func TestUpdates_CheckProductsWithoutNodes(t *testing.T) {
 	u := &updates{query: func(context.Context) ([]softwareupdate.PeerUpdate, error) {
 		return []softwareupdate.PeerUpdate{peerUpdate(1, 2)}, errors.Join(productFailed(errors.New("refused")))
@@ -94,9 +93,8 @@ func TestUpdates_CheckProductsWithoutNodes(t *testing.T) {
 	}
 }
 
-// AddUpdateConsent's refusals as the port's: a mismatch is the request's,
-// a node removed meanwhile is no such node (404, UR-P4-err-406), any
-// other the manager's.
+// AddUpdateConsent's refusals as the port's: a mismatch is the request's, a
+// node removed meanwhile is no such node (404), any other the manager's.
 func TestConsentError(t *testing.T) {
 	other := errors.New("manager closed")
 	for _, c := range []struct {

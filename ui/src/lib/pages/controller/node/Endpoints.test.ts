@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The controller's Endpoints tab against a node that repeats an id in its
-// Descriptor lists (UR-P2-ui-90).
+// Descriptor lists.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/svelte";
 import NodeHarness from "../../../../test/NodeHarness.svelte";
@@ -25,7 +28,7 @@ async function renderDetail(detail: ControllerNodeDetail) {
   return { thrown, uncaught: u.errors, shown: screen.queryByTestId("endpoint-1") !== null };
 }
 
-describe("Endpoints tab — ids a node repeats (UR-P2-ui-90)", () => {
+describe("Endpoints tab — ids a node repeats", () => {
   it("shows an endpoint whose DeviceTypeList names a device type twice", async () => {
     const detail = body<ControllerNodeDetail>("controller-node.200");
     const ep1 = detail.endpoints.find((e) => e.endpoint === 1)!;
@@ -41,7 +44,7 @@ describe("Endpoints tab — ids a node repeats (UR-P2-ui-90)", () => {
   });
 });
 
-describe("Endpoints tab — a tree the node's parts do not close (UR-P4-ui-306)", () => {
+describe("Endpoints tab — a tree the node's parts do not close", () => {
   it("lists an endpoint whose parent is not listed", async () => {
     const d = body<ControllerNodeDetail>("controller-node.200");
     d.endpoints.push({ ...d.endpoints[1], endpoint: 7, parent: 42 });

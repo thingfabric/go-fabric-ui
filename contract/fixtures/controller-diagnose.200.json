@@ -17,7 +17,7 @@
       "diagnosis": {
         "code": "icd-asleep",
         "evidence": [
-          "The node is a Long Idle Time ICD between its check-ins; it was not probed."
+          "The sensor sleeps between two check-ins (LIT ICD); it was not probed."
         ],
         "responsibility": "none",
         "steps": [

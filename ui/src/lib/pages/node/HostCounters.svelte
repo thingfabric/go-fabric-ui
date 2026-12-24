@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The host's own counters (Status.counters, contract 0.8.0): a small
      table under the host's warnings on the status page — code, value and
      the host's one-line meaning, shown verbatim; nothing when the host

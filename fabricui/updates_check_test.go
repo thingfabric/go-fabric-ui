@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -34,9 +34,8 @@ func (c checkController) SoftwareUpdates() SoftwareUpdateSource {
 	return checkWith{c.updates, c.found, c.err}
 }
 
-// A node whose update check failed does not fail the others': the
-// updates found are answered 200 with the failed node in errors
-// (contract 0.11.0, decision 70, UR-P4-adpt-32).
+// A node whose update check failed does not fail the others': the updates
+// found are answered 200 with the failed node in errors (contract 0.11.0).
 func TestCheckUpdates_APartialFailureListsTheNode(t *testing.T) {
 	ctrl := checkController{
 		MemoryController: NewMemoryController(),

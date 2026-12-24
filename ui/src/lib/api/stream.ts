@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The event stream helper: GET /node/stream as typed callbacks. A host with
 // a hub of its own feeds it from here (see ui/README.md).
 import type {
@@ -7,6 +10,7 @@ import type {
   DiagnosticReportSummary,
   EventRecord,
   ExposureEvent,
+  LinkProgress,
   FabricEvent,
   HealthSampleEvent,
   LogRecord,
@@ -242,7 +246,7 @@ export interface StreamOptions {
   onDenied?: (code: string | undefined) => void;
 }
 
-/** onResync runs at most once per this many ms; opens within it share one trailing call (UR-P1-bound-195). */
+/** onResync runs at most once per this many ms; opens within it share one trailing call. */
 export const RESYNC_MIN_MS = 5000;
 
 /** The waits before reopening a stream that failed for good, the last repeated. */
@@ -250,7 +254,7 @@ const BACKOFF_MS = [1000, 2000, 5000, 10000, 30000];
 const CLOSED = 2;
 
 // Same-origin cookies only, as the client's fetch sends them
-// (credentials: "same-origin"; UR-P1-web-116).
+// (credentials: "same-origin").
 const defaultOpen: EventSourceFactory = (u) => new EventSource(u);
 
 /**
@@ -272,7 +276,7 @@ function openStream(
   let es: EventSourceLike | null = null;
   // Whether an open has been seen or a gap made one due: the next open
   // resyncs. A page loaded hidden opens its first stream late, after its
-  // loads, so that open resyncs too (UR-P1-conc-190).
+  // loads, so that open resyncs too.
   let resyncDue = !!doc?.hidden || !!opts.resyncOnFirstOpen;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -402,19 +406,22 @@ export const CONTROLLER_STREAM_EVENTS = [
   "topology_changed",
   "controller_diagnostic_event",
   "diagnostic_report",
+  "link_progress",
 ] as const;
 
 export type ControllerStreamEventType = (typeof CONTROLLER_STREAM_EVENTS)[number];
 
 /**
  * One controller stream event; controller_diagnostic_event (0.9.0) carries
- * a trace entry, diagnostic_report (0.24.0) a kept report's head, every
- * other a ControllerEvent.
+ * a trace entry, diagnostic_report (0.24.0) a kept report's head,
+ * link_progress (0.28.0) a link operation's progress, every other a
+ * ControllerEvent.
  */
 export type ControllerStreamEvent =
-  | { type: Exclude<ControllerStreamEventType, "controller_diagnostic_event" | "diagnostic_report">; data: ControllerEvent }
+  | { type: Exclude<ControllerStreamEventType, "controller_diagnostic_event" | "diagnostic_report" | "link_progress">; data: ControllerEvent }
   | { type: "controller_diagnostic_event"; data: DiagnosticEvent }
-  | { type: "diagnostic_report"; data: DiagnosticReportSummary };
+  | { type: "diagnostic_report"; data: DiagnosticReportSummary }
+  | { type: "link_progress"; data: LinkProgress };
 
 /**
  * Subscribes to the controller stream at `url`, as subscribeStream does

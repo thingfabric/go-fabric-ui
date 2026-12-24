@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -49,8 +49,8 @@ func isHostRefusal(rec *httptest.ResponseRecorder) bool {
 	return rec.Code == http.StatusForbidden && rec.Header().Get("X-Problem-Code") == codeHostNotAllowed
 }
 
-// Token mode under an unlisted Host: the status issues no token, the
-// pairing codes and a factory reset are refused (decision 37).
+// Token mode under an unlisted Host: the status issues no token, the pairing
+// codes and a factory reset are refused.
 func TestHost_TokenModeAnUnlistedHostGetsNoToken(t *testing.T) {
 	n := sampleNode()
 	_, mux := newTestHandler(t, testOptions{node: n, configured: true})
@@ -187,8 +187,8 @@ func countingPredicate(admit bool) (func(*http.Request) bool, *atomic.Int64) {
 	}, &n
 }
 
-// A predicate that admits by the peer's address admits an unlisted Host,
-// once per request, in both modes (decision 61).
+// A predicate that admits by the peer's address admits an unlisted Host, once
+// per request, in both modes.
 func TestAllowHost_PredicateAdmitsAnUnlistedHost(t *testing.T) {
 	for name, admin := range map[string]func(*http.Request) bool{"token mode": nil, "host mode": func(*http.Request) bool { return true }} {
 		t.Run(name, func(t *testing.T) {
@@ -277,10 +277,10 @@ func TestAllowHost_EmptyHostIsRefusedUnasked(t *testing.T) {
 	}
 }
 
-// NewHandler refuses an unlisted Host on every path it serves, in both
-// modes: the bundle, its index, an asset, an unknown path, the mux's
-// redirect and HEAD answer 403 host_not_allowed, no page and no Location;
-// a listed Host gets the page (decision 37).
+// NewHandler refuses an unlisted Host on every path it serves, in both modes:
+// the bundle, its index, an asset, an unknown path, the mux's redirect and
+// HEAD answer 403 host_not_allowed, no page and no Location; a listed Host
+// gets the page.
 func TestNewHandler_UnlistedHostGetsNoPage(t *testing.T) {
 	assets, err := fs.ReadDir(distFS, "dist/assets")
 	if err != nil || len(assets) == 0 {

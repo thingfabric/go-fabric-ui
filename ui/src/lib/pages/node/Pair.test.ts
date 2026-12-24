@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // Ported from openccu-loom assets/ui/src/routes/matter/MatterPair.test.ts and
 // MatterPair.locale.test.ts at b40b289a, on the contract fixtures.
@@ -47,12 +50,15 @@ describe("Pair — first pairing vs. adding a controller", () => {
   it("frames the action as first-time pairing while no controller holds the node", async () => {
     await renderPair({ fabric_count: 0, commissioning_window_open: false });
     expect(await screen.findByText("node.pair.window_open")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "node.pair.title" })).toBeInTheDocument();
+    expect(screen.getByTestId("pair-subtitle")).toHaveTextContent("node.pair.subtitle");
     expect(screen.queryByText(/node\.pair\.already_paired/)).toBeNull();
   });
 
   it("says how many controllers already hold the node and offers to add one", async () => {
     await renderPair({ fabric_count: 3, commissioning_window_open: false });
     expect(await screen.findByText('node.pair.already_paired:{"count":3}')).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "node.pair.title_share" })).toBeInTheDocument();
     expect(screen.getByText("node.pair.add_controller")).toBeInTheDocument();
   });
 });
@@ -75,7 +81,8 @@ describe("Pair — the window", () => {
 
   it("closes the window and returns to the form", async () => {
     await renderPair({}, ["node-pairing.200-window", "node-pairing-window-close.204"]);
-    await fireEvent.click(await screen.findByText("node.pair.close_window"));
+    // A controller holds the node already: the open window shares it.
+    await fireEvent.click(await screen.findByText("node.pair.stop_sharing"));
     expect(await screen.findByText("node.pair.add_controller")).toBeInTheDocument();
   });
 
@@ -88,10 +95,10 @@ describe("Pair — the window", () => {
   });
 });
 
-// Decision 73: on a node without a fabric go-fabric reopens the node's own
+// On a node without a fabric go-fabric reopens the node's own
 // window on its configured codes when a fresh window closes. The page
 // shows the window after the close, not a bare "closed".
-describe("decision 73: the window after a close", () => {
+describe("the window after a close", () => {
   async function renderClose(after: Partial<Status>) {
     const ff = fixtureFetch(["node-pairing.200-window", "node-pairing-window-close.204"]);
     const answer = (route: string, b: unknown) =>
@@ -204,7 +211,7 @@ describe("Pair — ecosystem hints", () => {
   });
 });
 
-describe("UR-P1-err-04: a window opened elsewhere", () => {
+describe("a window opened elsewhere", () => {
   const configured = (patch: Record<string, unknown> = {}) => ({
     status: 200,
     body: { ...body<Record<string, unknown>>("node-pairing.200-window"), source: "configured", window_open: true, ...patch },
@@ -223,7 +230,7 @@ describe("UR-P1-err-04: a window opened elsewhere", () => {
     expect(screen.getByText("node.pair.close_window")).toBeInTheDocument();
   });
 
-  it("shows the codes without a notice when the window admits them, or the pairing does not say (decision 28)", async () => {
+  it("shows the codes without a notice when the window admits them, or the pairing does not say", async () => {
     await renderWith({ commissioning_window_open: true, window_kind: "own" }, configured());
     expect(await screen.findByText("00020202021")).toBeInTheDocument();
     expect(screen.queryByTestId("pair-foreign")).toBeNull();
@@ -265,7 +272,7 @@ describe("UR-P1-err-04: a window opened elsewhere", () => {
   });
 });
 
-describe("UR-P1-ui-132: a window opened while the page shows the form", () => {
+describe("a window opened while the page shows the form", () => {
   it("shows the codes on window_opened", async () => {
     let open = false;
     const ui = testUI({ fixtures: ["node-pairing.200-window"] });
@@ -280,7 +287,7 @@ describe("UR-P1-ui-132: a window opened while the page shows the form", () => {
   });
 });
 
-describe("UR-P1-ui-133: a viewer without admin rights", () => {
+describe("a viewer without admin rights", () => {
   it("reads no codes, shows the open window from the status and says the codes need admin rights", async () => {
     const deadline = new Date(Date.now() + 120_000).toISOString();
     const ui = await renderPair({ admin: false, csrf_token: undefined, commissioning_window_open: true, window_deadline: deadline });
@@ -292,7 +299,7 @@ describe("UR-P1-ui-133: a viewer without admin rights", () => {
     expect(ui.sent.some((s) => s.path.endsWith("/pairing"))).toBe(false);
   });
 
-  it("counts the open window down while the page is shown (UR-P4-ui-60)", async () => {
+  it("counts the open window down while the page is shown", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       await renderPair({ admin: false, csrf_token: undefined, commissioning_window_open: true, window_remaining_seconds: 300, window_deadline: undefined });
@@ -307,7 +314,7 @@ describe("UR-P1-ui-133: a viewer without admin rights", () => {
   });
 });
 
-describe("UR-P1-ui-141: the countdown's unit is translated", () => {
+describe("the countdown's unit is translated", () => {
   it("renders the seconds through the catalogue", async () => {
     await renderPair({});
     expect(await screen.findByText(/^common\.seconds_short:/)).toBeInTheDocument();

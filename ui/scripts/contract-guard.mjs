@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The contract guard: compares contract/openapi.yaml with the copy of the
 // last release (contract/previous/openapi.yaml) and fails on a removed
 // path, method, response status, schema or response field (inline objects
@@ -86,7 +89,7 @@ export function diffContracts(prev, cur) {
       // it flags every new requirement on a field that existed — a
       // reviewer accepts the response case. On a schema a request reaches,
       // a field new and required at once breaks an old client too, which
-      // never sends it (UR-P4-test-295).
+      // never sends it.
       if (wasRequired.has(req)) continue;
       if ((schema.properties ?? {})[req] || requestNamed.has(name)) out.push(`schema ${name}: field ${req} became required`);
     }
@@ -124,7 +127,7 @@ export function narrowed(was, now) {
  * judged by its own schema's entry, not followed here. Below the top
  * (`nested`), an inline object is judged as a component schema is: a
  * removed field, and a requirement a response (`response`) no longer
- * promises or a request newly asks (UR-P4-test-296).
+ * promises or a request newly asks.
  */
 function compareNode(was, now, at, request, out, response = false, nested = false) {
   if (!was || !now || typeof was !== "object" || typeof now !== "object") return;
@@ -163,7 +166,7 @@ function compareNode(was, now, at, request, out, response = false, nested = fals
  * What an old client of one operation may leave out and the current
  * contract requires: a parameter that became required or is new and
  * required (path-level and `$ref` parameters resolved), and a request body
- * that became required or is new and required (UR-P4-test-62).
+ * that became required or is new and required.
  */
 function requiredRequestParts(prev, pItem, m, cur, cItem, at, out) {
   const params = (doc, item) => {

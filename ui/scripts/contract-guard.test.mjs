@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -27,7 +30,7 @@ describe("contract guard", () => {
     expect(judgeBreaks(breaks, cur.info["x-accepted-breaks"])).toEqual({ unaccepted: [], stale: [] });
   });
 
-  it("holds the contract of the newest release tag in previous/ (UR-P3-test-02)", () => {
+  it("holds the contract of the newest release tag in previous/", () => {
     const git = (...a) => execFileSync("git", a, { cwd: contract("."), encoding: "utf8" });
     const tag = git("describe", "--tags", "--abbrev=0").trim();
     const tagged = git("show", `${tag}:contract/openapi.yaml`);
@@ -41,7 +44,7 @@ describe("contract guard", () => {
     expect(baselineProblem({ previous: "z", current: "b", tagged: "a", tag: "v1" })).toMatch(/not the contract of v1/);
   });
 
-  it("reports a removed released route against the 0.9.0 baseline (UR-P3-test-02)", () => {
+  it("reports a removed released route against the 0.9.0 baseline", () => {
     const cur = load(contract("previous/openapi.yaml"));
     delete cur.paths["/controller/diagnostics"];
     expect(diffContracts(load(contract("previous/openapi.yaml")), cur)).toContain("path /controller/diagnostics removed");
@@ -84,7 +87,7 @@ describe("contract guard", () => {
     expect(diffContracts(base, { paths: {}, components: { schemas: {} } })).toEqual(["path /a removed", "schema A removed"]);
   });
 
-  it("reports a response field no longer required, a changed type and a narrower request (UR-P3-test-03)", () => {
+  it("reports a response field no longer required, a changed type and a narrower request", () => {
     const req = (s) => ({ content: { "application/json": { schema: { $ref: `#/components/schemas/${s}` } } } });
     const prev = {
       paths: {
@@ -125,7 +128,7 @@ describe("contract guard", () => {
     expect(diffContracts(prev, ok)).toEqual([]);
   });
 
-  it("reports a parameter or request body an old client may leave out that became required (UR-P4-test-62)", () => {
+  it("reports a parameter or request body an old client may leave out that became required", () => {
     const body = (required) => ({ required, content: { "application/json": { schema: { type: "object" } } } });
     const prev = {
       paths: {
@@ -226,7 +229,7 @@ describe("contract guard", () => {
   });
 });
 
-describe("contract guard: request requirements and inline objects (UR-P4-test-295, -296)", () => {
+describe("contract guard: request requirements and inline objects", () => {
   const op = (reqRef, resRef) => ({
     post: {
       requestBody: { content: { "application/json": { schema: { $ref: `#/components/schemas/${reqRef}` } } } },

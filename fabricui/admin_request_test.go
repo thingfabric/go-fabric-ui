@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// Host mode with an Admin that admits every request: a request without
-// the request header, a body that is not JSON and a foreign Origin are
-// each refused before the route runs (decision 38).
+// Host mode with an Admin that admits every request: a request without the
+// request header, a body that is not JSON and a foreign Origin are each
+// refused before the route runs.
 func TestAdminRoutes_HeaderOriginAndMediaType(t *testing.T) {
 	cross := func(ct string) map[string]string {
 		h := map[string]string{"Origin": "https://other.example", "Sec-Fetch-Site": "cross-site"}
@@ -131,8 +131,8 @@ func TestOpenRoute_ForeignOriginIsANonAdmin(t *testing.T) {
 func containsJSON(body, member string) bool { return strings.Contains(body, member) }
 
 // Admitted by the predicate, an Origin equal to the Host passes an admin
-// write; another Origin is 403 origin_not_allowed; an Origin under the
-// name rules passes as before (decision 61).
+// write; another Origin is 403 origin_not_allowed; an Origin under the name
+// rules passes as before.
 func TestAllowHost_OriginUnderAnAdmittedHost(t *testing.T) {
 	pred, _ := countingPredicate(true)
 	_, mux := newTestHandler(t, testOptions{admin: func(*http.Request) bool { return true }, allowHost: pred})

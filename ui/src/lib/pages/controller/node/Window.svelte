@@ -1,4 +1,7 @@
-<!-- A commissioning window on the node for another administrator: the
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Sharing the node with another system: a commissioning window on it, the
      codes, the QR code (renderQrSvg) and the time left; closing it. The
      passcode stays on this page; it is not stored. The codes leave the
      page when the window's time is up, and Close is offered also when the
@@ -86,6 +89,8 @@
 </script>
 
 <Card class="p-4">
+  <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.window.title")}</h3>
+  <p class="mb-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="window-subtitle">{t("controller.window.subtitle")}</p>
   <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.window.hint")}</p>
   {#if !win}
     {#if expired}

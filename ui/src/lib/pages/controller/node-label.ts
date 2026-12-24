@@ -1,8 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
+
 // A node's label on the device: BasicInformation.NodeLabel (endpoint 0,
 // cluster 0x0028, attribute 0x0005), written through the controller's
-// attribute write (issue #115). Mirrors matterjs-server
-// packages/dashboard/src/util/node-label.ts at 0bd06f2: the label is
-// trimmed, and a write status other than success is an error.
+// attribute write (issue #115). The path's constants and
+// writeNodeLabel are those of matterjs-server
+// packages/dashboard/src/util/node-label.ts:11-31 at 8ceddf9a: the label is
+// trimmed, and a write status other than success is an error. The length
+// in bytes, which that function refuses, is checked by the dialog here
+// (nodeLabelTooLong).
 import { utf8Length, type FabricClient } from "../../api/client";
 import { imStatusName, statusHex } from "../../kit/im-status";
 

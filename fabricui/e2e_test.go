@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui_test
 
@@ -219,9 +219,9 @@ type sessionList struct {
 	} `json:"occupancy"`
 }
 
-// commissionAndRemove is the end-to-end path the brief names: the window
-// the handler opened commissions a controller, the fabric is listed, the
-// DELETE removes it, and the stream reported both transitions.
+// commissionAndRemove is the end-to-end path: the window the handler opened
+// commissions a controller, the fabric is listed, the DELETE removes it, and
+// the stream reported both transitions.
 func (s *site) commissionAndRemove(passcode uint32) {
 	s.t.Helper()
 	c := s.site.AddController(fabrictest.ControllerOptions{Label: "Controller"})
@@ -590,11 +590,11 @@ func TestEndToEnd_PendingNodeStartsUnderAnOpenStream(t *testing.T) {
 	s.waitEvent(fabricui.EventFabricAdded)
 }
 
-// A stream open across an erase ends when the host sets the new node, so
-// the page's EventSource reconnects and its resync reads the new node; the
-// reconnected stream carries the new node's transitions (UR-P2-conc-04).
-// Before, the stream stayed on the erased node's observers and the new
-// node's commissioning never reached it.
+// A stream open across an erase ends when the host sets the new node, so the
+// page's EventSource reconnects and its resync reads the new node; the
+// reconnected stream carries the new node's transitions. Before, the stream
+// stayed on the erased node's observers and the new node's commissioning never
+// reached it.
 func TestEndToEnd_EraseEndsTheStreamAndTheNextFollowsTheNewNode(t *testing.T) {
 	s := newSiteWith(t, false, true)
 	s.expect(http.StatusNoContent, http.MethodPost, "/node/maintenance/erase", `{"confirm":"erase-node"}`)

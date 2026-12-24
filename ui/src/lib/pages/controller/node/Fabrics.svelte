@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- Every fabric on the node, ours marked; removing another
      administrator's. Ours goes with decommissioning. -->
 <script lang="ts">
@@ -20,7 +23,7 @@
   let fabrics = $state<NodeFabric[] | null>(null);
   let error = $state<string | null>(null);
   // A removal in flight, from the question on: a second click sends no
-  // second DELETE (UR-P4-ui-294, as the node page's UR-P1-ui-145).
+  // second DELETE, as on the node's fabrics page.
   let busy = $state(false);
 
   async function load() {

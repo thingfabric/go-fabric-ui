@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The TypeScript half of the contract: every route of the client against
 // the golden fixtures the Go handler tests check the server with.
 import { describe, expect, it, vi } from "vitest";
@@ -128,7 +131,7 @@ describe("client against the contract fixtures", () => {
     } else {
       expect(await result).toEqual(f.response.body);
     }
-    // A status whose token is not the one sent is repeated once with it (UR-P3-web-190).
+    // A status whose token is not the one sent is repeated once with it.
     const answered = (f.response.body as { csrf_token?: string } | undefined)?.csrf_token;
     const again = f.response.status === 200 && answered !== undefined && answered !== token;
     expect(ff.sent).toHaveLength(again ? 2 : 1);
@@ -202,7 +205,7 @@ describe("client against the contract fixtures", () => {
     expect(client.logStreamUrl()).toBe("/api/v1/operation/log/stream");
   });
 
-  // UR-P3-ctr-07: no hand-kept list of admin routes; the headers go on every request.
+  // No hand-kept list of admin routes; the headers go on every request.
   it("sends the request header and the token on every request to a same-origin base", async () => {
     const ff = fixtureFetch(["node-status.200", "node-fabrics.200", "node-sessions.200"]);
     const client = createClient("/api/v1", ff.fetch);
@@ -217,7 +220,7 @@ describe("client against the contract fixtures", () => {
     ]);
   });
 
-  // UR-P1-web-197: the token follows no base of another origin.
+  // The token follows no base of another origin.
   it("sends the request header but no token to a base of another origin", async () => {
     const seen: Record<string, string>[] = [];
     const client = createClient("https://elsewhere.example/api/v1", async (_u, init) => {

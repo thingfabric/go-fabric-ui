@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The node registry on the status page (contract 0.6.0): the read-only
 // configuration block of every node, and a managed node's rename and
@@ -36,7 +39,7 @@ describe("the configuration block", () => {
     expect(screen.queryByTestId("node-manage")).toBeNull();
   });
 
-  it("shows the store to an administrator (UR-P3-test-193)", async () => {
+  it("shows the store to an administrator", async () => {
     const admin = body<NodeStatus>("node-status.200-config");
     admin.config = { ...admin.config!, store: "bridge.db" };
     render(Harness, { ui: testUI({ answers: { "GET /node/status": { status: 200, body: admin } } }), page: Status });
@@ -68,7 +71,7 @@ describe("a managed node", () => {
     expect(screen.getByTestId("node-manage-hint")).toHaveTextContent("node.manage.hint.alexa");
   });
 
-  it("counts the label's 64 in characters, as the server does, not in UTF-16 units (UR-P4-ui-297)", async () => {
+  it("counts the label's 64 in characters, as the server does, not in UTF-16 units", async () => {
     const ui = testUI({ fixtures: ["nodes-status.200-registry", "nodes.200-registry", "nodes-label.204"] });
     await kitchen(ui);
     const field = (await screen.findByTestId("node-manage-label")) as HTMLInputElement;

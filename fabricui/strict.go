@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -19,11 +19,11 @@ import (
 // errTrailingData refuses a body with more than one JSON value.
 var errTrailingData = errors.New("data after the JSON value")
 
-// decodeStrict decodes data into v as every request body is read
-// (contract 0.10.0): one JSON value and nothing after it but white space,
-// no member the type does not name, and every member name exactly as the
-// type spells it — encoding/json alone matches names case-insensitively
-// (UR-P3-ctr-06). The same holds for nested objects.
+// decodeStrict decodes data into v as every request body is read (contract
+// 0.10.0): one JSON value and nothing after it but white space, no member the
+// type does not name, and every member name exactly as the type spells it —
+// encoding/json alone matches names case-insensitively. The same holds for
+// nested objects.
 func decodeStrict(data []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()

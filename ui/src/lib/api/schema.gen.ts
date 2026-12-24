@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0. Portions derived from matterjs-server, Copyright 2025-2026 Open Home Foundation, Apache-2.0.
+
 // Generated from contract/openapi.yaml by `npm run gen:types`. Do not edit;
 // src/lib/api/schema.test.ts fails when this file is stale.
 
@@ -1477,6 +1480,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/nodes/{id}/forget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+         * @description Only for a node with `decommission_unfinished`; 409 `conflict` for any
+         *     other, which `DELETE /controller/nodes/{id}` decommissions. For a
+         *     device that does not answer because it left the fabric already. A
+         *     device that was only switched off still holds the fabric and needs a
+         *     factory reset.
+         */
+        post: operations["forgetNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/nodes/{id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a node whose decommissioning was interrupted (0.27.0) — an ordinary node again, connected and subscribed.
+         * @description Only for a node with `decommission_unfinished`; 409 `conflict` for any
+         *     other. The device is not asked: one that left the fabric already
+         *     stays unreachable.
+         */
+        post: operations["keepNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/nodes/{id}/onboarding-code": {
         parameters: {
             query?: never;
@@ -1634,22 +1689,21 @@ export interface paths {
         /**
          * Whether the node answers a Matter read, and how fast (0.5.0).
          * @description Not an ICMP echo. Where the node holds a session, the controller
-         *     probes every address it knows for the node on its own — an empty
-         *     read over that session sent to the address (go-fabric's
-         *     `Node.PingAddress`, matter.js's probe with an address override;
-         *     nothing migrates) — and answers `per_address: true` with one entry
-         *     per address: `reachable`, `rtt_ms` and `error` each. The top-level
-         *     `reachable` is then whether one address answered, `rtt_ms` the
-         *     fastest round trip. A node without a session or without a known
-         *     address keeps the single outcome: the controller reads its
-         *     BasicInformation DataModelRevision (0x0028/0x0000) through the
-         *     session, as go-fabric-server's `ping_node` does, and the one read
-         *     stands for every address (`per_address: false`). A silent address
-         *     or a failed read is `reachable: false`, not an error. 404 for an
-         *     unknown node. Since 0.16.0, as on every other acting route under
-         *     `/controller/nodes/{id}`: 409 when the host's controller refuses
-         *     the interaction, 502 when it failed — the go-fabric adapter's ping
-         *     answers 502 when the request's deadline ends it.
+         *     probes every address it knows for the node on its own — an empty read
+         *     over that session sent to the address (go-fabric's `Node.PingAddress`;
+         *     nothing migrates) — and answers `per_address: true` with one entry per
+         *     address: `reachable`, `rtt_ms` and `error` each. The top-level
+         *     `reachable` is then whether one address answered, `rtt_ms` the fastest
+         *     round trip. A node without a session or without a known address keeps
+         *     the single outcome: the controller reads its BasicInformation
+         *     DataModelRevision (0x0028/0x0000) through the session, as
+         *     go-fabric-server's `ping_node` does, and the one read stands for every
+         *     address (`per_address: false`). A silent address or a failed read is
+         *     `reachable: false`, not an error. 404 for an unknown node. Since
+         *     0.16.0, as on every other acting route under `/controller/nodes/{id}`:
+         *     409 when the host's controller refuses the interaction, 502 when it
+         *     failed — the go-fabric adapter's ping answers 502 when the request's
+         *     deadline ends it.
          */
         post: operations["pingNode"];
         delete?: never;
@@ -2003,6 +2057,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every link of the controller's nodes, and the grants no link needs.
+         * @description A link (0.28.0) is the Bindings of one source endpoint onto one
+         *     target endpoint together with the grants on the target's node that
+         *     let the source control it. Nothing is stored for one and no node is
+         *     asked: the list is what the controller's images of its nodes hold,
+         *     so it answers at once while switches sleep, and also shows links
+         *     made elsewhere. What an image does not hold is named in `unread`,
+         *     never taken for empty.
+         */
+        get: operations["listLinks"];
+        put?: never;
+        /**
+         * Write the links a plan names; answers when the operation ends.
+         * @description Writes the grants on every target first, then the source's Bindings
+         *     (0.28.0). `plan` is the value `planLinks` answered for the same
+         *     source and targets: when the plan made now differs from it, or a
+         *     device's lists changed since, nothing the user did not see is
+         *     written and the answer is 409 `link_plan_changed`. Asking for a
+         *     link that stands without its grant writes the grant alone, which is
+         *     its repair. An operation that fails takes back what it wrote; the
+         *     problem's `link_outcome` says what stands.
+         *
+         *     The operation runs on when the client leaves, so a phone that locks
+         *     while the user walks to the switch does not end it;
+         *     `cancelLinkOperation` ends it. So does the server's stop: a
+         *     running operation takes back what it wrote and answers
+         *     `link_cancelled`, one that is not through with that in time answers
+         *     503 `service_unready` without a word on the devices, and a new one is
+         *     refused with that code. One for a source that a running
+         *     operation works on waits until that has ended (step `queued`). The stream reports `link_progress`
+         *     meanwhile, whose last event repeats this answer.
+         */
+        post: operations["createLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/links/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every endpoint of every node, as a possible source or target of a link.
+         * @description From the images (0.28.0); no node is asked. A link from a source to
+         *     a target can name the clusters that stand in the source's
+         *     `client_clusters` and in the target's `server_clusters`; `propose`
+         *     marks those to select unless the user says otherwise.
+         */
+        get: operations["listLinkEndpoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/links/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What creating links would write; writes nothing.
+         * @description Planned on the images (0.28.0). A list an image does not hold, or
+         *     that refuses the plan, is read from its node first, for at most
+         *     30 s; otherwise no node is asked.
+         */
+        post: operations["planLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/links/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove links of one source endpoint, and grants no link needs; answers when the operation ends.
+         * @description One operation for any number of them (0.28.0): the Bindings go off
+         *     the source first, then the grants nothing needs any more, judged
+         *     once against every Binding that stays. What does not stand is no
+         *     error, so the same request finishes a removal that failed half-way,
+         *     and takes back what a failed `createLinks` left. A target the
+         *     controller holds no node of loses the Binding only;
+         *     `unknown_nodes` names it, since its grants could not be looked at.
+         *     A grant a Binding rests on is refused with 409
+         *     `link_grant_needed`: remove the link instead. When a list changes
+         *     while the removal runs, it ends with 409 `link_plan_changed`, which
+         *     may be after the Bindings went; asked for again it finishes. Runs on
+         *     and reports as `createLinks` does.
+         */
+        post: operations["removeLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/links/operations/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a createLinks or removeLinks stands, or how it ended.
+         * @description For a client that lost the answer or missed events (0.28.0). The
+         *     server keeps the last 32 operations that ended, each for 15
+         *     minutes and not across a restart; 404 says that the operation never
+         *     reached the server or that its end is not known any more.
+         */
+        get: operations["getLinkOperation"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a running createLinks or removeLinks.
+         * @description 204 once the operation is told to end (0.28.0); a creation then
+         *     takes back what it wrote, and its request and last `link_progress`
+         *     answer `link_cancelled` with what stands. An operation that was
+         *     past its last write ends as it would have. 404 when none with the
+         *     id runs.
+         */
+        delete: operations["cancelLinkOperation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/links/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Watch targets for a reaction while the user tries a link.
+         * @description Answers at the first change of a linked cluster on one of the
+         *     targets, or after `timeout_seconds` (0.28.0). The nodes' own
+         *     reports are watched, nothing is sent. A change does not say who
+         *     caused it.
+         */
+        post: operations["checkLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/credentials": {
         parameters: {
             query?: never;
@@ -2330,7 +2561,9 @@ export interface paths {
          * Server-sent events of the controller.
          * @description `event:` is one of node_added, node_updated, node_removed,
          *     connection, subscription, commissioning_progress, update,
-         *     topology_changed, controller_diagnostic_event, diagnostic_report;
+         *     topology_changed, controller_diagnostic_event, diagnostic_report,
+         *     link_progress; link_progress (0.28.0) carries a `LinkProgress`: the
+         *     start, the steps and the end of every createLinks and removeLinks;
          *     diagnostic_report (0.24.0) carries a `DiagnosticReportSummary`:
          *     every report the controller keeps from now on (go-fabric
          *     `Controller.OnDiagnosticReport`), absent when the source keeps no
@@ -2364,7 +2597,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -2385,6 +2618,13 @@ export interface components {
             report_id?: string;
             /** @description onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one. */
             node_value?: number;
+            /** @description A `link_*` problem (0.28.0): the node it is about; absent when none is named. */
+            node_id_hex?: string;
+            /** @description link_acl_full (0.28.0): the access-control entries the plan needs on the node. */
+            needed?: number;
+            /** @description link_acl_full (0.28.0): the access-control entries the node allows the fabric. */
+            limit?: number;
+            link_outcome?: components["schemas"]["LinkOutcome"];
         };
         Status: {
             /** @description Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running. */
@@ -2439,7 +2679,7 @@ export interface components {
             /** @description Whether the host keeps a node registry (0.6.0): `POST /nodes` creates a node and a `managed` node can be renamed and deleted. Absent without one. */
             node_registry?: boolean;
             config?: components["schemas"]["NodeConfig"];
-            /** @description Why the node's attestation files did not load (0.7.0, go-fabric `Node.AttestationError`): the node runs on the test chain and refuses every commissioning until the files are fixed and a new node is built. Absent when the files loaded, named nothing, or without a node. Without admin rights (0.10.0, decision 63) a fixed sentence, "The node's attestation files did not load.", not the loader's text. */
+            /** @description Why the node's attestation files did not load (0.7.0, go-fabric `Node.AttestationError`): the node runs on the test chain and refuses every commissioning until the files are fixed and a new node is built. Absent when the files loaded, named nothing, or without a node. Without admin rights (0.10.0) a fixed sentence, "The node's attestation files did not load.", not the loader's text. */
             attestation_error?: string;
             /** @description The GeneralDiagnostics BootReason the node was built with (0.7.0, go-fabric `Node.BootReason`; BootReasonEnum: 0 Unspecified, 1 PowerOnReboot, 2 BrownOutReset, 3 SoftwareWatchdogReset, 4 HardwareWatchdogReset, 5 SoftwareUpdateCompleted, 6 SoftwareReset). Absent without a node. */
             boot_reason?: number;
@@ -3261,6 +3501,8 @@ export interface components {
             issue_url?: string;
         };
         ControllerCapabilities: {
+            /** @description The source serves links (0.28.0): the `/controller/links` routes answer. False or absent: they answer 501. */
+            links?: boolean;
             /** @description The source keeps diagnostic reports (0.24.0): `…/controller/diagnostic-reports` answer and the stream carries diagnostic_report. False or absent: the three routes answer 501. */
             diagnostic_reports?: boolean;
             /** @description The source serves the OTA provider's stored images (0.19.0): `GET /controller/updates/images` answers. False: the route answers 501. */
@@ -3353,8 +3595,15 @@ export interface components {
             auto_subscribe?: boolean;
             /** @description An onboarding code is stored for the node (0.13.0); absent when the inventory is not served. Decommissioning the node deletes it. */
             has_onboarding_code?: boolean;
+            /** @description The node's decommissioning was interrupted — the controller stopped before the device's answer was stored (0.27.0, go-fabric `client.Node.DecommissionUnfinished`): the device may have left the fabric, and the controller does not connect to it. `DELETE /controller/nodes/{id}` decommissions it again, `…/forget` drops it, `…/keep` takes the decommissioning back. Absent when false. */
+            decommission_unfinished?: boolean;
             /** @description The node's software version as its Basic Information names it (0.19.0); absent when unknown. */
             software_version?: string;
+            /**
+             * @description Whether the node can control others by a link (0.28.0). capable: an endpoint serves Binding and is a client of a cluster. events_only: none does, and an endpoint serves Switch, whose presses arrive as events only. Absent otherwise, and while the node's clusters are not known.
+             * @enum {string}
+             */
+            link_source?: "capable" | "events_only";
             /** @description The node's serial number as its Basic Information names it (0.22.0); absent when unknown. */
             serial_number?: string;
             /** @description The endpoints that serve BridgedDeviceBasicInformation, in endpoint order, for the node list's search (0.22.0); absent when the node has none and on the node detail, whose `endpoints` carry the same. */
@@ -3388,6 +3637,8 @@ export interface components {
             product_id?: number;
             product_name?: string;
             serial_number?: string;
+            /** @description As the node's `ControllerNodeSummary.decommission_unfinished` (0.27.0); absent when false. */
+            decommission_unfinished?: boolean;
             /** @description A code is stored; the fields below are absent without one. */
             has_code: boolean;
             /** @description Secret. The QR code's text (`MT:…`), drawn by the page; absent when the stored code is a manual pairing code, from which no QR code is made up. */
@@ -3488,6 +3739,8 @@ export interface components {
             unique_id?: string;
             device_types: components["schemas"]["NodeDeviceType"][];
             clusters: components["schemas"]["NodeCluster"][];
+            /** @description The clusters the endpoint is a client of, its Descriptor's ClientList, by id (0.28.0); empty when it is one of none, absent while the controller has not read the list. */
+            client_clusters?: components["schemas"]["ClientCluster"][];
         };
         /**
          * @description One endpoint with its inventory (contract 0.4.0), one shape for both
@@ -3622,7 +3875,7 @@ export interface components {
             /**
              * Format: int64
              * @deprecated
-             * @description The node-wide event number (Matter Core §7.14.2.1); use `number_str`.
+             * @description The node-wide event number (Matter Core 7.14.1.1); use `number_str`.
              */
             number: number;
             /** @description The event number in decimal, exact (0.10.0). */
@@ -3879,6 +4132,315 @@ export interface components {
         DiscoveredList: {
             devices: components["schemas"]["Discovered"][];
         };
+        ClientCluster: {
+            /** Format: int64 */
+            id: number;
+            id_hex: string;
+            /** @description The cluster's name; empty for one the schema does not know. */
+            name: string;
+            /** @description A link to an endpoint that serves the cluster names it unless the user says otherwise (0.28.0): an application cluster whose clients take their peers from Bindings (go-fabric link.MatchClusters), so neither Identify nor Groups. */
+            propose: boolean;
+        };
+        LinkEnd: {
+            node_id_hex: string;
+            endpoint: number;
+        };
+        LinkEndRef: {
+            node_id_hex: string;
+            endpoint: number;
+        };
+        LinkCluster: {
+            /** @description Absent for the Binding without a cluster, which is for the whole endpoint. */
+            cluster_hex?: string;
+            /** @description The cluster's name; absent for the whole endpoint and for one the schema does not know. */
+            name?: string;
+            state: components["schemas"]["LinkState"];
+        };
+        /**
+         * @description How a Binding stands (0.28.0). Every state can be removed.
+         *     ok: a grant on the target covers it, or it needs none (a target on
+         *     the source's own node). grant_missing: the target refuses the
+         *     source; `planLinks` and `createLinks` with the same source, target
+         *     and cluster add the grant. target_unknown: the controller holds no
+         *     node with the target's id — it left the fabric, or another
+         *     controller of the fabric has it, which the page says before it
+         *     removes the link. not_read: the controller does not know the
+         *     target's access control; `planLinks` with the same source, target
+         *     and cluster reads it.
+         * @enum {string}
+         */
+        LinkState: "ok" | "grant_missing" | "target_unknown" | "not_read";
+        Link: {
+            source: components["schemas"]["LinkEnd"];
+            target: components["schemas"]["LinkEnd"];
+            /** @description One entry per Binding, the one for the whole endpoint first, then by cluster id. */
+            clusters: components["schemas"]["LinkCluster"][];
+            /** @description The worst of its clusters: grant_missing, target_unknown, not_read, ok. */
+            state: components["schemas"]["LinkState"];
+        };
+        /** @description Grants for one source node on one target endpoint that no known Binding needs (0.28.0); `removeLinks` with `grants` removes them. */
+        LinkGrant: {
+            /** @description The node that is granted control. */
+            subject_hex: string;
+            target: components["schemas"]["LinkEnd"];
+            clusters: components["schemas"]["LinkGrantCluster"][];
+            /**
+             * @description orphan: the subject's Bindings are all known and none needs
+             *     them. subject_unknown: the controller holds no node with the
+             *     subject's id; it may have left the fabric, or be a node of
+             *     another controller of the fabric that still needs them, which
+             *     the page says before it removes them. subject_unread: not all
+             *     of the subject's Bindings are known; `removeLinks` reads them
+             *     first and refuses with `link_grant_needed` when one needs them.
+             * @enum {string}
+             */
+            state: "orphan" | "subject_unknown" | "subject_unread";
+        };
+        LinkGrantCluster: {
+            /** @description Absent for the whole endpoint. */
+            cluster_hex?: string;
+            name?: string;
+        };
+        /** @description A list the controller's image of a node does not hold (0.28.0), so the links may be more than those shown. `POST /controller/nodes/{id}/interview` reads the node again. */
+        LinkUnread: {
+            node_id_hex: string;
+            /** @enum {string} */
+            list: "binding" | "access_control";
+            /** @description binding: the endpoint whose Bindings are not known; absent when no endpoint of the node is known. */
+            endpoint?: number;
+        };
+        OtherBindings: {
+            node_id_hex: string;
+            endpoint: number;
+            count: number;
+        };
+        LinkList: {
+            /** @description By source, then target. */
+            links: components["schemas"]["Link"][];
+            /** @description The grants no known Binding needs, by target, then subject. */
+            grants: components["schemas"]["LinkGrant"][];
+            unread: components["schemas"]["LinkUnread"][];
+            /** @description How many Bindings of an endpoint are no links: to a group, or without a node and an endpoint. They are left as they are. */
+            other_bindings: components["schemas"]["OtherBindings"][];
+        };
+        LinkEndpoint: {
+            node_id_hex: string;
+            endpoint: number;
+            name?: string;
+            /** @description A bridged device's own label; absent otherwise. */
+            node_label?: string;
+            device_types: components["schemas"]["NodeDeviceType"][];
+            client_clusters: components["schemas"]["ClientCluster"][];
+            server_clusters: components["schemas"]["NodeCluster"][];
+            /** @description The endpoint can be the source of a link: it serves Binding and is a client of a cluster. */
+            source: boolean;
+            /**
+             * @description Why it cannot, present when `source` is false. not_read: its Descriptor's lists are not known. events_only: it serves Switch and reports presses as events only. no_binding_cluster: it has no place for a Binding. no_client_clusters: it sends no commands.
+             * @enum {string}
+             */
+            source_reason?: "not_read" | "events_only" | "no_binding_cluster" | "no_client_clusters";
+            delivery: components["schemas"]["LinkDelivery"];
+            connection: components["schemas"]["ConnectionState"];
+        };
+        /**
+         * @description What becomes of a request to the node now (0.28.0). now: it goes out to a node that is awake as far as the controller knows. await_wake: the node sleeps, and the request waits until it reports awake. sleepy: the node sleeps between messages and gives no sign when it is awake, so the answer may come late.
+         * @enum {string}
+         */
+        LinkDelivery: "now" | "await_wake" | "sleepy";
+        LinkEndpointList: {
+            endpoints: components["schemas"]["LinkEndpoint"][];
+        };
+        /** @description A target endpoint with what the link names on it: `clusters_hex` or `all_clusters`, exactly one of them (else 400). To name both Bindings of one endpoint, list the endpoint twice. */
+        LinkTarget: {
+            node_id_hex: string;
+            endpoint: number;
+            /** @description The clusters, each as hex; not with `all_clusters`. */
+            clusters_hex?: string[];
+            /** @description The whole endpoint: one Binding without a cluster, granted for every cluster of the endpoint. Instead of `clusters_hex`. */
+            all_clusters?: boolean;
+        };
+        /** @description Grants for one source node on one target endpoint, as a `LinkGrant` lists them: `clusters_hex` or `all_clusters`, exactly one of them (else 400). */
+        LinkGrantTarget: {
+            subject_hex: string;
+            /** @description The target node. */
+            node_id_hex: string;
+            endpoint: number;
+            /** @description The clusters, each as hex; not with `all_clusters`. */
+            clusters_hex?: string[];
+            /** @description The whole endpoint: one Binding without a cluster, granted for every cluster of the endpoint. Instead of `clusters_hex`. */
+            all_clusters?: boolean;
+        };
+        LinkPlanRequest: {
+            source: components["schemas"]["LinkEndRef"];
+            targets: components["schemas"]["LinkTarget"][];
+        };
+        LinkRequest: {
+            source: components["schemas"]["LinkEndRef"];
+            targets: components["schemas"]["LinkTarget"][];
+            /** @description `LinkPlan.plan` of the plan the user approved. */
+            plan: string;
+            /** @description The client's id for the operation: on its `link_progress` events and for `cancelLinkOperation`. 409 `conflict` when an operation with it runs or ran a short while ago: `getLinkOperation` says how it stands. At most 16 operations run at once, then 409 `link_too_many_operations`. */
+            operation: string;
+            /** @description How long a request to a sleeping node waits for it to wake; absent is 120. */
+            wait_seconds?: number;
+        };
+        /** @description `targets` with their one `source`, `grants`, or both. */
+        LinkRemovalRequest: {
+            source?: components["schemas"]["LinkEndRef"];
+            targets?: components["schemas"]["LinkTarget"][];
+            grants?: components["schemas"]["LinkGrantTarget"][];
+            /** @description As in `LinkRequest`. */
+            operation: string;
+            /** @description As in `LinkRequest`. */
+            wait_seconds?: number;
+        };
+        LinkChange: {
+            /** @enum {string} */
+            kind: "grant" | "binding";
+            /** @enum {string} */
+            action: "add" | "remove";
+            /** @description The node that is written: a grant's target node, a Binding's source node. */
+            node_id_hex: string;
+            /** @description grant: the source node it lets in. */
+            subject_hex?: string;
+            /** @description binding: the endpoint that holds it. */
+            source_endpoint?: number;
+            target: components["schemas"]["LinkEnd"];
+            /** @description Absent for the whole endpoint. */
+            cluster_hex?: string;
+            /** @description The cluster's name; absent when unknown. */
+            name?: string;
+        };
+        LinkWarning: {
+            /**
+             * @description await_wake and sleepy as in `LinkDelivery`; offline: the node is not connected, and sleeps in neither way.
+             * @enum {string}
+             */
+            code: "await_wake" | "sleepy" | "offline";
+            node_id_hex: string;
+        };
+        LinkPlan: {
+            /** @description A digest of `changes`, which `createLinks` takes back. */
+            plan: string;
+            /** @description Nothing is missing: every link asked for stands with its grant. */
+            empty: boolean;
+            /** @description What would be written, in order. */
+            changes: components["schemas"]["LinkChange"][];
+            /** @description The nodes of the request that will be slow to answer, or may not. */
+            warnings: components["schemas"]["LinkWarning"][];
+        };
+        /** @description What was written (0.28.0). The link list follows when the nodes report their change (`node_updated`). */
+        LinkResult: {
+            changes: components["schemas"]["LinkChange"][];
+            /** @description How many writes were repeated because the list changed in between. */
+            retries: number;
+            /** @description removeLinks: the target nodes the controller does not hold. Their Bindings went; whether a grant stands on them could not be looked at. */
+            unknown_nodes: string[];
+        };
+        /** @description What stands after an operation that failed once it had begun (0.28.0): on a `link_*` problem and on the failed `link_progress`. Absent when the operation was refused before it asked a device. */
+        LinkOutcome: {
+            /**
+             * @description Where it failed: check — looking at the devices' lists before the first write; acl — a target's grants; binding — the source's Bindings.
+             * @enum {string}
+             */
+            stage: "check" | "acl" | "binding";
+            /** @description The node it failed on; absent when that is not known. */
+            node_id_hex?: string;
+            /**
+             * @description The source's Bindings: unchanged; written — as asked: a removal took them off before it failed, and its grants still have to go; restored — changed and written back; partial — changed, and writing them back failed; unknown — they could not be read after the failure.
+             * @enum {string}
+             */
+            binding: "unchanged" | "written" | "restored" | "partial" | "unknown";
+            /** @description createLinks: the grants it had written. removeLinks: the grants it was to remove. */
+            grants: components["schemas"]["LinkGrantOutcome"][];
+            /** @description Something is, or may be, other than before the operation. False: nothing was changed, or all of it was taken back. */
+            changed: boolean;
+            /**
+             * @description The action that follows. retry: the same request again — createLinks after a new plan; for removeLinks it finishes the removal. undo: `removeLinks` with the same source and targets takes off what a failed createLinks left; a retry is possible as well.
+             * @enum {string}
+             */
+            recovery: "retry" | "undo";
+        };
+        LinkGrantOutcome: {
+            subject_hex: string;
+            target: components["schemas"]["LinkEnd"];
+            /** @description Absent for the whole endpoint. */
+            cluster_hex?: string;
+            name?: string;
+            /**
+             * @description Whether the target holds the grant now. unconfirmed: the write that takes it off was sent, no answer came and the node could not be looked at again, so it may or may not. needed: it stands and stays, since a Binding someone else wrote meanwhile needs it.
+             * @enum {string}
+             */
+            state: "stands" | "gone" | "unconfirmed" | "needed";
+            /** @description Why it could not be written or taken back, when that is known. */
+            detail?: string;
+        };
+        LinkCheckRequest: {
+            targets: components["schemas"]["LinkTarget"][];
+            /** @description How long to watch; absent is 30. */
+            timeout_seconds?: number;
+        };
+        LinkCheck: {
+            /**
+             * @description reacted: a linked cluster of a target changed. silent: none did in the time. not_observable: the controller gets no reports of the clusters, so nothing can be said.
+             * @enum {string}
+             */
+            state: "reacted" | "silent" | "not_observable";
+            target?: components["schemas"]["LinkEnd"];
+            /** @description reacted: the cluster that changed. */
+            cluster_hex?: string;
+            name?: string;
+            /** @description The targets the controller gets no reports of, whatever the state: nothing can be said about them. Absent when there is none. */
+            not_observable?: components["schemas"]["LinkEnd"][];
+        };
+        LinkOperation: {
+            /** @description The operation's last event: started or step while it runs, else its end with `result`, or `code` and `link_outcome`. */
+            progress: components["schemas"]["LinkProgress"];
+            /** @description The wait the operation is in: the event of a queued, await_wake or sleepy_node step that still holds, `remaining_seconds` as of this answer. `progress` is then this event or the step it announced. Absent when it waits for nothing. */
+            wait?: components["schemas"]["LinkProgress"];
+        };
+        /**
+         * @description The payload of link_progress (0.28.0). A wait for a node is told
+         *     before the step that waits: await_wake or sleepy_node, then at once
+         *     the step on the same node (read, write_acl, write_binding,
+         *     restore_binding, withdraw), and only then the request waits. So the
+         *     wait holds through that one step, until the next event after it. A
+         *     queued step holds until the next event.
+         */
+        LinkProgress: {
+            operation: string;
+            /** @description The event's number within the operation, from 1 without a gap: an answer of `getLinkOperation` with a lower one than an event seen is older than it. */
+            seq: number;
+            /** @enum {string} */
+            phase: "started" | "step" | "succeeded" | "failed";
+            /**
+             * @description step: what begins on the node. queued: another operation works on it, and this one goes on when that has ended. read: its lists are read. await_wake: the next request waits for the sleeping node; a press of a button on it helps. sleepy_node: the next request goes out at once to a node that sleeps between messages and may answer late. write_acl, write_binding: the grants, the Bindings. retry: the write is repeated because the list changed in between. restore_binding, withdraw: after a failure the Bindings are written back, the grants taken off.
+             * @enum {string}
+             */
+            step?: "queued" | "read" | "await_wake" | "sleepy_node" | "write_acl" | "write_binding" | "retry" | "restore_binding" | "withdraw";
+            /** @description step: the node. failed: as the problem's. */
+            node_id_hex?: string;
+            /**
+             * Format: date-time
+             * @description await_wake: when the node is expected to report awake; absent when nothing tells.
+             */
+            check_in?: string;
+            /**
+             * Format: date-time
+             * @description queued: when this operation gives up waiting. await_wake: when the wait ends without the node. sleepy_node: about when the attempt is given up without an answer, not when the node wakes. Absent when nothing bounds it.
+             */
+            deadline?: string;
+            /** @description The seconds until `deadline` when the event was written, for a countdown that does not rest on the client's clock. */
+            remaining_seconds?: number;
+            result?: components["schemas"]["LinkResult"];
+            /** @description failed: the problem's `code`. */
+            code?: string;
+            /** @description failed: as the problem's. */
+            needed?: number;
+            /** @description failed: as the problem's. */
+            limit?: number;
+            link_outcome?: components["schemas"]["LinkOutcome"];
+        };
         Credential: {
             /** @enum {string} */
             kind: "wifi" | "thread";
@@ -3887,9 +4449,31 @@ export interface components {
             name: string;
             /** @description The host's default entry (0.7.1): the one a commissioning started without a choice would use on the host's own interfaces; the pages preselect it. Absent is false. */
             default?: boolean;
+            dataset?: components["schemas"]["ThreadDatasetIdentity"];
         };
         CredentialList: {
             credentials: components["schemas"]["Credential"][];
+        };
+        /** @description What a stored Thread dataset says about its network, beside the name (0.28.0): enough to tell a stale dataset from the current one, and no secret — neither the network key nor the PSKc nor the dataset. Absent for a Wi-Fi credential and from a host that does not say it. A member the dataset does not carry is absent. */
+        ThreadDatasetIdentity: {
+            channel?: number;
+            /** @description The PAN ID as four uppercase hex digits. */
+            pan_id?: string;
+            /** @description The Extended PAN ID as uppercase hex: two datasets with the same one are of one network. */
+            ext_pan_id?: string;
+            /** @description The active timestamp's 64-bit value in decimal, exact; of two datasets of one network the higher is the later. Absent without a valid one. */
+            active_timestamp?: string;
+            /**
+             * Format: int64
+             * @description The seconds of the active timestamp, its upper 48 bits, the number OpenThread's command line prints.
+             */
+            active_timestamp_seconds?: number;
+            /** @description The stored bytes are no well-formed dataset; every other member is absent then, since a field could hold bytes of another one. Absent is false. */
+            damaged?: boolean;
+        };
+        CredentialStored: {
+            /** @description The dataset is stored, and the host doubts it (0.28.0), for example since it knows a newer one of the same network: one English sentence for the user, without a secret. Absent without a doubt. */
+            warning?: string;
         };
         CredentialRequest: {
             /** @enum {string} */
@@ -4020,7 +4604,7 @@ export interface components {
             size: number;
             /**
              * Format: int64
-             * @description The specification version recorded when the image was stored; absent when unknown.
+             * @description The specification version the store keeps with the image; absent when it has none.
              */
             specification_version?: number;
         };
@@ -6186,6 +6770,58 @@ export interface operations {
             502: components["responses"]["Problem"];
         };
     };
+    forgetNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    keepNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
+                id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     setNodeOnboardingCode: {
         parameters: {
             query?: never;
@@ -7014,6 +7650,240 @@ export interface operations {
             502: components["responses"]["Problem"];
         };
     };
+    listLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links, the grants no link needs, and what could not be looked at. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkList"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRequest"];
+            };
+        };
+        responses: {
+            /** @description The links stand; `changes` is what was written, empty when nothing was missing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    listLinkEndpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The endpoints, by node id and endpoint number. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkEndpointList"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    planLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description The plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPlan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    removeLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRemovalRequest"];
+            };
+        };
+        responses: {
+            /** @description None of them stands; `changes` is what was taken off, empty when nothing stood. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    getLinkOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The operation's id, as its request named it (0.28.0). */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation's last event, and the wait it is in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOperation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    cancelLinkOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The operation's id, as its request named it (0.28.0). */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation is ending. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    checkLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description What was seen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCheck"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
     listCredentials: {
         parameters: {
             query?: never;
@@ -7050,7 +7920,16 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Stored. */
+            /** @description A Thread dataset is stored (0.28.0; before, 204). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialStored"];
+                };
+            };
+            /** @description Stored; from 0.28.0 a Wi-Fi credential only. */
             204: {
                 headers: {
                     [name: string]: unknown;

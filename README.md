@@ -16,54 +16,54 @@ Topology versus Network, the window kinds — and the Matter terms behind
 them are defined in go-fabric's [glossary](https://docs.thingfabric.dev/reference/glossary/).
 
 > **Status: `v0.22.0`** (contract 0.22.0) of
-> [concept v9](https://github.com/thingfabric/go-fabric/blob/main/docs/concept-v9-fabric-ui.md).
+> [the concept](https://github.com/thingfabric/go-fabric/blob/v0.45.0/docs/history/concept-v9-fabric-ui.md).
 > Both page families: the node family (status, pairing, fabrics,
 > selection, endpoints, surface, diagnostics, topology) and the controller
 > family (nodes, commissioning, a node's endpoints, attributes, ACL,
 > bindings, window, ICD, fabrics and updates, settings, network,
-> diagnostics, the onboarding inventory). The releases, one line per wave:
+> diagnostics, the onboarding inventory). The releases:
 >
-> - `v0.1.0`–`v0.1.3` — U1: the node family.
-> - `v0.2.0`–`v0.3.0` — U2: the controller family; the patches carry the
+> - `v0.1.0`–`v0.1.3` — the node family.
+> - `v0.2.0`–`v0.3.0` — the controller family; the patches carry the
 >   surface page and go-fabric v0.14.0 to v0.16.0.
-> - `v0.4.0`, `v0.4.1` — U3a, U3b: the node family's topology view and
+> - `v0.4.0`, `v0.4.1` — the node family's topology view and
 >   the controller family's network graph.
-> - `v0.5.0` — U4b, U4a, U5a: a node's inventory from the controller's
+> - `v0.5.0` — a node's inventory from the controller's
 >   image, the node family's endpoint page, the event log of both
 >   families; operation — node selector, Operation page, ping, QR scan,
 >   pairing hints, live status, a Playwright smoke per page.
-> - `v0.6.0`, `v0.6.1` — U6a: nodes created, renamed and deleted in the
+> - `v0.6.0`, `v0.6.1` — nodes created, renamed and deleted in the
 >   page; go-fabric v0.18.0.
-> - `v0.7.0` — U7: completeness against go-fabric v0.18.0 (attestation
+> - `v0.7.0` — completeness against go-fabric v0.18.0 (attestation
 >   error and boot reason, session parameters, re-announce, erase,
 >   commissioning steps, terms and conditions, three node events).
-> - `v0.7.1` — U8: the Commission page's BLE decision, `NodeSwitch`.
-> - `v0.8.0` — U9: go-fabric v0.19.1, `terms_required` with a retry, the
+> - `v0.7.1` — the Commission page's BLE decision, `NodeSwitch`.
+> - `v0.8.0` — go-fabric v0.19.1, `terms_required` with a retry, the
 >   host's counters, Thread border routers.
-> - `v0.8.1` — U10: go-fabric v0.20.0, a node's operational host.
-> - `v0.9.0`–`v0.9.2` — U11: the controller family's Diagnostics tab;
+> - `v0.8.1` — go-fabric v0.20.0, a node's operational host.
+> - `v0.9.0`–`v0.9.2` — the controller family's Diagnostics tab;
 >   go-fabric v0.21.0 to v0.22.2.
-> - `v0.10.0` — review phases 0 to 3: admin rights on the reading routes
+> - `v0.10.0` — admin rights on the reading routes
 >   and streams, a Host check on every route, strict request bodies,
 >   `NewHandler`, stream limits; go-fabric v0.23.0; see the
 >   [changelog](changelog.md).
-> - `v0.11.0`, `v0.12.0` — review phase 4: the update check's errors per
+> - `v0.11.0`, `v0.12.0` — the update check's errors per
 >   node, a discovered device commissioned through go-fabric's pairing
 >   pipeline, a code's commissioning bounded after the search; go-fabric
 >   v0.24.1 in `v0.12.0`.
 > - `v0.12.1` — go-fabric v0.25.0 under its new module path
 >   `thingfabric.dev/go-fabric`.
-> - `v0.13.0` — U12: the controller family's Inventory tab — onboarding
+> - `v0.13.0` — the controller family's Inventory tab — onboarding
 >   codes kept, shown, printed and attached (issue #68).
-> - `v0.14.0` — M1: the move to `thingfabric.dev/go-fabric-ui`, the npm
+> - `v0.14.0` — the move to `thingfabric.dev/go-fabric-ui`, the npm
 >   scope `@thingfabric/fabric-ui` and the problem `type` URIs on
 >   `thingfabric.dev` (contract 0.14.0).
 > - `v0.14.1` — go-fabric v0.26.0.
 > - `v0.14.2` — go-fabric v0.28.0, dependencies up to date.
 > - `v0.15.0` — `PUT /controller/fabric/label` declares 409 `conflict`
 >   for a label the host pins (contract 0.15.0, #85).
-> - `v0.16.0` — the #85 close-out: `pingNode` declares 409 and 502
->   (contract 0.16.0).
+> - `v0.16.0` — `pingNode` declares 409 and 502
+>   (contract 0.16.0, #85).
 > - `v0.16.1` — go-fabric v0.30.0, dependencies up to date.
 > - `v0.17.0` — go-fabric v0.32.0; `Options.ReplaceOwnWindow` (#99) and
 >   `Options.HostSecrets` (#100) (contract 0.17.0).

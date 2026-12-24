@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
-// The standing fuzz targets of the handler (review decision 53): the
-// phase 0 targets as permanent Fuzz functions. `go test` runs each on its
-// seeds (hand-written edge cases and the requests of contract/fixtures);
-// `make fuzz` runs each for FUZZTIME, and the nightly job does so at about
-// three minutes per target.
+// The standing fuzz targets of the handler. `go test` runs each on its seeds
+// (hand-written edge cases and the requests of contract/fixtures); `make fuzz`
+// runs each for FUZZTIME, and the nightly job does so at about three minutes
+// per target.
 
 import (
 	"bytes"

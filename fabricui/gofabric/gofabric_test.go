@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric
 
@@ -42,7 +42,7 @@ func TestThreadDatasetName(t *testing.T) {
 		}
 	}
 	store := fabricui.NewMemoryCredentials(ThreadDatasetName)
-	if err := store.SetThread(t.Context(), "t", []byte{0x03}); !errors.Is(err, fabricui.ErrInvalidCredential) {
+	if _, err := store.SetThread(t.Context(), "t", []byte{0x03}); !errors.Is(err, fabricui.ErrInvalidCredential) {
 		t.Fatalf("store accepted a broken dataset: %v", err)
 	}
 }
@@ -89,9 +89,8 @@ func TestACLList(t *testing.T) {
 	}
 }
 
-// The discovered-device cache holds the last discovery's answers alone,
-// and only while they are fresh: an older entry is found again instead
-// (UR-P1-bound-64).
+// The discovered-device cache holds the last discovery's answers alone, and
+// only while they are fresh: an older entry is found again instead.
 func TestDiscoveredCache_LastAnswersWhileFresh(t *testing.T) {
 	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	s := &source{now: func() time.Time { return now }}
@@ -170,10 +169,10 @@ func TestCommissionErrorTermsRequired(t *testing.T) {
 	}
 }
 
-// controller.ErrConfiguration is the host's state — a closed controller,
-// the host's Pair template — so commissionError gives it no port kind:
-// neither the request's 400 nor the node's 502, but 500 with the cause
-// in the log (UR-P4-err-404). A pairing code's own fault stays 400.
+// controller.ErrConfiguration is the host's state — a closed controller, the
+// host's Pair template — so commissionError gives it no port kind: neither the
+// request's 400 nor the node's 502, but 500 with the cause in the log. A
+// pairing code's own fault stays 400.
 func TestCommissionError_ConfigurationIsTheHosts(t *testing.T) {
 	cfg := commissionError(fmt.Errorf("pair: %w", controller.ErrConfiguration))
 	if !errors.Is(cfg, controller.ErrConfiguration) || errors.Is(cfg, fabricui.ErrInvalidArgument) || errors.Is(cfg, fabricui.ErrNodeFailed) {
@@ -203,9 +202,9 @@ func TestCommissionError_KeepsTheReportID(t *testing.T) {
 }
 
 // A closed controller answers every commissioning path with go-fabric's
-// ErrClosed (review finding #152, v0.38.0; ErrConfiguration before),
-// which reaches the handler without a port kind: the code path, the discovered path with a cached
-// device and its re-discovery branch (UR-P4-err-404).
+// ErrClosed (v0.38.0; ErrConfiguration before), which reaches the handler
+// without a port kind: the code path, the discovered path with a cached device
+// and its re-discovery branch.
 func TestSource_ClosedControllerIsNoRequestFault(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	cfg := site.ControllerConfig(fabrictest.ControllerOptions{Label: "closed"})
@@ -245,11 +244,10 @@ func TestSource_ClosedControllerIsNoRequestFault(t *testing.T) {
 	}
 }
 
-// bleFor is brief U8 §1's table: every row, and the precedence when
-// several reasons hold — network_only before code_without_ble before
-// no_network. Built from PairingCode values (bit 1 of a QR code's
-// discovery capabilities is BLE, client/discovery/session.go:73-76 at
-// v0.18.0), no parsing.
+// bleFor, every row of its table, and the precedence when several reasons hold
+// — network_only before code_without_ble before no_network. Built from
+// PairingCode values (bit 1 of a QR code's discovery capabilities is BLE,
+// client/discovery/session.go:73-76 at v0.18.0), no parsing.
 func TestBLEFor(t *testing.T) {
 	manual := controller.PairingCode{Manual: true}
 	qrBLE := controller.PairingCode{Capabilities: 2}

@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // One smoke per page: the page loads from the committed bundle, renders
 // what the e2e server's doubles serve (the fixtures' data), and the
 // browser logs no error on the way. Full flows stay with the vitest page
-// tests and the Go end-to-end tests (concept U5 E, "Playwright nur Smoke").
+// tests and the Go end-to-end tests.
 import { expect, test, type Page, type Request } from "@playwright/test";
 
 type Smoke = { name: string; hash: string; shows: (page: Page) => ReturnType<Page["getByTestId"]> };
@@ -30,10 +33,10 @@ const SMOKES: Smoke[] = [
   // The controller's diagnostics (contract 0.9.0).
   { name: "controller diagnostics", hash: "#/controller/diagnostics", shows: (p) => p.getByTestId("peer-link").first() },
   // The onboarding inventory (contract 0.13.0): the e2e server runs in
-  // token mode, where the handler serves no code (owner decision Q2), so
+  // token mode, where the handler serves no code, so
   // the route shows its not-served state and the tab is hidden.
   { name: "controller inventory", hash: "#/controller/inventory", shows: (p) => p.getByText("This host does not serve the inventory.") },
-  ...["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "window", "icd", "fabrics", "updates"].map((tab) => ({
+  ...["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "icd", "window", "fabrics", "updates"].map((tab) => ({
     name: `controller node ${tab}`,
     hash: `#/controller/node/${L}?tab=${tab}`,
     shows: (p: Page) => p.getByTestId("node-title"),
@@ -53,9 +56,8 @@ const SMOKES: Smoke[] = [
 ];
 
 // collectViolations records every Content-Security-Policy violation of the
-// page (UR-P0-web-24) from before its first script; violations() reads
-// them. Chromium also logs each as a console error, which the smokes
-// collect besides.
+// page from before its first script; violations() reads them. Chromium
+// also logs each as a console error, which the smokes collect besides.
 async function collectViolations(page: Page): Promise<() => Promise<string[]>> {
   await page.addInitScript(() => {
     const seen: string[] = [];
@@ -70,10 +72,9 @@ async function collectViolations(page: Page): Promise<() => Promise<string[]>> {
 const QUIET_MS = 500;
 
 // watch collects what every test asserts at its end: console errors, page
-// errors and policy violations (UR-P3-test-36). clean() asserts none came.
-// settled() waits until no request but the event streams is pending and
-// none started for QUIET_MS: the streams are long-lived fetch requests
-// (decision 45), so the network itself never goes idle.
+// errors and policy violations. clean() asserts none came. settled() waits until no request but the
+// event streams is pending and none started for QUIET_MS: the streams are long-lived fetch
+// requests, so the network itself never goes idle.
 async function watch(page: Page): Promise<{ errors: string[]; settled: () => Promise<void>; clean: () => Promise<void> }> {
   const errors: string[] = [];
   page.on("console", (msg) => {
@@ -151,10 +152,10 @@ test("the rename dialog opens with the node's label", async ({ page }) => {
 test("the pairing window opens with its ring without a policy violation", async ({ page }) => {
   const w = await watch(page);
   await page.goto("/#/node/pair");
-  await page.getByRole("button", { name: /^(Add another controller|Pairing window open)$/ }).click();
+  await page.getByRole("button", { name: /^(Share with another system|Open pairing window)$/ }).click();
   await expect(page.getByTestId("pair-qr")).toBeVisible();
   await expect(page.locator("circle[stroke-dasharray]")).toHaveCSS("transition", /stroke-dashoffset 1s linear/);
-  await page.getByRole("button", { name: "Close pairing window" }).click();
+  await page.getByRole("button", { name: /^(Stop sharing|Close pairing window)$/ }).click();
   await w.clean();
 });
 

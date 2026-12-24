@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The controller's Events tab against a node that repeats an event number
-// or reports numbers out of order (UR-P2-ui-90).
+// or reports numbers out of order.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import NodeHarness from "../../../../test/NodeHarness.svelte";
@@ -23,7 +26,7 @@ async function shown(run: () => Promise<void>) {
   return { thrown, uncaught: u.errors, rows: screen.queryAllByTestId(/^event-\d+$/).length };
 }
 
-describe("Events tab — event numbers a node repeats (UR-P2-ui-90)", () => {
+describe("Events tab — event numbers a node repeats", () => {
   it("lists two events with the same number", async () => {
     const events = body<{ events: EventRecord[] }>("controller-node-events.200");
     events.events = [events.events[0], { ...events.events[1], number: events.events[0].number }];
@@ -53,7 +56,7 @@ describe("Events tab — event numbers a node repeats (UR-P2-ui-90)", () => {
   });
 });
 
-describe("UR-P4-ui-302: an event's epoch outside the Date range", () => {
+describe("an event's epoch outside the Date range", () => {
   it("does not take the events tab down, and shows the number as it came", async () => {
     const ev = body<{ events: Record<string, unknown>[] }>("controller-node-events.200");
     ev.events[0].epoch_ms = 9_000_000_000_000_000; // beyond Date's ±8.64e15 ms

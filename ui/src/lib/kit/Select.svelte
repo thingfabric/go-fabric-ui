@@ -1,6 +1,10 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//Select.svelte:1-80 at b40b289a, on a native <select>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from shadcn/ui, Copyright 2023 shadcn, MIT. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/Select.svelte:1-80 at b40b289a, on a native <select>
      instead of bits-ui: the same props and look, the platform's own popup
-     and keyboard handling, one dependency less. -->
+     and keyboard handling, one dependency less. Its classes are those of
+     Input.svelte, which follow shadcn/ui's. -->
 <script lang="ts">
   import { useT } from "../context";
   import { cn } from "./utils";

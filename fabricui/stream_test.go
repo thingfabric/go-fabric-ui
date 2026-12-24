@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -30,10 +30,10 @@ func logObserversOf(m *MemoryOperations) int {
 	return len(m.obs)
 }
 
-// UR-P1-conc-01: a HEAD on a stream route answers the headers and ends.
-// net/http discards a HEAD answer's body without an error, so a stream
-// served for HEAD never noticed a client that had sent one more byte
-// before it left: its subscription stayed for the life of the process.
+// A HEAD on a stream route answers the headers and ends. net/http discards a
+// HEAD answer's body without an error, so a stream served for HEAD never
+// noticed a client that had sent one more byte before it left: its
+// subscription stayed for the life of the process.
 func TestStream_HEADDoesNotSubscribe(t *testing.T) {
 	ops := sampleOperations()
 	h, mux := newTestHandler(t, testOptions{controller: NewMemoryController(), operations: ops})
@@ -81,8 +81,8 @@ func (p plainWriter) Header() http.Header         { return p.rec.Header() }
 func (p plainWriter) Write(b []byte) (int, error) { return p.rec.Write(b) }
 func (p plainWriter) WriteHeader(code int)        { p.rec.WriteHeader(code) }
 
-// UR-P1-bound-14 (a): a writer that cannot flush ends the stream at its
-// first heartbeat; that is logged, not silent.
+// A writer that cannot flush ends the stream at its first heartbeat; that is
+// logged, not silent.
 func TestStream_UnflushableWriterIsLogged(t *testing.T) {
 	var log bytes.Buffer
 	h, _ := newTestHandler(t, testOptions{log: &log})
@@ -95,8 +95,7 @@ func TestStream_UnflushableWriterIsLogged(t *testing.T) {
 	}
 }
 
-// UR-P1-bound-14 (b): an invalid event type is logged bounded, not as
-// the host handed it.
+// An invalid event type is logged bounded, not as the host handed it.
 func TestStream_InvalidTypeIsLoggedBounded(t *testing.T) {
 	var log bytes.Buffer
 	h, _ := newTestHandler(t, testOptions{log: &log})
@@ -116,10 +115,9 @@ func TestStream_InvalidTypeIsLoggedBounded(t *testing.T) {
 	}
 }
 
-// A client that keeps its connection open and stops reading fills the
-// socket buffers; the stream's next write blocks, the heartbeat with it.
-// A write deadline per round ends such a stream, and its subscriptions
-// go (UR-P2-bound-33).
+// A client that keeps its connection open and stops reading fills the socket
+// buffers; the stream's next write blocks, the heartbeat with it. A write
+// deadline per round ends such a stream, and its subscriptions go.
 func TestStream_StalledReaderIsReaped(t *testing.T) {
 	ev := NewEvents()
 	h, mux := newTestHandler(t, testOptions{events: ev})
@@ -150,9 +148,8 @@ func TestStream_StalledReaderIsReaped(t *testing.T) {
 }
 
 // The shutdown pattern docs/embedding.md gives the hosts: a base context
-// cancelled in RegisterOnShutdown ends the open streams, so Shutdown does
-// not wait its budget for them and their subscriptions go
-// (UR-P2-conc-34).
+// cancelled in RegisterOnShutdown ends the open streams, so Shutdown does not
+// wait its budget for them and their subscriptions go.
 func TestStream_EndsOnTheHostsShutdown(t *testing.T) {
 	ev := NewEvents()
 	_, mux := newTestHandler(t, testOptions{events: ev})
@@ -180,9 +177,9 @@ func TestStream_EndsOnTheHostsShutdown(t *testing.T) {
 	waitFor(t, func() bool { return subsOf(ev) == 0 })
 }
 
-// A host's event data cannot break the stream's framing: a string with
-// line breaks is escaped, raw JSON with line breaks is compacted, and
-// invalid raw JSON drops the event (UR-P2-test-95; a guard, green).
+// A host's event data cannot break the stream's framing: a string with line
+// breaks is escaped, raw JSON with line breaks is compacted, and invalid raw
+// JSON drops the event.
 func TestStream_DataStaysOnOneLine(t *testing.T) {
 	src := &recordingSource{}
 	h, mux := newTestHandler(t, testOptions{events: src})
@@ -204,9 +201,8 @@ func TestStream_DataStaysOnOneLine(t *testing.T) {
 	src.publish(t.Context(), Event{Type: EventEndpointsChanged, Data: json.RawMessage("{\n\"a\":\n1\n}")})
 	src.publish(t.Context(), Event{Type: EventEndpointsChanged, Data: json.RawMessage("{}\n\nevent: fabric_removed\ndata: {}")})
 	src.publish(t.Context(), Event{Type: EventExposureChanged, Data: struct{}{}})
-	// Every line is an event line, one data line of valid JSON, a comment
-	// or the empty line that ends a frame; a frame has exactly one data
-	// line (UR-P3-test-34).
+	// Every line is an event line, one data line of valid JSON, a comment or
+	// the empty line that ends a frame; a frame has exactly one data line.
 	var types []string
 	sc := bufio.NewScanner(res.Body)
 	dataLines, last := 0, ""

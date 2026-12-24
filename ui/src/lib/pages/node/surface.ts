@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // What the status row, the Surface page and the endpoint page share about
 // go-fabric's surface report: how the level's origin, a decision's reason,
 // a change's sides and the ids read. Since go-fabric v0.38.0 the report
-// carries no text form (review finding #127): the page renders each from
+// carries no text form: the page renders each from
 // its code.
 import type { SurfaceElementChange, SurfaceLevelOrigin, SurfaceReason, SurfaceState } from "../../api/client";
 import type { Translate } from "../../i18n";

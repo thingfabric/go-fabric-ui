@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // The node store's reaction to the stream, ported from the event handling
 // of openccu-loom assets/ui/src/lib/stores/matter.svelte.ts:92-160 at b40b289a.
@@ -129,7 +132,7 @@ describe("node store", () => {
     // The pairing names the window open (node-pairing.200 answers a closed one, which hydrates nothing).
     const ui = testUI({ fixtures: ["node-status.200", "node-pairing.200-window"] });
     await ui.node.hydrateCommissioning();
-    // The node's 300 s, not the 180 s the deadline gives on this clock (UR-P2-ui-06).
+    // The node's 300 s, not the 180 s the deadline gives on this clock.
     expect(ui.node.commissioning).toMatchObject({ phase: "open", remaining: 300 });
     await vi.advanceTimersByTimeAsync(3000);
     expect(ui.node.commissioning.remaining).toBe(297);
@@ -238,6 +241,22 @@ describe("controller store", () => {
     expect(ui.controller.progress).toMatchObject({ phase: "succeeded", steps: [step] });
     ui.controller.applyEvent({ type: "commissioning_progress", data: { phase: "started" } });
     expect(ui.controller.progress.steps).toEqual([]);
+  });
+
+  it("hands every link_progress to its listeners and counts the ends (0.28.0)", () => {
+    const ui = testUI();
+    const got: string[] = [];
+    const stop = ui.controller.onLinkProgress((p) => got.push(p.operation + " " + p.phase));
+    const revision = ui.controller.revision;
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", seq: 1, phase: "started" } });
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", seq: 2, phase: "step", step: "write_acl", node_id_hex: "0000000000000011" } });
+    expect(ui.controller.linkEpoch).toBe(0);
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00001", seq: 3, phase: "succeeded" } });
+    stop();
+    ui.controller.applyEvent({ type: "link_progress", data: { operation: "op-00002", seq: 4, phase: "failed", code: "link_failed" } });
+    expect(got).toEqual(["op-00001 started", "op-00001 step", "op-00001 succeeded"]);
+    expect(ui.controller.linkEpoch).toBe(2);
+    expect(ui.controller.revision).toBe(revision);
   });
 
   it("keeps the BLE decision under the phase started, cleared by the next commissioning (0.7.1)", () => {

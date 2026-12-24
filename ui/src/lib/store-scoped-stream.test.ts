@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // A node's own store (NodeScope: loadStatus(),
 // then connect() at once) opens its stream with the token the shared
@@ -12,7 +15,7 @@ const sse = () => new Response(new ReadableStream<Uint8Array>(), { status: 200, 
 const flush = () => new Promise((r) => setTimeout(r, 20));
 const deps: NodeStoreDeps = { t: (k) => k, toast: { success: () => undefined, error: () => undefined, info: () => undefined } };
 
-describe("a scoped node's stream (UR-P4-web-195)", () => {
+describe("a scoped node's stream", () => {
   it("opens once when the client already holds the token", async () => {
     const seen: string[] = [];
     const root = createClient("/api/v1", async (url: string, init?: RequestInit) => {

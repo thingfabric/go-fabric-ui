@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -125,11 +125,10 @@ func TestNodeStream_NonAdminFilter(t *testing.T) {
 	}
 }
 
-// The node stream route itself makes a request without admin rights a
-// filtered stream: the decision that selects subscribeAs's filter, not
-// only the filter (UR-P4-test-320). In token mode without the token and
-// in host mode with an admin check that refuses, the stream receives
-// window_closed and not fabric_added.
+// The node stream route itself makes a request without admin rights a filtered
+// stream: the decision that selects subscribeAs's filter, not only the filter.
+// In token mode without the token and in host mode with an admin check that
+// refuses, the stream receives window_closed and not fabric_added.
 func TestNodeStream_RouteFiltersARequestWithoutAdminRights(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -222,9 +221,9 @@ func TestStatus_NonAdminIsReduced(t *testing.T) {
 	}
 }
 
-// Without admin rights the controller status keeps enabled, capabilities
-// and the auth members; every other member is empty or 0, each checked,
-// not a sample (decision 57, UR-P4-test-321).
+// Without admin rights the controller status keeps enabled, capabilities and
+// the auth members; every other member is empty or 0, each checked, not a
+// sample.
 func TestControllerStatus_NonAdminIsZeroed(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{controller: NewMemoryController(), admin: func(*http.Request) bool { return false }})
 	rec := do(t, mux, http.MethodGet, "/controller/status", "")

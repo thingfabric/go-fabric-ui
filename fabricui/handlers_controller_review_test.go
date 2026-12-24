@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -58,9 +58,9 @@ func (n nullNode) Invoke(ctx context.Context, path CommandPath, payload json.Raw
 	return n.ControllerNode.Invoke(ctx, path, payload, timed)
 }
 
-// UR-P1-err-31: a node that reports null for CurrentFabricIndex, the ACL,
-// the Fabrics list or a Binding list — none of them nullable — is a node
-// error (502), never index 0 or an empty list; the own-fabric guard holds.
+// A node that reports null for CurrentFabricIndex, the ACL, the Fabrics list
+// or a Binding list — none of them nullable — is a node error (502), never
+// index 0 or an empty list; the own-fabric guard holds.
 func TestController_NullForANonNullableAttributeIs502(t *testing.T) {
 	const id = "0000000000000011"
 	current := AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeCurrentFabricIndex}
@@ -93,8 +93,8 @@ func TestController_NullForANonNullableAttributeIs502(t *testing.T) {
 	}
 }
 
-// UR-P1-adpt-34: only a CASE subject names a node; a Group entry whose
-// group id equals the node id is kept.
+// Only a CASE subject names a node; a Group entry whose group id equals the
+// node id is kept.
 func TestSetNodeACL_KeepsAGroupSubjectEqualToTheNodeID(t *testing.T) {
 	_, mux, _ := controllerHandler(t, nil)
 	body := `{"entries":[{"privilege":"administer","auth_mode":"case","subjects_hex":["0000000000000020"],"targets":[]},` +
@@ -108,8 +108,8 @@ func TestSetNodeACL_KeepsAGroupSubjectEqualToTheNodeID(t *testing.T) {
 	}
 }
 
-// UR-P1-ctr-32: an ACL entry whose privilege or auth mode is outside the
-// contract's enums is a node error, not "" in the answer.
+// An ACL entry whose privilege or auth mode is outside the contract's enums is
+// a node error, not "" in the answer.
 func TestGetNodeACL_UnknownPrivilegeOrAuthModeIs502(t *testing.T) {
 	for _, entry := range []string{
 		`[{"privilege":6,"authMode":2,"subjects":[32],"targets":null,"fabricIndex":1}]`,
@@ -202,9 +202,9 @@ func (s *bindingSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	return b, true
 }
 
-// UR-P1-bound-37: the Binding read is chunked at maxReadPaths, and an
-// endpoint the node refuses is a node error, not left out of an answer
-// the contract says holds every Binding endpoint.
+// The Binding read is chunked at maxReadPaths, and an endpoint the node
+// refuses is a node error, not left out of an answer the contract says holds
+// every Binding endpoint.
 func TestGetNodeBindings_ChunkedAndRefusedCarriesItsStatus(t *testing.T) {
 	var reads []int
 	src := &bindingSource{MemoryController: NewMemoryController(), node: bindingNode{count: 2*maxReadPaths + 1, reads: &reads}}
@@ -221,16 +221,16 @@ func TestGetNodeBindings_ChunkedAndRefusedCarriesItsStatus(t *testing.T) {
 
 	src = &bindingSource{MemoryController: NewMemoryController(), node: bindingNode{count: 2, refused: map[datatype.EndpointNumber]uint8{2: 0x7E}, reads: &reads}}
 	_, mux = newTestHandler(t, testOptions{noNode: true, controller: src})
-	// A refused endpoint is listed with its status and no bindings
-	// (contract 0.10.0, UR-P1-bound-37).
+	// A refused endpoint is listed with its status and no bindings (contract
+	// 0.10.0).
 	r = do(t, mux, http.MethodGet, "/controller/nodes/0000000000000011/bindings", "")
 	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `{"bindings":[],"endpoint":2,"status":126}`) {
 		t.Fatalf("a refused endpoint: %d %s", r.Code, r.Body)
 	}
 }
 
-// UR-P1-err-10: a long discriminator is 12 bits; a value outside 0..4095
-// is refused, not narrowed to another discriminator.
+// A long discriminator is 12 bits; a value outside 0..4095 is refused, not
+// narrowed to another discriminator.
 func TestCommission_LongDiscriminatorOutOfRangeIs400(t *testing.T) {
 	_, mux, _ := controllerHandler(t, nil)
 	for _, v := range []string{"69632", "4096", "-1"} {
@@ -256,8 +256,8 @@ func (s cancelSource) Node(id datatype.NodeID) (ControllerNode, bool) {
 	return cancelNode{n}, ok
 }
 
-// UR-P1-err-12: a request its client abandoned is no server error: it is
-// not logged at error level.
+// A request its client abandoned is no server error: it is not logged at error
+// level.
 func TestController_AbandonedRequestIsNotLoggedAsError(t *testing.T) {
 	var log bytes.Buffer
 	_, mux := newTestHandler(t, testOptions{noNode: true, controller: cancelSource{NewMemoryController()}, log: &log})
@@ -293,8 +293,8 @@ func (n undecodedNode) Invoke(ctx context.Context, path CommandPath, payload jso
 	return n.ControllerNode.Invoke(ctx, path, payload, timed)
 }
 
-// A RemoveFabric whose NOCResponse does not decode is no success: its
-// status is unknown, so the answer is 502, not 204 (UR-P2-adpt-36).
+// A RemoveFabric whose NOCResponse does not decode is no success: its status
+// is unknown, so the answer is 502, not 204.
 func TestRemoveNodeFabric_UndecodedNOCResponseIs502(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{noNode: true, controller: undecodedSource{NewMemoryController()}})
 	rec := do(t, mux, http.MethodGet, "/controller/nodes/0000000000000011/fabrics", "")
@@ -340,9 +340,9 @@ func (s *slowDecommission) Decommission(ctx context.Context, id datatype.NodeID)
 	}
 }
 
-// A decommission runs detached from its request, as the registry's
-// Delete: a client that leaves between the node's RemoveFabric and its
-// deletion would leave an uncommissioned record (UR-P2-err-31).
+// A decommission runs detached from its request, as the registry's Delete: a
+// client that leaves between the node's RemoveFabric and its deletion would
+// leave an uncommissioned record.
 func TestDecommissionNode_OutlivesTheRequest(t *testing.T) {
 	src := &slowDecommission{MemoryController: NewMemoryController(), started: make(chan struct{})}
 	_, mux := newTestHandler(t, testOptions{noNode: true, controller: src})

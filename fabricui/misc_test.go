@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -30,6 +30,10 @@ import (
 // *node.Node is a NodeSource: a facade change that breaks the subset fails
 // here, not in a host.
 var _ NodeSource = (*node.Node)(nil)
+
+// The tests below that say "Ports …" are openccu-loom's, at b40b289a:
+// internal/north/rest/handlers/matter_exposures_test.go:611-640 and
+// matter_events_test.go:36.
 
 // Ports TestActorFromRequest_NoContext_ReturnsAnonymous: in token mode a
 // write without the token is refused before it reaches the node.
@@ -248,13 +252,12 @@ func TestNodeObservers_YieldWhatTheStreamYields(t *testing.T) {
 	}
 }
 
-// An open window replaced by another without closing — an
-// administrator's OpenCommissioningWindow over the handler's fresh
-// window, a host's OpenOwnWindow over an open one — is window_opened
-// again, so a page that shows the first window's codes reads the pairing
-// again; a repeated snapshot of the same window stays silent
-// (UR-P2-conc-01). Before, every open snapshot after an open one was
-// dropped.
+// An open window replaced by another without closing — an administrator's
+// OpenCommissioningWindow over the handler's fresh window, a host's
+// OpenOwnWindow over an open one — is window_opened again, so a page that
+// shows the first window's codes reads the pairing again; a repeated snapshot
+// of the same window stays silent. Before, every open snapshot after an open
+// one was dropped.
 func TestNodeObservers_AReplacedWindowIsWindowOpened(t *testing.T) {
 	n := sampleNode()
 	h, _ := newTestHandler(t, testOptions{node: n})
@@ -302,9 +305,9 @@ func TestMount_RegistersTheRoutesAndRefusesABadPrefix(t *testing.T) {
 	}
 }
 
-// A Mount that fails on a pattern the host's mux already serves leaves
-// that mux as it was: no route of the API answers afterwards, and the host's
-// own route still does (UR-P0-api-32).
+// A Mount that fails on a pattern the host's mux already serves leaves that
+// mux as it was: no route of the API answers afterwards, and the host's own
+// route still does.
 func TestMount_AFailedMountLeavesTheMuxUntouched(t *testing.T) {
 	for _, taken := range []string{"GET /ui-api/operation/info", "/ui-api/", "GET /ui-api/nodes/{x}/stream"} {
 		mux := http.NewServeMux()
@@ -446,9 +449,9 @@ func TestStream_FabricUpdatedCommissioningCompleteClusterEvent(t *testing.T) {
 	}
 }
 
-// An event whose type is not [a-z_]+ — here one with a line break that
-// would forge a frame — never reaches the stream; it is logged without its
-// payload and the next event arrives as usual (UR-P0-web-33).
+// An event whose type is not [a-z_]+ — here one with a line break that would
+// forge a frame — never reaches the stream; it is logged without its payload
+// and the next event arrives as usual.
 func TestStream_DropsAnEventWithAnInvalidType(t *testing.T) {
 	host := &recordingSource{}
 	var log bytes.Buffer
@@ -492,8 +495,8 @@ func TestStream_DropsAnEventWithAnInvalidType(t *testing.T) {
 	}
 }
 
-// UR-P1-api-02: a prefix that is not a clean, plain path fails Mount and
-// Handler with an error and panics in neither.
+// A prefix that is not a clean, plain path fails Mount and Handler with an
+// error and panics in neither.
 func TestMount_RefusesAnUncleanPrefixWithoutPanicking(t *testing.T) {
 	for _, p := range []string{"/a\tb", "/a//b", "/a/../b", "/a/.", "/a%zz", "/a\nb"} {
 		func() {
@@ -509,8 +512,7 @@ func TestMount_RefusesAnUncleanPrefixWithoutPanicking(t *testing.T) {
 	}
 }
 
-// UR-P1-err-03: a typed-nil *Events as Options.Events is no source; the
-// stream serves.
+// A typed-nil *Events as Options.Events is no source; the stream serves.
 func TestStream_TypedNilEventsServes(t *testing.T) {
 	var ev *Events
 	_, mux := newTestHandler(t, testOptions{events: ev})

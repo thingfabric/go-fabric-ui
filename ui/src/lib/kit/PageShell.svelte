@@ -1,4 +1,7 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//PageShell.svelte:1-44 at b40b289a. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/PageShell.svelte:1-44 at b40b289a. -->
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { cn } from "./utils";

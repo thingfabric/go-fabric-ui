@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Package arch holds the import guard: this module reaches go-fabric only
-// through its facade, and depends on nothing but go-fabric and the
-// standard library. A facade gap is a question for go-fabric, not a
-// reason to import a package below it. Two places are wider by decision
-// (brief U2, 0.1): the controller adapter fabricui/gofabric is the one
-// package that knows go-fabric's controller facade, and internal/api, the
-// handlers generated from the contract, uses oapi-codegen's runtime.
+// through its facade, and depends on nothing but go-fabric and the standard
+// library. A facade gap is a question for go-fabric, not a reason to import a
+// package below it. Two places are wider by decision: the controller adapter
+// fabricui/gofabric is the one package that knows go-fabric's controller
+// facade, and internal/api, the handlers generated from the contract, uses
+// oapi-codegen's runtime.
 package arch
 
 import (
@@ -43,9 +43,9 @@ var facade = map[string]bool{
 	// datatype holds the typed Matter identifiers every facade signature
 	// names (go-fabric v0.36.0); it imports nothing.
 	goFabric + "/datatype": true,
-	// generaldiagnostics' BootReasonEnum is the type of
-	// node.Node.BootReason's result (go-fabric v0.38.0, review finding
-	// #28): a generated definition package, no node machinery.
+	// generaldiagnostics' BootReasonEnum is the type of node.Node.BootReason's
+	// result (go-fabric v0.38.0): a generated definition package, no node
+	// machinery.
 	goFabric + "/cluster/spec/generaldiagnostics": true,
 	// diagreport is the type package of the facade's diagnostic reports:
 	// node.DiagnosticReport and controller.DiagnosticReport alias its
@@ -66,6 +66,7 @@ var adapter = map[string]bool{
 	goFabric + "/controller/client":                          true,
 	goFabric + "/controller/commissioner":                    true,
 	goFabric + "/controller/softwareupdate":                  true,
+	goFabric + "/controller/link":                            true,
 	goFabric + "/controller/topology":                        true,
 	goFabric + "/diag":                                       true,
 	goFabric + "/client/discovery":                           true,
@@ -86,17 +87,19 @@ const generatedDir = "internal/api"
 var generated = map[string]bool{"github.com/oapi-codegen/runtime": true}
 
 // testOnly is what a test may import beside the facade: the site the
-// end-to-end test runs on, the device constructors it bridges, the
-// commissioner options fabrictest's Commission edits, and the in-memory
-// BLE central a site's device is reached over (fabrictest/ble.go:18-28 at
-// v0.18.0; brief U8 §3.4).
+// end-to-end test runs on, the device constructors it bridges with the one
+// declaration a constructor asks for (a push button's Switch features), the
+// commissioner options fabrictest's Commission edits, and the in-memory BLE
+// central a site's device is reached over (fabrictest/ble.go:18-28 at
+// v0.18.0).
 var testOnly = map[string]bool{
-	goFabric + "/fabrictest":              true,
-	goFabric + "/controller/ble/bletest":  true,
-	goFabric + "/device":                  true,
-	goFabric + "/controller/commissioner": true,
-	goFabric + "/controller":              true,
-	goFabric + "/controller/attestation":  true,
+	goFabric + "/fabrictest":                 true,
+	goFabric + "/controller/ble/bletest":     true,
+	goFabric + "/device":                     true,
+	goFabric + "/cluster/spec/switchcluster": true,
+	goFabric + "/controller/commissioner":    true,
+	goFabric + "/controller":                 true,
+	goFabric + "/controller/attestation":     true,
 }
 
 func TestImportsStayOnTheFacade(t *testing.T) {
@@ -170,7 +173,7 @@ func check(dir, p string, isTest bool) string {
 	case isTest && testOnly[p]:
 		return ""
 	case p == goFabric || strings.HasPrefix(p, goFabric+"/"):
-		return "below go-fabric's facade (node, eligibility, contract, clock, surface); report the gap to go-fabric (wave CK)"
+		return "below go-fabric's facade (node, eligibility, contract, clock, surface); report the gap to go-fabric"
 	default:
 		return "a dependency beyond go-fabric and the standard library"
 	}
@@ -209,9 +212,10 @@ func TestCheckClassifies(t *testing.T) {
 }
 
 // TestLicenseHeaderOnEveryGoFile holds the Apache-2.0 SPDX header on every
-// Go file of the module.
+// Go file of the module; the copyright line may go on to name the works a
+// file has portions of.
 func TestLicenseHeaderOnEveryGoFile(t *testing.T) {
-	const header = "// SPDX-License-Identifier: Apache-2.0\n// Copyright (C) 2026 SukramJ.\n"
+	const header = "// SPDX-License-Identifier: Apache-2.0\n// Copyright (C) 2026 The go-fabric-ui Authors."
 	err := filepath.WalkDir("../..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

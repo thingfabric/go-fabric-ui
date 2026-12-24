@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // A report's host sections (#141, contract 0.26.0): title, source, the
 // attributes in the order the host gave them, the text — preformatted when

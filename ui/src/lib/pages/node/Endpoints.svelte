@@ -1,8 +1,11 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The bridged endpoints as a controller sees them, without commissioning
      one first. Ported from the endpoint card of openccu-loom
-     assets/ui/src/routes/matter/MatterDiagnostics.svelte:229-260 at
-     b40b289a: the host's name for the endpoint, its parent, its device
-     type and clusters. An endpoint whose surface changed in this process
+     assets/ui/src/routes/matter/MatterDiagnostics.svelte:261-306 at
+     b40b289a: the host's name for the endpoint, its device type and
+     clusters; the parent is added here. An endpoint whose surface changed in this process
      (GET /node/surface, changed[]) carries a marker. Each endpoint links to
      its own page (GET /node/endpoints/{n}), the root endpoint and the
      Aggregator included: the route's structural list (go-fabric
@@ -60,8 +63,8 @@
   });
 
   // A changed endpoint is named by its surface key, which go-fabric
-  // renders from the endpoint's stable key (node/surface_stability.go:62-63,
-  // persist.go:90-94) — the source.key this route carries
+  // renders from the endpoint's stable key (surfaceKeys, node/surface_stability.go:57-69, and
+  // keyString, node/persist.go:128 at v0.46.0) — the source.key this route carries
   // (handlers_diagnostics.go flattenTopology). An endpoint without a key
   // is matched by its number through the report's effective surface,
   // which carries each endpoint's key and number.

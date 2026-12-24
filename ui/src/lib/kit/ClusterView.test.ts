@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // A cluster's view against a node that repeats an id in one of its global
-// lists (UR-P2-ui-90).
+// lists.
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/svelte";
 import { body, uncaught } from "../../test/support";
@@ -9,7 +12,7 @@ import ClusterView from "./ClusterView.svelte";
 
 afterEach(cleanup);
 
-describe("ClusterView — ids a node repeats (UR-P2-ui-90)", () => {
+describe("ClusterView — ids a node repeats", () => {
   for (const list of ["attributes", "accepted", "generated", "events"] as const) {
     it(`shows a ${list} list that names an id twice`, async () => {
       const cluster = body<{ clusters: ClusterDetail[] }>("controller-node-endpoint.200").clusters.find((c) => c.id === 6)!;

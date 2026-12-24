@@ -1,5 +1,8 @@
-// The print rule of tokens.css is scoped (U12-R-01, U12-R2-02): the file
-// is a public export, so a rule inside `@media print` that is not under
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// The print rule of tokens.css is scoped: the file is a public export,
+// so a rule inside `@media print` that is not under
 // `html.fui-print-labels` — the class the inventory page sets only for
 // the Print button's print — would change every host's print. Outside
 // print, `.print-labels` is never shown.

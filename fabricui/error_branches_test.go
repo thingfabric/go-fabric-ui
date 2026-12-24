@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// The error branches phase 0 of the review found without a test
-// (UR-P0-test-01): each answers its problem's status and code.
+// Error branches: each answers its problem's status and code.
 
 // Without Options.Registry the rename and the delete answer 503
 // service_unready (registry.go, registryTarget).

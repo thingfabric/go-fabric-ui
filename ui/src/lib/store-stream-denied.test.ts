@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// A stream refused 403 ends for good (UR-P3-web-191). The store says so
-// and reloads its status, which turns a page that lost its rights to its
-// notice; when a later status grants the rights again, the stream is
-// opened again (UR-P4-ui-233).
+// A stream refused 403 ends for good. The store says so and reloads its
+// status, which turns a page that lost its rights to its notice; when a
+// later status grants the rights again, the stream is opened again.
 import { describe, expect, it, vi } from "vitest";
 import { createClient } from "./api/client";
 import { createNodeStore } from "./store.svelte";
@@ -33,7 +35,7 @@ function host(statusPath: string, extra: Record<string, unknown>) {
   return { client, state };
 }
 
-describe("UR-P4-ui-233: a refused stream is shown and reopened with the right", () => {
+describe("a refused stream is shown and reopened with the right", () => {
   it("node store: the refusal reloads the status, and a status with the right back reopens the stream", async () => {
     const { client, state } = host("/node/status", { enabled: true, commissioning_window_open: false, fabric_count: 0, endpoint_count: 1 });
     const store = createNodeStore(client, { t, toast });

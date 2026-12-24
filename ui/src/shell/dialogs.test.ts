@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The shell's confirm and create dialogs (review phase 1b).
+// The shell's confirm and create dialogs.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import Harness from "../test/Harness.svelte";
@@ -10,7 +13,7 @@ import { createConfirm, GUARD_MS } from "./confirm.svelte";
 
 afterEach(cleanup);
 
-describe("UR-P1-ui-104: a double click does not pass both steps", () => {
+describe("a double click does not pass both steps", () => {
   it("ignores a confirmation that comes within the guard of the question being shown", async () => {
     let now = 1000;
     const c = createConfirm(() => now);
@@ -37,7 +40,7 @@ describe("UR-P1-ui-104: a double click does not pass both steps", () => {
   });
 });
 
-describe("UR-P1-ui-117: the shell's dialogs take the focus", () => {
+describe("the shell's dialogs take the focus", () => {
   it("confirm: the focus moves to Cancel, Tab stays inside, Escape answers no, and the focus returns", async () => {
     const trigger = document.createElement("button");
     document.body.append(trigger);
@@ -67,7 +70,7 @@ describe("UR-P1-ui-117: the shell's dialogs take the focus", () => {
   });
 });
 
-describe("UR-P4-ui-297: the create dialog counts the label in characters", () => {
+describe("the create dialog counts the label in characters", () => {
   it("takes 40 characters outside the BMP and refuses 65", async () => {
     render(Harness, { ui: testUI(), page: NodeCreateDialog, pageProps: { onCreate: async () => {}, onClose: () => {} } });
     const field = screen.getByLabelText("shell.node_create.label") as HTMLInputElement;
@@ -79,7 +82,7 @@ describe("UR-P4-ui-297: the create dialog counts the label in characters", () =>
   });
 });
 
-describe("UR-P1-ui-104: the confirm button is armed after the guard", () => {
+describe("the confirm button is armed after the guard", () => {
   it("is disabled while the question is new", async () => {
     vi.useFakeTimers();
     try {

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The committed client types are what `npm run gen:types` writes from the
 // contract today.
 import fs from "node:fs";

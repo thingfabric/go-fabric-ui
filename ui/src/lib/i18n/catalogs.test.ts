@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The catalogues cover what the pages ask for: English and German name the
 // same keys, every literal key a page, the kit or the shell translates is
 // in the English catalogue, and the topology graph's kinds, states, link
@@ -95,7 +98,7 @@ describe("i18n catalogues", () => {
   });
   it("name every reason a commissioning gives for not using Bluetooth LE (0.7.1)", () => {
     // The contract's BLEDecision.reason enum.
-    // A Record, not an array: a reason the contract adds fails the type check (UR-P3-test-33).
+    // A Record, not an array: a reason the contract adds fails the type check.
     const reasons: Record<NonNullable<BLEDecision["reason"]>, true> = { no_central: true, network_only: true, code_without_ble: true, no_network: true };
     const keys = Object.keys(reasons).map((r) => `controller.commission.ble_skipped.${r}`);
     expect(keys.filter((k) => !en.has(k))).toEqual([]);

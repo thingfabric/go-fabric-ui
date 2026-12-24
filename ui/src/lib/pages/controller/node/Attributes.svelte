@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A targeted attribute reader: one concrete path at a time (no
      inventory), the value as JSON; an administrator can write the value
      back. -->
@@ -31,7 +34,7 @@
   const hasValue = $derived(result !== null && result.status === undefined && result.value !== undefined);
 
   // A value read from one path is never offered for writing to another:
-  // a change of the path drops the result (UR-P1-ui-161).
+  // a change of the path drops the result.
   function clearResult() {
     readSeq++;
     result = null;

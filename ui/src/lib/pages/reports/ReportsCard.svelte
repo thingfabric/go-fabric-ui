@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The diagnostic reports of one family (contract 0.24.0), the same card on
      the node's and the controller's Diagnostics page: the kept reports of
      every kind, newest first, narrowed by kind; a report opened below the

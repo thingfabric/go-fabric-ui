@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- The events the controller received from the node (contract 0.4.1,
      GET /controller/nodes/{id}/events): its default subscription's, the
      subscription's bootstrap read's and the read after commissioning,
@@ -31,7 +34,7 @@
   // fresh reads the whole history; otherwise only the events after the
   // highest number shown (since = it + 1). The history is in delivery
   // order and a node's numbers need not rise: the answer is merged by
-  // number, so an event read again is listed once (UR-P2-ui-90).
+  // number, so an event read again is listed once.
   async function load(fresh: boolean) {
     const mine = ++seq;
     // The cursor travels as since_str, exact beyond 2^53 (0.10.0).

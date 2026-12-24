@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
@@ -62,11 +62,10 @@ func (s *ctrlSite) exactlyOneRemoved(how string, settle time.Duration) {
 	}
 }
 
-// A node that leaves the controller's registry raises exactly one
-// node_removed on each path: a decommission (Decommissioned, then
-// Deleted), the peer's leave (the same pair, the node's sessions going
-// in between) and Registry.Forget, which runs Deleted only
-// (UR-P4-adpt-201).
+// A node that leaves the controller's registry raises exactly one node_removed
+// on each path: a decommission (Decommissioned, then Deleted), the peer's
+// leave (the same pair, the node's sessions going in between) and
+// Registry.Forget, which runs Deleted only.
 func TestNodeRemoved_ExactlyOncePerPath(t *testing.T) {
 	const settle = 1500 * time.Millisecond
 	t.Run("decommission", func(t *testing.T) {

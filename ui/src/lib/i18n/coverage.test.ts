@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // Every key a page or kit component uses exists in both catalogues, and
 // the catalogues hold the same keys. Mirrors openccu-loom
 // assets/ui/src/lib/i18n.catalog-coverage.test.ts at b40b289a.
@@ -13,10 +16,17 @@ import {
   type ConformanceVerdict,
   type ConnectionState,
   type ControllerCapabilities,
+  type ControllerNodeSummary,
   type Credential,
   type DiagnosticEvent,
   type EventRecord,
   type IcdState,
+  type LinkCheck,
+  type LinkEndpoint,
+  type LinkGrant,
+  type LinkProgress,
+  type LinkState,
+  type LinkWarning,
   type MdnsFinding,
   type PairingStep,
   type PendingUpdate,
@@ -36,7 +46,7 @@ import { HOST_KINDS, KINDS as REPORT_KINDS, OUTCOMES, RESPONSIBILITIES, STEP_RES
 const of = <K extends string>(r: Record<K, true>): string[] => Object.keys(r);
 
 // Every prefix a template-literal t() call uses, with the values its
-// expression can take (UR-P3-test-33).
+// expression can take.
 const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "common.denied.": DENIED_CODES.flatMap((c) => [c, `${c}_hint`]),
   "controller.acl.mode.": of<AclEntry["auth_mode"]>({ pase: true, case: true, group: true, unknown: true }),
@@ -48,7 +58,22 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "controller.icd.mode.": of<NonNullable<IcdState["operating_mode"]>>({ sit: true, lit: true }),
   "controller.inventory.conformance.": of<ConformanceVerdict["status"]>({ unknown: true, incomplete: true, clean: true, violated: true }),
   // Nodes.svelte TABS, Node.svelte TABS, Overview.svelte flags.
-  "controller.nodes.tab.": ["list", "network"],
+  "controller.nodes.tab.": ["list", "links", "network"],
+  // The links (contract 0.28.0).
+  "controller.links.state.": of<LinkState>({ ok: true, grant_missing: true, target_unknown: true, not_read: true }),
+  "controller.links.grant_state.": of<LinkGrant["state"]>({ orphan: true, subject_unknown: true, subject_unread: true }).flatMap((s) => [s, `${s}_hint`]),
+  "controller.links.badge.": of<NonNullable<ControllerNodeSummary["link_source"]>>({ capable: true, events_only: true }).flatMap((s) => [s, `${s}_hint`]),
+  "controller.links.reason.": of<NonNullable<LinkEndpoint["source_reason"]>>({ not_read: true, events_only: true, no_binding_cluster: true, no_client_clusters: true }),
+  "controller.links.warn.": of<LinkWarning["code"]>({ await_wake: true, sleepy: true, offline: true }),
+  "controller.links.progress.": of<NonNullable<LinkProgress["step"]>>({
+    queued: true, read: true, await_wake: true, sleepy_node: true, write_acl: true, write_binding: true, retry: true, restore_binding: true, withdraw: true,
+  }),
+  "controller.links.check.": of<LinkCheck["state"]>({ reacted: true, silent: true, not_observable: true }),
+  "controller.links.step.": ["source", "target", "review"],
+  "controller.links.refuse.": of<Extract<Problem["code"], `link_${string}`>>({
+    link_plan_changed: true, link_acl_full: true, link_limits_unknown: true, link_not_bindable: true, link_not_read: true,
+    link_grant_needed: true, link_binding_full: true, link_cancelled: true, link_node_asleep: true, link_failed: true, link_too_many_operations: true,
+  }),
   "controller.node.tab.": ["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "window", "icd", "fabrics", "updates"],
   "controller.overview.flag.": [
     "supports_thread",
@@ -60,7 +85,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
     "thread_sleepy_end_device",
   ],
   "controller.inventory.mismatch_": of<NonNullable<Problem["field"]>>({ vendor: true, product: true, discriminator: true }),
-  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true }),
+  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true }),
   "controller.updates.status.": of<PendingUpdate["status"]>({ queued: true, in_progress: true, stalled: true }),
   "controller.updates.mode.": of<StoredImage["mode"]>({ prod: true, test: true, local: true }),
   "events.priority.": of<EventRecord["priority"]>({ debug: true, info: true, critical: true }),
@@ -121,7 +146,7 @@ const FALLBACK_PREFIXES = new Set(["graph.detail.", "node.diag.ecosystem.", "rep
 /**
  * Every string literal of `src` that names a catalogue namespace — the
  * argument of t(), both branches of a ternary inside it, and a key handed
- * to t() through a variable or a parameter alike (UR-P4-test-63).
+ * to t() through a variable or a parameter alike.
  */
 function literalKeys(src: string, namespaces: readonly string[]): string[] {
   const re = new RegExp(`(["'])((?:${namespaces.join("|")})\\.[a-z0-9_.]+)\\1`, "g");
@@ -143,7 +168,7 @@ describe("catalogues", () => {
   });
 
   // Not only the first literal of a t() call: every literal in a
-  // catalogue namespace is a key, wherever it is written (UR-P4-test-63).
+  // catalogue namespace is a key, wherever it is written.
   it("define every literal key the code names, in both catalogues", () => {
     // A literal ending in a dot is a prefix, not a key (ENGLISH_FROM_SOURCE).
     const used = new Set(literalKeys(code, NAMESPACES).filter((k) => !k.endsWith(".")));
@@ -151,7 +176,7 @@ describe("catalogues", () => {
     expect([...used].filter((k) => !en.has(k) || !de.has(k))).toEqual([]);
   });
 
-  it("read a ternary's both keys and a key passed through a variable (UR-P4-test-63)", () => {
+  it("read a ternary's both keys and a key passed through a variable", () => {
     const src = `t(ok ? "node.endpoints.reachable" : "node.endpoints.unreachable_typo"); act(n, f, 'controller.nodes.removed_typo'); const k = \`graph.kind.\${x}\`;`;
     expect(literalKeys(src, NAMESPACES)).toEqual(["node.endpoints.reachable", "node.endpoints.unreachable_typo", "controller.nodes.removed_typo"]);
     expect(templatePrefixes(src, NAMESPACES)).toEqual(["graph.kind."]);
@@ -162,10 +187,9 @@ describe("catalogues", () => {
   // the code uses has an enumeration here — a Record over the contract
   // type, or the constant list the page builds from — and every key it
   // enumerates is in both catalogues. A prefix without one fails, so a
-  // new call cannot pass on any key that merely starts with it
-  // (UR-P3-test-33).
-  // The template literal need not stand in the t() call: one built into a
-  // variable first counts too (UR-P4-test-63).
+  // new call cannot pass on any key that merely starts with it. The
+  // template literal need not stand in the t() call: one built into a
+  // variable first counts too.
   it("define every key a template literal can build", () => {
     const prefixes = new Set(templatePrefixes(code, NAMESPACES));
     expect(prefixes.size).toBeGreaterThan(20);
@@ -177,7 +201,7 @@ describe("catalogues", () => {
 
   // Each contract enum as a Record over its type: a value the contract
   // adds fails the type check here (npm run check) until the record, and
-  // with it the catalogue, names it (UR-P1-test-173).
+  // with it the catalogue, names it.
   it("name every value of the contract's enumerations the pages translate", () => {
     const kinds: Record<DiagnosticEvent["kind"], true> = { pairing: true, session: true, discovery: true, reachability: true, icd: true, ota: true, camera: true };
     const severities: Record<MdnsFinding["severity"], true> = { error: true, warning: true };
@@ -187,7 +211,7 @@ describe("catalogues", () => {
     const icdModes: Record<NonNullable<IcdState["operating_mode"]>, true> = { sit: true, lit: true };
     const updates: Record<PendingUpdate["status"], true> = { queued: true, in_progress: true, stalled: true };
     const credentials: Record<Credential["kind"], true> = { wifi: true, thread: true };
-    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true };
+    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true };
     const imageModes: Record<StoredImage["mode"], true> = { prod: true, test: true, local: true };
     const phases: Record<PairingStep["phase"], true> = { started: true, succeeded: true, failed: true, skipped: true };
     const keys = [

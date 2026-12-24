@@ -1,13 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The shell's hash routes: #/node/<page>, #/node/endpoint/<number>, the
 // same under a node's key (#/node/<key>/<page>, #/node/<key>/endpoint/<n>,
 // contract 0.5.0), #/node[/<key>]/diagnostics?report=<id> (contract 0.26.0),
-// #/controller/<page>[?tab=<tab>],
+// #/controller/<page>[?tab=<tab>], #/controller/links/new[?source=<id>…] (contract 0.28.0),
 // #/controller/node/<id>[?tab=<tab>[&endpoint=<n>]] and #/operation. A segment after
 // #/node/ that is no page name is a node's key; the Go side refuses a key
 // that is one (fabricui reservedNodeKeys). Anything else is the default
 // node's first page, as before the controller family.
 import { ENDPOINT_MAX, REPORT_ID_PATTERN } from "../lib/api/client";
-import { NODE_ROUTES } from "../lib/context";
+import { linkPresetOf, NODE_ROUTES, type LinkPreset } from "../lib/context";
 
 export type Route = {
   family: "node" | "controller" | "operation";
@@ -19,6 +22,8 @@ export type Route = {
   nodeKey?: string;
   /** The report the node's diagnostics page opens (?report=<id>, contract 0.26.0). */
   report?: string;
+  /** The page link-new: what is chosen already (linkWizardHref, contract 0.28.0). */
+  linkPreset?: LinkPreset;
 };
 
 const NODE_PAGES: readonly string[] = NODE_ROUTES;
@@ -42,6 +47,10 @@ export function routeOf(hash: string): Route {
         ...(endpoint !== undefined ? { endpoint } : {}),
       };
     }
+    if (parts[1] === "links")
+      return parts[2] === "new"
+        ? { family: "controller", page: "link-new", linkPreset: linkPresetOf(query) }
+        : { family: "controller", page: "nodes", tab: "links" };
     return tab
       ? { family: "controller", page: parts[1] ?? "nodes", tab }
       : { family: "controller", page: parts[1] ?? "nodes" };

@@ -1,0 +1,57 @@
+{
+  "route": "POST /controller/links/remove",
+  "request": {
+    "method": "POST",
+    "path": "/controller/links/remove",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "source": {
+        "node_id_hex": "0000000000000021",
+        "endpoint": 1
+      },
+      "targets": [
+        {
+          "node_id_hex": "0000000000000022",
+          "endpoint": 1,
+          "clusters_hex": [
+            "0x0006"
+          ]
+        }
+      ],
+      "operation": "page-0002"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "link_plan_changed",
+      "detail": "fabricui: the devices' lists changed since the plan",
+      "instance": "/api/v1/controller/links/remove",
+      "link_outcome": {
+        "binding": "written",
+        "changed": true,
+        "grants": [
+          {
+            "cluster_hex": "0x0006",
+            "name": "OnOff",
+            "state": "stands",
+            "subject_hex": "0000000000000021",
+            "target": {
+              "endpoint": 1,
+              "node_id_hex": "0000000000000022"
+            }
+          }
+        ],
+        "node_id_hex": "0000000000000022",
+        "recovery": "retry",
+        "stage": "acl"
+      },
+      "node_id_hex": "0000000000000022",
+      "status": 409,
+      "title": "The devices' lists changed",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-link_plan_changed"
+    }
+  }
+}

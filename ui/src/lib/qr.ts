@@ -1,9 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from qrcode, Copyright 2012 Ryan Day, MIT.
+
 // The QR code of a pairing payload as an inline SVG string, drawn on the
 // client from the payload the API returns. Ported from openccu-loom
-// assets/ui/src/lib/qr.ts:1-95 at b40b289a (qrcode, MIT): the matrix from
-// QRCode.create, one horizontal path segment per run of dark modules.
-// Chosen over a second encoder of our own: the library is small, MIT and
-// already proven on loom's pairing page.
+// assets/ui/src/lib/qr.ts:1-95 at b40b289a: the matrix comes from the
+// qrcode package's create, and the drawing is its SVG renderer's
+// (lib/renderer/svg-tag.js:19-81 at 1.5.4) — modulesToPath is qrToPath, one
+// horizontal path segment per run of dark modules, renderQrSvg the tag
+// around it — without the options and the callback, so that a page
+// draws the code in a $derived.
 import { create as qrCreate } from "qrcode";
 
 const MARGIN = 4; // quiet-zone modules (the spec minimum)
@@ -60,7 +65,7 @@ export function renderQrSvg(payload: string, opts?: { size?: number }): string {
 /**
  * renderQrSvg, or null when the encoder refuses the payload (an empty one,
  * one over the code's capacity): the pages show the codes without the
- * picture rather than fail (UR-P4-ui-234).
+ * picture rather than fail.
  */
 export function qrSvgOrNull(payload: string | undefined, opts?: { size?: number }): string | null {
   if (!payload) return null;

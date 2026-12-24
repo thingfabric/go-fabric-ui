@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
 // Ported from openccu-loom assets/ui/src/routes/matter/MatterFabrics.test.ts
 // and MatterMaintenance.test.ts at b40b289a, on the contract fixtures.
@@ -159,7 +162,7 @@ describe("Fabrics — erasing the node (0.7.0)", () => {
   });
 });
 
-describe("Fabrics — an erase under an open Pair flow (UR-P2-conc-04, UR-P2-leak-08)", () => {
+describe("Fabrics — an erase under an open Pair flow", () => {
   // The erase ends the node the stream and the pairing flow were about:
   // the flow's codes go at the erase's answer, and once the new node
   // answers the page resyncs as after a gap in the stream.
@@ -178,7 +181,7 @@ describe("Fabrics — an erase under an open Pair flow (UR-P2-conc-04, UR-P2-lea
   });
 });
 
-describe("Fabrics — admin rights (UR-P1-ui-133)", () => {
+describe("Fabrics — admin rights", () => {
   it("shows the admin notice and no remove or maintenance control without admin rights (0.10.0)", async () => {
     const st = body<Record<string, unknown>>("node-status.200");
     const ui = testUI({ fixtures: ["node-fabrics.200"], answers: { "GET /node/status": { status: 200, body: { ...st, admin: false, csrf_token: undefined, erase: true } } } });
@@ -193,7 +196,7 @@ describe("Fabrics — admin rights (UR-P1-ui-133)", () => {
   });
 });
 
-describe("Fabrics — Remove busy state (UR-P1-ui-145)", () => {
+describe("Fabrics — Remove busy state", () => {
   it("sends one DELETE for two clicks on Remove", async () => {
     const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200"], answers: { "DELETE /node/fabrics/1": { status: 204 } } });
     await ui.node.loadStatus();
@@ -209,7 +212,7 @@ describe("Fabrics — Remove busy state (UR-P1-ui-145)", () => {
   });
 });
 
-describe("UR-P4-ui-61: the not-in-effect notice after a reassemble", () => {
+describe("the not-in-effect notice after a reassemble", () => {
   it("goes when the node is reassembled from the Fabrics page", async () => {
     const ui = testUI({
       fixtures: ["node-status.200", "node-exposure-schema.200", "node-exposure.200", "node-fabrics.200", "node-maintenance-reassemble.204"],
@@ -231,7 +234,7 @@ describe("UR-P4-ui-61: the not-in-effect notice after a reassemble", () => {
   // The other-tab path: another tab's apply (or the host) rebuilt the
   // node; endpoints_changed, published only after a reassemble returned
   // nil, is the sign of that rebuild. exposure_changed alone is not, and
-  // neither is surface_changed (UR-P4-ui-396).
+  // neither is surface_changed.
   for (const [type, cleared] of [
     ["endpoints_changed", true],
     ["surface_changed", false],
@@ -272,7 +275,7 @@ describe("UR-P4-ui-61: the not-in-effect notice after a reassemble", () => {
   });
 });
 
-describe("UR-P4-ui-298: the erase poll ends with the page", () => {
+describe("the erase poll ends with the page", () => {
   it("a page destroyed while the poll's status read is in flight polls no more", async () => {
     const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation", "node-maintenance-erase.204"] });
     await ui.node.loadStatus();

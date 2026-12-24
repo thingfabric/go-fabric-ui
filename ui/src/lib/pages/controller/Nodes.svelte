@@ -1,10 +1,17 @@
-<!-- The commissioned nodes, in two tabs. The list: a table with filters by
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- The commissioned nodes, in three tabs. The list: a table with filters by
      connection, vendor and ICD, and the actions an administrator takes on
      a node — rename (its NodeLabel, issue #115), interview, open a window
      for another administrator (on the node's page), disable or enable,
-     decommission; a row opens the node's
-     page. The network: the controller's network graph (Network.svelte,
-     brief U3b), linked as #/controller/nodes?tab=network. -->
+     decommission; for a node whose decommissioning was interrupted
+     (contract 0.27.0) keep, forget or decommission again; a row opens the
+     node's page. The links between the nodes (Links.svelte, contract
+     0.28.0; the tab is there while the server serves them), linked as
+     #/controller/nodes?tab=links; a badge says which node can control others.
+     The network: the controller's network graph (Network.svelte), linked as
+     #/controller/nodes?tab=network. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
@@ -22,6 +29,7 @@
   import Tabs from "../../kit/Tabs.svelte";
   import { connectionLabel, connectionVariant, nodeIdDecimal, nodeName, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
+  import Links from "./Links.svelte";
   import Network from "./Network.svelte";
   import RenameNode from "./RenameNode.svelte";
 
@@ -30,18 +38,20 @@
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
 
-  const TABS = ["list", "network"] as const;
+  const TABS = ["list", "links", "network"] as const;
   type Tab = (typeof TABS)[number];
   const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
   // The route's tab, and a click on a tab where no router follows the link.
   let chosen = $state<Tab | null>(null);
-  const active = $derived<Tab>(chosen ?? (isTab(tab) ? tab : "list"));
+  const served = $derived(TABS.filter((k) => k !== "links" || controller.status?.capabilities.links === true));
+  const wanted = $derived<Tab>(chosen ?? (isTab(tab) ? tab : "list"));
+  const active = $derived<Tab>(served.includes(wanted) ? wanted : "list");
   $effect(() => {
     void tab;
     chosen = null;
   });
-  const tabHref: Record<Tab, string> = { list: routes.controllerNodes, network: routes.controllerNetwork };
-  const tabItems = $derived(TABS.map((k) => ({ key: k, label: t(`controller.nodes.tab.${k}`), href: tabHref[k] })));
+  const tabHref: Record<Tab, string> = { list: routes.controllerNodes, links: routes.controllerLinks, network: routes.controllerNetwork };
+  const tabItems = $derived(served.map((k) => ({ key: k, label: t(`controller.nodes.tab.${k}`), href: tabHref[k] })));
 
   onMount(() => {
     void controller.loadNodes();
@@ -90,8 +100,7 @@
   ]);
 
   // The host's route, through its follow as the graph does: a hash built
-  // from a router's path would be a URL the router does not know
-  // (UR-P4-ui-292).
+  // from a router's path would be a URL the router does not know.
   function open(n: ControllerNodeSummary) {
     (follow ?? ((href: string) => location.assign(href)))(routes.controllerNode + n.node_id_hex);
   }
@@ -112,17 +121,27 @@
     }
   }
 
+  // A stored onboarding code goes with the node (0.13.0).
+  const withCode = (n: ControllerNodeSummary, body: string) => (n.has_onboarding_code ? `${body} ${t("controller.nodes.remove_confirm_code")}` : body);
+
   async function decommission(n: ControllerNodeSummary) {
     const ok = await confirm({
       title: t("controller.nodes.remove_confirm"),
-      // A stored onboarding code goes with the node (0.13.0).
-      body: n.has_onboarding_code
-        ? `${t("controller.nodes.remove_confirm_body", { name: nodeName(n) })} ${t("controller.nodes.remove_confirm_code")}`
-        : t("controller.nodes.remove_confirm_body", { name: nodeName(n) }),
+      body: withCode(n, t("controller.nodes.remove_confirm_body", { name: nodeName(n) })),
       destructive: true,
       confirmLabel: t("common.remove"),
     });
     if (ok) await act(n, () => client.decommissionNode(n.node_id_hex), "controller.nodes.removed");
+  }
+
+  async function forget(n: ControllerNodeSummary) {
+    const ok = await confirm({
+      title: t("controller.nodes.forget_confirm"),
+      body: withCode(n, t("controller.nodes.forget_confirm_body", { name: nodeName(n) })),
+      destructive: true,
+      confirmLabel: t("controller.nodes.forget"),
+    });
+    if (ok) await act(n, () => client.forgetNode(n.node_id_hex), "controller.nodes.forgotten");
   }
 
   const columns: DataColumn<ControllerNodeSummary>[] = $derived([
@@ -143,6 +162,8 @@
   <Tabs items={tabItems} {active} onSelect={(k) => (chosen = isTab(k) ? k : "list")} ariaLabel={t("controller.nodes.tabs")} />
   {#if active === "network"}
     <Network {follow} />
+  {:else if active === "links"}
+    <Links />
   {:else}
     <div class="flex flex-wrap items-center gap-3">
       <Select class="w-auto" ariaLabel={t("controller.nodes.filter_connection")} value={connection} onValueChange={(v) => (connection = v as typeof connection)} options={connectionOptions} />
@@ -185,8 +206,10 @@
             {#if col.key === "name"}
               <span class="inline-flex flex-wrap items-center gap-1 text-[var(--ha-primary-text-color)]">
                 {nodeName(n)}
+                {#if n.link_source}<Badge variant={n.link_source === "capable" ? "default" : "muted"} title={t(`controller.links.badge.${n.link_source}_hint`)}>{t(`controller.links.badge.${n.link_source}`)}</Badge>{/if}
                 {#if n.icd}<Badge variant="muted">{t("controller.nodes.icd")}</Badge>{/if}
                 {#if n.disabled}<Badge variant="warning">{t("controller.nodes.disabled")}</Badge>{/if}
+                {#if n.decommission_unfinished}<Badge variant="warning" title={t("controller.nodes.unfinished_hint")}>{t("controller.nodes.unfinished")}</Badge>{/if}
               </span>
               {#each bridgedMatches(n) as b, i (i)}
                 <a
@@ -210,21 +233,31 @@
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{n.addresses.join(", ")}</span>
             {:else if col.key === "action"}
               <span class="inline-flex flex-wrap justify-end gap-1">
-                <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
-                  {t("controller.rename.action")}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.interviewNode(n.node_id_hex), "controller.nodes.interviewed")}>
-                  {t("controller.nodes.interview")}
-                </Button>
-                <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>
-                {#if n.disabled}
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.enableNode(n.node_id_hex), "controller.nodes.enabled")}>
-                    {t("controller.nodes.enable")}
+                {#if n.decommission_unfinished}
+                  <!-- The controller does not connect to the node: nothing that reads or writes it. -->
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.keepNode(n.node_id_hex), "controller.nodes.kept")}>
+                    {t("controller.nodes.keep")}
+                  </Button>
+                  <Button size="sm" variant="ghost" class="text-[var(--fui-error-text)]" disabled={busy.has(n.node_id_hex)} onclick={() => void forget(n)}>
+                    {t("controller.nodes.forget")}
                   </Button>
                 {:else}
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.disableNode(n.node_id_hex), "controller.nodes.disabled_done")}>
-                    {t("controller.nodes.disable")}
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
+                    {t("controller.rename.action")}
                   </Button>
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.interviewNode(n.node_id_hex), "controller.nodes.interviewed")}>
+                    {t("controller.nodes.interview")}
+                  </Button>
+                  <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>
+                  {#if n.disabled}
+                    <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.enableNode(n.node_id_hex), "controller.nodes.enabled")}>
+                      {t("controller.nodes.enable")}
+                    </Button>
+                  {:else}
+                    <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.disableNode(n.node_id_hex), "controller.nodes.disabled_done")}>
+                      {t("controller.nodes.disable")}
+                    </Button>
+                  {/if}
                 {/if}
                 <Button size="sm" variant="ghost" class="text-[var(--fui-error-text)]" disabled={busy.has(n.node_id_hex)} onclick={() => void decommission(n)}>
                   {t("common.remove")}

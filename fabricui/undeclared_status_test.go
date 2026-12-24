@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package fabricui
 
@@ -44,8 +44,10 @@ func (c errController) CommissionDiscovered(context.Context, Discovered, uint32,
 
 func (c errController) Credentials() CredentialStore          { return errCredentials{c.err} }
 func (c errController) SoftwareUpdates() SoftwareUpdateSource { return errUpdates{c.err} }
+func (c errController) Links() LinkSource                     { return errLinks{c.MemoryController.Links(), c.err} }
 
 func (c errController) Decommission(context.Context, datatype.NodeID) error { return c.err }
+func (c errController) Forget(context.Context, datatype.NodeID) error       { return c.err }
 func (c errController) SetFabricLabel(context.Context, string) error        { return c.err }
 func (c errController) NetworkTopology(context.Context, bool) (NetworkTopology, error) {
 	return NetworkTopology{}, c.err
@@ -84,15 +86,15 @@ func (n errNode) Interview(context.Context) error                 { return n.err
 func (n errNode) Ping(context.Context) (PingResult, error)        { return PingResult{}, n.err }
 func (n errNode) Enable(context.Context) error                    { return n.err }
 func (n errNode) Disable(context.Context) error                   { return n.err }
+func (n errNode) KeepCommissioned(context.Context) error          { return n.err }
 func (n errNode) SetAutoSubscribe(context.Context, bool) error    { return n.err }
 func (n errNode) RegisterICD(context.Context, bool) error         { return n.err }
 func (n errNode) UnregisterICD(context.Context, bool) error       { return n.err }
 
-// ErrNotImplemented and ErrNotRead are 501 and 503 only on the operations
-// that declare them; from any other route a source's error of either
-// kind is 500, as any error the handler has no kind for (decision 79,
-// UR-P4-api-267), and every controller operation declares 500 (contract
-// 0.12.0, decision 82). The requests go through the full handler, so
+// ErrNotImplemented and ErrNotRead are 501 and 503 only on the operations that
+// declare them; from any other route a source's error of either kind is 500,
+// as any error the handler has no kind for, and every controller operation
+// declares 500 (contract 0.12.0). The requests go through the full handler, so
 // TestMain's status guard checks every answer here too.
 func TestController_NotImplementedAndNotReadOnlyWhereDeclared(t *testing.T) {
 	routes := append([]struct{ method, path, body string }{
@@ -131,10 +133,30 @@ func TestController_NotImplementedAndNotReadOnlyWhereDeclared(t *testing.T) {
 // errCredentials is a host's credential store that fails every call.
 type errCredentials struct{ err error }
 
-func (c errCredentials) List(context.Context) ([]Credential, error)            { return nil, c.err }
-func (c errCredentials) SetWiFi(context.Context, string, string, string) error { return c.err }
-func (c errCredentials) SetThread(context.Context, string, []byte) error       { return c.err }
-func (c errCredentials) Remove(context.Context, CredentialKind, string) error  { return c.err }
+func (c errCredentials) List(context.Context) ([]Credential, error)                { return nil, c.err }
+func (c errCredentials) SetWiFi(context.Context, string, string, string) error     { return c.err }
+func (c errCredentials) SetThread(context.Context, string, []byte) (string, error) { return "", c.err }
+func (c errCredentials) Remove(context.Context, CredentialKind, string) error      { return c.err }
+
+// errLinks is a host's link source whose plan, writes and check fail.
+type errLinks struct {
+	LinkSource
+	err error
+}
+
+func (l errLinks) Plan(context.Context, LinkRequest) ([]LinkChange, error) { return nil, l.err }
+
+func (l errLinks) Apply(context.Context, LinkRequest, time.Duration, func([]LinkChange) error, func(context.Context, LinkStep)) (LinkResult, error) {
+	return LinkResult{}, l.err
+}
+
+func (l errLinks) Remove(context.Context, LinkRemoval, time.Duration, func(context.Context, LinkStep)) (LinkResult, error) {
+	return LinkResult{}, l.err
+}
+
+func (l errLinks) Watch(context.Context, []LinkTarget) (LinkReaction, error) {
+	return LinkReaction{}, l.err
+}
 
 // errUpdates is a host's update source whose check and consent fail.
 type errUpdates struct{ err error }
@@ -162,16 +184,19 @@ var fallibleControllerRoutes = append([]struct{ method, path, body string }{
 	{http.MethodDelete, "/controller/credentials?kind=wifi&id=a", ""},
 	{http.MethodPost, "/controller/updates/check", ""},
 	{http.MethodPost, "/controller/updates/consent", `{"node_id_hex":"11","vendor_id":1,"product_id":1,"target_software_version":1}`},
+	{http.MethodPost, "/controller/links/plan", `{"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}]}`},
+	{http.MethodPost, "/controller/links", `{"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}],"plan":"p","operation":"op-00001"}`},
+	{http.MethodPost, "/controller/links/remove", `{"grants":[{"subject_hex":"11","node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}],"operation":"op-00001"}`},
+	{http.MethodPost, "/controller/links/check", `{"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}]}`},
 }, controllerRoutes...)
 
-// Every port kind a host's source can answer, on every fallible
-// controller route, through the full handler: an operation answers a
-// kind with its status only where it declares that status, and 500 with
-// the cause in the log elsewhere (UR-P4-api-391, contract 0.16.0;
-// pingNode declares 409 and 502). What judges each answer is TestMain's
-// status guard (internal/statusguard), which fails the run on a status
-// the operation does not declare; this test adds that no kind becomes a
-// 5xx other than 500 or a declared 502.
+// Every port kind a host's source can answer, on every fallible controller
+// route, through the full handler: an operation answers a kind with its status
+// only where it declares that status, and 500 with the cause in the log
+// elsewhere (contract 0.16.0; pingNode declares 409 and 502). What judges each
+// answer is TestMain's status guard (internal/statusguard), which fails the
+// run on a status the operation does not declare; this test adds that no kind
+// becomes a 5xx other than 500 or a declared 502.
 func TestController_SourceKindsOnlyWhereDeclared(t *testing.T) {
 	for _, kind := range []error{
 		ErrNodeNotFound, ErrNoDevice, ErrUnknownCredential, ErrConflict,

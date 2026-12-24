@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 // Package fabricui serves the web interface of a go-fabric node: the HTTP
 // API of the node page family on the node facade ([NodeSource], which

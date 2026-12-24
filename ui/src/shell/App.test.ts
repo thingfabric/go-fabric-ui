@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // @vitest-environment happy-dom
-// The standalone shell's probes and streams (review phase 1b).
+// The standalone shell's probes and streams.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { body as fixtureBody, fixtureFetch } from "../test/support";
@@ -52,7 +55,7 @@ function streamAnswer(url: string, init?: RequestInit): Response | undefined {
 }
 const live = (suffix: string) => streams.filter((s) => s.url.endsWith(suffix) && !s.signal?.aborted);
 
-describe("UR-P1-err-107: a failed probe is repeated", () => {
+describe("a failed probe is repeated", () => {
   it("shows the controller family once its status answers after a 502", async () => {
     let calls = 0;
     serve(["controller-status.200", "controller-nodes.200"], (url) => {
@@ -63,12 +66,12 @@ describe("UR-P1-err-107: a failed probe is repeated", () => {
     // The node probe answers 404 (no fixture), the controller's 502: undecided.
     expect(await screen.findByText("The server did not answer. The page tries again by itself.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Controller" })).toBeInTheDocument(), { timeout: 4000 });
-    // The 502, the answer without the token, its repeat with it (UR-P3-web-190).
+    // The 502, the answer without the token, its repeat with it.
     expect(calls).toBe(3);
   });
 });
 
-describe("UR-P1-bound-103: a family's stream only while its pages are shown", () => {
+describe("a family's stream only while its pages are shown", () => {
   it("opens the node stream on the node family and the controller stream on the controller family, not both", async () => {
     streams = [];
     serve(["node-status.200", "nodes.200", "controller-status.200", "controller-nodes.200"]);
@@ -78,7 +81,7 @@ describe("UR-P1-bound-103: a family's stream only while its pages are shown", ()
     render(App);
     await waitFor(() => expect(live("/node/stream")).toHaveLength(1));
     expect(live("/controller/stream")).toHaveLength(0);
-    // Read through fetch with the request header, not EventSource (decision 45).
+    // Read through fetch with the request header, not EventSource.
     expect(live("/node/stream")[0].headers["X-Fabric-UI"]).toBe("1");
     expect(sources).toHaveLength(0);
     location.hash = "#/controller/nodes";
@@ -128,7 +131,7 @@ describe("gated pages (0.10.0): a request without admin rights", () => {
   });
 });
 
-describe("UR-P1-ui-112: an inherited name is no page", () => {
+describe("an inherited name is no page", () => {
   it("#/controller/__proto__ shows the nodes page", async () => {
     serve(["controller-status.200", "controller-nodes.200"]);
     location.hash = "#/controller/__proto__";
@@ -147,7 +150,7 @@ describe("UR-P1-ui-112: an inherited name is no page", () => {
   });
 });
 
-describe("UR-P1-conc-199: one probe chain, none after the shell is gone", () => {
+describe("one probe chain, none after the shell is gone", () => {
   it("a probe in flight when the shell is destroyed schedules no retry", async () => {
     let calls = 0;
     serve([]);
@@ -191,7 +194,7 @@ describe("the Operation page waits for the probes", () => {
   });
 });
 
-describe("UR-P4-ui-233: a refused stream is shown", () => {
+describe("a refused stream is shown", () => {
   const refused = () =>
     new Response(JSON.stringify({ code: "forbidden", title: "Admin rights required", status: 403, type: "x" }), {
       status: 403,
@@ -214,7 +217,7 @@ describe("UR-P4-ui-233: a refused stream is shown", () => {
   });
 });
 
-describe("UR-P4-ui-232: the Operation tab only when GET /operation/info answered", () => {
+describe("the Operation tab only when GET /operation/info answered", () => {
   const stream = () => new Response(new ReadableStream(), { status: 200, headers: { "Content-Type": "text/event-stream" } });
   for (const [name, answer] of [
     ["a network error", () => Promise.reject(new TypeError("Failed to fetch"))],

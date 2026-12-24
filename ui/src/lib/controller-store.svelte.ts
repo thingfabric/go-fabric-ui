@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The controller family's state: the controller's status, the node list,
 // the credentials and the update queue, and the progress of a
 // commissioning, kept current by the controller stream. One instance per
@@ -14,6 +17,7 @@ import {
   type ControllerStatus,
   type Credential,
   type FabricClient,
+  type LinkProgress,
   type PairingStep,
   type UpdateQueue,
 } from "./api/client";
@@ -58,8 +62,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let statusDenied = $state<string | null>(null);
   // The 403 problem code the stream was refused with, or null (0.10.0).
   let streamDenied = $state<string | null>(null);
-  // The id of the commissioning this page runs (decision 59): progress
-  // events of another commissioning are not shown.
+  // The id of the commissioning this page runs: progress events of
+  // another commissioning are not shown.
   let runId: string | null = null;
   let nodes = $state<ControllerNodeSummary[]>([]);
   let nodesLoading = $state(false);
@@ -91,6 +95,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // nodeSetEpoch moves on every node_added and node_removed: the onboarding
   // inventory (0.13.0), which the store does not hold, reloads.
   let nodeSetEpoch = $state(0);
+  // linkEpoch moves when a link operation ended, whoever ran it (0.28.0):
+  // the link list reloads.
+  let linkEpoch = $state(0);
+  // The pages that follow a link operation; each gets every event, in order.
+  const linkListeners = new Set<(p: LinkProgress) => void>();
+  const resyncListeners = new Set<() => void>();
 
   let unsub: (() => void) | null = null;
   // Whether the stream was connected before: connecting again resyncs.
@@ -103,7 +113,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   const isAdmin = () => isAdminStatus(status);
 
   // Each loader counts its calls: an answer a newer call overtook is
-  // dropped (UR-P1-conc-109).
+  // dropped.
   let statusGen = 0;
   let nodesGen = 0;
   let credentialsGen = 0;
@@ -121,7 +131,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       present = true;
       statusDenied = null;
       // A stream refused 403 ends for good; a status that grants the
-      // rights again opens it again (UR-P4-ui-233).
+      // rights again opens it again.
       if (unsub && !deps.subscribe && streamDenied !== null && !wasAdmin && isAdmin()) {
         disconnect();
         connect();
@@ -208,7 +218,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   /**
    * The node's transfer progress in percent, from its queue entry's
    * transferred / length; null without a running transfer. The one place
-   * the pages read a node's progress from (brief U13 D4).
+   * the pages read a node's progress from.
    */
   function progressOf(nodeIdHex: string): number | null {
     const e = updates?.queue.find((u) => u.node_id_hex === nodeIdHex && u.transferred !== undefined && !!u.length);
@@ -302,10 +312,10 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // queue.
         if (ev.data.update_kind === "done") deps.toast.success(deps.t("controller.updates.event_done", { version: ev.data.update_version ?? "" }));
         if (ev.data.update_kind === "failed") deps.toast.error(deps.t("controller.updates.event_failed", { error: ev.data.update_error ?? "" }));
-        // The node runs another version now (brief U13): the node list
-        // carries it. The reload of the queue below drops the update the
-        // controller no longer keeps — a done one, and a withdrawn one
-        // (0.21.0) — and a check's failure the node no longer has.
+        // The node runs another version now: the node list carries it.
+        // The reload of the queue below drops the update the controller
+        // no longer keeps — a done one, and a withdrawn one (0.21.0) —
+        // and a check's failure the node no longer has.
         if (ev.data.update_kind === "done") void loadNodes();
         if (ev.data.node_id_hex && (ev.data.update_kind === "available" || ev.data.update_kind === "withdrawn" || ev.data.update_kind === "done")) {
           const node = ev.data.node_id_hex;
@@ -326,12 +336,35 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // A report was kept: the reports card and the offline hint reload.
         reportEpoch++;
         break;
+      case "link_progress":
+        for (const fn of [...linkListeners]) fn(ev.data);
+        if (ev.data.phase === "succeeded" || ev.data.phase === "failed") linkEpoch++;
+        break;
       default:
         if (ev.type === "node_added" || ev.type === "node_removed") nodeSetEpoch++;
         changed = ev.data.node_id_hex ?? null;
         revision++;
         scheduleReload();
     }
+  }
+
+  /**
+   * Calls fn with every link_progress of any operation (0.28.0) until the
+   * returned function is called; the caller compares `operation` with its own.
+   */
+  function onLinkProgress(fn: (p: LinkProgress) => void): () => void {
+    linkListeners.add(fn);
+    return () => linkListeners.delete(fn);
+  }
+
+  /**
+   * Calls fn whenever events may have been missed — the stream is open again
+   * after a gap —, until the returned function is called: what only events
+   * tell has to be asked for then.
+   */
+  function onResync(fn: () => void): () => void {
+    resyncListeners.add(fn);
+    return () => resyncListeners.delete(fn);
   }
 
   function resetProgress() {
@@ -341,7 +374,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   /**
    * Starts a commissioning run here: draws its id, which the request
    * carries as commissioning_id and its progress events echo, and clears
-   * the progress shown (decision 59).
+   * the progress shown.
    */
   function beginCommissioning(): string {
     runId = newCommissioningId();
@@ -350,11 +383,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   // After a gap in the stream the state may be stale: reload what the
-  // events would have moved (UR-P1-conc-102).
+  // events would have moved.
   function resync() {
     void loadStatus();
     // The node list and the queue are an admin's (0.10.0).
     if (status !== null && !isAdmin()) return;
+    for (const fn of [...resyncListeners]) fn();
     void loadNodes();
     if (updates !== null) void loadUpdates();
     revision++;
@@ -371,16 +405,15 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       if (connectedBefore) resync();
     } else {
       // Connecting again, the reload waits for the new stream's open, so
-      // no event falls between the reload and the subscription
-      // (UR-P1-conc-192).
-      // The stream is an admin's (0.10.0): without admin rights none is opened.
+      // no event falls between the reload and the subscription. The stream is
+      // an admin's (0.10.0): without admin rights none is opened.
       if (status !== null && !isAdmin()) return;
       streamDenied = null;
       unsub = subscribeControllerStream(client.controllerStreamUrl(), applyEvent, client.openStream, {
         onResync: resync,
         resyncOnFirstOpen: connectedBefore,
         // The refusal reloads the status: a session that lost its rights
-        // turns to the denied notice (UR-P4-ui-233).
+        // turns to the denied notice.
         onDenied: (code) => {
           streamDenied = code ?? "forbidden";
           void loadStatus();
@@ -441,6 +474,10 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get reportEpoch() { return reportEpoch; },
     /** Moves on every node_added and node_removed; the onboarding inventory reloads when it does (0.13.0). */
     get nodeSetEpoch() { return nodeSetEpoch; },
+    /** Moves when a link operation ended, here or elsewhere (0.28.0); the link list reloads when it does. */
+    get linkEpoch() { return linkEpoch; },
+    onLinkProgress,
+    onResync,
     loadStatus,
     loadNodes,
     loadCredentials,

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors.
 
 package gofabric_test
 
-// The adapter's mappings that the handler tests (fake node,
-// MemoryController) never reach, end to end on fabrictest (UR-P3-test-30):
-// the update queue's status, a mistyped attribute write, the ICD state and
-// its registration, and a Binding list written and read back.
+// The adapter's mappings that the handler tests (fake node, MemoryController)
+// never reach, end to end on fabrictest: the update queue's status, a mistyped
+// attribute write, the ICD state and its registration, and a Binding list
+// written and read back.
 
 import (
 	"context"
@@ -172,7 +172,7 @@ func newSwitchSite(t *testing.T) *ctrlSite {
 	})
 	src := gofabric.ControllerOf(ctrl, gofabric.ControllerOptions{
 		Hooks: hooks, Credentials: fabricui.NewMemoryCredentials(gofabric.ThreadDatasetName),
-		Pair: controller.PairOptions{OnAttestationFailure: attestation.Accept()},
+		Pair: controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}},
 	})
 	s := &ctrlSite{t: t, site: site, dev: dev, ctrl: ctrl, src: src, events: make(chan string, 256)}
 	s.srv = httptest.NewServer(fabricui.Handler(fabricui.Options{Controller: src, Node: dev.Node()}))

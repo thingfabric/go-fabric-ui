@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The client of the node and controller routes, typed from contract/openapi.yaml
 // (schema.gen.ts). It is the TypeScript half of the contract: the tests in
 // client.test.ts read the same golden fixtures as the Go handler tests.
@@ -118,6 +121,36 @@ export type DiscoveredList = S["DiscoveredList"];
 export type Credential = S["Credential"];
 export type CredentialList = S["CredentialList"];
 export type CredentialRequest = S["CredentialRequest"];
+// What a Thread dataset says about its network, and the answer to storing one (contract 0.28.0).
+export type ThreadDatasetIdentity = S["ThreadDatasetIdentity"];
+export type CredentialStored = S["CredentialStored"];
+// The links (contract 0.28.0).
+export type ClientCluster = S["ClientCluster"];
+export type Link = S["Link"];
+export type LinkCluster = S["LinkCluster"];
+export type LinkState = S["LinkState"];
+export type LinkGrant = S["LinkGrant"];
+export type LinkEnd = S["LinkEnd"];
+export type LinkUnread = S["LinkUnread"];
+export type LinkList = S["LinkList"];
+export type LinkEndpoint = S["LinkEndpoint"];
+export type LinkEndpointList = S["LinkEndpointList"];
+export type LinkDelivery = S["LinkDelivery"];
+export type LinkTarget = S["LinkTarget"];
+export type LinkGrantTarget = S["LinkGrantTarget"];
+export type LinkPlanRequest = S["LinkPlanRequest"];
+export type LinkRequest = S["LinkRequest"];
+export type LinkRemovalRequest = S["LinkRemovalRequest"];
+export type LinkChange = S["LinkChange"];
+export type LinkWarning = S["LinkWarning"];
+export type LinkPlan = S["LinkPlan"];
+export type LinkResult = S["LinkResult"];
+export type LinkOutcome = S["LinkOutcome"];
+export type LinkGrantOutcome = S["LinkGrantOutcome"];
+export type LinkCheckRequest = S["LinkCheckRequest"];
+export type LinkCheck = S["LinkCheck"];
+export type LinkProgress = S["LinkProgress"];
+export type LinkOperation = S["LinkOperation"];
 export type PendingUpdate = S["PendingUpdate"];
 export type UpdateQueue = S["UpdateQueue"];
 export type UpdateConsentRequest = S["UpdateConsentRequest"];
@@ -378,6 +411,10 @@ export interface FabricClient {
   /** The events the controller received from the node, oldest first; nothing is read from the node. */
   controllerNodeEvents(id: string, window?: EventWindow): Promise<EventRecordList>;
   decommissionNode(id: string): Promise<void>;
+  /** Drop a node whose decommissioning was interrupted, without reaching its device; 409 for any other (0.27.0). */
+  forgetNode(id: string): Promise<void>;
+  /** Take an interrupted decommissioning back; 409 without one (0.27.0). */
+  keepNode(id: string): Promise<void>;
   interviewNode(id: string): Promise<void>;
   /** Whether the node answers a Matter read of DataModelRevision, and how fast (admin; 0.5.0). */
   pingNode(id: string): Promise<PingResult>;
@@ -404,8 +441,31 @@ export interface FabricClient {
   commission(req: CommissionRequest): Promise<ControllerNodeDetail>;
   discover(filter?: DiscoverFilter): Promise<DiscoveredList>;
   credentials(): Promise<CredentialList>;
-  setCredential(req: CredentialRequest): Promise<void>;
+  /** Stores a credential; for a Thread dataset the answer may carry the host's warning about it (0.28.0). */
+  setCredential(req: CredentialRequest): Promise<CredentialStored | undefined>;
   removeCredential(kind: Credential["kind"], id: string): Promise<void>;
+  /** Every link, the grants no link needs, and what could not be looked at (admin; 0.28.0); 501 when capabilities.links is not true. */
+  links(): Promise<LinkList>;
+  /** Every endpoint of every node, as a possible source or target of a link (0.28.0). */
+  linkEndpoints(): Promise<LinkEndpointList>;
+  /** What creating the links would write; writes nothing (0.28.0). */
+  planLinks(req: LinkPlanRequest): Promise<LinkPlan>;
+  /**
+   * Writes the links of a plan the user saw (0.28.0). Answers when the
+   * operation ends, which may be after the press of a button on a sleeping
+   * switch; it runs on when the request is lost, and the stream's last
+   * link_progress carries the same answer. A failure's problem says in
+   * link_outcome what stands and which action follows.
+   */
+  createLinks(req: LinkRequest): Promise<LinkResult>;
+  /** Removes links of one source and grants in one operation (0.28.0); answers as createLinks. */
+  removeLinks(req: LinkRemovalRequest): Promise<LinkResult>;
+  /** Ends a running createLinks or removeLinks by its operation id (0.28.0); 404 when none runs. */
+  cancelLinkOperation(operation: string): Promise<void>;
+  /** Where a createLinks or removeLinks stands, or how it ended, by its operation id (0.28.0); 404 when that is not known. */
+  linkOperation(operation: string): Promise<LinkOperation>;
+  /** Watches targets for a reaction while the user tries a link (0.28.0). */
+  checkLinks(req: LinkCheckRequest): Promise<LinkCheck>;
   setFabricLabel(label: string): Promise<void>;
   updates(): Promise<UpdateQueue>;
   consentUpdate(req: UpdateConsentRequest): Promise<void>;
@@ -470,11 +530,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const need: AdminSecretNeed = throttled ? "throttled" : sent === undefined ? "required" : "rejected";
     for (const fn of [...secretListeners]) fn(need);
   }
-  // The token goes only to a base of the page's own origin (UR-P1-web-197).
+  // The token goes only to a base of the page's own origin.
   const sameOrigin = isSameOrigin(base);
 
-  // The headers of every request, the streams included (UR-P3-ctr-07);
-  // a stream's URL is tested on its own (UR-P3-web-194).
+  // The headers of every request, the streams included; a stream's URL
+  // is tested on its own.
   function requestHeaders(url?: string): Record<string, string> {
     const h: Record<string, string> = { [REQUEST_HEADER]: REQUEST_HEADER_VALUE };
     if (auth.token && (url === undefined ? sameOrigin : isSameOrigin(url))) h[TOKEN_HEADER] = auth.token;
@@ -483,7 +543,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
 
   // A stream over fetch whose open is refused with 403 forbidden while it
   // carried the token: the token is reloaded once and the stream reopened
-  // once (UR-P3-web-191). Any other end reaches the listeners as it is.
+  // once. Any other end reaches the listeners as it is.
   const openStream: EventSourceFactory = (url) => {
     const listeners = new Map<string, ((ev: MessageEvent) => void)[]>();
     let closed = false;
@@ -550,9 +610,9 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
 
   // A status route: it carries the token, and the request that fetched it
   // without (or with a stale one) was answered as one without admin
-  // rights; it is repeated once with the token (UR-P3-web-190).
-  // With the host's admin secret (0.18.0) the status hands out no token:
-  // its admin says whether the secret sent was right.
+  // rights; it is repeated once with the token. With the host's admin
+  // secret (0.18.0) the status hands out no token: its admin says whether
+  // the secret sent was right.
   async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean }>(path: string): Promise<T> {
     const sent = requestHeaders()[TOKEN_HEADER];
     const s = await call<T>("GET", path);
@@ -579,7 +639,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     if (id !== undefined && !NODE_ID_PATTERN.test(id)) throw new RangeError(`not a controller node id: "${id}"`);
     // A node key in a path matches the contract's pattern, as forNode
     // checks it: renameNode and deleteNode take theirs directly, and a dot
-    // segment would resolve to another route (UR-P4-web-235).
+    // segment would resolve to another route.
     const key = /^\/nodes\/([^/?]*)/.exec(path)?.[1];
     if (key !== undefined && !NODE_KEY_PATTERN.test(key)) throw new RangeError(`not a node key: "${key}"`);
     // An endpoint in a path is 0 to ENDPOINT_MAX, as the contract's EndpointNumber.
@@ -639,7 +699,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       // The token is the process's: the default node's status carries it,
       // or the controller's on a host without the node family. Its reads
       // are not repeated themselves: refused 403 forbidden as well, they
-      // would wait on this very reload (UR-P4-err-231).
+      // would wait on this very reload.
       for (const p of ["/node/status", "/controller/status"]) {
         try {
           const s = await call<{ csrf_token?: string }>("GET", p, { retried: true });
@@ -735,6 +795,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         call("GET", `${node(id)}/endpoints/${endpoint}/clusters/${encodeURIComponent(clusterHex)}`, { keep: VALUE_KEYS }),
       controllerNodeEvents: (id, w) => call("GET", `${node(id)}/events${eventQuery(w)}`, { keep: VALUE_KEYS }),
       decommissionNode: (id) => call("DELETE", node(id)),
+      forgetNode: (id) => call("POST", node(id) + "/forget"),
+      keepNode: (id) => call("POST", node(id) + "/keep"),
       interviewNode: (id) => call("POST", node(id) + "/interview"),
       pingNode: (id) => call("POST", node(id) + "/ping"),
       enableNode: (id) => call("POST", node(id) + "/enable"),
@@ -774,6 +836,14 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       setCredential: (req) => call("PUT", "/controller/credentials", { body: req }),
       removeCredential: (kind, id) =>
         call("DELETE", `/controller/credentials?${new URLSearchParams({ kind, id }).toString()}`),
+      links: () => call("GET", "/controller/links"),
+      linkEndpoints: () => call("GET", "/controller/links/endpoints"),
+      planLinks: (req) => call("POST", "/controller/links/plan", { body: req }),
+      createLinks: (req) => call("POST", "/controller/links", { body: req }),
+      removeLinks: (req) => call("POST", "/controller/links/remove", { body: req }),
+      cancelLinkOperation: (operation) => call("DELETE", `/controller/links/operations/${encodeURIComponent(operation)}`),
+      linkOperation: (operation) => call("GET", `/controller/links/operations/${encodeURIComponent(operation)}`),
+      checkLinks: (req) => call("POST", "/controller/links/check", { body: req }),
       setFabricLabel: (label) => call("PUT", "/controller/fabric/label", { body: { label } }),
       updates: () => call("GET", "/controller/updates"),
       consentUpdate: (req) => call("POST", "/controller/updates/consent", { body: req }),
@@ -820,10 +890,9 @@ function eventQuery(w: EventWindow | LogWindow = {}): string {
 /**
  * Whether base addresses the page's own origin, decided as fetch resolves
  * it: against the document's base (a host page's <base href> may name
- * another origin, UR-P4-web-04), else the page's URL, the result's origin
- * compared with the page's (UR-P3-web-194). Without a page (no location)
- * against a placeholder origin, so only a base that stays on it — a path —
- * does.
+ * another origin), else the page's URL, the result's origin compared with
+ * the page's. Without a page (no location) against a placeholder origin,
+ * so only a base that stays on it — a path — does.
  */
 function isSameOrigin(base: string): boolean {
   let here = typeof location !== "undefined" ? location.href : undefined;

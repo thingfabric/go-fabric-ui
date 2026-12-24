@@ -12,9 +12,9 @@
 # gate; it is read by hand.
 #
 # Beside it: the full npm audit (development packages included), which
-# reports in the job summary and never fails (decision 54; a runtime
+# reports in the job summary and never fails (a runtime
 # advisory fails the web job of ci.yml), and make fuzz at three minutes
-# per target (decision 53), which uploads a failing input as an artifact.
+# per target, which uploads a failing input as an artifact.
 name: nightly
 
 on:

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 import { describe, expect, it } from "vitest";
 import { nodeIdDecimal } from "./format";
 

@@ -1,4 +1,7 @@
-<!-- Ported from openccu-loom assets/ui/src/lib/components/ui//PageHeader.svelte:1-72 at b40b289a: title and subtitle on the
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
+<!-- Ported from openccu-loom assets/ui/src/lib/components/ui/PageHeader.svelte:1-72 at b40b289a: title and subtitle on the
      left, actions on the right, wrapping by the rendered width (works inside
      a narrow frame on a wide viewport). -->
 <script lang="ts">

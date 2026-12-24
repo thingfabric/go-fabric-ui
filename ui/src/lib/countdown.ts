@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
 // The commissioning window's countdown from the deadline the status
 // reports (window_deadline, on the node's clock), so a reload or a page
 // opened late counts down what is left instead of the full duration.

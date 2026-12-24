@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- One endpoint the node serves (contract 0.4.1, GET /node/endpoints/{n}):
      its device types with their revisions, reachability, scope, parent and
      parts, its tags and labels, every server cluster with its values
@@ -36,7 +39,7 @@
   // An endpoint with more clusters than this starts with them collapsed.
   const OPEN_CLUSTERS = 6;
   // A cluster panel's open state is set once, when it is created: a reload
-  // leaves what the operator opened or closed (UR-P2-ui-191).
+  // leaves what the operator opened or closed.
   function initiallyOpen(el: HTMLDetailsElement) {
     el.open = untrack(() => (detail?.clusters.length ?? 0) <= OPEN_CLUSTERS);
   }
@@ -208,7 +211,7 @@
       <p class="mt-1 text-xs text-[var(--ha-secondary-text-color)]">{t("node.endpoint.clusters_hint")}</p>
       <ul class="mt-3 divide-y divide-[var(--ha-divider-color)]">
         <!-- Keyed by cluster, so a panel keeps its open state when a reload
-             adds a cluster before it; a repeated id gets a suffix (UR-P2-ui-191). -->
+             adds a cluster before it; a repeated id gets a suffix. -->
         {#each keyedRows(d.clusters, (x) => x.id_hex) as { row: c, key } (key)}
           <li class="py-1">
             <details {@attach initiallyOpen} data-testid={`endpoint-cluster-${c.id_hex}`}>

@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
+
 <!-- A topology graph (the contract's TopologyGraph) in hand-written SVG:
      the layered layout of graph-layout.ts, a shape per kind and a border
      colour per state from the theme tokens, pan and zoom on the viewBox

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Copyright (C) 2026 SukramJ.
+// Copyright (C) 2026 The go-fabric-ui Authors. Portions derived from matter.js, Copyright 2022-2026 Matter.js Authors, Apache-2.0.
 
 package fabricui
 
@@ -94,13 +94,7 @@ func runFixture(t *testing.T, mux http.Handler, name string) *httptest.ResponseR
 	if *update {
 		f.Response.Status = rec.Code
 		f.Response.Body = got
-		out, err := json.MarshalIndent(f, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeFixture(t, path, &f)
 		return rec
 	}
 	if rec.Code != f.Response.Status {
@@ -111,6 +105,17 @@ func runFixture(t *testing.T, mux http.Handler, name string) *httptest.ResponseR
 		t.Fatalf("%s: body differs from the fixture\n got: %s\nwant: %s", name, got, want)
 	}
 	return rec
+}
+
+func writeFixture(t *testing.T, path string, f *fixture) {
+	t.Helper()
+	out, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // normaliseJSON re-encodes a JSON document with sorted keys; empty stays
@@ -174,9 +179,9 @@ type fakeNode struct {
 	// node opened it but could not publish its record (go-fabric records
 	// the discriminator once published).
 	unannounced bool
-	// opens counts the windows opened; each opens one second after the
-	// last, so a replacing window has an OpenedAt of its own, as in
-	// go-fabric's snapshot (UR-P3-test-32).
+	// opens counts the windows opened; each opens one second after the last,
+	// so a replacing window has an OpenedAt of its own, as in go-fabric's
+	// snapshot.
 	opens    int
 	openedAt time.Time
 	// expired reports the open window's deadline as passed on the node's
@@ -668,7 +673,7 @@ func sampleSurface() surface.Report {
 	}.Report()
 	r.Assembled = true
 	r.Effective = surface.Surface{Root: surface.Endpoint{
-		// The root's key is "" (go-fabric surface/surface.go:24).
+		// The root's key is "" (go-fabric surface/surface.go:24 at v0.22.2).
 		DeviceTypes: []surface.DeviceTypeRef{{ID: 0x0016, Revision: 5}},
 		Clusters: []surface.Cluster{
 			{ID: 0x001D, Revision: 3, Attributes: []datatype.AttributeID{0x0000, 0x0001, 0x0002, 0x0003, 0xFFFD}},
@@ -741,8 +746,11 @@ func sampleNode() *fakeNode {
 		},
 		qr: "MT:Y.K9042C00KA0648G00", manual: "34970112332",
 		boot: 1,
-		// matter.js's defaults (SessionParameters.ts) at Matter 1.5: the
-		// intervals, the revisions, one path per invoke, no TCP.
+		// A Matter 1.5 node without TCP: the default intervals, the revisions
+		// of 1.5, one path per invoke. The intervals and the one path are
+		// matter.js's defaults too
+		// (packages/protocol/src/session/SessionIntervals.ts and
+		// SessionParameters.ts at effbe215).
 		params: node.SessionParameters{
 			SessionIdleInterval: 500, SessionActiveInterval: 300, SessionActiveThreshold: 4000,
 			DataModelRevision: 19, InteractionModelRevision: 13, SpecificationVersion: 0x01050000,
