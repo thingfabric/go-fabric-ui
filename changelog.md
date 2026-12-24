@@ -7,8 +7,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Contract 0.28.0 over 0.27.0, additive. Needs the go-fabric release that has
-`Operator.Image`, `Removal` and `MatchClusters` in `controller/link`.
+## [0.32.0] - 2026-12-24
+
+Contract 0.28.0 over 0.27.0, additive. Carries go-fabric v0.47.0. Links were
+tried with simulated devices only.
 
 ### Added
 
