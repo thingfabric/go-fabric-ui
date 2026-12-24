@@ -44,6 +44,14 @@ describe("routeOf", () => {
     expect(routeOf("#/node/diagnostics?report=../x")).toEqual({ family: "node", page: "diagnostics" });
     expect(routeOf("#/node/status?report=c1")).toEqual({ family: "node", page: "status" });
     expect(routeOf("#/controller/node/11?tab=acl")).toEqual({ family: "controller", page: "node", nodeId: "0000000000000011", tab: "acl" });
+    expect(routeOf("#/controller/links/new")).toEqual({ family: "controller", page: "link-new", linkPreset: {} });
+    expect(routeOf("#/controller/links/new?source=21&source_ep=2&target=0000000000000022&target_ep=1&clusters=all,0x0006,x")).toEqual({
+      family: "controller",
+      page: "link-new",
+      linkPreset: { source: { node_id_hex: "0000000000000021", endpoint: 2 }, target: { node_id_hex: "0000000000000022", endpoint: 1 }, clusters: ["all", "0x0006"] },
+    });
+    expect(routeOf("#/controller/links/new?source=xyz&target=22&target_ep=70000")).toEqual({ family: "controller", page: "link-new", linkPreset: { target: { node_id_hex: "0000000000000022" } } });
+    expect(routeOf("#/controller/links")).toEqual({ family: "controller", page: "nodes", tab: "links" });
     expect(routeOf("#/controller/node/not-hex")).toEqual({ family: "controller", page: "node" });
     // The endpoint a match in the nodes list opens the inventory at (#120).
     expect(routeOf("#/controller/node/20?tab=inventory&endpoint=2")).toEqual({ family: "controller", page: "node", nodeId: "0000000000000020", tab: "inventory", endpoint: 2 });
