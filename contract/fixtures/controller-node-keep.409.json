@@ -1,0 +1,21 @@
+{
+  "route": "POST /controller/nodes/{id}/keep",
+  "request": {
+    "method": "POST",
+    "path": "/controller/nodes/0000000000000012/keep",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "detail": "fabricui: conflict",
+      "instance": "/api/v1/controller/nodes/0000000000000012/keep",
+      "status": 409,
+      "title": "Refused by the node",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-conflict"
+    }
+  }
+}

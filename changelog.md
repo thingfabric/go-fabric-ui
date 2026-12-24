@@ -7,6 +7,40 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-24
+
+Contract 0.27.0 over 0.26.0, additive.
+
+### Added
+
+- **A removal that was interrupted can be settled.** A controller that stopped
+  while it told a device to leave lists the node at its next start as
+  "Removal interrupted" (`decommission_unfinished`, on the node list, the
+  node's page and the onboarding inventory) and does not connect to it. The
+  node list offers to remove it again, to forget it without reaching the
+  device (`POST /controller/nodes/{id}/forget`) or to keep it
+  (`POST /controller/nodes/{id}/keep`); it came back as an ordinary node
+  before, whether or not its device had left the fabric.
+
+### Changed
+
+- **Break** for a host with a controller port of its own: `ControllerSource`
+  has `Forget`, `ControllerNode` has `DecommissionUnfinished` and
+  `KeepCommissioned`. A port without interrupted removals answers false and
+  `ErrConflict`. `fabricui/gofabric` implements them.
+- go-fabric v0.46.0 (from v0.45.0). A host that fills
+  `ControllerOptions.Pair` states its attestation policy as a value:
+  `attestation.Policy{On: attestation.Accept}` for `attestation.Accept()`; the
+  zero policy rejects, as before.
+- The messages of `GET /node/compatibility` and of the mDNS findings are
+  go-fabric's and worded anew: what an ecosystem does is said to be reported,
+  and an mDNS finding names the cause instead of the products it affects.
+  Codes and severities are unchanged; a client that matches on the text goes by
+  the code instead.
+- `DELETE /controller/nodes/{id}` answers 500 when the controller's store
+  refuses the removal, which go-fabric now stores before it tells the device;
+  it was answered as the node's failure (502).
+
 ## [0.30.0] - 2026-12-20
 
 Contract unchanged (0.26.0). A host's own reports follow the same issue schema (#154).

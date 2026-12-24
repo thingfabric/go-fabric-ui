@@ -58,6 +58,8 @@ func onboardingEntryOf(e *controller.InventoryEntry) fabricui.OnboardingEntry {
 		NodeID: e.NodeID, Label: e.Label,
 		VendorName: e.VendorName, ProductName: e.ProductName, SerialNumber: e.SerialNumber,
 		VendorID: e.VendorID, ProductID: e.ProductID,
+		DecommissionUnfinished: e.DecommissionUnfinished,
+
 		HasCode:    e.HasCode,
 		QRCode:     fabricui.NewSecretText(e.QRCode.Reveal()),
 		ManualCode: fabricui.NewSecretText(e.ManualCode.Reveal()),

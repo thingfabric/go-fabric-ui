@@ -83,6 +83,8 @@ func (failingNode) UnregisterICD(context.Context, bool) error       { return Err
 var controllerRoutes = []struct{ method, path, body string }{
 	{http.MethodGet, "/controller/nodes/{id}", ""},
 	{http.MethodDelete, "/controller/nodes/{id}", ""},
+	{http.MethodPost, "/controller/nodes/{id}/forget", ""},
+	{http.MethodPost, "/controller/nodes/{id}/keep", ""},
 	{http.MethodPost, "/controller/nodes/{id}/interview", ""},
 	{http.MethodPost, "/controller/nodes/{id}/enable", ""},
 	{http.MethodPost, "/controller/nodes/{id}/disable", ""},

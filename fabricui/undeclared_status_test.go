@@ -46,6 +46,7 @@ func (c errController) Credentials() CredentialStore          { return errCreden
 func (c errController) SoftwareUpdates() SoftwareUpdateSource { return errUpdates{c.err} }
 
 func (c errController) Decommission(context.Context, datatype.NodeID) error { return c.err }
+func (c errController) Forget(context.Context, datatype.NodeID) error       { return c.err }
 func (c errController) SetFabricLabel(context.Context, string) error        { return c.err }
 func (c errController) NetworkTopology(context.Context, bool) (NetworkTopology, error) {
 	return NetworkTopology{}, c.err
@@ -84,6 +85,7 @@ func (n errNode) Interview(context.Context) error                 { return n.err
 func (n errNode) Ping(context.Context) (PingResult, error)        { return PingResult{}, n.err }
 func (n errNode) Enable(context.Context) error                    { return n.err }
 func (n errNode) Disable(context.Context) error                   { return n.err }
+func (n errNode) KeepCommissioned(context.Context) error          { return n.err }
 func (n errNode) SetAutoSubscribe(context.Context, bool) error    { return n.err }
 func (n errNode) RegisterICD(context.Context, bool) error         { return n.err }
 func (n errNode) UnregisterICD(context.Context, bool) error       { return n.err }

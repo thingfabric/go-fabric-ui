@@ -519,6 +519,7 @@ What each route calls on the facade:
 | `GET /controller/status` | `Controller.Fabric` (fabric id, compressed id, index, root node id, vendor, `CurrentLabel`), `Registry().Commissioned`, `SoftwareUpdates` |
 | `GET /controller/nodes`, `/nodes/{id}` | `Registry().Commissioned`, `GetByAddress(Fabric().AddressOf(id))`; `Node.Record`, `Properties`, `ConnectionState`, `SubscriptionActive`, `Disabled`, `Endpoints`, BasicInformation from the image; each endpoint's BridgedDeviceBasicInformation Reachable, SerialNumber, NodeLabel, ProductName and UniqueID from the image (0.22.0) |
 | `DELETE /controller/nodes/{id}` | `Registry().Decommission` |
+| `POST /controller/nodes/{id}/forget`, `…/keep` (0.27.0) | `Registry().Forget`; `Registry().KeepCommissioned`, then `Node.Start`. Both only for a node with `Node.DecommissionUnfinished` |
 | `POST …/interview`, `/enable`, `/disable`, `/auto-subscribe` | `Node.Read` (wildcard, no version filters), `Enable`, `Disable`, `SetAutoSubscribe` |
 | `POST …/window`, `/window/close` | `Node.OpenCommissioningWindow` (enhanced), `RevokeCommissioningWindow` |
 | `POST`/`PUT …/attributes`, `POST …/commands` | `Node.Read` / `Write` / `Invoke`, values through `client.EncodeJSON` and `DecodeJSON` by the generated cluster definitions |

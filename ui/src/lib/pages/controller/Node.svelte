@@ -11,6 +11,8 @@
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import type { ControllerNodeDetail } from "../../api/client";
+  import Badge from "../../kit/Badge.svelte";
+  import Card from "../../kit/Card.svelte";
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import Tabs from "../../kit/Tabs.svelte";
@@ -133,6 +135,15 @@
     </div>
     {#if renaming}
       <RenameNode node={detail.node} onDone={renamed} onCancel={() => (renaming = false)} />
+    {/if}
+    {#if detail.node.decommission_unfinished}
+      <Card class="p-3" data-testid="decommission-unfinished">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="warning">{t("controller.nodes.unfinished")}</Badge>
+          <span class="text-[var(--ha-primary-text-color)]">{t("controller.nodes.unfinished_hint")}</span>
+          <a href={routes.controllerNodes} class="text-[var(--fui-primary-text)] hover:underline">{t("controller.node.back")}</a>
+        </div>
+      </Card>
     {/if}
     <OfflineHint {nodeId} connection={detail.node.connection} />
     <Tabs {items} {active} onSelect={(k) => (chosen = isTab(k) ? k : "overview")} ariaLabel={t("controller.node.tabs")} />

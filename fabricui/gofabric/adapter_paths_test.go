@@ -92,3 +92,18 @@ func TestCommissionBound(t *testing.T) {
 		}
 	}
 }
+
+// TestDecommissionError_AStoreIsNoNode: a removal the controller's store did
+// not take is no failure of the node.
+func TestDecommissionError_AStoreIsNoNode(t *testing.T) {
+	t.Parallel()
+	if err := decommissionError(fmt.Errorf("remove: %w", client.ErrNotPersisted)); !errors.Is(err, client.ErrNotPersisted) || errors.Is(err, fabricui.ErrNodeFailed) {
+		t.Errorf("a store that refused: %v; want the store's error and not the node's", err)
+	}
+	if err := decommissionError(errors.New("no answer")); !errors.Is(err, fabricui.ErrNodeFailed) {
+		t.Errorf("a node that does not answer: %v; want the node's failure", err)
+	}
+	if err := decommissionError(nil); err != nil {
+		t.Errorf("no error: %v", err)
+	}
+}

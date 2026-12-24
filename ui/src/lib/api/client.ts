@@ -378,6 +378,10 @@ export interface FabricClient {
   /** The events the controller received from the node, oldest first; nothing is read from the node. */
   controllerNodeEvents(id: string, window?: EventWindow): Promise<EventRecordList>;
   decommissionNode(id: string): Promise<void>;
+  /** Drop a node whose decommissioning was interrupted, without reaching its device; 409 for any other (0.27.0). */
+  forgetNode(id: string): Promise<void>;
+  /** Take an interrupted decommissioning back; 409 without one (0.27.0). */
+  keepNode(id: string): Promise<void>;
   interviewNode(id: string): Promise<void>;
   /** Whether the node answers a Matter read of DataModelRevision, and how fast (admin; 0.5.0). */
   pingNode(id: string): Promise<PingResult>;
@@ -735,6 +739,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         call("GET", `${node(id)}/endpoints/${endpoint}/clusters/${encodeURIComponent(clusterHex)}`, { keep: VALUE_KEYS }),
       controllerNodeEvents: (id, w) => call("GET", `${node(id)}/events${eventQuery(w)}`, { keep: VALUE_KEYS }),
       decommissionNode: (id) => call("DELETE", node(id)),
+      forgetNode: (id) => call("POST", node(id) + "/forget"),
+      keepNode: (id) => call("POST", node(id) + "/keep"),
       interviewNode: (id) => call("POST", node(id) + "/interview"),
       pingNode: (id) => call("POST", node(id) + "/ping"),
       enableNode: (id) => call("POST", node(id) + "/enable"),
