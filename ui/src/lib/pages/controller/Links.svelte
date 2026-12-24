@@ -66,11 +66,21 @@
 
   // The list follows the nodes' reports and the operations of other pages;
   // several events are one reload.
+  // The page's own removal reloads it too, twice: a proxy may hold the stream
+  // back, and the devices' reports follow the answer.
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let later: ReturnType<typeof setTimeout> | null = null;
+  const removal = linkRemovalOf(client, controller);
+  let ends = removal.ends;
   let first = true;
   $effect(() => {
     void controller.revision;
     void controller.linkEpoch;
+    if (removal.ends !== ends) {
+      ends = removal.ends;
+      if (later) clearTimeout(later);
+      later = setTimeout(() => void load(), 3000);
+    }
     if (first) {
       first = false;
       return;
@@ -150,13 +160,11 @@
     return out;
   }
 
-  // The removal goes on without this page (link-removal.svelte.ts).
-  const removal = linkRemovalOf(client, controller);
   let now = $state(Date.now());
   const clock = setInterval(() => (now = Date.now()), 1000);
   onDestroy(() => {
     clearInterval(clock);
-    if (timer) clearTimeout(timer);
+    for (const x of [timer, later]) if (x) clearTimeout(x);
     // A failure the user has seen is not shown again; one that comes later is.
     if (removal.phase === "failed") removal.close();
   });
@@ -173,7 +181,7 @@
 
   // The control that had the focus is gone with what it stood in: the bar
   // takes it while it is there, else the list.
-  const shows = $derived(removal.active ? removal.phase : "");
+  const shows = $derived(removal.offered ? "offered" : removal.active ? removal.phase : "");
   let shown: string | null = null;
   $effect(() => {
     const v = shows;
@@ -433,7 +441,9 @@
           {:else if removal.active}
             {@const f = removal.failure}
             <div class="min-w-0 flex-1 basis-56 text-sm" role="alert" data-testid="link-failure">
-              {#if !f}
+              {#if removal.offered}
+                <p class="text-[var(--ha-primary-text-color)]">{t("controller.links.remove.incomplete")}</p>
+              {:else if !f}
                 <p class="text-[var(--ha-primary-text-color)]">{t("controller.links.progress.unknown_undo")}</p>
               {:else}
                 <!-- What is not known is not claimed: neither head stands without a word of the server on the devices. -->

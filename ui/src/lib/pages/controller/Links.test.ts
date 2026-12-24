@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { body, fixture, testUI, type TestUI } from "../../../test/support";
@@ -11,6 +11,7 @@ import { ApiError, type LinkList, type LinkOperation, type LinkOutcome, type Lin
 import Links from "./Links.svelte";
 import Nodes from "./Nodes.svelte";
 
+beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
 
 const SWITCH = "0000000000000021";
@@ -272,6 +273,88 @@ describe("Controller Links", () => {
     await waitFor(() => expect(settle).toHaveLength(5));
     settle[4].resolve(GONE);
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+  });
+
+  const notKnown = () => Promise.reject(new ApiError(404, "No such operation", fixture("controller-links-operation.404").response.body as never));
+
+  it("takes the server's not knowing for the end once the operation was seen, though the request never answers", async () => {
+    const x = await removing({ operation: notKnown });
+    // Not seen yet, the request may still be on its way.
+    x.ui.controller.resync();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    x.event({ step: "read" });
+    x.ui.controller.resync();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Whether everything was removed is not known here.");
+  });
+
+  it("does so too when an operation cannot run any more, seen or not", async () => {
+    const x = await removing({ operation: notKnown });
+    const at = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(at + 460_000);
+    x.ui.controller.resync();
+    expect(await screen.findByRole("alert")).toHaveTextContent("is not known here");
+    clock.mockRestore();
+  });
+
+  it("keeps the wish to cancel until the server knows the operation", async () => {
+    let known = false;
+    const x = await removing({
+      operation: notKnown,
+      cancel: () => (known ? Promise.resolve() : Promise.reject(new ApiError(404, "x", fixture("controller-links-cancel.404").response.body as never))),
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole("status")).toHaveTextContent("Cancelling…");
+    known = true;
+    x.event({ phase: "started" });
+    await waitFor(() => expect(x.ui.client.cancelLinkOperation).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("status")).toHaveTextContent("Cancelling…");
+    x.fail(new ApiError(409, "Cancelled", fixture("controller-links-create.409-cancelled").response.body as never));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cancelled.");
+  });
+
+  it("reads the list again when a removal answered, without a word of the stream", async () => {
+    const x = await removing();
+    const loads = () => x.ui.sent.filter((s) => s.path.endsWith("/controller/links")).length;
+    const before = loads();
+    x.answer(GONE);
+    await waitFor(() => expect(loads()).toBeGreaterThan(before));
+  });
+
+  /** A page loaded anew: another store on the same session storage. */
+  async function reloaded(end: (operation: string) => LinkOperation) {
+    const ui = open();
+    ui.client.removeLinks = vi.fn(() => new Promise<LinkResult>(() => {}));
+    await cards();
+    for (const b of screen.getAllByRole("checkbox")) await fireEvent.click(b);
+    await fireEvent.click(screen.getByRole("button", { name: /^Remove selected/ }));
+    await waitFor(() => expect(ui.client.removeLinks).toHaveBeenCalled());
+    const operation = vi.mocked(ui.client.removeLinks).mock.calls[0][0].operation;
+    cleanup();
+    const next = testUI({ fixtures: FIXTURES, t: createTranslator(() => "en") });
+    next.client.linkOperation = vi.fn(async () => end(operation));
+    next.client.removeLinks = vi.fn(async () => GONE);
+    render(Harness, { ui: next, page: Links });
+    return { next, operation, first: vi.mocked(ui.client.removeLinks).mock.calls[0][0] };
+  }
+
+  it("asks for the running removal after a reload, and offers the rest without sending it", async () => {
+    const { next, operation, first } = await reloaded((operation) => ({ progress: { operation, seq: 5, phase: "succeeded", result: GONE } }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not fully removed yet. Removing again finishes it.");
+    expect(next.client.linkOperation).toHaveBeenCalledWith(operation);
+    expect(next.client.removeLinks).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Remove again" }));
+    await waitFor(() => expect(next.client.removeLinks).toHaveBeenCalledTimes(3));
+    // The one that went through is not sent again.
+    expect(vi.mocked(next.client.removeLinks).mock.calls.map((c) => JSON.stringify(c[0].source))).not.toContain(JSON.stringify(first.source));
+    await waitFor(() => expect(sessionStorage).toHaveLength(0));
+  });
+
+  it("follows a removal that still runs after a reload", async () => {
+    await reloaded((operation) => ({ progress: { operation, seq: 2, phase: "step", step: "read", node_id_hex: SWITCH } }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Checking"));
+    expect(sessionStorage).toHaveLength(1);
   });
 
   it("takes the focus to the bar when it changes and to the list when it goes", async () => {

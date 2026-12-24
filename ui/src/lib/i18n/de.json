@@ -370,7 +370,6 @@
   "controller.links.remove.running": "Wird entfernt",
   "controller.links.remove.title_many": "{count} Einträge entfernen?",
   "controller.links.remove.unchanged": "Nicht entfernt. Es wurde nichts verändert.",
-  "controller.links.remove.unknown_end": "Der Ausgang ist nicht bekannt.",
   "controller.links.remove_label": "Entfernen: {link}",
   "controller.links.remove_selected": "Ausgewählte entfernen ({count})",
   "controller.links.repair": "Reparieren",

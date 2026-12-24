@@ -13,6 +13,9 @@ import { errorText } from "../../../store.svelte";
 /** How long a request waits for a sleeping device: time to walk to the switch. */
 export const WAIT_SECONDS = 300;
 
+/** What the server gives an operation beside that wait, and the way there and back: past both none runs any more. */
+const WORK_MS = 150_000;
+
 /** How often the server is asked while no request is open, and as a precaution while one is. */
 const ASK_MS = 10_000;
 const ASK_OPEN_MS = 30_000;
@@ -82,6 +85,11 @@ export function createOperation(client: FabricClient, controller: ControllerStor
   // The number of the last event seen.
   let seen = 0;
   let rowId = 0;
+  // An event of the operation was seen: the server had it.
+  let told = false;
+  let started = 0;
+  // A cancel that waits until the server knows the operation.
+  let wish: (() => void) | null = null;
   let unsubscribe: (() => void)[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -92,6 +100,7 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     unsubscribe = [];
     if (timer) clearTimeout(timer);
     timer = null;
+    wish?.();
   }
 
   function schedule() {
@@ -128,6 +137,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     if (p.operation !== operation || ended()) return;
     if (p.seq !== undefined && p.seq <= seen) return;
     seen = p.seq ?? seen;
+    told = true;
+    wish?.();
     phase = "running";
     schedule();
     if (p.phase === "succeeded") return end("succeeded", null, p.result ?? null);
@@ -162,8 +173,11 @@ export function createOperation(client: FabricClient, controller: ControllerStor
   }
 
   /**
-   * Asks the server where the operation stands. certain: no answer of the
-   * request will come any more, so not known there is not known at all.
+   * Asks the server where the operation stands. Not known there is not known
+   * at all once no answer of the request will come any more: it is closed,
+   * the server had the operation and has lost it, or none can run that long.
+   * Before that the request may still be on its way. certain says so for a
+   * cancel that found none.
    */
   async function ask(certain = false): Promise<void> {
     const mine = operation;
@@ -179,9 +193,10 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     } catch (err) {
       if (operation !== mine || ended()) return;
       if (err instanceof ApiError && err.problem?.code === "not_found") {
-        if (!open || certain) {
+        if (!open || certain || told || Date.now() - started > WAIT_SECONDS * 1000 + WORK_MS) {
           phase = "unknown";
           cancelling = lost = false;
+          wish?.();
         }
       } else if (!open) lost = true;
     } finally {
@@ -213,6 +228,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
       failure = result = null;
       cancelling = lost = asking = false;
       seen = 0;
+      told = false;
+      started = Date.now();
       open = request !== undefined;
       unsubscribe = [controller.onLinkProgress(follow), controller.onResync(() => void ask())];
       if (!request) return ask();
@@ -239,20 +256,35 @@ export function createOperation(client: FabricClient, controller: ControllerStor
 
     /**
      * Asks the server to end the operation; how it ended comes as its answer.
-     * A failure to ask is thrown, with the operation as it was.
+     * One the server does not know yet, its request still on the way, is
+     * ended at its first event. A failure to ask is thrown, with the
+     * operation as it was.
      */
     async cancel(): Promise<void> {
       const mine = operation;
       if (mine === null || cancelling || ended()) return;
       cancelling = true;
-      try {
-        await client.cancelLinkOperation(mine);
-      } catch (err) {
-        if (operation !== mine || ended()) return;
-        cancelling = false;
-        if (!(err instanceof ApiError && err.problem?.code === "not_found")) throw err;
-        // It ended already.
-        await ask(true);
+      const over = () => operation !== mine || phase !== "running";
+      for (;;) {
+        try {
+          await client.cancelLinkOperation(mine);
+          return;
+        } catch (err) {
+          if (over()) return;
+          const missing = err instanceof ApiError && err.problem?.code === "not_found";
+          if (missing && open && !told) {
+            const known = new Promise<void>((resolve) => (wish = resolve));
+            void ask();
+            await known;
+            wish = null;
+            if (over()) return;
+            continue;
+          }
+          cancelling = false;
+          if (!missing) throw err;
+          // It ended already.
+          return ask(true);
+        }
       }
     },
 

@@ -540,7 +540,8 @@ describe("leaving and coming back", () => {
   });
 
   it("goes to the review when a cancel finds no operation any more", async () => {
-    const { ui } = await applied();
+    const { ui, event } = await applied();
+    event({ step: "read", node_id_hex: LAMP.node_id_hex });
     ui.client.cancelLinkOperation = () => Promise.reject(new ApiError(404, "x", problem("controller-links-cancel.404").body as never));
     await fireEvent.click(screen.getByTestId("link-cancel"));
     // The server does not know the operation either: how it ended is not known.
