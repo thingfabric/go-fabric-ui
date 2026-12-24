@@ -73,7 +73,8 @@ responses are recorded from the handlers with
   vendor table names them; the pairing hints (brief U5a) add SmartThings
   and quote matter.js `docs/ECOSYSTEMS.md`; the several-nodes hint on a
   managed node's status page (U6a) quotes home-assistant-matter-hub's
-  bridge configuration page and links it.
+  bridge configuration page and links it; the sharing hints
+  name Alexa, Google Home and Apple Home as examples of another system.
 - **The bundle is committed** (`fabricui/dist/`) and guarded: pinned
   versions, `npm ci`, byte-identical rebuild in CI. Sourcemaps are not
   committed.
