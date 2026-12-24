@@ -12,6 +12,9 @@
 // The floors are a ratchet: raise one in the commit that raises the
 // coverage, never lower one without a reason in that commit. A package of
 // the profile without a line fails the check.
+//
+// The tool began in go-fabric-server (script/coverfloor at f1b2be0) and has
+// changed here since.
 package main
 
 import (
