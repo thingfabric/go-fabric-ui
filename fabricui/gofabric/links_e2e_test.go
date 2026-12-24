@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,15 +70,16 @@ func endpointNumber(t *testing.T, ep interface {
 
 func newLinkSite(t *testing.T) *linkSite {
 	t.Helper()
-	return newLinkSiteWith(t, nil)
+	return newLinkSiteWith(t, ctrlSiteOptions{})
 }
 
-// newLinkSiteWith is a linkSite whose switch node configure edits.
-func newLinkSiteWith(t *testing.T, configure func(*node.Config)) *linkSite {
+// newLinkSiteWith is a linkSite on a ctrlSite with options.
+func newLinkSiteWith(t *testing.T, o ctrlSiteOptions) *linkSite {
 	t.Helper()
 	dim, dim2 := bridged(t, device.NewDimmerSwitch, "dimmer"), bridged(t, device.NewDimmerSwitch, "dimmer2")
 	press, lt := bridged(t, device.NewGenericSwitch, "button", switchdef.Declare{Features: switchdef.FeatureMomentarySwitch}), bridged(t, device.NewDimmableLight, "light")
-	s := &linkSite{ctrlSite: newCtrlSiteWith(t, ctrlSiteOptions{configure: configure, more: []node.Endpoint{dim, dim2, press}})}
+	o.more = []node.Endpoint{dim, dim2, press}
+	s := &linkSite{ctrlSite: newCtrlSiteWith(t, o)}
 	s.lightDev = s.site.AddDevice(fabrictest.Topology{Bridged: []node.Endpoint{lt}, Configure: func(cfg *node.Config) {
 		cfg.Commissioning.Discriminator = fabrictest.DefaultDiscriminator + 1
 	}})
@@ -353,6 +355,148 @@ func (s *ctrlSite) linkProgress() func() []string {
 	}
 }
 
+// newSleepingLinkSite is a linkSite whose switch is a LIT ICD that sleeps for
+// the controller until it checks in.
+func newSleepingLinkSite(t *testing.T, o ctrlSiteOptions) *linkSite {
+	t.Helper()
+	o.configure = func(cfg *node.Config) {
+		cfg.ICD = &node.ICDConfig{
+			Mode: node.ICDModeLIT, IdleModeDuration: 30 * time.Second, ActiveModeDuration: time.Second, ActiveModeThreshold: 5 * time.Second, MaximumCheckInBackoff: 30 * time.Second,
+			UserActiveModeTrigger: &node.ICDUserActiveModeTrigger{Hint: icdmanagement.UserActiveModeTriggerPowerCycle}, DynamicSITLIT: true,
+		}
+	}
+	s := newLinkSiteWith(t, o)
+	// Registered for a subject without a subscription, the switch sleeps for
+	// the controller until it checks in.
+	icd := func() *client.ICDClient {
+		for _, n := range s.ctrl.Registry().Commissioned() {
+			if a, ok := n.PeerAddress(); ok && a.NodeID == s.swID {
+				return n.ICD()
+			}
+		}
+		t.Fatal("the switch is not commissioned")
+		return nil
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if err := s.site.Eventually(ctx, "the registration", icd.Registered); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.site.Run(ctx, func(ctx context.Context) error {
+		if err := icd.Unregister(ctx); err != nil {
+			return err
+		}
+		if err := icd.Register(ctx, client.ICDRegisterOptions{MonitoredSubject: 0xABCD}); err != nil && !errors.Is(err, client.ErrICDOperation) {
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// asleep reports the switch as sleeping for the controller.
+func (s *linkSite) asleep() bool {
+	return s.src.Links().Delivery(s.swID) == fabricui.LinkDeliverAwaitWake
+}
+
+// stepSource is a source whose link steps a test sees as they are told.
+type stepSource struct {
+	fabricui.ControllerSource
+	on func(ctx context.Context, st fabricui.LinkStep)
+}
+
+func (s stepSource) Links() fabricui.LinkSource { return stepLinks{s.ControllerSource.Links(), s.on} }
+
+type stepLinks struct {
+	fabricui.LinkSource
+	on func(ctx context.Context, st fabricui.LinkStep)
+}
+
+func (l stepLinks) Apply(ctx context.Context, req fabricui.LinkRequest, wait time.Duration, approve func([]fabricui.LinkChange) error, progress func(context.Context, fabricui.LinkStep)) (fabricui.LinkResult, error) {
+	return l.LinkSource.Apply(ctx, req, wait, approve, func(ctx context.Context, st fabricui.LinkStep) {
+		progress(ctx, st)
+		l.on(ctx, st)
+	})
+}
+
+// Options.Done while one operation waits for the sleeping switch and another
+// one of the switch waits for it: both answer in time, and the grant that was
+// written is off the light again.
+func TestEndToEnd_DoneTakesTheGrantBack(t *testing.T) {
+	done, queued := make(chan struct{}), make(chan struct{})
+	var wrote atomic.Bool
+	var once sync.Once
+	waits := make(chan struct{})
+	s := newSleepingLinkSite(t, ctrlSiteOptions{done: done, wrap: func(src fabricui.ControllerSource) fabricui.ControllerSource {
+		return stepSource{src, func(ctx context.Context, st fabricui.LinkStep) {
+			switch st.Kind {
+			case fabricui.LinkStepWriteACL:
+				wrote.Store(true)
+			case fabricui.LinkStepAwaitWake:
+				// The host stops now, with the second one in the queue.
+				once.Do(func() {
+					close(waits)
+					<-queued
+					close(done)
+					select {
+					case <-ctx.Done():
+					case <-time.After(5 * time.Second):
+						t.Error("the operation outlives Options.Done")
+					}
+				})
+			case fabricui.LinkStepQueued:
+				close(queued)
+			default:
+			}
+		}}
+	}})
+	acl, bindings := s.lists()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	if err := s.site.Eventually(ctx, "the switch asleep", s.asleep); err != nil {
+		t.Fatal(err)
+	}
+	bodies := make([]string, 0, 2)
+	for i, ep := range []int{s.dim, s.dim2} {
+		var plan api.LinkPlan
+		req := s.request(ep, "0x0006")
+		s.json(http.MethodPost, "/controller/links/plan", `{`+req+`}`, http.StatusOK, &plan)
+		bodies = append(bodies, fmt.Sprintf(`{%s,"plan":%q,"operation":"stopped-%d"}`, req, plan.Plan, i))
+	}
+	type answer struct {
+		status int
+		body   string
+	}
+	answers := make([]answer, len(bodies))
+	var wg sync.WaitGroup
+	for i := range bodies {
+		wg.Go(func() {
+			if i > 0 {
+				<-waits
+			}
+			st, out := s.call(http.MethodPost, "/controller/links", bodies[i])
+			answers[i] = answer{st, string(out)}
+		})
+	}
+	wg.Wait()
+	for i, a := range answers {
+		if a.status != http.StatusConflict || !strings.Contains(a.body, `"link_cancelled"`) || !strings.Contains(a.body, `"changed":false`) {
+			t.Errorf("operation %d: %d %s", i, a.status, a.body)
+		}
+	}
+	if !wrote.Load() {
+		t.Error("no grant was written before the wait: the test shows nothing")
+	}
+	if a, b := s.lists(); a != acl || b != bindings {
+		t.Errorf("the lists afterwards\n%s\n%s\nbefore\n%s\n%s", a, b, acl, bindings)
+	}
+	if st, out := s.call(http.MethodPost, "/controller/links", strings.Replace(bodies[0], "stopped-0", "stopped-9", 1)); st != http.StatusServiceUnavailable {
+		t.Errorf("a new operation after Done: %d %s", st, out)
+	}
+}
+
 // The steps of an operation whose source sleeps come from the in-memory source,
 // which the pages are built and tried against, in the order go-fabric tells
 // them: the wait, at once the step it announces, and only then the request
@@ -407,48 +551,15 @@ func TestEndToEnd_SleepingSourceStepsAsInMemory(t *testing.T) {
 		return created, take()
 	}
 
-	s := newLinkSiteWith(t, func(cfg *node.Config) {
-		cfg.ICD = &node.ICDConfig{
-			Mode: node.ICDModeLIT, IdleModeDuration: 30 * time.Second, ActiveModeDuration: time.Second, ActiveModeThreshold: 5 * time.Second, MaximumCheckInBackoff: 30 * time.Second,
-			UserActiveModeTrigger: &node.ICDUserActiveModeTrigger{Hint: icdmanagement.UserActiveModeTriggerPowerCycle}, DynamicSITLIT: true,
-		}
-	})
-	// Registered for a subject without a subscription, the switch sleeps for
-	// the controller until it checks in.
-	icd := func() *client.ICDClient {
-		for _, n := range s.ctrl.Registry().Commissioned() {
-			if a, ok := n.PeerAddress(); ok && a.NodeID == s.swID {
-				return n.ICD()
-			}
-		}
-		t.Fatal("the switch is not commissioned")
-		return nil
-	}()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	if err := s.site.Eventually(ctx, "the registration", icd.Registered); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.site.Run(ctx, func(ctx context.Context) error {
-		if err := icd.Unregister(ctx); err != nil {
-			return err
-		}
-		if err := icd.Register(ctx, client.ICDRegisterOptions{MonitoredSubject: 0xABCD}); err != nil && !errors.Is(err, client.ErrICDOperation) {
-			return err
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	s := newSleepingLinkSite(t, ctrlSiteOptions{})
 	links := s.src.Links()
 	source := fabricui.LinkEnd{Node: s.swID, Endpoint: datatype.EndpointNumber(s.dim)}   //nolint:gosec // an endpoint number
 	target := fabricui.LinkEnd{Node: s.lightID, Endpoint: datatype.EndpointNumber(s.lt)} //nolint:gosec // an endpoint number
-	asleep := func() bool { return links.Delivery(s.swID) == fabricui.LinkDeliverAwaitWake }
 	run := func(fn func(context.Context)) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 		defer cancel()
-		if err := s.site.Eventually(ctx, "the switch asleep", asleep); err != nil {
+		if err := s.site.Eventually(ctx, "the switch asleep", s.asleep); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.site.Run(ctx, func(ctx context.Context) error { fn(ctx); return nil }); err != nil {
@@ -456,7 +567,7 @@ func TestEndToEnd_SleepingSourceStepsAsInMemory(t *testing.T) {
 		}
 	}
 	created, removed := record(t, links, source, target, run, func(time.Duration) {
-		if !asleep() {
+		if !s.asleep() {
 			t.Error("the announced step came after the switch woke")
 		}
 		go func() { // the press of a button

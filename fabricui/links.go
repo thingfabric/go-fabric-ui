@@ -34,7 +34,11 @@ type LinkSource interface {
 	// Apply plans req, passes the changes to approve and writes them once
 	// it answers nil; approve's error is returned as it is, with nothing
 	// written. wait bounds each wait for a sleeping node. When ctx ends it
-	// takes back what it wrote, beyond ctx, before it returns. progress
+	// takes back what it wrote, beyond ctx, before it returns: ctx ends with
+	// cancelLinkOperation and when the host stops ([Options].Done), and from
+	// then the source is waited for at most four seconds, so the controller
+	// has to outlive the handler's requests by the host's order of stops.
+	// progress
 	// gets each step as it begins and must not block; a wait for a node is told
 	// before the step whose request waits, and that step at once after it
 	// ([LinkStep]).

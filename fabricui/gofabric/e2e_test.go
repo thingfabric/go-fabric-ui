@@ -80,6 +80,10 @@ type ctrlSiteOptions struct {
 	// in host mode, whose admin check admits every request with the
 	// request header (contract 0.13.0: token mode serves no code).
 	onboarding bool
+	// done is the handler's Options.Done.
+	done <-chan struct{}
+	// wrap replaces the source the handler serves.
+	wrap func(fabricui.ControllerSource) fabricui.ControllerSource
 	// more are endpoints the device bridges beside the plug.
 	more []node.Endpoint
 }
@@ -183,7 +187,10 @@ func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	s := &ctrlSite{t: t, site: site, dev: dev, plug: plug, ctrl: ctrl, src: src, events: make(chan string, 256)}
 	// The node family beside the controller family: the device's node
 	// is the node the controller commissions.
-	opts := fabricui.Options{Controller: src, Node: dev.Node()}
+	opts := fabricui.Options{Controller: src, Node: dev.Node(), Done: o.done}
+	if o.wrap != nil {
+		opts.Controller = o.wrap(src)
+	}
 	if o.onboarding {
 		opts.Admin = func(*http.Request) bool { return true }
 	}

@@ -2319,7 +2319,11 @@ paths:
 
         The operation runs on when the client leaves, so a phone that locks
         while the user walks to the switch does not end it;
-        `cancelLinkOperation` ends it. One for a source that a running
+        `cancelLinkOperation` ends it. So does the server's stop: a
+        running operation takes back what it wrote and answers
+        `link_cancelled`, one that is not through with that in time answers
+        503 `service_unready` without a word on the devices, and a new one is
+        refused with that code. One for a source that a running
         operation works on waits until that has ended (step `queued`). The stream reports `link_progress`
         meanwhile, whose last event repeats this answer.
       requestBody:
@@ -2342,6 +2346,7 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "501": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/links/endpoints:
     get:
       tags: [controller]
@@ -2392,6 +2397,7 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "501": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/links/remove:
     post:
       tags: [controller]
@@ -2431,6 +2437,7 @@ paths:
         "500": { $ref: "#/components/responses/Problem" }
         "501": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/links/operations/{operation}:
     get:
       tags: [controller]
@@ -2512,6 +2519,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "501": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/credentials:
     get:
       tags: [controller]

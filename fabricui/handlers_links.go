@@ -44,6 +44,10 @@ const (
 	maxLinkWait     = 900
 	// linkWork is what an operation has beside the wait for a sleeping node.
 	linkWork = 2 * time.Minute
+	// linkStopTime is what an operation has to take back what it wrote once
+	// the host stops (Options.Done); its request then answers whether it is
+	// through or not, so a server's shutdown of five seconds waits for it.
+	linkStopTime = 4 * time.Second
 	// linkPlanTimeout bounds a plan that has to read a list first.
 	linkPlanTimeout = 30 * time.Second
 
@@ -57,6 +61,30 @@ var linkOperationPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 // errLinkCancelled ends the context of an operation cancelLinkOperation
 // cancels.
 var errLinkCancelled = errors.New("fabricui: the operation was cancelled")
+
+// errServerStopping ends the context of a link call when the host stops
+// (Options.Done).
+var errServerStopping = errors.New("fabricui: the server is stopping")
+
+// stopping is the 503 of a link call that the host's stop ends or keeps from
+// starting.
+func stopping(detail string) error { return serviceUnready("The server is stopping", detail) }
+
+// untilDone is ctx, cancelled with errServerStopping when the host stops;
+// release ends the watch for it.
+func (h *handler) untilDone(ctx context.Context) (_ context.Context, release func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	go func() {
+		select {
+		case <-h.hostDone:
+			cancel(errServerStopping)
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() { cancel(nil) }
+}
+
+func isStopping(ctx context.Context) bool { return errors.Is(context.Cause(ctx), errServerStopping) }
 
 // The bounds of linkOperations: how many run at once, how many that ended are
 // kept, and for how long.
@@ -79,6 +107,8 @@ type linkOperations struct {
 	by map[string]*linkOperation
 	// now is the clock; nil is the system's.
 	now func() time.Time
+	// stopTime replaces linkStopTime in a test.
+	stopTime time.Duration
 }
 
 type linkOperation struct {
@@ -144,11 +174,14 @@ func (o *linkOperations) begin(id string, cancel context.CancelCauseFunc) error 
 }
 
 // record numbers an operation's event, keeps it and returns it as it is
-// published.
-func (o *linkOperations) record(id string, p api.LinkProgress) api.LinkProgress {
+// published; false for one after the operation's end.
+func (o *linkOperations) record(id string, p api.LinkProgress) (api.LinkProgress, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	op := o.by[id]
+	if op == nil || !op.ended.IsZero() {
+		return api.LinkProgress{}, false
+	}
 	p.Operation, p.Seq = id, op.last.Seq+1
 	switch {
 	case p.Phase == api.LinkProgressPhaseSucceeded || p.Phase == api.LinkProgressPhaseFailed:
@@ -163,7 +196,7 @@ func (o *linkOperations) record(id string, p api.LinkProgress) api.LinkProgress 
 		op.wait = nil
 	}
 	op.last = p
-	return p
+	return p, true
 }
 
 func isLinkWait(st api.LinkProgressStep) bool {
@@ -572,10 +605,15 @@ func (s *controllerServer) PlanLinks(ctx context.Context, r api.PlanLinksRequest
 	if err != nil {
 		return nil, err
 	}
+	ctx, release := s.h.untilDone(ctx)
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, linkPlanTimeout)
 	defer cancel()
 	changes, err := l.Plan(ctx, req)
 	if err != nil {
+		if isStopping(ctx) {
+			return nil, stopping("the plan was not made")
+		}
 		return nil, linkError(ctx, err, false)
 	}
 	wire := linkChanges(changes)
@@ -665,8 +703,9 @@ func (s *controllerServer) GetLinkOperation(_ context.Context, r api.GetLinkOper
 
 // operateLinks runs a creation or a removal and reports it on the stream. It
 // runs apart from the request: a client that leaves — a phone that locks on
-// the way to the switch — does not end it, cancelLinkOperation does. Its own
-// bound is the wait for a sleeping node and linkWork.
+// the way to the switch — does not end it, cancelLinkOperation does, and so
+// does the host's stop (Options.Done), after which none begins. Its own bound
+// is the wait for a sleeping node and linkWork.
 func (s *controllerServer) operateLinks(ctx context.Context, operation string, wait *int, create bool, do func(context.Context, time.Duration, func(context.Context, LinkStep)) (LinkResult, error)) (*api.LinkResult, error) {
 	if !linkOperationPattern.MatchString(operation) {
 		return nil, badRequest("operation: not 8 to 64 of A-Z, a-z, 0-9, _ and -")
@@ -678,7 +717,14 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 		}
 		bound = time.Duration(*wait) * time.Second
 	}
-	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), bound+linkWork)
+	select {
+	case <-s.h.hostDone:
+		return nil, stopping("nothing was started: the server is stopping")
+	default:
+	}
+	ctx, release := s.h.untilDone(context.WithoutCancel(ctx))
+	defer release()
+	ctx, stop := context.WithTimeout(ctx, bound+linkWork)
 	defer stop()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -686,7 +732,9 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 		return nil, err
 	}
 	publish := func(ctx context.Context, p api.LinkProgress) {
-		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventLinkProgress, Data: s.h.linkOps.record(operation, p)})
+		if p, ok := s.h.linkOps.record(operation, p); ok {
+			s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventLinkProgress, Data: p})
+		}
 	}
 	publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseStarted})
 	// A source that panics leaves no operation that runs for ever.
@@ -696,7 +744,9 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 			publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(codeInternal)})
 		}
 	}()
-	res, err := do(ctx, bound, func(ctx context.Context, st LinkStep) { publish(ctx, linkStep(st, time.Now())) })
+	res, err := s.untilStopped(ctx, func() (LinkResult, error) {
+		return do(ctx, bound, func(ctx context.Context, st LinkStep) { publish(ctx, linkStep(st, time.Now())) })
+	})
 	ended = true
 	if err != nil {
 		err = linkError(ctx, err, create)
@@ -713,6 +763,46 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 	}
 	publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseSucceeded, Result: &out})
 	return &out, nil
+}
+
+// untilStopped is do's answer, waited for no longer than linkStopTime once the
+// host stops: do then goes on by itself until the controller closes, and
+// nobody can say here what stands.
+func (s *controllerServer) untilStopped(ctx context.Context, do func() (LinkResult, error)) (LinkResult, error) {
+	type answer struct {
+		res      LinkResult
+		err      error
+		panicked any
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		var a answer
+		defer func() {
+			a.panicked = recover()
+			answers <- a
+		}()
+		a.res, a.err = do()
+	}()
+	ended := func(a answer) (LinkResult, error) {
+		if a.panicked != nil {
+			panic(a.panicked) // the server's own recovery answers it
+		}
+		return a.res, a.err
+	}
+	select {
+	case a := <-answers:
+		return ended(a)
+	case <-s.h.hostDone:
+	}
+	late := time.NewTimer(cmp.Or(s.h.linkOps.stopTime, linkStopTime))
+	defer late.Stop()
+	select {
+	case a := <-answers:
+		return ended(a)
+	case <-late.C:
+	}
+	s.h.log.WarnContext(ctx, "fabricui.controller.link_unfinished", slog.String("reason", "the server stopped before the operation had taken back what it wrote"))
+	return LinkResult{}, stopping("the operation did not end before the server stopped; the list of links shows what stands")
 }
 
 // linkStep is a step as the stream carries it at now.
@@ -775,7 +865,12 @@ func linkError(ctx context.Context, err error, create bool) error {
 		}
 	}
 	i := slices.IndexFunc(linkCodes, func(c linkCode) bool { return errors.Is(err, c.err) })
+	if a, ok := errors.AsType[*apiProblem](err); ok {
+		return a // the handler's own
+	}
 	switch {
+	case isStopping(ctx):
+		p.status, p.code, p.title, p.detail = http.StatusConflict, codeLinkCancelled, "Cancelled", "the operation was cancelled: the server is stopping"
 	case errors.Is(context.Cause(ctx), errLinkCancelled):
 		p.status, p.code, p.title, p.detail = http.StatusConflict, codeLinkCancelled, "Cancelled", "the operation was cancelled"
 	case i >= 0:
@@ -792,6 +887,9 @@ func linkError(ctx context.Context, err error, create bool) error {
 // result with, for the stream.
 func linkErrorCode(err error) string {
 	if p, ok := errors.AsType[*linkProblem](err); ok {
+		return p.code
+	}
+	if p, ok := errors.AsType[*apiProblem](err); ok {
 		return p.code
 	}
 	for _, k := range []struct {
@@ -878,9 +976,14 @@ func (s *controllerServer) CheckLinks(ctx context.Context, r api.CheckLinksReque
 		}
 		seconds = *t
 	}
+	ctx, release := s.h.untilDone(ctx)
+	defer release()
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancel()
 	got, err := l.Watch(ctx, targets)
+	if isStopping(ctx) {
+		return nil, stopping("the watch ended early")
+	}
 	if err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}

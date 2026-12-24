@@ -7480,6 +7480,20 @@ func (response CreateLinks502ApplicationProblemPlusJSONResponse) VisitCreateLink
 	return err
 }
 
+type CreateLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLinks503ApplicationProblemPlusJSONResponse) VisitCreateLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckLinksRequestObject struct {
 	Body *CheckLinksJSONRequestBody
 }
@@ -7598,6 +7612,20 @@ func (response CheckLinks501ApplicationProblemPlusJSONResponse) VisitCheckLinksR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckLinks503ApplicationProblemPlusJSONResponse) VisitCheckLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -7999,6 +8027,20 @@ func (response PlanLinks502ApplicationProblemPlusJSONResponse) VisitPlanLinksRes
 	return err
 }
 
+type PlanLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response PlanLinks503ApplicationProblemPlusJSONResponse) VisitPlanLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RemoveLinksRequestObject struct {
 	Body *RemoveLinksJSONRequestBody
 }
@@ -8145,6 +8187,20 @@ func (response RemoveLinks502ApplicationProblemPlusJSONResponse) VisitRemoveLink
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveLinks503ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveLinks503ApplicationProblemPlusJSONResponse) VisitRemoveLinksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

@@ -2089,7 +2089,11 @@ export interface paths {
          *
          *     The operation runs on when the client leaves, so a phone that locks
          *     while the user walks to the switch does not end it;
-         *     `cancelLinkOperation` ends it. One for a source that a running
+         *     `cancelLinkOperation` ends it. So does the server's stop: a
+         *     running operation takes back what it wrote and answers
+         *     `link_cancelled`, one that is not through with that in time answers
+         *     503 `service_unready` without a word on the devices, and a new one is
+         *     refused with that code. One for a source that a running
          *     operation works on waits until that has ended (step `queued`). The stream reports `link_progress`
          *     meanwhile, whose last event repeats this answer.
          */
@@ -7700,6 +7704,7 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listLinkEndpoints: {
@@ -7756,6 +7761,7 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     removeLinks: {
@@ -7789,6 +7795,7 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getLinkOperation: {
@@ -7874,6 +7881,7 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listCredentials: {

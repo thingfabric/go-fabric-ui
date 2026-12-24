@@ -1117,11 +1117,11 @@ hand-written.
 | `/controller/credentials` | GET | yes | 200, 403, 500, 503 |
 | `/controller/credentials` | PUT / DELETE | yes | 200 (PUT of a Thread dataset, 0.28.0), 204, 400, 403, 404 (DELETE), 413 and 415 (PUT), 500, 503 |
 | `/controller/links` | GET | yes | 200, 403, 500, 501 — served from 0.28.0, as the routes below |
-| `/controller/links` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502 |
+| `/controller/links` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502, 503 |
 | `/controller/links/endpoints` | GET | yes | 200, 403, 500, 501 |
-| `/controller/links/plan`, `/remove` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502 |
+| `/controller/links/plan`, `/remove` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502, 503 |
 | `/controller/links/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 500, 501 |
-| `/controller/links/check` | POST | yes | 200, 400, 403, 404, 413, 415, 500, 501 |
+| `/controller/links/check` | POST | yes | 200, 400, 403, 404, 413, 415, 500, 501, 503 |
 | `/controller/fabric/label` | PUT | yes | 204, 400, 403, 409 (0.15.0), 413, 415, 500 |
 | `/controller/updates` | GET | yes | 200, 403, 500 |
 | `/controller/updates/consent`, `/check` | POST | yes | 200/204, 400, 403, 404, 413 and 415 (`consent`), 500, 503; `check` answers 200 with `errors` for the nodes whose check failed (0.11.0) |
@@ -1518,6 +1518,11 @@ operation, go-fabric's `controller/link`; the raw routes
   `queued`; operations of different sources run side by side. `link_progress` on the controller stream carries
   the start, every step and the end, and the end repeats the answer (`result`,
   or `code` and `link_outcome`). At most 16 run at once.
+- **The server stops** (`Options.Done`). Running operations are cancelled and
+  take back what they wrote: `link_cancelled` with `link_outcome`. One that is
+  not through with that after four seconds answers 503 `service_unready` without
+  a word on the devices, and a new operation, a plan that reads a node and a
+  check answer 503 too.
 - **An answer that did not come.** A lost connection, or a proxy that gives up
   with an error page of its own, says nothing about the operation: it runs on.
   `GET /controller/links/operations/{operation}` tells where it stands — its

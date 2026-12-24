@@ -35,6 +35,16 @@ type stubLinks struct {
 	LinkSource
 	apply  func(ctx context.Context, approve func([]LinkChange) error) (LinkResult, error)
 	remove func(ctx context.Context) (LinkResult, error)
+	// removeSteps is remove with the progress function.
+	removeSteps func(ctx context.Context, progress func(context.Context, LinkStep)) (LinkResult, error)
+	plan        func(ctx context.Context) ([]LinkChange, error)
+}
+
+func (l stubLinks) Plan(ctx context.Context, req LinkRequest) ([]LinkChange, error) {
+	if l.plan == nil {
+		return l.LinkSource.Plan(ctx, req)
+	}
+	return l.plan(ctx)
 }
 
 func (l stubLinks) Apply(ctx context.Context, req LinkRequest, wait time.Duration, approve func([]LinkChange) error, progress func(context.Context, LinkStep)) (LinkResult, error) {
@@ -45,6 +55,9 @@ func (l stubLinks) Apply(ctx context.Context, req LinkRequest, wait time.Duratio
 }
 
 func (l stubLinks) Remove(ctx context.Context, req LinkRemoval, wait time.Duration, progress func(context.Context, LinkStep)) (LinkResult, error) {
+	if l.removeSteps != nil {
+		return l.removeSteps(ctx, progress)
+	}
 	if l.remove == nil {
 		return l.LinkSource.Remove(ctx, req, wait, progress)
 	}
@@ -557,6 +570,162 @@ func TestLinkOperation_OutlivesItsRequest(t *testing.T) {
 	}
 	if rec := <-done; rec.Code != http.StatusConflict || problemOf(t, rec).Code != codeLinkCancelled {
 		t.Fatalf("cancelled: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Options.Done ends the running operations as a cancel does, however many run:
+// what they wrote is taken back before they answer. A new one is refused.
+func TestLinkOperation_DoneTakesEverythingBack(t *testing.T) {
+	h, mux, m := linkHandler(t)
+	done := make(chan struct{})
+	h.hostDone = done
+	m.LinkWake = time.Hour
+	events := linkEvents(t, h)
+	// The kitchen's own operation stands before its Binding write, its grant
+	// written; those of the sleeping switch wait for it and for each other.
+	m.OnLinkStep = func(ctx context.Context, st LinkStep) error {
+		if st.Kind == LinkStepWriteBinding && st.Node == 0x11 {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	lists := func() string {
+		out := ""
+		for _, id := range []datatype.NodeID{0x11, 0x20, 0x21, 0x22} {
+			n := m.nodes[id]
+			n.mu.Lock()
+			for _, p := range []AttributePath{{0, clusterAccessControl, attributeACL}, {1, clusterBinding, attributeBinding}, {2, clusterBinding, attributeBinding}} {
+				if v, ok := n.spec.values[p]; ok {
+					out += string(v) + "\n"
+				}
+			}
+			n.mu.Unlock()
+		}
+		return normaliseLists(t, out)
+	}
+	before := lists()
+	requests := []string{
+		`"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"20","endpoint":2,"clusters_hex":["6"]}]`,
+		`"source":{"node_id_hex":"21","endpoint":2},"targets":[{"node_id_hex":"11","endpoint":1,"clusters_hex":["6"]}]`,
+		`"source":{"node_id_hex":"21","endpoint":1},"targets":[{"node_id_hex":"20","endpoint":2,"clusters_hex":["6"]}]`,
+	}
+	send := func(i int) *httptest.ResponseRecorder {
+		var plan api.LinkPlan
+		_ = json.Unmarshal(do(t, mux, http.MethodPost, "/controller/links/plan", `{`+requests[i]+`}`).Body.Bytes(), &plan)
+		return do(t, mux, http.MethodPost, "/controller/links", `{`+requests[i]+`,"plan":"`+plan.Plan+`","operation":"stopped-`+strconv.Itoa(i)+`"}`)
+	}
+	answers := make(chan *httptest.ResponseRecorder, len(requests))
+	for i := range requests {
+		go func() { answers <- send(i) }()
+	}
+	waiting := func() bool {
+		n := 0
+		for _, p := range events.progress() {
+			switch st := stepOf(p); {
+			case st == LinkStepAwaitWake, st == LinkStepQueued, st == LinkStepWriteBinding && *p.NodeIDHex == hex64(datatype.NodeID(0x11)):
+				n++
+			}
+		}
+		return n >= len(requests)
+	}
+	for range 500 {
+		if waiting() {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !waiting() || lists() == before {
+		t.Fatalf("the operations do not wait with grants written: %s", mustJSON(events.progress()))
+	}
+	close(done)
+	for range requests {
+		select {
+		case rec := <-answers:
+			var p linkProblemBody
+			_ = json.Unmarshal(rec.Body.Bytes(), &p)
+			if rec.Code != http.StatusConflict || p.Code != codeLinkCancelled || p.LinkOutcome == nil || p.LinkOutcome.Changed || !strings.Contains(p.Detail, "stopping") {
+				t.Errorf("answer %d %s", rec.Code, rec.Body)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("an operation outlives Options.Done")
+		}
+	}
+	if now := lists(); now != before {
+		t.Errorf("afterwards\n%s\nbefore\n%s", now, before)
+	}
+	for _, r := range []struct{ path, body string }{
+		{"", `{` + requests[0] + `,"plan":"x","operation":"after-0001"}`},
+		{"/remove", removeBody("after-0002")},
+	} {
+		rec := do(t, mux, http.MethodPost, "/controller/links"+r.path, r.body)
+		if p := problemOf(t, rec); rec.Code != http.StatusServiceUnavailable || p.Code != codeServiceUnready || !strings.Contains(p.Detail, "stopping") {
+			t.Errorf("a new operation after Done: %d %s", rec.Code, rec.Body)
+		}
+	}
+	if len(h.linkOps.by) != len(requests) {
+		t.Errorf("%d operations known, want the %d that ran", len(h.linkOps.by), len(requests))
+	}
+}
+
+// A rollback that takes longer than its time does not hold the host's stop:
+// the request answers without a claim about the devices, and what the source
+// tells afterwards is no event of an operation that ended.
+func TestLinkOperation_DoneBoundsTheRollback(t *testing.T) {
+	started, release := make(chan func(context.Context, LinkStep), 1), make(chan struct{})
+	h, mux := stubHandler(t, stubLinks{removeSteps: func(_ context.Context, progress func(context.Context, LinkStep)) (LinkResult, error) {
+		started <- progress
+		<-release
+		return LinkResult{}, nil
+	}})
+	done := make(chan struct{})
+	h.hostDone, h.linkOps.stopTime = done, 20*time.Millisecond
+	events := linkEvents(t, h)
+	answer := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answer <- do(t, mux, http.MethodPost, "/controller/links/remove", removeBody("op-00001")) }()
+	progress := <-started
+	close(done)
+	select {
+	case rec := <-answer:
+		p := problemOf(t, rec)
+		if rec.Code != http.StatusServiceUnavailable || p.Code != codeServiceUnready || strings.Contains(rec.Body.String(), "link_outcome") {
+			t.Errorf("%d %s", rec.Code, rec.Body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the rollback holds the request")
+	}
+	n := len(events.progress())
+	progress(t.Context(), LinkStep{Kind: LinkStepWithdraw, Node: 0x22})
+	close(release)
+	if got := events.progress(); len(got) != n || got[n-1].Phase != api.LinkProgressPhaseFailed {
+		t.Errorf("events %s", mustJSON(got))
+	}
+}
+
+// A plan that reads a node and a watch hold the stop as little.
+func TestLinks_DoneEndsAWatchAndAPlan(t *testing.T) {
+	for path, body := range map[string]string{
+		"/check": `{"targets":[{"node_id_hex":"22","endpoint":1,"clusters_hex":["6"]}],"timeout_seconds":60}`,
+		"/plan":  `{"source":{"node_id_hex":"21","endpoint":1},"targets":[{"node_id_hex":"22","endpoint":1,"clusters_hex":["6"]}]}`,
+	} {
+		h, mux := stubHandler(t, stubLinks{plan: func(ctx context.Context) ([]LinkChange, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}})
+		done := make(chan struct{})
+		h.hostDone = done
+		answer := make(chan *httptest.ResponseRecorder, 1)
+		go func() { answer <- do(t, mux, http.MethodPost, "/controller/links"+path, body) }()
+		time.Sleep(20 * time.Millisecond)
+		close(done)
+		select {
+		case rec := <-answer:
+			if rec.Code != http.StatusServiceUnavailable || problemOf(t, rec).Code != codeServiceUnready {
+				t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+			}
+		case <-time.After(3 * time.Second):
+			t.Errorf("%s outlives Options.Done", path)
+		}
 	}
 }
 

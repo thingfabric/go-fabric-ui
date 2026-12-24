@@ -22,6 +22,9 @@ Contract 0.28.0 over 0.27.0, additive. Needs the go-fabric release that has
   the stream event `link_progress`,
   `capabilities.links`. The node list says in `link_source` which node can
   control others, and an endpoint's `client_clusters` what it is a client of.
+  When the host stops (`Options.Done`) running operations take back what they
+  wrote and new ones are refused; a host stops its pages first and its controller
+  after them (`docs/embedding.md`, "The order of a stop").
   A failure's problem names in `link_outcome` what stands on which device and
   the action that follows. `docs/contract.md`, section "Links". The npm client
   has a method per route.
