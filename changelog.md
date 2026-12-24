@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-24
+
 Contract 0.27.0 over 0.26.0, additive.
 
 ### Added
