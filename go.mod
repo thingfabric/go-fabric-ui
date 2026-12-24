@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/oapi-codegen/runtime v1.10.0
-	thingfabric.dev/go-fabric v0.46.1-0.20261224071356-8b567a55e72f
+	thingfabric.dev/go-fabric v0.47.0
 )
 
 require (
