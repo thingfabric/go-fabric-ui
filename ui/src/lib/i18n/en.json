@@ -332,6 +332,7 @@
   "controller.links.progress.succeeded": "Set up. {source} now controls {targets}.",
   "controller.links.progress.title": "Setting up",
   "controller.links.progress.unknown": "Whether the set-up finished is not known here. Review again to see what is still missing.",
+  "controller.links.progress.unknown_undo": "Whether everything was removed is not known here. Removing again finishes it.",
   "controller.links.progress.withdraw": "Withdrawing the grant on {node}",
   "controller.links.progress.write_acl": "Grant on {node}",
   "controller.links.progress.write_binding": "Link on {node}",

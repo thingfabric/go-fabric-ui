@@ -332,6 +332,7 @@
   "controller.links.progress.succeeded": "Eingerichtet. {source} steuert jetzt {targets}.",
   "controller.links.progress.title": "Wird eingerichtet",
   "controller.links.progress.unknown": "Ob das Einrichten fertig wurde, ist hier nicht bekannt. Neu prüfen zeigt, was noch fehlt.",
+  "controller.links.progress.unknown_undo": "Ob alles entfernt wurde, ist hier nicht bekannt. Erneut entfernen schließt es ab.",
   "controller.links.progress.withdraw": "Freigabe auf {node} wird zurückgenommen",
   "controller.links.progress.write_acl": "Freigabe auf {node}",
   "controller.links.progress.write_binding": "Verknüpfung auf {node}",
