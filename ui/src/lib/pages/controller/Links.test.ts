@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import Harness from "../../../test/Harness.svelte";
 import { body, fixture, testUI, type TestUI } from "../../../test/support";
 import { createTranslator } from "../../i18n";
-import type { LinkList, LinkOutcome } from "../../api/client";
+import { ApiError, type LinkList, type LinkOutcome } from "../../api/client";
 import Links from "./Links.svelte";
 import Nodes from "./Nodes.svelte";
 
@@ -89,7 +89,7 @@ describe("Controller Links", () => {
     const asked = (ui.confirmSpy.mock.calls[0] as unknown as [{ body: string; destructive: boolean }])[0];
     expect(asked.body).toContain("it may belong to another controller");
     expect(asked.destructive).toBe(true);
-    expect(ui.toastSpy.success.mock.calls[0][0]).toContain("does not know the target device");
+    expect(ui.toastSpy.success.mock.calls[0][0]).toMatch(/^The link is removed\. This controller does not know a target device/);
     const { operation, ...req } = removals(ui)[0];
     expect(operation).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
     expect(req).toEqual({ source: { node_id_hex: SWITCH, endpoint: 1 }, targets: [{ node_id_hex: "0000000000000099", endpoint: 1, clusters_hex: ["0x0006"] }] });
@@ -145,7 +145,6 @@ describe("Controller Links", () => {
     for (const b of screen.getAllByRole("button", { name: /^Remove: / })) expect(b).toBeDisabled();
     await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cancel).toHaveBeenCalledWith(operation);
-    const { ApiError } = await import("../../api/client");
     const p = fixture("controller-links-create.409-cancelled").response.body as never;
     settle(new ApiError(409, "Cancelled", p));
     const alert = await screen.findByRole("alert");
@@ -167,6 +166,17 @@ describe("Controller Links", () => {
     const [a, b] = removals(ui);
     expect({ ...a, operation: "" }).toEqual({ ...b, operation: "" });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not say that nothing changed when one of several requests went through", async () => {
+    const ui = open();
+    const answers = [Promise.resolve({ changes: [], retries: 0, unknown_nodes: [] }), Promise.reject(new ApiError(409, "Cancelled", fixture("controller-links-create.409-cancelled").response.body as never))];
+    answers[1].catch(() => {});
+    ui.client.removeLinks = vi.fn(() => answers.shift()!) as never;
+    await fireEvent.click(within(await cardWith("Grant missing")).getByRole("checkbox"));
+    await fireEvent.click(within(await cardWith("Set up")).getByRole("checkbox"));
+    await fireEvent.click(screen.getByRole("button", { name: "Remove selected (2)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not fully removed yet.");
   });
 
   it("does not offer to repeat the removal of a grant a link needs", async () => {

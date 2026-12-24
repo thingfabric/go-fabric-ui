@@ -158,12 +158,14 @@
         <DataTable rows={controller.credentials} {columns} rowKey={(c) => `${c.kind}:${c.id}`} emptyMessage={t("controller.settings.credentials_empty")}>
           {#snippet cell(c, col)}
             {#if col.key === "name"}
+              <span class="block min-w-0 text-left">
               <span class="break-words">{c.name}</span>
               {#if c.dataset?.damaged}
                 <span class="mt-1 flex flex-wrap items-center gap-1 text-xs font-normal text-[var(--ha-secondary-text-color)]" data-testid="dataset-damaged"><Badge variant="danger">{t("controller.credential.damaged")}</Badge> {t("controller.credential.damaged_hint")}</span>
               {:else if c.dataset}
                 <span class="mt-1 block text-xs font-normal text-[var(--ha-secondary-text-color)]" data-testid="dataset">{datasetText(c.dataset)}</span>
               {/if}
+              </span>
             {:else if col.key === "kind"}
               <Badge variant="muted">{t(`controller.credential.kind_${c.kind}`)}</Badge>
             {:else if col.key === "id"}

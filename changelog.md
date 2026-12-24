@@ -24,6 +24,16 @@ Contract 0.28.0 over 0.27.0, additive. Needs the go-fabric release that has
   A failure's problem names in `link_outcome` what stands on which device and
   the action that follows. `docs/contract.md`, section "Links". The npm client
   has a method per route.
+- **The pages for it.** The controller's nodes page has a tab "Links"
+  ("Verknüpfungen"): which device controls which, in plain words, with the action
+  for every state; what is left over stands under "Clean up", ids and technical
+  names under "Details". The node list and a node's page say which device can
+  control others and lead to the page that creates a link
+  (`#/controller/links/new`). A host that maps the routes has two new ones,
+  `controllerLinks` and `controllerLinkNew`.
+- The settings page shows channel, PAN IDs and timestamp of a stored Thread
+  dataset, names a damaged one, and keeps the server's warning about one just
+  stored on the page.
 - **A stored Thread dataset says which network version it is
   (thingfabric/go-fabric-server#168).** `Credential.dataset` carries channel,
   PAN ID, Extended PAN ID and active timestamp, never a key; `PUT

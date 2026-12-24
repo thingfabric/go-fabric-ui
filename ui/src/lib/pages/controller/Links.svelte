@@ -160,6 +160,8 @@
     problem: Partial<Pick<Problem, "detail" | "title" | "node_id_hex" | "needed" | "limit" | "link_outcome">> & { code?: string };
     rest: Removal[];
     done: string;
+    /** An earlier request of the same removal went through: something is gone already. */
+    partly: boolean;
   };
   let failure = $state<Failure | null>(null);
   let now = $state(Date.now());
@@ -205,14 +207,14 @@
 
   let bar = $state<HTMLElement | null>(null);
 
-  async function run(requests: Removal[], done: string) {
+  async function run(requests: Removal[], done: string, partly = false) {
     if (running) return;
     failure = null;
     let unknown = false;
     for (let i = 0; i < requests.length; i++) {
       const res = await removeOne(requests[i]);
       if ("problem" in res) {
-        failure = { problem: res.problem, rest: requests.slice(i), done };
+        failure = { problem: res.problem, rest: requests.slice(i), done, partly: partly || i > 0 };
         void load();
         await tick();
         bar?.focus();
@@ -221,7 +223,7 @@
       unknown ||= res.result.unknown_nodes.length > 0;
     }
     picked.clear();
-    toast.success(unknown ? t("controller.links.remove.done_unknown") : done);
+    toast.success(unknown ? `${done} ${t("controller.links.remove.done_unknown")}` : done);
     void load();
   }
 
@@ -340,11 +342,12 @@
   </label>
 {/snippet}
 
-{#snippet removeButton(text: string, act: () => void)}
-  <Button size="lg" variant="ghost" class="px-3 text-sm text-[var(--fui-error-text)]" disabled={busy} aria-label={t("controller.links.remove_label", { link: text })} onclick={act}>{t("common.remove")}</Button>
+{#snippet removeButton(text: string, act: () => void, alone: boolean)}
+  <Button size="lg" variant="ghost" class={`px-3 text-sm text-[var(--fui-error-text)] ${alone ? "-ml-3" : ""}`} disabled={busy} aria-label={t("controller.links.remove_label", { link: text })} onclick={act}>{t("common.remove")}</Button>
 {/snippet}
 
-<div class="space-y-4">
+<!-- What the keyboard reaches scrolls clear of the bar at the bottom. -->
+<div class="space-y-4 [&_:is(a,button,input,summary)]:scroll-mb-48">
   {#if !nothing}
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="min-w-0 flex-1 basis-64 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.links.intro")}</p>
@@ -389,7 +392,7 @@
                     {:else if l.state === "not_read"}
                       <a href={reviewHref(l)} class={OUTLINE} aria-label={t("controller.links.check_label", { link: text })}>{t("controller.links.check_link")}</a>
                     {/if}
-                    {@render removeButton(text, () => void removeLink(l))}
+                    {@render removeButton(text, () => void removeLink(l), l.state !== "grant_missing" && l.state !== "not_read")}
                   </div>
                   {@render details(t("controller.links.details.node_endpoint", { node: `0x${l.source.node_id_hex}`, endpoint: l.source.endpoint }), l.target, l.clusters)}
                 </div>
@@ -418,7 +421,7 @@
                     </div>
                     {@render chips(g.clusters)}
                     <p class="mt-2 text-sm text-[var(--ha-secondary-text-color)]">{grantHint(g)}</p>
-                    <div class="mt-2">{@render removeButton(text, () => void removeGrant(g))}</div>
+                    <div class="mt-2">{@render removeButton(text, () => void removeGrant(g), true)}</div>
                     {@render details(`0x${g.subject_hex}`, g.target, g.clusters)}
                   </div>
                 </div>
@@ -437,7 +440,7 @@
           {#each unreadNodes as id (id)}
             <li class="flex flex-wrap items-center gap-3 text-sm">
               <span class="min-w-0 break-words">{nodeOf(id)}</span>
-              <Button size="lg" variant="outline" class="px-3 text-sm" disabled={reading.has(id)} aria-label={`${t("controller.nodes.interview")}: ${nodeOf(id)}`} onclick={() => void readAgain(id)}>{t("controller.nodes.interview")}</Button>
+              <Button size="lg" variant="outline" class="px-3 text-sm" disabled={reading.has(id)} aria-label={t("controller.links.read_again_label", { device: nodeOf(id) })} onclick={() => void readAgain(id)}>{t("controller.links.read_again")}</Button>
             </li>
           {/each}
         </ul>
@@ -474,12 +477,12 @@
           {:else if failure}
             {@const f = failure}
             <div class="min-w-0 flex-1 basis-56 text-sm" role="alert" data-testid="link-failure">
-              <p class="font-medium text-[var(--fui-error-text)]">{f.problem.link_outcome?.changed ? t("controller.links.remove.incomplete") : t("controller.links.remove.unchanged")}</p>
+              <p class="font-medium text-[var(--fui-error-text)]">{f.partly || f.problem.link_outcome?.changed ? t("controller.links.remove.incomplete") : t("controller.links.remove.unchanged")}</p>
               <p class="text-[var(--ha-secondary-text-color)]">{linkRefusal(t, nodes, f.problem)}</p>
             </div>
             <div class="flex flex-wrap gap-2">
               {#if f.problem.code !== "link_grant_needed"}
-                <Button size="lg" class="text-sm" onclick={() => void run(f.rest, f.done)}>{t("controller.links.remove.again")}</Button>
+                <Button size="lg" class="text-sm" onclick={() => void run(f.rest, f.done, f.partly)}>{t("controller.links.remove.again")}</Button>
               {/if}
               <Button size="lg" variant="ghost" class="text-sm" onclick={() => (failure = null)}>{t("common.close")}</Button>
             </div>
