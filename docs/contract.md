@@ -1014,7 +1014,8 @@ report routes serve the host's report source while the node is pending
 (issue #139), where 0.25.0 answered `503 node_pending`. No route, fixture shape or problem code is removed; the
 fixture `node-diagnostic-reports.200-pending` is new.
 
-Contract 0.27.0 is additive over 0.26.0: the optional
+Contract 0.27.0 is additive over 0.26.0, which `contract/previous/` holds
+as release 0.30.0 shipped it: the optional
 `ControllerNodeSummary.decommission_unfinished` and
 `OnboardingInventoryEntry.decommission_unfinished`, and the routes
 `POST /controller/nodes/{id}/forget` and `/keep`. No route, fixture shape

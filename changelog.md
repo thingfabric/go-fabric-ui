@@ -26,8 +26,8 @@ Contract 0.27.0 over 0.26.0, additive.
   has `Forget`, `ControllerNode` has `DecommissionUnfinished` and
   `KeepCommissioned`. A port without interrupted removals answers false and
   `ErrConflict`. `fabricui/gofabric` implements them.
-- go-fabric v0.46.0 (was v0.45.0). A host
-  that fills `ControllerOptions.Pair` states its attestation policy as a value:
+- go-fabric v0.46.0 (from v0.45.0). A host that fills
+  `ControllerOptions.Pair` states its attestation policy as a value:
   `attestation.Policy{On: attestation.Accept}` for `attestation.Accept()`; the
   zero policy rejects, as before.
 - The messages of `GET /node/compatibility` and of the mDNS findings are
