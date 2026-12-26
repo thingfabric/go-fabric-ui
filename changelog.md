@@ -7,12 +7,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-26
+
+Carries go-fabric v0.48.0. The contract stays 0.28.0.
+
 ### Changed
 
 - go-fabric v0.48.0 (was v0.47.0). A battery device that misses its Check-In is
   shown as waiting to be found, no longer as reconnecting. On the node's event
   stream the end of a session is `session_closed` alone; `subscriptions_changed`
   no longer comes for it.
+- `@lucide/svelte` 1.94.0 (was 1.88.0), and the committed bundle is built with
+  Svelte 5.61.1 (was 5.60.2).
 
 ## [0.32.0] - 2026-12-24
 
