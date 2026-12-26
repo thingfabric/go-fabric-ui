@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.48.0 (was v0.47.0). A battery device that misses its Check-In is
+  shown as waiting to be found, no longer as reconnecting. On the node's event
+  stream the end of a session is `session_closed` alone; `subscriptions_changed`
+  no longer comes for it.
+
 ## [0.32.0] - 2026-12-24
 
 Contract 0.28.0 over 0.27.0, additive. Carries go-fabric v0.47.0. Links were
