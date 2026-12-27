@@ -332,7 +332,8 @@ func bleFor(central bool, pc controller.PairingCode, networkOnly, network bool) 
 	}
 }
 
-// Pair pairs the device code names — controller.Controller.Pair, over BLE when
+// Pair pairs the device code names — controller.Controller.Pair with
+// controller.ByCode, over BLE when
 // bleFor says so: the template has a central, the request does not rule it
 // out, the code allows it and a named credential puts the device on its
 // network, the four inputs go-fabric-server's commission_with_code decides on
@@ -364,7 +365,7 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 	var started atomic.Bool
 	opts.Progress = markSubscribe(progressFor(opts.Progress, o.Progress), &started)
 	opts.TermsAndConditions = termsOf(o.TermsAndConditions, opts.TermsAndConditions)
-	n, err := s.ctrl.Pair(ctx, code, opts)
+	n, err := s.ctrl.Pair(ctx, controller.ByCode(code), opts)
 	if err != nil && !s.commissionedDespite(n, err, &started) {
 		return nil, commissionError(err)
 	}
@@ -445,9 +446,10 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // on both paths since go-fabric v0.38.0, no longer ErrConfiguration; what
 // ErrConfiguration still carries is, on the code path, the host's Pair
 // template — its Address beside a used BLE (go-fabric
-// controller/controller.go:1492-1494 at v0.46.0) or one without IP or port
-// (DeviceAt, :1736-1743 at v0.46.0). PairDiscovered's own refusals
-// (:1547-1560 at v0.46.0) do not arrive: CommissionDiscovered clears BLE and
+// controller/pair_target.go:176-178 at v0.49.0) or one without IP or port
+// (DeviceAt, controller/controller.go:1668-1675 at v0.49.0). The refusals
+// of a controller.Discovered target (controller/pair_target.go:126-141 at
+// v0.49.0) do not arrive: CommissionDiscovered clears BLE and
 // Address, Discover reports a device only once it has an address
 // (client/discovery/session.go:58-65 at v0.18.0), and the handler refuses an
 // invalid passcode first. discoverDevices answers the same closed controller
@@ -616,9 +618,9 @@ func (s *source) forget(instance string) {
 }
 
 // CommissionDiscovered commissions a discovered device with its passcode
-// through controller.Controller.PairDiscovered, Pair's pipeline for a
-// device a discovery found (go-fabric#553, controller/controller.go:
-// 1243-1285 at v0.24.1): the template's attestation policy, its zero value
+// through controller.Controller.Pair with controller.Discovered, the target
+// for a device a discovery found (go-fabric#553,
+// controller/pair_target.go:108-146 at v0.49.0): the template's attestation policy, its zero value
 // rejecting, the pairing trace in DiagnosticEvents and pair.failures
 // (go-fabric-ui#81). The BLE decision does not apply — the device came
 // from a DNS-SD discovery and is reached at its addresses — so it reports
@@ -650,7 +652,7 @@ func (s *source) CommissionDiscovered(ctx context.Context, d fabricui.Discovered
 	var started atomic.Bool
 	opts.Progress = markSubscribe(progressFor(opts.Progress, o.Progress), &started)
 	opts.TermsAndConditions = termsOf(o.TermsAndConditions, opts.TermsAndConditions)
-	n, err := s.ctrl.PairDiscovered(ctx, dev, passcode, opts)
+	n, err := s.ctrl.Pair(ctx, controller.Discovered(dev, passcode), opts)
 	if err != nil && !s.commissionedDespite(n, err, &started) {
 		return nil, commissionError(err)
 	}

@@ -134,7 +134,7 @@ func newInterruptedRig(t *testing.T) *interruptedRig {
 		t.Fatal(err)
 	}
 	r.run(func(ctx context.Context) error {
-		_, err := first.Pair(ctx, payload.Manual, controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
+		_, err := first.Pair(ctx, controller.ByCode(payload.Manual), controller.PairOptions{OnAttestationFailure: attestation.Policy{On: attestation.Accept}})
 		return err
 	})
 	if err := r.dev.Stop(t.Context()); err != nil {
