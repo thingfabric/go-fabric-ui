@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.49.0 (was v0.48.0). A device found by its pairing code has the
+  search's time to answer, three minutes unless the host sets
+  `PairOptions.SearchTimeout` or `PASETimeout`; it was 30 s. For a discovered
+  device it stays 30 s.
+
 ## [0.33.0] - 2026-12-26
 
 Carries go-fabric v0.48.0. The contract stays 0.28.0.

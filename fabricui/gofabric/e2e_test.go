@@ -1265,7 +1265,7 @@ func TestPair_ACommissioningThatHappenedIsNoFailure(t *testing.T) {
 // unset is refused when its attestation fails, as the facade's Pair refuses
 // it; with the policy set to accept it is commissioned. Either way the
 // commissioning goes through go-fabric's pairing pipeline
-// (Controller.PairDiscovered, go-fabric-ui#81): its start and outcome are in
+// (Controller.Pair with controller.Discovered, go-fabric-ui#81): its start and outcome are in
 // the diagnostic trace, and the refusal is one pair.failures.
 func TestEndToEnd_CommissionDiscoveredRejectsFailedAttestationByDefault(t *testing.T) {
 	for name, unset := range map[string]bool{"unset": true, "accept": false} {
