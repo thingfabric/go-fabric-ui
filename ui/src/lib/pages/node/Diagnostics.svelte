@@ -377,10 +377,10 @@
   >
     {#snippet runs(run, busy, hostKinds)}
       <!-- A pending node cuts none of go-fabric's kinds: only the host's own remain (0.26.0). -->
-      {@const choices = runChoices(t, pending ? [] : ownKinds, hostKinds)}
+      {const choices = $derived(runChoices(t, pending ? [] : ownKinds, hostKinds))}
       {#if choices.length > 0}
-        {@const kind = choices.some((c) => c.value === diagnoseKind) ? diagnoseKind : choices[0].value}
-        {@const request = requestFor(kind)}
+        {const kind = $derived(choices.some((c) => c.value === diagnoseKind) ? diagnoseKind : choices[0].value)}
+        {const request = $derived(requestFor(kind))}
         <form
           class="flex flex-wrap items-center gap-3"
           onsubmit={(e) => {

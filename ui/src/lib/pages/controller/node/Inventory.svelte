@@ -100,12 +100,12 @@
 {:else}
   <div class="space-y-3">
     {#each detail.endpoints as ne, n (n)}
-      {@const loaded = endpoints[ne.endpoint]}
+      {const loaded = $derived(endpoints[ne.endpoint])}
       <Card class={["p-4", focus === ne.endpoint ? "ring-2 ring-[var(--ha-primary-color)]" : ""].join(" ")} data-testid={`inventory-endpoint-${ne.endpoint}`}>
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.endpoints.endpoint", { number: ne.endpoint })}</span>
           {#if loaded?.value}
-            {@const ep = loaded.value}
+            {const ep = $derived(loaded.value)}
             <span class="text-sm text-[var(--ha-secondary-text-color)]">{ep.name}</span>
             {#each ep.device_types as dt, i (i)}
               <Badge title={dt.id_hex}>{dt.name ?? dt.id_hex} r{dt.revision}</Badge>
@@ -125,7 +125,7 @@
         {:else if !loaded?.value}
           <LoadingState class="mt-2" label={t("common.loading")} />
         {:else}
-          {@const ep = loaded.value}
+          {const ep = $derived(loaded.value)}
           <BridgedIdentity class="mt-2" identity={ep} />
           <TagChips class="mt-2" tags={ep.tags} />
           {#if ep.labels.length > 0}
@@ -150,8 +150,8 @@
           {:else}
             <ul class="mt-3 divide-y divide-[var(--ha-divider-color)]">
               {#each ep.clusters as c, ci (ci)}
-                {@const key = keyOf(ne.endpoint, c.id_hex)}
-                {@const open = clusters[key]}
+                {const key = $derived(keyOf(ne.endpoint, c.id_hex))}
+                {const open = $derived(clusters[key])}
                 <li class="py-1">
                   <button
                     type="button"

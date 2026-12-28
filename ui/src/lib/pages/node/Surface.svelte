@@ -202,7 +202,7 @@
   {:else if error}
     <ErrorState message={error} onRetry={() => void load()} />
   {:else if report}
-    {@const r = report}
+    {const r = $derived(report)}
     <Card class="p-4">
       <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("node.surface.hint")}</p>
       <div class="mt-3 flex flex-wrap items-center gap-2" data-testid="surface-head">

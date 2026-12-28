@@ -80,7 +80,7 @@
     />
     <ul aria-labelledby="link-step-title" class="divide-y divide-[var(--ha-divider-color)] rounded-lg border border-[var(--ha-divider-color)]">
       {#each shown as r, i (i)}
-        {@const c = pick(r)}
+        {const c = $derived(pick(r))}
         <li data-testid="link-target">
           <label class={cn("flex min-h-11 items-center gap-3 px-3 py-2", !c && full ? "cursor-not-allowed text-[var(--ha-secondary-text-color)]" : "cursor-pointer text-[var(--ha-primary-text-color)] hover:bg-[var(--ha-secondary-background-color)]")}>
             <input
@@ -102,7 +102,7 @@
               <legend class="mb-1 text-xs text-[var(--ha-secondary-text-color)]">{t("controller.links.wizard.functions", { source: names.end(source), target: nameOf(r) })}</legend>
               <div class="flex flex-wrap gap-2">
                 {#each chipsOf(r, c) as chip, j (j)}
-                  {@const on = c.functions.includes(chip.hex)}
+                  {const on = $derived(c.functions.includes(chip.hex))}
                   <button
                     type="button"
                     aria-pressed={on}

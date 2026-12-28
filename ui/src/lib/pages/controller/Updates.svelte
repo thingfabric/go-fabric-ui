@@ -163,7 +163,7 @@
           initialSort={{ key: "name", asc: true }}
         >
           {#snippet cell(n, col)}
-            {@const id = n.node_id_hex}
+            {const id = $derived(n.node_id_hex)}
             {#if col.key === "name"}
               <span class="text-[var(--ha-primary-text-color)]">{nodeName(n)}</span>
             {:else if col.key === "node_id"}
@@ -171,8 +171,8 @@
             {:else if col.key === "current"}
               <span class="font-mono text-xs">{n.software_version ?? t("controller.updates.version_unknown")}</span>
             {:else if col.key === "available"}
-              {@const a = availableOf(id)}
-              {@const failed = checkErrorOf(id)}
+              {const a = $derived(availableOf(id))}
+              {const failed = $derived(checkErrorOf(id))}
               <span class="inline-flex flex-col gap-0.5">
                 {#if a}
                   <span class="font-mono text-xs" data-testid="updates-row-found">{versionText(a.software_version_string, a.software_version)}</span>
@@ -185,9 +185,9 @@
                 {/if}
               </span>
             {:else if col.key === "queue"}
-              {@const q = queued(id)}
+              {const q = $derived(queued(id))}
               {#if q}
-                {@const pct = controller.progressOf(id)}
+                {const pct = $derived(controller.progressOf(id))}
                 <span class="inline-flex flex-wrap items-center gap-1">
                   <Badge>{t(`controller.updates.status.${q.status}`)}</Badge>
                   <span class="text-xs">{t("controller.updates.version", { version: q.target_software_version })}</span>
@@ -197,7 +197,7 @@
                 <span class="text-xs text-[var(--ha-secondary-text-color)]">—</span>
               {/if}
             {:else if col.key === "action"}
-              {@const a = availableOf(id)}
+              {const a = $derived(availableOf(id))}
               {#if a && !queued(id)}
                 <Button size="sm" disabled={consenting.has(id)} onclick={() => void consent(a)}>
                   {t("controller.updates.consent", { version: versionText(a.software_version_string, a.software_version) })}

@@ -335,7 +335,7 @@
     {:else}
       <ul class="space-y-3" aria-label={t("controller.links.list")} data-testid="links">
         {#each list.links as l (linkKey(l))}
-          {@const text = linkText(l)}
+          {const text = $derived(linkText(l))}
           <li>
             <Card class="p-4 pb-1" data-testid="link">
               <div class="flex items-start gap-1">
@@ -372,7 +372,7 @@
         <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.links.cleanup_hint")}</p>
         <ul class="mt-2 space-y-3">
           {#each list.grants as g (grantKey(g))}
-            {@const text = grantText(g)}
+            {const text = $derived(grantText(g))}
             <li>
               <Card class="p-4 pb-1" data-testid="link-grant">
                 <div class="flex items-start gap-1">
@@ -439,7 +439,7 @@
             </div>
             <Button size="lg" variant="outline" class="text-sm" disabled={removal.cancelling} onclick={() => void cancel()}>{t("common.cancel")}</Button>
           {:else if removal.active}
-            {@const f = removal.failure}
+            {const f = $derived(removal.failure)}
             <div class="min-w-0 flex-1 basis-56 text-sm" role="alert" data-testid="link-failure">
               {#if removal.offered}
                 <p class="text-[var(--ha-primary-text-color)]">{t("controller.links.remove.incomplete")}</p>

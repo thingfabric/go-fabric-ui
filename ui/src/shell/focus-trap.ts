@@ -4,12 +4,11 @@
 // A modal's keyboard handling for the shell's dialogs: on mount the focus
 // moves into the dialog (to the element marked data-autofocus, else the
 // first control), Tab and Shift+Tab stay inside, Escape calls onEscape,
-// and on destroy the focus returns to where it was.
+// and when the dialog goes the focus returns to where it was.
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function trapFocus(node: HTMLElement, onEscape?: () => void) {
+export function trapFocus(node: HTMLElement, onEscape: () => void): () => void {
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  let escape = onEscape;
   const focusables = () => [...node.querySelectorAll<HTMLElement>(FOCUSABLE)];
   const first = node.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0];
   first?.focus();
@@ -17,7 +16,7 @@ export function trapFocus(node: HTMLElement, onEscape?: () => void) {
   function onKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
-      escape?.();
+      onEscape();
       return;
     }
     if (e.key !== "Tab") return;
@@ -29,13 +28,8 @@ export function trapFocus(node: HTMLElement, onEscape?: () => void) {
     list[next].focus();
   }
   node.addEventListener("keydown", onKey);
-  return {
-    update(next?: () => void) {
-      escape = next;
-    },
-    destroy() {
-      node.removeEventListener("keydown", onKey);
-      if (before?.isConnected) before.focus();
-    },
+  return () => {
+    node.removeEventListener("keydown", onKey);
+    if (before?.isConnected) before.focus();
   };
 }

@@ -98,7 +98,7 @@
 {#if items.length > 0 && items.every((i) => i.href)}
   <nav bind:this={list} class={listClass} aria-label={ariaLabel}>
     {#each items as item (item.key)}
-      {@const isActive = item.key === active}
+      {const isActive = $derived(item.key === active)}
       <a href={item.href} aria-current={isActive ? "page" : undefined} class={itemClass(isActive)} onclick={() => onSelect?.(item.key)}>
         {@render content(item)}
       </a>
@@ -107,7 +107,7 @@
 {:else}
   <div bind:this={list} class={listClass} role="tablist" aria-label={ariaLabel} tabindex="-1" onkeydown={onKeydown}>
     {#each items as item (item.key)}
-      {@const isActive = item.key === active}
+      {const isActive = $derived(item.key === active)}
       <button
         type="button"
         role="tab"

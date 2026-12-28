@@ -186,9 +186,9 @@
       <g fill="none" stroke-linecap="round">
         <!-- Keyed by position: two edges may join the same pair (a session and a link). -->
         {#each layout.edges as e (e.index)}
-          {@const edge = graph.edges[e.index]}
-          {@const stroke = edgeStroke(edge)}
-          {@const title = edgeTitle(edge)}
+          {const edge = $derived(graph.edges[e.index])}
+          {const stroke = $derived(edgeStroke(edge))}
+          {const title = $derived(edgeTitle(edge))}
           <path
             d={e.path}
             data-edge-kind={e.kind}
@@ -202,8 +202,8 @@
         {/each}
       </g>
       {#each layout.nodes as ln (ln.id)}
-        {@const n = byId.get(ln.id)!}
-        {@const shape = SHAPE[n.kind] ?? { rx: 6 }}
+        {const n = $derived(byId.get(ln.id)!)}
+        {const shape = $derived(SHAPE[n.kind] ?? { rx: 6 })}
         <g
           data-graph-node
           data-testid="graph-node"
@@ -248,7 +248,7 @@
     aria-live="polite"
   >
     {#if selected}
-      {@const href = hrefOf(selected)}
+      {const href = $derived(hrefOf(selected))}
       <div class="flex items-start justify-between gap-2">
         <h4 class="break-all font-medium text-[var(--ha-primary-text-color)]">{selected.label}</h4>
         <button type="button" class="text-[var(--ha-secondary-text-color)]" onclick={() => (selectedId = null)} aria-label={t("common.close")}>×</button>

@@ -116,7 +116,7 @@
   // whatever the host's layout around the page.
   function toBody(node: HTMLElement) {
     document.body.appendChild(node);
-    return { destroy: () => node.remove() };
+    return () => node.remove();
   }
 
   // A node was commissioned or removed: reload in place. The first run
@@ -307,7 +307,7 @@
         {#if shown.has(e.node_id_hex)}
           <div class="space-y-2 pt-1" data-testid={`shown-${e.node_id_hex}`}>
             {#if e.qr_code}
-              {@const svg = qrSvgOrNull(e.qr_code, { size: 160 })}
+              {const svg = $derived(qrSvgOrNull(e.qr_code, { size: 160 }))}
               {#if svg}
                 <!-- The SVG is drawn from the QR matrix alone (qr.ts). -->
                 <div class="inline-block" data-testid="qr-image">{@html svg}</div>
@@ -424,10 +424,10 @@
 </div>
 
 {#if printing}
-  <div class="print-labels" data-testid="print-labels" use:toBody>
+  <div class="print-labels" data-testid="print-labels" {@attach toBody}>
     <!-- Keyed by position: a server may list a node id twice. -->
     {#each printable as e, i (i)}
-      {@const svg = e.qr_code ? qrSvgOrNull(e.qr_code, { size: 140 }) : null}
+      {const svg = $derived(e.qr_code ? qrSvgOrNull(e.qr_code, { size: 140 }) : null)}
       <div class="print-label">
         <div class="font-semibold">{name(e)}</div>
         {#if svg}<div>{@html svg}</div>{/if}
