@@ -34,7 +34,7 @@
       aria-modal="true"
       aria-labelledby="fui-confirm-title"
       tabindex="-1"
-      use:trapFocus={() => answer(false)}
+      {@attach (node) => trapFocus(node, () => answer(false))}
     >
       <h2 id="fui-confirm-title" class="text-base font-semibold text-[var(--ha-primary-text-color)]">{current.title}</h2>
       {#if current.body}

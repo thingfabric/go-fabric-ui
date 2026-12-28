@@ -45,7 +45,7 @@
     aria-labelledby="fui-node-create-title"
     data-testid="node-create-dialog"
     tabindex="-1"
-    use:trapFocus={onClose}
+    {@attach (node) => trapFocus(node, () => onClose())}
   >
   <form onsubmit={submit}>
     <h2 id="fui-node-create-title" class="text-base font-semibold text-[var(--ha-primary-text-color)]">{t("shell.node_create.title")}</h2>

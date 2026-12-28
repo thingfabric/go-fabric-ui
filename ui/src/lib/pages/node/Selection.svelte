@@ -297,7 +297,7 @@
       />
     </label>
   {:else if col.key === "state"}
-    {@const si = stateInfo(item)}
+    {const si = $derived(stateInfo(item))}
     <span class="inline-flex justify-center"><Icon name={si.icon} size={18} class={si.color} aria-label={si.label} title={si.label} /></span>
   {:else if col.key === "name"}
     {#if isAdmin}
@@ -313,7 +313,7 @@
   {:else if col.key === "device_type"}
     <span class="text-[var(--ha-secondary-text-color)]">{item.verdict.device_type_name || "—"}</span>
   {:else if multiColumn.has(col.key)}
-    {@const values = itemValues(item, col.key.slice("field:".length))}
+    {const values = $derived(itemValues(item, col.key.slice("field:".length)))}
     {#if values.length === 0}
       <span class="text-[var(--ha-secondary-text-color)]">—</span>
     {:else}
@@ -388,7 +388,7 @@
       <p class="mt-1 text-xs text-[var(--ha-secondary-text-color)]">{t("node.selection.preview_hint")}</p>
       <ul class="mt-3 space-y-2">
         {#each previewItems as after, pi (pi)}
-          {@const was = before(after.key)}
+          {const was = $derived(before(after.key))}
           <li class="flex flex-wrap items-center gap-2 text-sm">
             <span class="font-medium text-[var(--ha-primary-text-color)]">{after.name}</span>
             <Badge variant={after.enabled ? "success" : "muted"}>
@@ -439,7 +439,7 @@
 {/if}
 
 {#if drawer}
-  {@const item = current(drawer)}
+  {const item = $derived(current(drawer))}
   <div class="fixed inset-0 z-40 bg-black/30" onclick={closeDrawer} role="presentation"></div>
   <div
     bind:this={drawerEl}

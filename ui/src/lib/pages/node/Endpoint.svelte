@@ -167,7 +167,7 @@
   {:else if !detail}
     <LoadingState message={t("common.loading")} />
   {:else}
-    {@const d = detail}
+    {const d = $derived(detail)}
     <Card class="p-4" data-testid="endpoint-head">
       <div class="flex flex-wrap items-center gap-2">
         <span class="font-mono text-sm text-[var(--ha-secondary-text-color)]">#{d.endpoint_id}</span>

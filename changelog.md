@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
 - go-fabric v0.50.0 (was v0.49.0). The first request after a device changed its
   addresses is answered in about a second; it failed after 13 to 15 s. A device
   on a host with many addresses keeps one that works.
+- The npm package's components use Svelte's declaration tags and attachments
+  in place of `{@const}` and `use:`, which Svelte 5.62 deprecates. The peer
+  range stays `^5.57.0`. The bundle is built with Svelte 5.63.0 and Vite 8.4.5.
 
 ## [0.34.0] - 2026-12-27
 

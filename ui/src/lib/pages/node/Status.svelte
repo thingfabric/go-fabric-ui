@@ -143,7 +143,7 @@
       {/if}
     </div>
     {#if s.surface}
-      {@const sf = s.surface}
+      {const sf = $derived(s.surface)}
       <div class="mt-3 flex flex-wrap items-center gap-2" data-testid="node-surface">
         <span class="text-sm text-[var(--ha-secondary-text-color)]">{t("node.status.surface")}</span>
         <Badge variant="default">{t("node.status.surface_level", { level: sf.level, origin: levelOrigin(t, sf.level_origin) })}</Badge>
