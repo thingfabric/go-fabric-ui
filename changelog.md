@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- go-fabric v0.50.0 (was v0.49.0). The first request after a device changed its
+  addresses is answered in about a second; it failed after 13 to 15 s. A device
+  on a host with many addresses keeps one that works.
+
 ## [0.34.0] - 2026-12-27
 
 Carries go-fabric v0.49.0. The contract stays 0.28.0.
