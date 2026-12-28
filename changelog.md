@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-28
+
+Carries go-fabric v0.50.0. The contract stays 0.28.0.
+
 ### Changed
 
 - go-fabric v0.50.0 (was v0.49.0). The first request after a device changed its
