@@ -76,7 +76,7 @@ func TestCommissionTimeout_ReachesGoFabric(t *testing.T) {
 // The discovered path reaches the device at its discovered addresses: a host
 // template that names a BLE central and an address (both ErrConfiguration
 // for a controller.Discovered target, go-fabric
-// controller/pair_target.go:126-130 at v0.49.0) still commissions it.
+// controller/pair_target.go:126-130 at v0.50.0) still commissions it.
 func TestCommissionDiscovered_IgnoresTheTemplatesBLEAndAddress(t *testing.T) {
 	s := newCtrlSiteWith(t, ctrlSiteOptions{ble: true, pair: func(p *controller.PairOptions) {
 		p.Address = &net.UDPAddr{IP: net.IPv6loopback, Port: 5540}

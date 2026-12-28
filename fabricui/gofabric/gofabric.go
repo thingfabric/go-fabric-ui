@@ -446,10 +446,10 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // on both paths since go-fabric v0.38.0, no longer ErrConfiguration; what
 // ErrConfiguration still carries is, on the code path, the host's Pair
 // template — its Address beside a used BLE (go-fabric
-// controller/pair_target.go:176-178 at v0.49.0) or one without IP or port
-// (DeviceAt, controller/controller.go:1668-1675 at v0.49.0). The refusals
+// controller/pair_target.go:176-178 at v0.50.0) or one without IP or port
+// (DeviceAt, controller/controller.go:1713-1720 at v0.50.0). The refusals
 // of a controller.Discovered target (controller/pair_target.go:126-141 at
-// v0.49.0) do not arrive: CommissionDiscovered clears BLE and
+// v0.50.0) do not arrive: CommissionDiscovered clears BLE and
 // Address, Discover reports a device only once it has an address
 // (client/discovery/session.go:58-65 at v0.18.0), and the handler refuses an
 // invalid passcode first. discoverDevices answers the same closed controller
@@ -620,7 +620,7 @@ func (s *source) forget(instance string) {
 // CommissionDiscovered commissions a discovered device with its passcode
 // through controller.Controller.Pair with controller.Discovered, the target
 // for a device a discovery found (go-fabric#553,
-// controller/pair_target.go:108-146 at v0.49.0): the template's attestation policy, its zero value
+// controller/pair_target.go:108-146 at v0.50.0): the template's attestation policy, its zero value
 // rejecting, the pairing trace in DiagnosticEvents and pair.failures
 // (go-fabric-ui#81). The BLE decision does not apply — the device came
 // from a DNS-SD discovery and is reached at its addresses — so it reports
