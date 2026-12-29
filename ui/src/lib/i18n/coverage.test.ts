@@ -55,6 +55,8 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "controller.commission.step.": of<PairingStep["phase"]>({ started: true, succeeded: true, failed: true, skipped: true }),
   "controller.connection.": of<ConnectionState>({ connected: true, disconnected: true, reconnecting: true, waiting_for_discovery: true }),
   "controller.credential.kind_": of<Credential["kind"]>({ wifi: true, thread: true }),
+  // The keys of model.ts's FormError.
+  "controller.form.error.": ["required", "integer", "number", "range", "length", "hex", "encoding", "json"],
   "controller.icd.mode.": of<NonNullable<IcdState["operating_mode"]>>({ sit: true, lit: true }),
   "controller.inventory.conformance.": of<ConformanceVerdict["status"]>({ unknown: true, incomplete: true, clean: true, violated: true }),
   // Nodes.svelte TABS, Node.svelte TABS, Overview.svelte flags.

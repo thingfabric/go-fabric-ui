@@ -1,0 +1,166 @@
+{
+  "route": "GET /controller/model/clusters/{cluster_hex}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/model/clusters/0x0003",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "accepted": [
+        {
+          "fields": [
+            {
+              "id": 0,
+              "mandatory": true,
+              "name": "identifyTime",
+              "value": {
+                "kind": "uint",
+                "max": "65535",
+                "min": "0",
+                "nullable": false,
+                "secret": false,
+                "type": "uint16"
+              }
+            }
+          ],
+          "id": 0,
+          "id_hex": "0x0000",
+          "name": "Identify",
+          "privilege": "manage",
+          "timed": false
+        },
+        {
+          "fields": [
+            {
+              "id": 0,
+              "mandatory": true,
+              "name": "effectIdentifier",
+              "value": {
+                "kind": "enum",
+                "nullable": false,
+                "secret": false,
+                "type": "EffectIdentifierEnum",
+                "values": [
+                  {
+                    "name": "Blink",
+                    "value": 0
+                  },
+                  {
+                    "name": "Breathe",
+                    "value": 1
+                  },
+                  {
+                    "name": "Okay",
+                    "value": 2
+                  },
+                  {
+                    "name": "ChannelChange",
+                    "value": 11
+                  },
+                  {
+                    "name": "FinishEffect",
+                    "value": 254
+                  },
+                  {
+                    "name": "StopEffect",
+                    "value": 255
+                  }
+                ]
+              }
+            },
+            {
+              "id": 1,
+              "mandatory": true,
+              "name": "effectVariant",
+              "value": {
+                "kind": "enum",
+                "nullable": false,
+                "secret": false,
+                "type": "EffectVariantEnum",
+                "values": [
+                  {
+                    "name": "Default",
+                    "value": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "id": 64,
+          "id_hex": "0x0040",
+          "name": "TriggerEffect",
+          "privilege": "manage",
+          "timed": false
+        }
+      ],
+      "attributes": [
+        {
+          "id": 0,
+          "id_hex": "0x0000",
+          "name": "IdentifyTime",
+          "timed": false,
+          "value": {
+            "kind": "uint",
+            "max": "65535",
+            "min": "0",
+            "nullable": false,
+            "secret": false,
+            "type": "uint16"
+          },
+          "writable": true,
+          "write_privilege": "operate"
+        },
+        {
+          "id": 1,
+          "id_hex": "0x0001",
+          "name": "IdentifyType",
+          "timed": false,
+          "value": {
+            "kind": "enum",
+            "nullable": false,
+            "secret": false,
+            "type": "IdentifyTypeEnum",
+            "values": [
+              {
+                "name": "None",
+                "value": 0
+              },
+              {
+                "name": "LightOutput",
+                "value": 1
+              },
+              {
+                "name": "VisibleIndicator",
+                "value": 2
+              },
+              {
+                "name": "AudibleBeep",
+                "value": 3
+              },
+              {
+                "name": "Display",
+                "value": 4
+              },
+              {
+                "name": "Actuator",
+                "value": 5
+              }
+            ]
+          },
+          "writable": false,
+          "write_privilege": "operate"
+        }
+      ],
+      "generated": [],
+      "id": 3,
+      "id_hex": "0x0003",
+      "name": "Identify",
+      "revision": 6,
+      "structs": []
+    }
+  }
+}

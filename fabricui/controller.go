@@ -130,6 +130,11 @@ type ControllerSource interface {
 	// …/controller/links serve it and capabilities.links reports it; nil
 	// serves none (the routes answer 501).
 	Links() LinkSource
+	// ClusterModel is the data model's definition of a cluster (contract
+	// 0.29.0), with the elements the host registered for a vendor. It is
+	// the same for every node. [ErrClusterNotFound] (404) for a cluster no
+	// definition describes; any other error is 500.
+	ClusterModel(cluster datatype.ClusterID) (ClusterModel, error)
 }
 
 // ControllerDiagnostics is the controller's diagnostic snapshot as GET
@@ -744,6 +749,9 @@ type ClusterAttribute struct {
 	Value json.RawMessage
 	// Status is the status the attribute was answered with; 0 on success.
 	Status uint8
+	// Secret is whether the value is or holds what the model marks secret
+	// (contract 0.29.0).
+	Secret bool
 }
 
 // ClusterElement is a command or event id with its name.

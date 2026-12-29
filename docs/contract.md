@@ -1094,6 +1094,7 @@ hand-written.
 | `/controller/nodes/{id}` | GET | yes | 200, 400, 403, 404, 500 |
 | `/controller/nodes/{id}/endpoints/{ep}` | GET | yes | 200, 400, 403, 404, 500 — served from 0.4.0 |
 | `/controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}` | GET | yes | 200, 400, 403, 404, 500, 503 — served from 0.4.0 |
+| `/controller/model/clusters/{cluster_hex}` | GET | yes | 200, 400, 403, 404, 500 — served from 0.29.0 |
 | `/controller/nodes/{id}/events` | GET | yes | 200, 400, 403, 404, 500 — served from 0.4.1 |
 | `/controller/nodes/{id}` | DELETE | yes | 204, 400, 403, 404, 409, 500, 502 |
 | `/controller/nodes/{id}/forget`, `/keep` | POST | yes | 204, 400, 403, 404, 409, 500 — served from 0.27.0 |
@@ -1179,6 +1180,27 @@ Details the fixtures pin:
 - **Values** are JSON by the generated cluster definitions, a struct
   keyed by field name (`{"fabricIndex": 1}`); cluster, attribute, command
   and device type ids travel as `0x`-prefixed hex.
+- **The data model** (0.29.0): `GET /controller/model/clusters/{cluster_hex}`
+  answers what the cluster's definition says, with the elements a host
+  registered for a vendor: its attributes (`writable`, `write_privilege`,
+  `timed`), the commands it accepts and generates (`privilege`, `timed`,
+  `fields`) and the structs they name. A `ModelValue` has the `kind` of the
+  value, its type's name, `nullable`, `secret`, a number's `min` and `max` in
+  decimal, a length's `min_length` and `max_length`, the `constraint` as the
+  model writes it, the default, and an enum's values or a bitmap's members.
+  It is the same for every node, so a client keeps it; what a node serves is
+  the cluster detail's lists. `mandatory` is false for a field that depends on
+  a feature. 404 is a cluster no definition describes: ids and JSON are left.
+- **Timed interactions** need no `timed_ms`: a write or an invoke the
+  definition wants timed is sent timed. `timed_ms` is for an element without a
+  definition, or for another time.
+- **Secrets** (0.29.0): the model marks keys, passcodes and credentials
+  `secret`, and a `ClusterAttribute` that is or holds one carries
+  `secret: true`. The values are in the answers as before; the pages show none
+  of them, type them hidden and drop them once they are sent.
+- **Asking first**: the command and attribute pages ask before they send what
+  the model wants administrator rights or a timed interaction for, and what it
+  does not describe. The model is the only source; there is no list of ids.
 - **Ping** (0.5.0): `POST …/ping` is a Matter read, one of the
   node's BasicInformation DataModelRevision (0x0028/0x0000) or an empty one
   per address, not an ICMP echo;

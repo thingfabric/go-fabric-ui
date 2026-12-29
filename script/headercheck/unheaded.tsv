@@ -1,5 +1,4 @@
 # path	work	reason
-contract/previous/openapi.yaml	matter.js,matterjs-server	the contract of the last release, byte for byte
 ui/src/lib/i18n/*.json	matter.js,home-assistant-matter-hub	JSON has no comments; the hints of the node pages
 *.json	-	JSON has no comments
 *.md	-	a page has no head

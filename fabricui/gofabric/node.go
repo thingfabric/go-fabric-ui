@@ -356,7 +356,7 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 	d := fabricui.ClusterDetail{
 		ID: c.ID(), Name: clusterName(c.ID(), def), Revision: c.Revision(), FeatureMap: c.FeatureMap(),
 		Features: []fabricui.ClusterFeature{}, Attributes: []fabricui.ClusterAttribute{},
-		Accepted: commands(def, c.AcceptedCommands(), spec.Request), Generated: commands(def, c.GeneratedCommands(), spec.Response),
+		Accepted: commands(c.ID(), c.AcceptedCommands(), spec.Request), Generated: commands(c.ID(), c.GeneratedCommands(), spec.Response),
 		Events: []fabricui.ClusterElement{},
 	}
 	if v, ok := c.Version(); ok {
@@ -377,10 +377,9 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 	}
 	for _, id := range c.AttributeList() {
 		a := fabricui.ClusterAttribute{ID: id, Name: globalAttributeNames[id]}
-		if def != nil {
-			if da := def.Attribute(id); da != nil {
-				a.Name = da.Name
-			}
+		if da := modelAttribute(c.ID(), id); da != nil {
+			a.Name = da.Name
+			a.Secret = spec.ContainsSecret(spec.AttributeField(da))
 		}
 		if values {
 			if v, ok := c.Value(id); ok {
@@ -410,16 +409,14 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 	return d
 }
 
-// commands names a command list by the definition's commands of the
-// direction.
-func commands(def *spec.Cluster, ids []datatype.CommandID, dir spec.Direction) []fabricui.ClusterElement {
+// commands names a command list by the commands of the direction the
+// definition and its extensions have.
+func commands(cluster datatype.ClusterID, ids []datatype.CommandID, dir spec.Direction) []fabricui.ClusterElement {
 	out := make([]fabricui.ClusterElement, 0, len(ids))
 	for _, id := range ids {
 		e := fabricui.ClusterElement{ID: uint32(id)}
-		if def != nil {
-			if dc := def.Command(id, dir); dc != nil {
-				e.Name = dc.Name
-			}
+		if dc := modelCommand(cluster, id, dir); dc != nil {
+			e.Name = dc.Name
 		}
 		out = append(out, e)
 	}
@@ -618,21 +615,14 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, t
 // attributeTimed reports an attribute whose write must be timed by its
 // definition's access ("T").
 func attributeTimed(cluster datatype.ClusterID, attr datatype.AttributeID) bool {
-	if def := spec.Lookup(cluster); def != nil {
-		if a := def.Attribute(attr); a != nil {
-			return a.Access.Timed
-		}
-	}
-	return false
+	a := modelAttribute(cluster, attr)
+	return a != nil && a.Access.Timed
 }
 
+// commandTimed reports a command whose invoke must be timed.
 func commandTimed(cluster datatype.ClusterID, cmd datatype.CommandID) bool {
-	if def := spec.Lookup(cluster); def != nil {
-		if c := def.Command(cmd, spec.Request); c != nil {
-			return c.Access.Timed
-		}
-	}
-	return false
+	c := modelCommand(cluster, cmd, spec.Request)
+	return c != nil && c.Access.Timed
 }
 
 // Invoke invokes one command with its fields by name (client.EncodeJSON

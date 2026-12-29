@@ -105,6 +105,16 @@ export type WriteRequest = S["WriteRequest"];
 export type WriteResult = S["WriteResult"];
 export type InvokeRequest = S["InvokeRequest"];
 export type InvokeResult = S["InvokeResult"];
+// The data model of a cluster (contract 0.29.0).
+export type ClusterModel = S["ClusterModel"];
+export type ModelAttribute = S["ModelAttribute"];
+export type ModelCommand = S["ModelCommand"];
+export type ModelField = S["ModelField"];
+export type ModelValue = S["ModelValue"];
+export type ModelStruct = S["ModelStruct"];
+export type ModelPrivilege = S["ModelPrivilege"];
+export type ModelEnumValue = S["ModelEnumValue"];
+export type ModelBitmapMember = S["ModelBitmapMember"];
 export type AclEntry = S["AclEntry"];
 /** An entry as PUT /controller/nodes/{id}/acl takes it (0.10.0): no `unknown`. */
 export type AclEntryWrite = S["AclEntryWrite"];
@@ -408,6 +418,8 @@ export interface FabricClient {
   controllerEndpointDetail(id: string, endpoint: number): Promise<EndpointDetail>;
   /** One cluster of an endpoint with the values the controller's image holds; nothing is read from the node. */
   controllerClusterDetail(id: string, endpoint: number, clusterHex: string): Promise<ClusterDetail>;
+  /** What the data model says about a cluster, the same for every node; 404 for one no definition describes (0.29.0). */
+  clusterModel(clusterHex: string): Promise<ClusterModel>;
   /** The events the controller received from the node, oldest first; nothing is read from the node. */
   controllerNodeEvents(id: string, window?: EventWindow): Promise<EventRecordList>;
   decommissionNode(id: string): Promise<void>;
@@ -791,6 +803,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       controllerNodes: () => call("GET", "/controller/nodes"),
       controllerNode: (id) => call("GET", node(id)),
       controllerEndpointDetail: (id, endpoint) => call("GET", `${node(id)}/endpoints/${endpoint}`, { keep: VALUE_KEYS }),
+      clusterModel: (clusterHex) => call("GET", `/controller/model/clusters/${encodeURIComponent(clusterHex)}`),
       controllerClusterDetail: (id, endpoint, clusterHex) =>
         call("GET", `${node(id)}/endpoints/${endpoint}/clusters/${encodeURIComponent(clusterHex)}`, { keep: VALUE_KEYS }),
       controllerNodeEvents: (id, w) => call("GET", `${node(id)}/events${eventQuery(w)}`, { keep: VALUE_KEYS }),

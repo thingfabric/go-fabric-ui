@@ -1,0 +1,21 @@
+{
+  "route": "GET /controller/model/clusters/{cluster_hex}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/model/clusters/0xFFF1FC00",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "detail": "fabricui: no such cluster: no definition of 0xFFF1FC00",
+      "instance": "/api/v1/controller/model/clusters/0xFFF1FC00",
+      "status": 404,
+      "title": "No such cluster",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"
+    }
+  }
+}

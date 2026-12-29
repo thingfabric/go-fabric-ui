@@ -15,10 +15,14 @@ afterEach(cleanup);
 const L = "0000000000000011";
 const SUBJECT = "18364758544493064721";
 
+/** A cluster detail and a model no route of this client has: the id is typed, the value is JSON. */
+const NOT_FOUND = () => new Response('{"code":"not_found","title":"none","status":404,"type":"x"}', { status: 404 });
+
 /** A client whose read answers `answer` as raw text; it records every request body as sent. */
 function rawClient(answer: (path: { endpoint: number; cluster_hex: string; attribute_hex: string }) => string) {
   const sent: { method: string; body: string }[] = [];
   const client = createClient("/api/v1", async (_url, init) => {
+    if ((init?.method ?? "GET") === "GET") return NOT_FOUND();
     const text = String(init?.body ?? "");
     sent.push({ method: init?.method ?? "GET", body: text });
     if (init?.method === "PUT") return new Response('{"status":0}', { status: 200 });
@@ -36,7 +40,7 @@ function renderAttributes(client: ReturnType<typeof createClient>) {
 
 async function readPath(cluster: string, attribute: string) {
   await fireEvent.change(screen.getByLabelText("controller.attributes.cluster"), { target: { value: cluster } });
-  await fireEvent.input(screen.getByLabelText("controller.attributes.attribute"), { target: { value: attribute } });
+  await fireEvent.input(await screen.findByLabelText("controller.attributes.attribute"), { target: { value: attribute } });
   await fireEvent.click(screen.getByText("controller.attributes.read"));
 }
 

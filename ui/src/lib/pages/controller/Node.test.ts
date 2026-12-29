@@ -93,7 +93,7 @@ describe("Controller Node", () => {
     });
     await screen.findByTestId("node-title");
     await fireEvent.change(screen.getByLabelText("controller.attributes.cluster"), { target: { value: "0x0028" } });
-    await fireEvent.input(screen.getByLabelText("controller.attributes.attribute"), { target: { value: "5" } });
+    await fireEvent.input(await screen.findByLabelText("controller.attributes.attribute"), { target: { value: "5" } });
     await fireEvent.click(screen.getByText("controller.attributes.read"));
     expect(await screen.findByTestId("attribute-result")).toHaveTextContent('"Kitchen"');
     expect(ui.sent.find((s) => s.method === "POST")?.body).toEqual({ paths: [{ endpoint: 0, cluster_hex: "0x0028", attribute_hex: "0x0005" }] });

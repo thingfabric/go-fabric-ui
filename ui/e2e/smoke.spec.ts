@@ -36,7 +36,7 @@ const SMOKES: Smoke[] = [
   // token mode, where the handler serves no code, so
   // the route shows its not-served state and the tab is hidden.
   { name: "controller inventory", hash: "#/controller/inventory", shows: (p) => p.getByText("This host does not serve the inventory.") },
-  ...["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "icd", "window", "fabrics", "updates"].map((tab) => ({
+  ...["overview", "endpoints", "inventory", "events", "attributes", "commands", "acl", "bindings", "icd", "window", "fabrics", "updates"].map((tab) => ({
     name: `controller node ${tab}`,
     hash: `#/controller/node/${L}?tab=${tab}`,
     shows: (p: Page) => p.getByTestId("node-title"),
@@ -146,6 +146,41 @@ test("the rename dialog opens with the node's label", async ({ page }) => {
   await expect(page.getByTestId("rename-label")).toHaveValue("Kitchen");
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByTestId("rename-dialog")).toHaveCount(0);
+  await w.clean();
+});
+
+// Commands from the node page (contract 0.29.0): the forms come from the
+// cluster's model, and the attribute tab reads back what the command did.
+test("a command without fields and one with fields are sent, a refusal is shown", async ({ page }) => {
+  const w = await watch(page);
+  await page.goto("/#/controller/node/0000000000000011?tab=commands");
+  await page.getByLabel("Endpoint", { exact: true }).selectOption("1");
+  await page.getByLabel("Cluster", { exact: true }).selectOption("0x0006");
+  await page.getByLabel("Command", { exact: true }).selectOption({ label: "Toggle (0x0002)" });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("command-result")).toContainText("Success");
+
+  await page.getByLabel("Cluster", { exact: true }).selectOption("0x0003");
+  await page.getByLabel("Command", { exact: true }).selectOption({ label: "Identify (0x0000)" });
+  await page.getByLabel("identifyTime").fill("7");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("command-result")).toContainText("Success");
+
+  await page.getByLabel("Command", { exact: true }).selectOption({ label: "TriggerEffect (0x0040)" });
+  await page.getByLabel("effectIdentifier").selectOption({ label: "Okay (2)" });
+  await page.getByLabel("effectVariant").selectOption({ label: "Default (0)" });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByTestId("command-result")).toContainText("Unsupported command");
+
+  await page.getByRole("tab", { name: "Attributes" }).click();
+  await page.getByLabel("Endpoint", { exact: true }).selectOption("1");
+  await page.getByLabel("Cluster", { exact: true }).selectOption("0x0003");
+  await page.getByLabel("Attribute", { exact: true }).selectOption({ label: "IdentifyTime (0x0000)" });
+  await page.getByRole("button", { name: "Read", exact: true }).click();
+  await expect(page.getByTestId("attribute-value")).toHaveText("7");
+  await page.getByLabel("IdentifyTime", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Write", exact: true }).click();
+  await expect(page.getByTestId("attribute-value")).toHaveText("0");
   await w.clean();
 });
 

@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.28.0
+  version: 0.29.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -1741,6 +1741,35 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /controller/model/clusters/{cluster_hex}:
+    parameters:
+      - name: cluster_hex
+        in: path
+        required: true
+        description: The cluster id in hex, `0x` optional ("0x0006").
+        schema: { type: string }
+    get:
+      tags: [controller]
+      operationId: getClusterModel
+      summary: What the data model says about a cluster — its attributes and commands with their types (0.29.0).
+      x-admin: true
+      description: |
+        The cluster's definition, from which a page builds its forms: the
+        same for every node, so a client can keep it. It says what the
+        model allows, not what a node serves; that is the cluster detail's
+        AttributeList and AcceptedCommandList. Elements a host registered
+        for a vendor are in it. 404 for a cluster no definition describes;
+        its values are read and written by ids then.
+      responses:
+        "200":
+          description: The definition.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ClusterModel" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/events:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -4266,6 +4295,112 @@ components:
         name: { type: string }
         value: { description: The attribute's value as JSON by field name; absent in a structure-only answer or while unknown., x-go-type: json.RawMessage }
         status: { type: integer, description: "The IM status the attribute was answered with; absent on success. The node family sets it, without a `value`, for an attribute its read path failed (0.5.0)." }
+        secret: { type: boolean, description: "The value is or holds a key, passcode or credential by the model: not to be shown (0.29.0). Absent otherwise. The controller family sets it." }
+    ClusterModel:
+      type: object
+      description: The data model's definition of one cluster (0.29.0).
+      required: [id, id_hex, name, revision, attributes, accepted, generated, structs]
+      properties:
+        id: { type: integer, format: int64 }
+        id_hex: { type: string }
+        name: { type: string }
+        revision: { type: integer, description: "The definition's revision, 0 where its source states none; the node's own is in the cluster detail." }
+        attributes:
+          type: array
+          items: { $ref: "#/components/schemas/ModelAttribute" }
+        accepted:
+          type: array
+          description: The commands a client sends.
+          items: { $ref: "#/components/schemas/ModelCommand" }
+        generated:
+          type: array
+          description: The commands the cluster answers with.
+          items: { $ref: "#/components/schemas/ModelCommand" }
+        structs:
+          type: array
+          description: The structs the values name, each once; a struct can hold itself.
+          items: { $ref: "#/components/schemas/ModelStruct" }
+    ModelAttribute:
+      type: object
+      required: [id, id_hex, name, writable, write_privilege, timed, value]
+      properties:
+        id: { type: integer, format: int64 }
+        id_hex: { type: string }
+        name: { type: string }
+        writable: { type: boolean }
+        write_privilege: { $ref: "#/components/schemas/ModelPrivilege" }
+        timed: { type: boolean, description: "The write must be timed; the server sends it so without `timed_ms`." }
+        value: { $ref: "#/components/schemas/ModelValue" }
+    ModelCommand:
+      type: object
+      required: [id, id_hex, name, privilege, timed, fields]
+      properties:
+        id: { type: integer, format: int64 }
+        id_hex: { type: string }
+        name: { type: string }
+        privilege: { $ref: "#/components/schemas/ModelPrivilege" }
+        timed: { type: boolean, description: "The invoke must be timed; the server sends it so without `timed_ms`." }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/ModelField" }
+    ModelPrivilege:
+      type: string
+      description: The privilege the write or the invoke needs.
+      enum: [view, operate, manage, administer]
+    ModelStruct:
+      type: object
+      required: [name, fields]
+      properties:
+        name: { type: string }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/ModelField" }
+    ModelField:
+      type: object
+      required: [id, name, mandatory, value]
+      properties:
+        id: { type: integer }
+        name: { type: string, description: "The member's key in the JSON values and payloads (\"identifyTime\")." }
+        mandatory: { type: boolean, description: Mandatory whatever the features; a field that depends on one is false. }
+        value: { $ref: "#/components/schemas/ModelValue" }
+    ModelValue:
+      type: object
+      description: The type of a value. The JSON of a `bytes` value is base64, of an `enum` or `bitmap` its number.
+      required: [kind, type, nullable, secret]
+      properties:
+        kind: { type: string, enum: [bool, uint, int, float, string, bytes, enum, bitmap, struct, list, any] }
+        type: { type: string, description: 'The name the model gives the type ("percent", "MoveModeEnum").' }
+        nullable: { type: boolean }
+        secret: { type: boolean, description: "A key, passcode or credential: not to be shown." }
+        min: { type: string, description: "The least number, in decimal, by the constraint or the type's width; absent for a kind without one." }
+        max: { type: string, description: "The greatest number, in decimal." }
+        min_length: { type: integer, format: int64, description: "The least length: a string's UTF-8 bytes, an octet string's bytes, a list's entries." }
+        max_length: { type: integer, format: int64 }
+        constraint: { type: string, description: 'The constraint as the model writes it ("0 to 254"), also where it depends on another value and `min` and `max` do not hold it.' }
+        default: { description: "The model's default as JSON; absent where it states none or one that depends on another value.", x-go-type: json.RawMessage }
+        values:
+          type: array
+          description: An enum's values.
+          items: { $ref: "#/components/schemas/ModelEnumValue" }
+        members:
+          type: array
+          description: A bitmap's members.
+          items: { $ref: "#/components/schemas/ModelBitmapMember" }
+        struct: { type: string, description: The name in `structs`; absent for a struct the model does not describe. }
+        entry: { $ref: "#/components/schemas/ModelValue" }
+    ModelEnumValue:
+      type: object
+      required: [value, name]
+      properties:
+        value: { type: integer, format: int64 }
+        name: { type: string }
+    ModelBitmapMember:
+      type: object
+      required: [name, bit, width]
+      properties:
+        name: { type: string }
+        bit: { type: integer, description: The first bit. }
+        width: { type: integer, description: "The number of bits, 1 for a flag." }
     ClusterElement:
       type: object
       required: [id, id_hex]

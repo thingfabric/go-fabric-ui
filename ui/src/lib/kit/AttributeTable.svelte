@@ -4,7 +4,8 @@
 <!-- A cluster's attributes: id in hex, name, value as formatted JSON and
      the status it was answered with — by name for a status of the
      Interaction Model's (IM_STATUS), with its code; the code alone
-     otherwise. Written for both families. -->
+     otherwise. A value the model marks secret is not shown (0.29.0). Written
+     for both families. -->
 <script lang="ts">
   import { cn } from "./utils";
   import Badge from "./Badge.svelte";
@@ -36,7 +37,9 @@
           <td class="py-1 pr-3 font-mono text-xs">{a.id_hex}</td>
           <td class="py-1 pr-3">{a.name ?? ""}</td>
           <td class="py-1 pr-3">
-            {#if a.value !== undefined}
+            {#if a.secret && a.value !== undefined && a.value !== null}
+              <span class="text-xs text-[var(--ha-secondary-text-color)]" data-testid="attribute-secret">{t("inventory.secret")}</span>
+            {:else if a.value !== undefined}
               <pre class="whitespace-pre-wrap break-all font-mono text-xs">{format(a.value)}</pre>
             {:else}
               <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("inventory.no_value")}</span>
