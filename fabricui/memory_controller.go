@@ -952,9 +952,11 @@ func memoryLight() memorySpec {
 			}, ClientClusters: []ClientCluster{{ID: 0x0406, Name: "OccupancySensing", Propose: true}}},
 		},
 		values: map[AttributePath]json.RawMessage{
-			{0, 0x0028, 0x0003}: json.RawMessage(`"Light"`),
-			{0, 0x0028, 0x0005}: json.RawMessage(`"Kitchen"`),
-			{1, 0x0006, 0x0000}: json.RawMessage(`true`),
+			{0, 0x0028, 0x0003}:         json.RawMessage(`"Light"`),
+			{0, 0x0028, 0x0005}:         json.RawMessage(`"Kitchen"`),
+			{1, memoryIdentify, 0x0000}: json.RawMessage(`0`),
+			{1, memoryIdentify, 0x0001}: json.RawMessage(`1`),
+			{1, 0x0006, 0x0000}:         json.RawMessage(`true`),
 			{1, clusterBinding, attributeBinding}: json.RawMessage(
 				`[{"node":18,"endpoint":1,"cluster":6,"fabricIndex":1}]`),
 			{1, 0x0006, 0x4000}: json.RawMessage(`true`),
@@ -972,6 +974,10 @@ func memoryLight() memorySpec {
 				featureMap: 0x1, features: []ClusterFeature{{Code: "LT", Title: "Lighting", Bit: 0}}, dataVersion: 7,
 				names:    map[datatype.AttributeID]string{0x0000: "OnOff", 0x4000: "GlobalSceneControl", 0xFFFC: "FeatureMap"},
 				accepted: []ClusterElement{{0x00, "Off"}, {0x01, "On"}, {0x02, "Toggle"}},
+			},
+			{1, memoryIdentify}: {
+				names:    map[datatype.AttributeID]string{0x0000: "IdentifyTime", 0x0001: "IdentifyType"},
+				accepted: []ClusterElement{{0x00, "Identify"}, {0x40, "TriggerEffect"}},
 			},
 		},
 		// BasicInformation ShutDown (0x01, no data) and StartUp (0x00).
@@ -1386,12 +1392,31 @@ func (n *memoryNode) Invoke(_ context.Context, p CommandPath, payload json.RawMe
 		n.spec.values[path] = mustJSON(kept)
 		n.mu.Unlock()
 		return InvokeResult{HasResponse: true, Command: 0x08, Response: mustJSON(map[string]any{"statusCode": status, "fabricIndex": req.FabricIndex})}, nil
-	case p.Endpoint == 1 && p.Cluster == 0x0006 && p.Command == 0x02:
+	case p.Endpoint == 1 && p.Cluster == memoryIdentify && p.Command == 0x00:
+		var req struct {
+			IdentifyTime *uint16 `json:"identifyTime"`
+		}
+		if err := json.Unmarshal(payload, &req); err != nil || req.IdentifyTime == nil {
+			return InvokeResult{}, fmt.Errorf("%w: Identify takes identifyTime", ErrInvalidArgument)
+		}
 		n.mu.Lock()
-		path := AttributePath{1, 0x0006, 0x0000}
+		path := AttributePath{1, memoryIdentify, 0x0000}
+		_, ok := n.spec.values[path]
+		if ok {
+			n.spec.values[path] = mustJSON(*req.IdentifyTime)
+		}
+		n.mu.Unlock()
+		if !ok {
+			return InvokeResult{Status: statusUnsupportedCommand}, nil
+		}
+		return InvokeResult{}, nil
+	case p.Endpoint == 1 && p.Cluster == memoryOnOff && p.Command <= 0x02:
+		n.mu.Lock()
+		path := AttributePath{1, memoryOnOff, 0x0000}
 		v, ok := n.spec.values[path]
 		if ok {
-			n.spec.values[path] = mustJSON(string(v) != "true")
+			// Off is 0, On 1; Toggle turns the value over.
+			n.spec.values[path] = mustJSON(p.Command == 0x01 || (p.Command == 0x02 && string(v) != "true"))
 		}
 		n.mu.Unlock()
 		if !ok {

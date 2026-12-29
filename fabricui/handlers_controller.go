@@ -116,6 +116,7 @@ var controllerAdmin = map[string]bool{
 	"DELETE /controller/links/operations/{operation}":                  true,
 	"GET /controller/links/operations/{operation}":                     true,
 	"POST /controller/links/check":                                     true,
+	"GET /controller/model/clusters/{cluster_hex}":                     true,
 }
 
 // controllerBodies are the request bodies of the controller routes by
@@ -724,6 +725,9 @@ func clusterDetail(c ClusterDetail) api.ClusterDetail {
 		e := api.ClusterAttribute{ID: int64(a.ID), IDHex: hexID(a.ID), Name: optString(a.Name), Status: nonZero(a.Status)}
 		if a.Value != nil {
 			e.Value = ptr(a.Value)
+		}
+		if a.Secret {
+			e.Secret = ptr(true)
 		}
 		out.Attributes = append(out.Attributes, e)
 	}

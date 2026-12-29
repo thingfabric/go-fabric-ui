@@ -7,6 +7,48 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Contract 0.29.0 over 0.28.0, additive. Carries go-fabric v0.51.0. Commands and
+the forms were tried with the in-memory controller only, not with a device.
+
+### Added
+
+- **Commands on a controller's node page (#177).** The new tab "Commands" sends
+  one of the commands a cluster accepts, chosen by name, and shows the node's
+  status, the cluster status and the response. A command the lists do not name
+  is sent by its id.
+- **Forms from the data model (#177).** Attributes are chosen by name, and the
+  value of an attribute and the fields of a command are filled in by their type:
+  a switch, a list, a checkbox per flag, a number with its range, nested groups
+  for structs and lists. JSON stays available, and is what remains for a cluster
+  the model does not describe. Integers beyond 2^53 stay exact.
+- `GET /controller/model/clusters/{cluster_hex}`: a cluster's definition, from
+  which the forms are built, with what a host registered for a vendor.
+- `ClusterAttribute.secret`.
+
+### Changed
+
+- go-fabric v0.51.0 (was v0.50.0).
+- The pages ask before they send a command or write an attribute that needs
+  administrator rights or a timed interaction, or that the model does not
+  describe.
+- Attributes that cannot be written no longer offer a write.
+- A command or attribute a host registered for a vendor
+  (`spec.RegisterExtension`) is named in the inventory, and sent timed where its
+  definition says so.
+- More of a node's refusals are shown by name.
+
+### Security
+
+- A key, passcode or credential, as the model marks it, is no longer shown in
+  the inventory and the attribute tab. It is typed hidden and dropped once it is
+  sent. The API's answers still hold the values.
+
+### Breaking (Go API)
+
+- `fabricui.ControllerSource` gains `ClusterModel`. A host that uses the
+  `gofabric` adapter changes nothing; a source of its own returns
+  `fabricui.ErrClusterNotFound` where it has no definition.
+
 ## [0.35.0] - 2026-12-28
 
 Carries go-fabric v0.50.0. The contract stays 0.28.0.

@@ -693,6 +693,75 @@ func (e MdnsFindingSeverity) Valid() bool {
 	}
 }
 
+// Defines values for ModelPrivilege.
+const (
+	ModelPrivilegeAdminister ModelPrivilege = "administer"
+	ModelPrivilegeManage     ModelPrivilege = "manage"
+	ModelPrivilegeOperate    ModelPrivilege = "operate"
+	ModelPrivilegeView       ModelPrivilege = "view"
+)
+
+// Valid indicates whether the value is a known member of the ModelPrivilege enum.
+func (e ModelPrivilege) Valid() bool {
+	switch e {
+	case ModelPrivilegeAdminister:
+		return true
+	case ModelPrivilegeManage:
+		return true
+	case ModelPrivilegeOperate:
+		return true
+	case ModelPrivilegeView:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelValueKind.
+const (
+	ModelValueKindAny    ModelValueKind = "any"
+	ModelValueKindBitmap ModelValueKind = "bitmap"
+	ModelValueKindBool   ModelValueKind = "bool"
+	ModelValueKindBytes  ModelValueKind = "bytes"
+	ModelValueKindEnum   ModelValueKind = "enum"
+	ModelValueKindFloat  ModelValueKind = "float"
+	ModelValueKindInt    ModelValueKind = "int"
+	ModelValueKindList   ModelValueKind = "list"
+	ModelValueKindString ModelValueKind = "string"
+	ModelValueKindStruct ModelValueKind = "struct"
+	ModelValueKindUint   ModelValueKind = "uint"
+)
+
+// Valid indicates whether the value is a known member of the ModelValueKind enum.
+func (e ModelValueKind) Valid() bool {
+	switch e {
+	case ModelValueKindAny:
+		return true
+	case ModelValueKindBitmap:
+		return true
+	case ModelValueKindBool:
+		return true
+	case ModelValueKindBytes:
+		return true
+	case ModelValueKindEnum:
+		return true
+	case ModelValueKindFloat:
+		return true
+	case ModelValueKindInt:
+		return true
+	case ModelValueKindList:
+		return true
+	case ModelValueKindString:
+		return true
+	case ModelValueKindStruct:
+		return true
+	case ModelValueKindUint:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OnboardingSource.
 const (
 	OnboardingSourceAttached OnboardingSource = "attached"
@@ -1501,6 +1570,9 @@ type ClusterAttribute struct {
 	IDHex string  `json:"id_hex"`
 	Name  *string `json:"name,omitempty"`
 
+	// Secret The value is or holds a key, passcode or credential by the model: not to be shown (0.29.0). Absent otherwise. The controller family sets it.
+	Secret *bool `json:"secret,omitempty"`
+
 	// Status The IM status the attribute was answered with; absent on success. The node family sets it, without a `value`, for an attribute its read path failed (0.5.0).
 	Status *int `json:"status,omitempty"`
 
@@ -1552,6 +1624,25 @@ type ClusterFeature struct {
 
 	// Title The long name ("Lighting"); absent where no definition names it.
 	Title *string `json:"title,omitempty"`
+}
+
+// ClusterModel The data model's definition of one cluster (0.29.0).
+type ClusterModel struct {
+	// Accepted The commands a client sends.
+	Accepted   []ModelCommand   `json:"accepted"`
+	Attributes []ModelAttribute `json:"attributes"`
+
+	// Generated The commands the cluster answers with.
+	Generated []ModelCommand `json:"generated"`
+	ID        int64          `json:"id"`
+	IDHex     string         `json:"id_hex"`
+	Name      string         `json:"name"`
+
+	// Revision The definition's revision, 0 where its source states none; the node's own is in the cluster detail.
+	Revision int `json:"revision"`
+
+	// Structs The structs the values name, each once; a struct can hold itself.
+	Structs []ModelStruct `json:"structs"`
 }
 
 // CommissionRequest Either `code`, or `discovered` with `passcode`.
@@ -2592,6 +2683,118 @@ type MdnsFinding struct {
 
 // MdnsFindingSeverity defines model for MdnsFinding.Severity.
 type MdnsFindingSeverity string
+
+// ModelAttribute defines model for ModelAttribute.
+type ModelAttribute struct {
+	ID    int64  `json:"id"`
+	IDHex string `json:"id_hex"`
+	Name  string `json:"name"`
+
+	// Timed The write must be timed; the server sends it so without `timed_ms`.
+	Timed bool `json:"timed"`
+
+	// Value The type of a value. The JSON of a `bytes` value is base64, of an `enum` or `bitmap` its number.
+	Value    ModelValue `json:"value"`
+	Writable bool       `json:"writable"`
+
+	// WritePrivilege The privilege the write or the invoke needs.
+	WritePrivilege ModelPrivilege `json:"write_privilege"`
+}
+
+// ModelBitmapMember defines model for ModelBitmapMember.
+type ModelBitmapMember struct {
+	// Bit The first bit.
+	Bit  int    `json:"bit"`
+	Name string `json:"name"`
+
+	// Width The number of bits, 1 for a flag.
+	Width int `json:"width"`
+}
+
+// ModelCommand defines model for ModelCommand.
+type ModelCommand struct {
+	Fields []ModelField `json:"fields"`
+	ID     int64        `json:"id"`
+	IDHex  string       `json:"id_hex"`
+	Name   string       `json:"name"`
+
+	// Privilege The privilege the write or the invoke needs.
+	Privilege ModelPrivilege `json:"privilege"`
+
+	// Timed The invoke must be timed; the server sends it so without `timed_ms`.
+	Timed bool `json:"timed"`
+}
+
+// ModelEnumValue defines model for ModelEnumValue.
+type ModelEnumValue struct {
+	Name  string `json:"name"`
+	Value int64  `json:"value"`
+}
+
+// ModelField defines model for ModelField.
+type ModelField struct {
+	ID int `json:"id"`
+
+	// Mandatory Mandatory whatever the features; a field that depends on one is false.
+	Mandatory bool `json:"mandatory"`
+
+	// Name The member's key in the JSON values and payloads ("identifyTime").
+	Name string `json:"name"`
+
+	// Value The type of a value. The JSON of a `bytes` value is base64, of an `enum` or `bitmap` its number.
+	Value ModelValue `json:"value"`
+}
+
+// ModelPrivilege The privilege the write or the invoke needs.
+type ModelPrivilege string
+
+// ModelStruct defines model for ModelStruct.
+type ModelStruct struct {
+	Fields []ModelField `json:"fields"`
+	Name   string       `json:"name"`
+}
+
+// ModelValue The type of a value. The JSON of a `bytes` value is base64, of an `enum` or `bitmap` its number.
+type ModelValue struct {
+	// Constraint The constraint as the model writes it ("0 to 254"), also where it depends on another value and `min` and `max` do not hold it.
+	Constraint *string `json:"constraint,omitempty"`
+
+	// Default The model's default as JSON; absent where it states none or one that depends on another value.
+	Default *json.RawMessage `json:"default,omitempty"`
+
+	// Entry The type of a value. The JSON of a `bytes` value is base64, of an `enum` or `bitmap` its number.
+	Entry *ModelValue    `json:"entry,omitempty"`
+	Kind  ModelValueKind `json:"kind"`
+
+	// Max The greatest number, in decimal.
+	Max       *string `json:"max,omitempty"`
+	MaxLength *int64  `json:"max_length,omitempty"`
+
+	// Members A bitmap's members.
+	Members *[]ModelBitmapMember `json:"members,omitempty"`
+
+	// Min The least number, in decimal, by the constraint or the type's width; absent for a kind without one.
+	Min *string `json:"min,omitempty"`
+
+	// MinLength The least length: a string's UTF-8 bytes, an octet string's bytes, a list's entries.
+	MinLength *int64 `json:"min_length,omitempty"`
+	Nullable  bool   `json:"nullable"`
+
+	// Secret A key, passcode or credential: not to be shown.
+	Secret bool `json:"secret"`
+
+	// Struct The name in `structs`; absent for a struct the model does not describe.
+	Struct *string `json:"struct,omitempty"`
+
+	// Type The name the model gives the type ("percent", "MoveModeEnum").
+	Type string `json:"type"`
+
+	// Values An enum's values.
+	Values *[]ModelEnumValue `json:"values,omitempty"`
+}
+
+// ModelValueKind defines model for ModelValue.Kind.
+type ModelValueKind string
 
 // NodeCluster defines model for NodeCluster.
 type NodeCluster struct {
@@ -4422,6 +4625,9 @@ type ServerInterface interface {
 	// GetControllerMdns What keeps the controller's DNS-SD from working (0.9.0).
 	// (GET /controller/mdns)
 	GetControllerMdns(w http.ResponseWriter, r *http.Request)
+	// GetClusterModel What the data model says about a cluster — its attributes and commands with their types (0.29.0).
+	// (GET /controller/model/clusters/{cluster_hex})
+	GetClusterModel(w http.ResponseWriter, r *http.Request, clusterHex string)
 	// ListControllerNodes The commissioned nodes.
 	// (GET /controller/nodes)
 	ListControllerNodes(w http.ResponseWriter, r *http.Request)
@@ -5000,6 +5206,32 @@ func (siw *ServerInterfaceWrapper) GetControllerMdns(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetControllerMdns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetClusterModel operation middleware
+func (siw *ServerInterfaceWrapper) GetClusterModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cluster_hex" -------------
+	var clusterHex string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cluster_hex", r.PathValue("cluster_hex"), &clusterHex, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cluster_hex", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetClusterModel(w, r, clusterHex)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6077,6 +6309,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/controller/nodes/{id}/onboarding-code", wrapper.SetNodeOnboardingCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}/endpoints/{ep}", wrapper.GetNodeEndpoint)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}", wrapper.GetNodeCluster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/model/clusters/{cluster_hex}", wrapper.GetClusterModel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/nodes/{id}/events", wrapper.ListNodeEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/nodes/{id}/interview", wrapper.InterviewNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/nodes/{id}/ping", wrapper.PingNode)
@@ -8286,6 +8519,86 @@ func (response GetControllerMdns501ApplicationProblemPlusJSONResponse) VisitGetC
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClusterModelRequestObject struct {
+	ClusterHex string `json:"cluster_hex"`
+}
+
+type GetClusterModelResponseObject interface {
+	VisitGetClusterModelResponse(w http.ResponseWriter) error
+}
+
+type GetClusterModel200JSONResponse ClusterModel
+
+func (response GetClusterModel200JSONResponse) VisitGetClusterModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClusterModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetClusterModel400ApplicationProblemPlusJSONResponse) VisitGetClusterModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClusterModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetClusterModel403ApplicationProblemPlusJSONResponse) VisitGetClusterModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClusterModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetClusterModel404ApplicationProblemPlusJSONResponse) VisitGetClusterModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClusterModel500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetClusterModel500ApplicationProblemPlusJSONResponse) VisitGetClusterModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12044,6 +12357,9 @@ type StrictServerInterface interface {
 	// GetControllerMdns What keeps the controller's DNS-SD from working (0.9.0).
 	// (GET /controller/mdns)
 	GetControllerMdns(ctx context.Context, request GetControllerMdnsRequestObject) (GetControllerMdnsResponseObject, error)
+	// GetClusterModel What the data model says about a cluster — its attributes and commands with their types (0.29.0).
+	// (GET /controller/model/clusters/{cluster_hex})
+	GetClusterModel(ctx context.Context, request GetClusterModelRequestObject) (GetClusterModelResponseObject, error)
 	// ListControllerNodes The commissioned nodes.
 	// (GET /controller/nodes)
 	ListControllerNodes(ctx context.Context, request ListControllerNodesRequestObject) (ListControllerNodesResponseObject, error)
@@ -12762,6 +13078,32 @@ func (sh *strictHandler) GetControllerMdns(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetControllerMdnsResponseObject); ok {
 		if err := validResponse.VisitGetControllerMdnsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetClusterModel operation middleware
+func (sh *strictHandler) GetClusterModel(w http.ResponseWriter, r *http.Request, clusterHex string) {
+	var request GetClusterModelRequestObject
+
+	request.ClusterHex = clusterHex
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetClusterModel(ctx, request.(GetClusterModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetClusterModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetClusterModelResponseObject); ok {
+		if err := validResponse.VisitGetClusterModelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -12,8 +12,30 @@
     "body": {
       "clusters": [
         {
-          "accepted": [],
-          "attributes": [],
+          "accepted": [
+            {
+              "id": 0,
+              "id_hex": "0x0000",
+              "name": "Identify"
+            },
+            {
+              "id": 64,
+              "id_hex": "0x0040",
+              "name": "TriggerEffect"
+            }
+          ],
+          "attributes": [
+            {
+              "id": 0,
+              "id_hex": "0x0000",
+              "name": "IdentifyTime"
+            },
+            {
+              "id": 1,
+              "id_hex": "0x0001",
+              "name": "IdentifyType"
+            }
+          ],
           "events": [],
           "feature_map_hex": "0x00000000",
           "features": [],

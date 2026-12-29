@@ -1626,6 +1626,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/model/clusters/{cluster_hex}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The cluster id in hex, `0x` optional ("0x0006"). */
+                cluster_hex: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * What the data model says about a cluster — its attributes and commands with their types (0.29.0).
+         * @description The cluster's definition, from which a page builds its forms: the
+         *     same for every node, so a client can keep it. It says what the
+         *     model allows, not what a node serves; that is the cluster detail's
+         *     AttributeList and AcceptedCommandList. Elements a host registered
+         *     for a vendor are in it. 404 for a cluster no definition describes;
+         *     its values are read and written by ids then.
+         */
+        get: operations["getClusterModel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/nodes/{id}/events": {
         parameters: {
             query?: never;
@@ -3863,6 +3891,106 @@ export interface components {
             value?: unknown;
             /** @description The IM status the attribute was answered with; absent on success. The node family sets it, without a `value`, for an attribute its read path failed (0.5.0). */
             status?: number;
+            /** @description The value is or holds a key, passcode or credential by the model: not to be shown (0.29.0). Absent otherwise. The controller family sets it. */
+            secret?: boolean;
+        };
+        /** @description The data model's definition of one cluster (0.29.0). */
+        ClusterModel: {
+            /** Format: int64 */
+            id: number;
+            id_hex: string;
+            name: string;
+            /** @description The definition's revision, 0 where its source states none; the node's own is in the cluster detail. */
+            revision: number;
+            attributes: components["schemas"]["ModelAttribute"][];
+            /** @description The commands a client sends. */
+            accepted: components["schemas"]["ModelCommand"][];
+            /** @description The commands the cluster answers with. */
+            generated: components["schemas"]["ModelCommand"][];
+            /** @description The structs the values name, each once; a struct can hold itself. */
+            structs: components["schemas"]["ModelStruct"][];
+        };
+        ModelAttribute: {
+            /** Format: int64 */
+            id: number;
+            id_hex: string;
+            name: string;
+            writable: boolean;
+            write_privilege: components["schemas"]["ModelPrivilege"];
+            /** @description The write must be timed; the server sends it so without `timed_ms`. */
+            timed: boolean;
+            value: components["schemas"]["ModelValue"];
+        };
+        ModelCommand: {
+            /** Format: int64 */
+            id: number;
+            id_hex: string;
+            name: string;
+            privilege: components["schemas"]["ModelPrivilege"];
+            /** @description The invoke must be timed; the server sends it so without `timed_ms`. */
+            timed: boolean;
+            fields: components["schemas"]["ModelField"][];
+        };
+        /**
+         * @description The privilege the write or the invoke needs.
+         * @enum {string}
+         */
+        ModelPrivilege: "view" | "operate" | "manage" | "administer";
+        ModelStruct: {
+            name: string;
+            fields: components["schemas"]["ModelField"][];
+        };
+        ModelField: {
+            id: number;
+            /** @description The member's key in the JSON values and payloads ("identifyTime"). */
+            name: string;
+            /** @description Mandatory whatever the features; a field that depends on one is false. */
+            mandatory: boolean;
+            value: components["schemas"]["ModelValue"];
+        };
+        /** @description The type of a value. The JSON of a `bytes` value is base64, of an `enum` or `bitmap` its number. */
+        ModelValue: {
+            /** @enum {string} */
+            kind: "bool" | "uint" | "int" | "float" | "string" | "bytes" | "enum" | "bitmap" | "struct" | "list" | "any";
+            /** @description The name the model gives the type ("percent", "MoveModeEnum"). */
+            type: string;
+            nullable: boolean;
+            /** @description A key, passcode or credential: not to be shown. */
+            secret: boolean;
+            /** @description The least number, in decimal, by the constraint or the type's width; absent for a kind without one. */
+            min?: string;
+            /** @description The greatest number, in decimal. */
+            max?: string;
+            /**
+             * Format: int64
+             * @description The least length: a string's UTF-8 bytes, an octet string's bytes, a list's entries.
+             */
+            min_length?: number;
+            /** Format: int64 */
+            max_length?: number;
+            /** @description The constraint as the model writes it ("0 to 254"), also where it depends on another value and `min` and `max` do not hold it. */
+            constraint?: string;
+            /** @description The model's default as JSON; absent where it states none or one that depends on another value. */
+            default?: unknown;
+            /** @description An enum's values. */
+            values?: components["schemas"]["ModelEnumValue"][];
+            /** @description A bitmap's members. */
+            members?: components["schemas"]["ModelBitmapMember"][];
+            /** @description The name in `structs`; absent for a struct the model does not describe. */
+            struct?: string;
+            entry?: components["schemas"]["ModelValue"];
+        };
+        ModelEnumValue: {
+            /** Format: int64 */
+            value: number;
+            name: string;
+        };
+        ModelBitmapMember: {
+            name: string;
+            /** @description The first bit. */
+            bit: number;
+            /** @description The number of bits, 1 for a flag. */
+            width: number;
         };
         ClusterElement: {
             /** Format: int64 */
@@ -6942,6 +7070,33 @@ export interface operations {
             404: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getClusterModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The cluster id in hex, `0x` optional ("0x0006"). */
+                cluster_hex: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definition. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterModel"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     listNodeEvents: {

@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The go-fabric-ui Authors. -->
 
 <!-- One node: its record and properties, endpoints, the inventory from
-     the controller's image, the events it delivered, a targeted attribute reader, ACL, bindings, ICD, sharing the node with another
+     the controller's image, the events it delivered, a targeted attribute reader, commands, ACL, bindings, ICD, sharing the node with another
      system (the tab "window", whose key old links carry), the fabrics on it and its pending updates — one
      tab each. The page reloads the node when the stream names it.
      "Rename" writes the node's NodeLabel (issue #115, RenameNode). A node
@@ -32,6 +32,7 @@
   import Inventory from "./node/Inventory.svelte";
   import Events from "./node/Events.svelte";
   import Attributes from "./node/Attributes.svelte";
+  import Commands from "./node/Commands.svelte";
   import Acl from "./node/Acl.svelte";
   import Bindings from "./node/Bindings.svelte";
   import Window from "./node/Window.svelte";
@@ -43,7 +44,7 @@
 
   const { t, client, controller, routes } = useFabricUI();
 
-  const TABS = ["overview", "endpoints", "inventory", "events", "attributes", "acl", "bindings", "icd", "window", "fabrics", "updates"] as const;
+  const TABS = ["overview", "endpoints", "inventory", "events", "attributes", "commands", "acl", "bindings", "icd", "window", "fabrics", "updates"] as const;
   type Tab = (typeof TABS)[number];
   const isTab = (v: string): v is Tab => (TABS as readonly string[]).includes(v);
 
@@ -194,6 +195,8 @@
         <Events {nodeId} {detail} />
       {:else if active === "attributes"}
         <Attributes {nodeId} {detail} />
+      {:else if active === "commands"}
+        <Commands {nodeId} {detail} />
       {:else if active === "acl"}
         <Acl {nodeId} />
       {:else if active === "bindings"}

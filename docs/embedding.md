@@ -553,6 +553,7 @@ What each route calls on the facade:
 | `POST …/interview`, `/enable`, `/disable`, `/auto-subscribe` | `Node.Read` (wildcard, no version filters), `Enable`, `Disable`, `SetAutoSubscribe` |
 | `POST …/window`, `/window/close` | `Node.OpenCommissioningWindow` (enhanced), `RevokeCommissioningWindow` |
 | `POST`/`PUT …/attributes`, `POST …/commands` | `Node.Read` / `Write` / `Invoke`, values through `client.EncodeJSON` and `DecodeJSON` by the generated cluster definitions |
+| `GET /controller/model/clusters/{cluster_hex}` (0.29.0) | `spec.Lookup` and `spec.ExtensionsOf` (go-fabric `cluster/spec`); no node is asked. A vendor's cluster or attribute the host registers (`spec.Register`, `spec.RegisterExtension`) is in it; nothing to wire |
 | `GET`/`PUT …/acl`, `…/bindings` | `Node.Read` and one `Node.Write` of the whole list, built from `cluster/spec/accesscontrol` and `binding` with our fabric index |
 | `…/icd`, `/icd/register`, `/icd/unregister` | `Node.ICD()` (`Register`, `Unregister`, `Forget`) |
 | `GET …/fabrics`, `DELETE …/fabrics/{index}` | `Node.Read` of OperationalCredentials `Fabrics` and `CurrentFabricIndex`, `Node.Invoke` RemoveFabric |
@@ -654,6 +655,15 @@ additive):
   it writes the hex forms itself.
 - `NodeEndpoint.ClientClusters`: the endpoint's Descriptor ClientList, nil while
   it is not read, empty for none.
+
+The port changes of 0.29.0 (a break of the Go API; the HTTP contract is
+additive):
+
+- `ControllerSource` gains `ClusterModel(cluster) (ClusterModel, error)`, the
+  data model's definition of a cluster; `ErrClusterNotFound` for one it does
+  not know, which leaves the pages with ids and JSON. The `gofabric` adapter
+  has it, so a host that passes or embeds the adapter changes nothing.
+- `ClusterAttribute.Secret`: the value is or holds a secret by the model.
 
 One source per role, read by every surface (0.24.1 and after): the
 routes serve `fabricui.NodeReports(n)` for a node and
