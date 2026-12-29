@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-29
+
 Contract 0.29.0 over 0.28.0, additive. Carries go-fabric v0.51.0. Commands and
 the forms were tried with the in-memory controller only, not with a device.
 
