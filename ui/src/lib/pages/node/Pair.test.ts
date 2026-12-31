@@ -46,6 +46,35 @@ describe("Pair — a pending node (0.23.0)", () => {
   });
 });
 
+describe("Pair — the codes are an administrator's", () => {
+  const OPEN = { commissioning_window_open: true, window_kind: "basic", csrf_token: undefined } as const;
+  it("a user without the right finds no code of the administrator before", async () => {
+    const ui = await renderPair({ ...OPEN, admin: true });
+    expect(await screen.findByTestId("pair-qr")).toBeInTheDocument();
+    cleanup();
+    ui.answer("GET /node/status", status({ ...OPEN, admin: false }));
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Pair });
+    expect(await screen.findByTestId("pair-viewer")).toBeInTheDocument();
+    expect(screen.queryByTestId("pair-qr")).toBeNull();
+    expect(ui.node.commissioning.window).toBeNull();
+  });
+
+  it("the open page turns to the viewer's when the right ends, and when the host resets", async () => {
+    const ui = await renderPair({ ...OPEN, admin: true });
+    await screen.findByTestId("pair-qr");
+    ui.answer("GET /node/status", status({ ...OPEN, admin: false }));
+    await ui.node.loadStatus();
+    expect(await screen.findByTestId("pair-viewer")).toBeInTheDocument();
+    expect(screen.queryByTestId("pair-qr")).toBeNull();
+    ui.answer("GET /node/status", status({ ...OPEN, admin: true }));
+    await ui.node.hydrateCommissioning();
+    await screen.findByTestId("pair-qr");
+    ui.reset();
+    await waitFor(() => expect(screen.queryByTestId("pair-qr")).toBeNull());
+  });
+});
+
 describe("Pair — first pairing vs. adding a controller", () => {
   it("frames the action as first-time pairing while no controller holds the node", async () => {
     await renderPair({ fabric_count: 0, commissioning_window_open: false });

@@ -28,7 +28,7 @@
 
   const key = client.nodeKey;
   const entry = $derived(nodes.find(key));
-  const isAdmin = $derived(!!node.status?.csrf_token || node.status?.admin === true);
+  const isAdmin = $derived(node.isAdmin);
 
   let label = $state("");
   let busy = $state(false);

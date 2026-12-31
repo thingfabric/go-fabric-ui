@@ -48,6 +48,26 @@ describe("Operation", () => {
     expect(ui.sent.map((s) => s.path)).toContain("/api/v1/operation/log?limit=2000");
   });
 
+  it("the records go with the admin right and with a reset, and are read again with the right", async () => {
+    const { ui, push } = renderOperation();
+    await screen.findAllByTestId("log-record");
+    await waitFor(() => expect(ui.node.isAdmin).toBe(true));
+    const reads = () => ui.sent.filter((s) => s.path.includes("/operation/log?")).length;
+    const viewer = { ...body<object>("node-status.200"), csrf_token: undefined, admin: false };
+    ui.answer("GET /node/status", { status: 200, body: viewer });
+    await ui.node.loadStatus();
+    await waitFor(() => expect(screen.queryByTestId("log-record")).toBeNull());
+    expect(screen.getByTestId("denied")).toBeInTheDocument();
+    push(rec(9, "info", "for an administrator"));
+    ui.answer("GET /node/status", { status: 200, body: { ...viewer, admin: true } });
+    const before = reads();
+    await ui.node.loadStatus();
+    expect(await screen.findAllByTestId("log-record")).toHaveLength(3);
+    expect(reads()).toBe(before + 1);
+    ui.reset();
+    await waitFor(() => expect(screen.queryByTestId("log-record")).toBeNull());
+  });
+
   it("appends what the stream delivers, once each, and holds it while paused", async () => {
     const { push } = renderOperation();
     await screen.findAllByTestId("log-record");

@@ -141,7 +141,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if controller.status !== null && !controller.isAdmin}
+{#if controller.adminDenied}
   <DeniedState />
 {:else}
 <div class="space-y-4">

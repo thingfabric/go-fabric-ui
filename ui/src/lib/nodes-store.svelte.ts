@@ -44,6 +44,13 @@ export function createNodesStore(client: FabricClient) {
     await load();
   }
 
+  /** Forgets the list, and an answer still on its way (FabricUI.reset). */
+  function reset() {
+    generation++;
+    list = [];
+    loaded = false;
+  }
+
   return {
     /** The nodes, the default first; empty until loaded. */
     get list() {
@@ -56,6 +63,7 @@ export function createNodesStore(client: FabricClient) {
     /** The node of key, if listed. */
     find: (key: string | undefined) => (key === undefined ? undefined : list.find((n) => n.key === key)),
     load,
+    reset,
     create,
     rename,
     remove,

@@ -7,7 +7,8 @@
      b40b289a; the host-readiness gate becomes the node's own "no endpoint
      exposed yet" hint, and the colours are the theme tokens. Below the
      flow, the ecosystems' pairing hints (EcosystemHints, 0.5.0). Without
-     admin rights the page reads no codes (GET /pairing is admin-only) and
+     admin rights the page reads no codes (GET /pairing is admin-only),
+     shows none an administrator read before (the store drops them) and
      shows the window's state from the status. A window opened elsewhere
      while the pairing answers the configured codes shows them with a
      notice that they may not open it. A node
@@ -61,6 +62,9 @@
   const addedLabel = $derived(node.commissioning.addedFabricLabel);
   const foreignWindow = $derived(node.commissioning.foreignWindow);
   const isAdmin = $derived(node.isAdmin);
+  // The codes are an administrator's: without the right the page shows the
+  // window from the status, whatever the flow holds.
+  const viewer = $derived(node.adminDenied || (phase === "idle" && !isAdmin));
   // Without admin rights: the window the status names, and what is left of it.
   const viewerWindowOpen = $derived(node.status?.enabled === true && node.status.commissioning_window_open);
   // A clock for it: Date.now() alone is not tracked, and the number would
@@ -68,7 +72,7 @@
   // window is shown.
   let now = $state(Date.now());
   $effect(() => {
-    if (!viewerWindowOpen || phase !== "idle" || isAdmin) return;
+    if (!viewerWindowOpen || !viewer) return;
     now = Date.now();
     const tick = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(tick);
@@ -152,7 +156,7 @@
     </Card>
   {:else if hydrateError}
     <p class="text-sm text-[var(--fui-error-text)]">{t("node.pair.load_error")}</p>
-  {:else if phase === "idle" && !isAdmin}
+  {:else if viewer}
     <Card class="p-6" data-testid="pair-viewer">
       {#if viewerWindowOpen}
         <p class="mb-2 text-sm font-medium text-[var(--ha-primary-text-color)]">

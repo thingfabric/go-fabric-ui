@@ -57,7 +57,7 @@
 
   // The status says so before the route is asked.
   const served = $derived(controller.status?.capabilities.onboarding_codes !== false);
-  const notAdmin = $derived(controller.status !== null && !controller.isAdmin);
+  const notAdmin = $derived(controller.adminDenied);
 
   let seq = 0;
   async function load(quiet = false) {

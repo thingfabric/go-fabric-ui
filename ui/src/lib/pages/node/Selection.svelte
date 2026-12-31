@@ -39,7 +39,7 @@
   const { t, toast, node } = useFabricUI();
   // Preview and apply are admin routes: without admin rights (the token of
   // token mode, or the host's verdict) the list is read-only.
-  const isAdmin = $derived(!!node.status?.csrf_token || node.status?.admin === true);
+  const isAdmin = $derived(node.isAdmin);
 
   // A host without a selection says so in its status; the page then
   // loads nothing.
@@ -267,7 +267,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if node.status !== null && !node.isAdmin}
+{#if node.adminDenied}
   <DeniedState />
 {:else}
 {#snippet groupHeader(group: string, rows: Item[])}

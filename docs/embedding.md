@@ -796,6 +796,11 @@ for the context the pages read (`provideFabricUI`), the stylesheet, and
 feeding the event stream into a host's own hub. The host serves the API
 with `fabricui.Mount`.
 
+A host whose application has a login of its own and keeps one context
+across users calls `ui.reset()` at every sign-out: it empties the stores,
+the pairing codes among them, forgets the token and closes the streams
+(ui/README.md, "Sign-out").
+
 ## Behind an Ingress
 
 The bundle and the shell are built for a proxy that serves them under a

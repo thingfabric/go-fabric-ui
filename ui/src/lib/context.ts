@@ -174,6 +174,14 @@ export interface FabricUI {
    * stream is refused, which ends it.
    */
   subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void) => () => void;
+  /**
+   * The user signed out: forgets everything the stores read, the client's
+   * token or secret and what the link pages keep for a reload, and closes
+   * the streams. A host that keeps one context across users calls it at
+   * every sign-out. Pages still shown turn to their notice; the next
+   * loadStatus() or connect() starts for whoever is there then.
+   */
+  reset: () => void;
 }
 
 export interface FabricUIOptions {
@@ -201,16 +209,24 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
   const t = opts.t ?? defaultT;
   const toast = opts.toast ?? consoleToast;
   const nodes = createNodesStore(opts.client);
+  const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, onNodesChanged: () => void nodes.load() });
+  const controller = createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController });
   return {
     client: opts.client,
     t,
     toast,
     confirm: opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title)),
-    node: createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, onNodesChanged: () => void nodes.load() }),
+    node,
     nodes,
-    controller: createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController }),
+    controller,
     routes: { ...defaultRoutes, ...opts.routes },
     subscribeLog: opts.subscribeLog ?? ((fn, onDenied) => logSubscription(opts.client, fn, onDenied)),
+    reset() {
+      opts.client.setToken(undefined);
+      node.reset();
+      controller.reset();
+      nodes.reset();
+    },
   };
 }
 

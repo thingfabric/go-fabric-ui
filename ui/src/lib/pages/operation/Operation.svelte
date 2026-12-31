@@ -8,7 +8,7 @@
      filter and copy. A host without an operations port answers 503: the
      page says so instead. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { ApiError, deniedCode, type LogLevelName, type LogRecord, type OperationInfo } from "../../api/client";
   import { errorText } from "../../store.svelte";
@@ -28,6 +28,9 @@
   // Setting the level is an admin route: admin rights are the token of
   // token mode (on either family's status) or the node host's verdict.
   const isAdmin = $derived(node.isAdmin || controller.isAdmin);
+
+  // Neither family grants the right, and one that was asked says so.
+  const adminDenied = $derived(!isAdmin && (node.adminDenied || controller.adminDenied));
 
   let loading = $state(true);
   let unavailable = $state(false);
@@ -49,6 +52,7 @@
   let saving = $state(false);
 
   function append(rec: LogRecord) {
+    if (adminDenied) return;
     if (paused) {
       held.push(rec);
       if (held.length > KEEP_RECORDS) held.shift();
@@ -80,6 +84,7 @@
   async function readLog() {
     try {
       const log = await client.logRecords({ limit: KEEP_RECORDS });
+      if (adminDenied) return undefined;
       logDenied = null;
       return log;
     } catch (err) {
@@ -92,12 +97,41 @@
     }
   }
 
-  onMount(() => {
-    // The stream first: a record logged while the ring is read is kept,
-    // and mergeRecords drops the one both deliver.
-    // A stream refused later (a session that lost its rights) ends; the
-    // log section says why.
+  // The stream first: a record logged while the ring is read is kept,
+  // and mergeRecords drops the one both deliver.
+  // A stream refused later (a session that lost its rights) ends; the
+  // log section says why.
+  function follow() {
+    closeLog?.();
     closeLog = subscribeLog(append, (code) => (logDenied = code));
+  }
+
+  // The records go with the admin right, and the stream opened with it
+  // closes; the right back reads the log again.
+  let gone = false;
+  $effect(() => {
+    if (adminDenied) {
+      gone = true;
+      untrack(() => {
+        closeLog?.();
+        closeLog = null;
+        records = [];
+        held = [];
+        heldCount = 0;
+        logDenied ??= "forbidden";
+      });
+    } else if (gone && isAdmin) {
+      gone = false;
+      untrack(() => {
+        logDenied = null;
+        follow();
+        void load();
+      });
+    }
+  });
+
+  onMount(() => {
+    if (!adminDenied) follow();
     const close = () => closeLog?.();
     void load();
     // A host page that mounts the operation alone has read no status: the

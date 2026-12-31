@@ -154,7 +154,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if node.status !== null && !node.isAdmin}
+{#if node.adminDenied}
   <DeniedState />
 {:else}
 <div class="space-y-4">

@@ -169,6 +169,27 @@ admin rights most routes answer 403 `forbidden` (contract 0.10.0): the
 shell shows the node family's status and pairing only, and a page whose
 routes are refused shows a notice (`DeniedState`) instead of an error.
 
+### Sign-out
+
+What an administrator's requests put into the stores (pairing codes,
+fabrics, selection, nodes, credential names, updates, the log) goes as
+soon as a status no longer grants the right (`adminDenied` of `ui.node`
+and `ui.controller`), and the pages show their notice. The page learns of
+another user only with the next status, so a host that keeps one context
+across users — a module-level `createFabricUI` in an application with its
+own login — calls `ui.reset()` at every sign-out:
+
+```ts
+function onLogout() {
+  ui.reset(); // empties the stores, forgets the token, closes the streams
+}
+```
+
+After the next sign-in `ui.node.loadStatus()` (and
+`ui.controller.loadStatus()`), or `connect()`, starts again. A host with a
+`createNodeStore` of its own per node calls that store's `reset()` too. A
+context built per login needs only `close()`.
+
 ## Licence
 
 Apache-2.0 (`LICENSE`). A file with a portion of another project names it in

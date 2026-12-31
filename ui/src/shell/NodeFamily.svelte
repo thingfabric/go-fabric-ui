@@ -19,7 +19,7 @@
 
   // Without admin rights only the status and the pairing are served
   // (0.10.0): the other tabs are not shown.
-  const allowed = (p: string) => node.status === null || node.isAdmin || OPEN_PAGES.includes(p);
+  const allowed = (p: string) => !node.adminDenied || OPEN_PAGES.includes(p);
   const tabs = $derived(
     Object.keys(pages)
       .filter(allowed)

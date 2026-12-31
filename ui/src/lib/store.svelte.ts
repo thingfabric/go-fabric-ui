@@ -96,6 +96,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   let statusDenied = $state<string | null>(null);
   // The 403 problem code the stream was refused with, or null (0.10.0).
   let streamDenied = $state<string | null>(null);
+  // Set by reset() until the next status stands: whoever asks next has
+  // shown no right yet.
+  let signedOut = $state(false);
   // The last apply stored the selection, but its rebuild failed: not in effect (0.10.0).
   let exposureNotInEffect = $state(false);
   let fabrics = $state<FabricList["fabrics"]>([]);
@@ -143,6 +146,13 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   let healthTimer: ReturnType<typeof setTimeout> | null = null;
   let diagnosticTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // Whether the last answer about it says there is no admin right. A status
+  // that could not be read says nothing: what is held stays.
+  const adminDenied = () => (status !== null ? !isAdminStatus(status) : statusDenied !== null || signedOut);
+  // An admin status stood since the stream was opened: the stream's admin
+  // test runs once, at its open, so it goes with the right.
+  let heldRight = false;
+
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
   // Each loader counts its calls: an answer a newer call overtook is
@@ -150,6 +160,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   let statusGen = 0;
   let fabricsGen = 0;
   let exposureGen = 0;
+  // Moves when the admin right ends: a write's answer from before says
+  // nothing to whoever is there now.
+  let adminGen = 0;
 
   // The status has three readers (loadStatus, hydrateCommissioning,
   // openWindow). They share one count: the answer of the newest read
@@ -174,22 +187,78 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         setStatus(s);
         statusError = null;
         statusDenied = null;
-        reopenOnNewToken(s);
-        reopenOnRightBack(wasAdmin, s);
+        signedOut = false;
+        if (isAdminStatus(s)) {
+          heldRight = true;
+          reopenOnNewToken(s);
+          reopenOnRightBack(wasAdmin, s);
+        } else rightGone();
       }
       return s;
     } catch (err) {
-      if (ownsError && mine > statusApplied) {
+      // A refusal (403) is an answer about the right, whoever asked.
+      const denied = deniedCode(err) ?? null;
+      if ((ownsError || denied !== null) && mine > statusApplied) {
         statusApplied = mine;
         status = null;
         statusError = message(err);
-        statusDenied = deniedCode(err) ?? null;
+        statusDenied = denied;
+        signedOut = false;
+        if (denied !== null) rightGone();
       }
       throw err;
     } finally {
       statusReads--;
       statusLoading = statusReads > 0;
     }
+  }
+
+  // Drops what only an administrator's requests put here: the pairing
+  // codes, the fabrics, the selection with its pending changes and the
+  // cluster events. An answer still on its way is dropped too.
+  function dropAdminData() {
+    fabricsGen++;
+    exposureGen++;
+    adminGen++;
+    fabricsLoading = exposureLoading = false;
+    fabricsError = exposureError = null;
+    if (fabrics.length > 0) fabrics = [];
+    if (items.length > 0) items = [];
+    schema = null;
+    if (pending.size > 0) pending = new Map();
+    exposureNotInEffect = false;
+    clusterEvent = null;
+    if (exposureReload) clearTimeout(exposureReload);
+    exposureReload = null;
+    resetCommissioning();
+  }
+
+  // The right ended: its data goes, and the stream opened with it is
+  // replaced by one the server filters for a request without it.
+  function rightGone() {
+    dropAdminData();
+    if (heldRight && unsub && !deps.subscribe && streamDenied === null) {
+      disconnect();
+      connect();
+    }
+    heldRight = false;
+  }
+
+  /**
+   * Forgets everything read and closes the stream: the user signed out, and
+   * the next one starts from nothing. Until a status answers, adminDenied is
+   * true. connect() and loadStatus() start again.
+   */
+  function reset() {
+    disconnect();
+    clearTimers();
+    dropAdminData();
+    statusApplied = statusGen;
+    status = null;
+    statusError = statusDenied = streamDenied = null;
+    signedOut = true;
+    heldRight = false;
+    attributeEpochs = {};
   }
 
   async function loadStatus() {
@@ -304,7 +373,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   async function saveBulk(): Promise<number> {
     const updates = Array.from(pending.values());
     if (updates.length === 0) return 0;
+    const mine = adminGen;
     const res = await client.applyExposureResult(updates);
+    if (mine !== adminGen) return res.applied;
     pending = new Map();
     exposureNotInEffect = res.reassembled === false;
     await loadExposure();
@@ -334,7 +405,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   async function openWindow(durationSeconds: number) {
     flowGen++;
+    const right = adminGen;
     const win = await client.openWindow(durationSeconds);
+    if (right !== adminGen) return;
     const mine = ++flowGen;
     // Which kind the window is (basic on fresh credentials, the node's
     // own on configured ones) and its deadline on the node's clock are the
@@ -446,7 +519,12 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         }
         stopCountdown();
         flowGen++;
-        // The codes are done with: the success shows none.
+        // The codes are done with: the success shows none. Which controller
+        // came is an administrator's to see.
+        if (adminDenied()) {
+          void loadStatus();
+          break;
+        }
         commissioning = { ...commissioning, phase: "success", window: null, remaining: null, addedFabricLabel: ev.data.label || ev.data.vendor_name || null };
         void loadFabrics();
         void loadStatus();
@@ -464,7 +542,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         void loadStatus();
         break;
       case "cluster_event":
-        clusterEvent = ev.data;
+        if (!adminDenied()) clusterEvent = ev.data;
         break;
       case "window_opened":
         // A window opened elsewhere (another tab, the host) shows its
@@ -549,7 +627,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       void read.then(() => {
         if (status !== null && status.state !== "pending" && isAdminStatus(status)) void loadFabrics();
       });
-    } else if (status === null || isAdminStatus(status)) void loadFabrics();
+    } else if (!adminDenied()) void loadFabrics();
     if (schema !== null) scheduleExposureReload();
     topologyEpoch++;
     graphEpoch++;
@@ -630,13 +708,19 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     unsub = null;
   }
 
-  function close() {
+  function clearTimers() {
     stopCountdown();
     for (const timer of [exposureReload, closedTimer, graphTimer, attributeTimer, healthTimer, diagnosticTimer]) if (timer) clearTimeout(timer);
     exposureReload = closedTimer = graphTimer = attributeTimer = healthTimer = diagnosticTimer = null;
     attributePending.clear();
-    unsub?.();
-    unsub = null;
+  }
+
+  // The codes go with the countdown that would have ended them: a page
+  // opened later reads the window afresh (hydrateCommissioning).
+  function close() {
+    clearTimers();
+    resetCommissioning();
+    disconnect();
   }
 
   return {
@@ -663,6 +747,12 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     get commissioning() { return commissioning; },
     /** Whether the status grants admin rights (the token of token mode, or the host's verdict). */
     get isAdmin() { return isAdminStatus(status); },
+    /**
+     * Whether the last status says there is no admin right: one without it, a
+     * refused one (403), or none yet since reset(). The pages then show
+     * nothing an administrator read; false while no status was read.
+     */
+    get adminDenied() { return adminDenied(); },
     get topologyEpoch() { return topologyEpoch; },
     get graphEpoch() { return graphEpoch; },
     /** Moves once per burst of diagnostic_event; the diagnostics page refetches when it does. */
@@ -689,6 +779,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     connect,
     disconnect,
     resync,
+    reset,
     close,
   };
 }
