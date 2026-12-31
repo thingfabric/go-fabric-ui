@@ -111,3 +111,33 @@ func TestAPI_NoRouteAdmitsAnotherOrigin(t *testing.T) {
 		}
 	}
 }
+
+// The redirect the mux answers for a path it cleans carries the headers of
+// every other response, and no-store where the path is the API's.
+func TestHandler_RedirectsCarryTheSecurityHeaders(t *testing.T) {
+	h, err := NewHandler(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, cache := range map[string]string{
+		DefaultPrefix + "//node/fabrics":      "no-store",
+		"/" + DefaultPrefix + "/node/fabrics": "no-store",
+		"/x/.." + DefaultPrefix + "/nodes":    "no-store",
+		"/assets//x.js":                       "",
+	} {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "http://localhost/", http.NoBody)
+		req.URL.Path = path
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code < 300 || rec.Code > 399 {
+			t.Errorf("%s: %d, want a redirect", path, rec.Code)
+		}
+		for k, v := range map[string]string{
+			"Cache-Control": cache, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+		} {
+			if got := rec.Header().Get(k); got != v {
+				t.Errorf("%s: %s %q, want %q", path, k, got, v)
+			}
+		}
+	}
+}

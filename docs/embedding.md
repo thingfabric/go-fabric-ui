@@ -880,7 +880,9 @@ What the handler sets on its responses, so a host does not have to:
   problem, stream — carries `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: no-referrer`; every API answer carries
   `Cache-Control: no-store`, since answers hold pairing codes, the token
-  and the daemon's state.
+  and the daemon's state. That includes the redirect `net/http`'s mux
+  answers for a path it cleans (`//`, `/../`). With `Mount` that redirect
+  is the host's own mux's and carries what the host sets.
 
 `Options.FrameAncestors` admits further parents that may frame the page —
 a dashboard on another origin that shows it in a frame:

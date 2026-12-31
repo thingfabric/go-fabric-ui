@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path"
 	"strings"
 	"unicode"
 )
@@ -76,19 +77,23 @@ func (h *handler) admitHost(r *http.Request) (hostAdmission, bool) {
 
 // hostCheck answers 403 host_not_allowed to a request whose Host the
 // handler does not admit, on every route and in every mode, before any
-// route runs; a request it admits carries its admission on. A request
-// already checked by an outer hostCheck is passed on as it is.
+// route runs; a request it admits carries its admission on. It sets the
+// headers every response carries before the mux behind it runs, so the
+// redirect a mux answers by itself for a path it cleans has them too. A
+// request already checked by an outer hostCheck is passed on as it is.
 func (h *handler) hostCheck(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := admissionOf(r); ok {
 			next.ServeHTTP(w, r)
 			return
 		}
+		hdr := w.Header()
+		setCommonHeaders(hdr)
 		a, ok := h.admitHost(r)
-		if !ok {
-			hdr := w.Header()
+		if !ok || h.underPrefix(path.Clean(r.URL.Path)) {
 			hdr.Set("Cache-Control", "no-store")
-			setCommonHeaders(hdr)
+		}
+		if !ok {
 			writeProblem(w, r, http.StatusForbidden, codeHostNotAllowed, "Host not allowed",
 				"the handler does not serve this host name")
 			return
