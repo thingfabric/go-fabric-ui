@@ -3,10 +3,11 @@
 
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/svelte";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { body, testUI } from "../../../test/support";
 import type { Status as StatusT } from "../../api/client";
+import Pair from "./Pair.svelte";
 import Status from "./Status.svelte";
 
 afterEach(() => {
@@ -223,5 +224,40 @@ describe("Status", () => {
     render(Harness, { ui: testUI({ fixtures: ["node-status.200"] }), page: Status });
     await screen.findByTestId("node-status");
     expect(screen.queryByTestId("host-secrets")).toBeNull();
+  });
+});
+
+describe("a pending node without admin rights (0.30.0)", () => {
+  const viewer = () => {
+    const s = body<StatusT>("node-status.200-pending");
+    s.admin = false;
+    delete s.pending_reason;
+    delete s.pending_report;
+    return { status: 200, body: s };
+  };
+
+  it("says that the node is pending and since when, without a reason or a report", async () => {
+    render(Harness, { ui: testUI({ answers: { "GET /node/status": viewer() } }), page: Status });
+    expect(await screen.findByTestId("node-pending-reason")).toHaveTextContent("node.status.pending_hint");
+    expect(screen.getByTestId("node-pending-since")).toBeInTheDocument();
+    expect(screen.queryByTestId("node-pending-report")).toBeNull();
+    expect(screen.getByTestId("node-pending")).not.toHaveTextContent(/undefined|null/);
+  });
+
+  it("takes the reason and the report away with the right", async () => {
+    const s = body<StatusT>("node-status.200-pending");
+    s.pending_report = "00000000000000c1";
+    const ui = testUI({ answers: { "GET /node/status": { status: 200, body: s } } });
+    render(Harness, { ui, page: Status });
+    expect(await screen.findByTestId("node-pending-reason")).toHaveTextContent("Waiting for the first device list.");
+    ui.answer("GET /node/status", viewer());
+    await ui.node.loadStatus();
+    await waitFor(() => expect(screen.getByTestId("node-pending-reason")).toHaveTextContent("node.status.pending_hint"));
+    expect(screen.queryByTestId("node-pending-report")).toBeNull();
+  });
+
+  it("shows the pairing page's state without a reason", async () => {
+    render(Harness, { ui: testUI({ answers: { "GET /node/status": viewer() } }), page: Pair });
+    expect((await screen.findByTestId("pair-pending")).textContent?.trim()).toBe("node.pair.pending");
   });
 });

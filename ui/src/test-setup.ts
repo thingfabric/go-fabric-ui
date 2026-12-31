@@ -6,6 +6,8 @@
 // openccu-loom assets/ui/src/test-setup.ts at b40b289a.
 import "@testing-library/jest-dom/vitest";
 import { Storage } from "happy-dom";
+import { afterEach, expect } from "vitest";
+import { takeRefused } from "./test/support";
 
 if (typeof window !== "undefined") {
   const global = globalThis as Record<string, unknown>;
@@ -15,3 +17,8 @@ if (typeof window !== "undefined") {
     }
   }
 }
+
+// Every body a test's page sent is one the server takes.
+afterEach(() => {
+  expect(takeRefused(), "request bodies the contract refuses").toEqual([]);
+});
