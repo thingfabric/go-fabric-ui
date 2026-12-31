@@ -381,3 +381,69 @@ func TestExposureApply_ReassembleOutlivesTheRequest(t *testing.T) {
 		t.Fatalf("reassemble ran %v with context error %v, want a live context", ran, ctxErr)
 	}
 }
+
+// partialProvider writes one update and fails on the next, as a provider that
+// is not atomic may.
+type partialProvider struct{ *memoryProvider }
+
+func (p partialProvider) Apply(ctx context.Context, updates []Update) (int, error) {
+	n, err := p.memoryProvider.Apply(ctx, updates[:1])
+	if err != nil {
+		return n, err
+	}
+	return n, errors.New("store: locked")
+}
+
+// What a provider stored before it failed takes effect like a whole batch:
+// the endpoints are rebuilt and the change is announced, and the answer still
+// is the failure.
+func TestExposureApply_APartialBatchTakesEffect(t *testing.T) {
+	const body = `{"items":[{"key":"lamp-1","enabled":true},{"key":"sensor-2","enabled":false}]}`
+	rebuilt := 0
+	h, mux := newTestHandler(t, testOptions{
+		exposure:   partialProvider{newMemoryProvider()},
+		reassemble: func(context.Context) error { rebuilt++; return nil },
+	})
+	rec := record(h)
+	if r := do(t, mux, http.MethodPut, "/node/exposure", body); r.Code != http.StatusInternalServerError {
+		t.Fatalf("%d %s, want 500", r.Code, r.Body)
+	}
+	if rebuilt != 1 || !slices.Equal(rec.types(), []string{EventExposureChanged, EventEndpointsChanged}) {
+		t.Fatalf("rebuilt %d times, events %v", rebuilt, rec.types())
+	}
+	// A batch of which nothing was stored changes nothing.
+	p := newMemoryProvider()
+	p.applyErr = errors.New("store: locked")
+	h, mux = newTestHandler(t, testOptions{exposure: p, reassemble: func(context.Context) error { rebuilt++; return nil }})
+	rec = record(h)
+	if r := do(t, mux, http.MethodPut, "/node/exposure", body); r.Code != http.StatusInternalServerError || rebuilt != 1 || len(rec.types()) != 0 {
+		t.Fatalf("nothing stored: %d, rebuilt %d times, events %v", r.Code, rebuilt, rec.types())
+	}
+}
+
+// ctxProvider reports the context Apply ran on.
+type ctxProvider struct {
+	*memoryProvider
+	err *error
+}
+
+func (p ctxProvider) Apply(ctx context.Context, updates []Update) (int, error) {
+	*p.err = ctx.Err()
+	return p.memoryProvider.Apply(ctx, updates)
+}
+
+// A client that leaves does not cut the write of its batch short.
+func TestExposureApply_OutlivesTheRequest(t *testing.T) {
+	ctxErr := errors.New("Apply did not run")
+	_, mux := newTestHandler(t, testOptions{exposure: ctxProvider{newMemoryProvider(), &ctxErr}})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPut, DefaultPrefix+"/node/exposure",
+		strings.NewReader(`{"items":[{"key":"lamp-1","enabled":true}]}`))
+	req.Header.Set(TokenHeader, testToken)
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+	if ctxErr != nil {
+		t.Fatalf("Apply ran on a context that says %v", ctxErr)
+	}
+}

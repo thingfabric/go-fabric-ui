@@ -240,7 +240,9 @@ Details the fixtures pin:
   for the preview. A provider error wrapping `fabricui.ErrUnknownItem` or
   `fabricui.ErrInvalidUpdate` is 400 with its text; any other is 500.
   After `Apply` the handler runs `Options.Reassemble`; a failed reassembly
-  is logged, and the change stays.
+  is logged, and the change stays. An `Apply` that fails after it stored a
+  part (0.30.0) is followed by the rebuild and the events too, and the
+  answer is the error; a client reads the selection again.
 
 ## Identifiers, secrets, events
 

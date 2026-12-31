@@ -75,7 +75,11 @@ leaves the name) and shows them before anything is written:
   returns every item the change affects, not only the named ones.
 - `Apply` writes the updates and returns how many it applied. Whether a
   batch is atomic is the provider's decision; the in-memory example checks
-  every update before it writes any.
+  every update before it writes any. A provider that fails half-way returns
+  the count it stored beside the error: the handler then rebuilds the
+  endpoints and publishes the change as after a whole batch, and answers
+  the error. The context `Apply` gets lives on when the client leaves, two
+  minutes at most.
 
 Wrap `fabricui.ErrUnknownItem` for a key the provider does not know and
 `fabricui.ErrInvalidUpdate` for an update it refuses (enabling an

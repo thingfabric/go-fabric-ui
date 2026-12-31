@@ -33,7 +33,10 @@ type ExposureProvider interface {
 	Preview(ctx context.Context, updates []Update) ([]Item, error)
 	// Apply writes the updates and returns how many it applied. Whether a
 	// batch is applied atomically is the provider's decision; the handler
-	// reports the count it returns.
+	// reports the count it returns. An error with a count above zero says a
+	// part is stored: the handler then rebuilds the endpoints and publishes
+	// exposure_changed as for a whole batch, and answers the error. ctx does
+	// not end with the request.
 	Apply(ctx context.Context, updates []Update) (applied int, err error)
 }
 
