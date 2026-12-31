@@ -129,6 +129,22 @@ describe("operation log helpers", () => {
     expect(visibleRecords(rs, "info", "").map((r) => r.seq)).toEqual([2]);
     expect(visibleRecords(rs, "debug", "k=v").map((r) => r.seq)).toEqual([2]);
     expect(recordLine(rs[1])).toBe("2026-10-25T12:00:00Z WARN b k=V");
+    // The search reads the text as it is, not as the copy quotes it.
+    expect(visibleRecords([rec(3, "info", 'label "Kitchen lamp"', { n: 'a "b"' })], "debug", 'n=a "b"')).toHaveLength(1);
+  });
+
+  it("copies one record as one line, whatever its texts hold", () => {
+    const line = (msg: string, attrs: Record<string, string> = {}) => recordLine(rec(1, "info", msg, attrs)).replace("2026-10-25T12:00:00Z INFO ", "");
+    for (const c of ["\n", "\r", "\u2028", "\u2029", "\u0085", "\u0000", "\u001b", "\u202e", "\u2066", "\u200f"]) {
+      const out = line(`left${c}2026-10-25T12:00:01Z ERROR invented`, { label: `x${c}y` });
+      expect(out, JSON.stringify(c)).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+      expect(out.split("\n")).toHaveLength(1);
+    }
+    expect(line("a\nb", { label: "x\u202ey" })).toBe('"a\\nb" label="x\\u202ey"');
+    // A value cannot add an attribute, nor a message one.
+    expect(line("window opened", { label: "Lamp admin=true" })).toBe('window opened label="Lamp admin=true"');
+    expect(line("opened admin=true")).toBe('"opened admin=true"');
+    expect(line("said", { q: 'a"b', empty: "", plain: "0x11/2" })).toBe('said q="a\\"b" empty="" plain=0x11/2');
     expect(formatUptime(echoT, 90061)).toBe('operation.uptime_days:{"d":1,"h":1}');
     expect(formatUptime(echoT, 59)).toBe('operation.uptime_minutes:{"m":0}');
   });

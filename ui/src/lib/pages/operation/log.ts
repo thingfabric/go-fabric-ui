@@ -47,14 +47,36 @@ export function visibleRecords(records: LogRecord[], minLevel: LogLevelName, tex
   return records.filter((r) => {
     if (LEVELS.indexOf(r.level) < floor) return false;
     if (!needle) return true;
-    return recordLine(r).toLowerCase().includes(needle);
+    return searchText(r).toLowerCase().includes(needle);
   });
 }
 
-/** One record as a line of text: time, level, message, attributes. */
+/** What the search reads: the record's texts as they are. */
+function searchText(r: LogRecord): string {
+  return [r.time, r.level.toUpperCase(), r.msg, ...Object.entries(r.attrs).map(([k, v]) => `${k}=${v}`)].join(" ");
+}
+
+// Characters that end a line, steer a terminal or turn the reading direction.
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** text as it is, or as JSON text when it holds an UNSAFE character or matches also. */
+function quoted(text: string, also: RegExp): string {
+  if (!UNSAFE.test(text) && !also.test(text)) return text;
+  // JSON.stringify escapes only the C0 controls; the others are written in UTF-16 units.
+  return JSON.stringify(text).replace(new RegExp(UNSAFE, "gu"), (c) =>
+    Array.from({ length: c.length }, (_, i) => "\\u" + c.charCodeAt(i).toString(16).padStart(4, "0")).join(""),
+  );
+}
+
+/**
+ * One record as exactly one line of text: time, level, message, attributes.
+ * A device or another controller chooses parts of the texts, so a text that
+ * could read as another record or another attribute is quoted, its control
+ * characters escaped.
+ */
 export function recordLine(r: LogRecord): string {
-  const attrs = Object.entries(r.attrs).map(([k, v]) => `${k}=${v}`);
-  return [r.time, r.level.toUpperCase(), r.msg, ...attrs].join(" ");
+  const attrs = Object.entries(r.attrs).map(([k, v]) => `${quoted(k, /[\s="]|^$/)}=${quoted(v, /[\s="]|^$/)}`);
+  return [r.time, r.level.toUpperCase(), quoted(r.msg, /[="]/), ...attrs].join(" ");
 }
 
 /** seconds as days, hours and minutes, the largest two units. */
