@@ -73,7 +73,8 @@ func (r autoMerge) queues(ecosystem, update, names string) bool {
 		!slices.ContainsFunc(r.excluded, func(x string) bool { return strings.Contains(names, x) })
 }
 
-// TestAutoMergeRule: a minor or patch update is queued, go-fabric's never, and
+// TestAutoMergeRule: a minor or patch update of Go modules and npm packages is queued, an
+// action's or a base image's never, go-fabric's never, and
 // neither is one whose update type or ecosystem is unknown.
 func TestAutoMergeRule(t *testing.T) {
 	rule := readAutoMerge(t)
@@ -84,6 +85,10 @@ func TestAutoMergeRule(t *testing.T) {
 		{"go_modules", "minor", "example.org/m", true},
 		{"go_modules", "patch", "example.org/m", true},
 		{"npm_and_yarn", "minor", "svelte", true},
+		{"github_actions", "minor", "actions/checkout", false},
+		{"github_actions", "patch", "actions/checkout", false},
+		{"docker", "minor", "golang", false},
+		{"docker", "patch", "golang", false},
 		{"go_modules", "major", "example.org/m", false},
 		{"npm_and_yarn", "major", "svelte", false},
 		{"go_modules", "", "example.org/m", false},

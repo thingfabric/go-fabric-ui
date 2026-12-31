@@ -1,9 +1,14 @@
 name: Dependabot auto-merge
 
-# Queues Dependabot's minor and patch updates for auto-merge. go-fabric is
-# 0.x, where a minor bump is breaking, and each of its versions is a wave of
-# this repository (CLAUDE.md "State"): its bumps are merged by hand, never
-# automatically.
+# Queues Dependabot's minor and patch updates of Go modules and npm packages
+# for auto-merge. go-fabric is 0.x, where a minor bump is breaking, and each
+# of its versions is a wave of this repository (CLAUDE.md "State"): its bumps
+# are merged by hand, never automatically.
+#
+# Updates of GitHub Actions and of base images wait for the owner, whatever
+# their size: an action runs in the job that uses it with that job's token, a
+# base image is in what ships or builds it, and the required checks run a new
+# version, they do not judge it.
 #
 # The rule fails closed: only an update type fetch-metadata names, of an
 # ecosystem in the list below, is queued; an empty or unknown one waits. The
@@ -35,7 +40,7 @@ jobs:
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - name: Enable auto-merge for minor and patch updates (go-fabric excluded)
         if: >-
-          contains(fromJSON('["go_modules", "npm_and_yarn", "github_actions"]'), steps.meta.outputs.package-ecosystem) &&
+          contains(fromJSON('["go_modules", "npm_and_yarn"]'), steps.meta.outputs.package-ecosystem) &&
           contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.meta.outputs.update-type) &&
           !contains(steps.meta.outputs.dependency-names, 'thingfabric.dev/go-fabric')
         run: gh pr merge --auto --squash "$PR_URL"

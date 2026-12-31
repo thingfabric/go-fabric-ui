@@ -45,7 +45,8 @@ updates:
         update-types: ["minor", "patch"]
 
   # GitHub Actions (pinned by commit SHA; Dependabot bumps the SHA and
-  # keeps the `# vX` version comment in sync).
+  # keeps the `# vX` version comment in sync). They wait for the owner
+  # (dependabot-auto-merge.yml).
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
