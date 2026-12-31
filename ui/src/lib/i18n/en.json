@@ -30,7 +30,7 @@
   "controller.acl.invalid_subject": "A subject is not a hex id.",
   "controller.acl.invalid_target": "The cluster is not a hex id.",
   "controller.acl.lockout": "Lock this controller out?",
-  "controller.acl.lockout_body": "The list has no Administer entry for this controller; after the write it can no longer change the node.",
+  "controller.acl.lockout_body": "The list has no Administer entry for this controller that covers the node's access list; after the write it can no longer change the node.",
   "controller.acl.mode.case": "CASE",
   "controller.acl.mode.group": "Group",
   "controller.acl.mode.pase": "PASE",

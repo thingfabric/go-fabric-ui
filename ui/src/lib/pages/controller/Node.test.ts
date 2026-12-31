@@ -634,3 +634,35 @@ describe("Controller Node — rename (issue #115)", () => {
     expect(writes(ui)).toHaveLength(0);
   });
 });
+
+describe("Controller Node — the lock-out question looks at what an entry covers", () => {
+  const OWN = body<{ node_id_hex: string }>("controller-status.200").node_id_hex;
+  const entry = (targets: object[]) => ({ privilege: "administer", auth_mode: "case", subjects_hex: [OWN], targets });
+  async function save(targets: object[]) {
+    const other = { privilege: "view", auth_mode: "case", subjects_hex: [], targets: [] };
+    const ui = testUI({
+      fixtures: ["controller-node.200", "controller-status.200", "controller-node-acl-set.200"],
+      answers: { [`GET /controller/nodes/${L}/acl`]: { status: 200, body: { entries: [entry(targets), other] } } },
+      confirm: false,
+    });
+    await ui.controller.loadStatus();
+    render(NodeHarness, { ui, nodeId: L, tab: "acl" });
+    await fireEvent.click((await screen.findAllByText("common.remove"))[1]);
+    await fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(ui.confirmSpy.mock.calls.length + ui.sent.filter((s) => s.method === "PUT").length).toBeGreaterThan(0));
+    return ui.confirmSpy.mock.calls.length > 0;
+  }
+  for (const [name, targets, asks] of [
+    ["the whole node", [], false],
+    ["endpoint 0", [{ endpoint: 0 }], false],
+    ["the AccessControl cluster", [{ cluster_hex: "0x001F" }], false],
+    ["both, beside another target", [{ endpoint: 1 }, { endpoint: 0, cluster_hex: "0x001F" }], false],
+    ["endpoint 1 only", [{ endpoint: 1 }], true],
+    ["another cluster of endpoint 0", [{ endpoint: 0, cluster_hex: "0x0006" }], true],
+    ["a device type", [{ device_type_hex: "0x0016" }], true],
+  ] as const) {
+    it(`${name}: ${asks ? "asks" : "writes without a question"}`, async () => {
+      expect(await save([...targets])).toBe(asks);
+    });
+  }
+});

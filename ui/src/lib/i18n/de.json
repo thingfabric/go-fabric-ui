@@ -30,7 +30,7 @@
   "controller.acl.invalid_subject": "Ein Subjekt ist keine hexadezimale ID.",
   "controller.acl.invalid_target": "Der Cluster ist keine hexadezimale ID.",
   "controller.acl.lockout": "Diesen Controller aussperren?",
-  "controller.acl.lockout_body": "Die Liste hat keinen Administer-Eintrag für diesen Controller; nach dem Schreiben kann er den Knoten nicht mehr ändern.",
+  "controller.acl.lockout_body": "Die Liste hat keinen Administer-Eintrag für diesen Controller, der die Zugriffsliste des Knotens umfasst; nach dem Schreiben kann er den Knoten nicht mehr ändern.",
   "controller.acl.mode.case": "CASE",
   "controller.acl.mode.group": "Gruppe",
   "controller.acl.mode.pase": "PASE",

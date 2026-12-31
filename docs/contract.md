@@ -1219,7 +1219,8 @@ Details the fixtures pin:
   `privilege` or `auth_mode` `unknown` for a value the node sends that
   the contract does not name, and lists an endpoint whose Binding read
   the node refused with its `status` and `bindings: []`. The page warns before a list that
-  keeps no Administer entry for this controller.
+  keeps no Administer entry for this controller that covers the node's
+  access list (AccessControl on endpoint 0).
 - **Our fabric** is removed with `DELETE /controller/nodes/{id}`;
   `DELETE …/fabrics/{index}` with our index is 400, and with an index the
   node does not hold (NOCResponse InvalidFabricIndex) 404 (0.11.0).

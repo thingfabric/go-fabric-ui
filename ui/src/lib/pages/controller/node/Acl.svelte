@@ -99,11 +99,23 @@
 
   // Does the list keep this controller's Administer access? An entry for
   // every subject does; one naming subjects only when the own id is known
-  // and among them, so an unknown id asks.
+  // and among them, so an unknown id asks. And the entry has to reach the
+  // list itself: the AccessControl cluster on endpoint 0.
   function keepsUs(list: AclEntry[]): boolean {
     const own = controller.status?.node_id_hex;
-    return list.some((e) => e.privilege === "administer" && e.auth_mode === "case" && (e.subjects_hex.length === 0 || (!!own && e.subjects_hex.includes(own))));
+    return list.some(
+      (e) =>
+        e.privilege === "administer" &&
+        e.auth_mode === "case" &&
+        (e.subjects_hex.length === 0 || (!!own && e.subjects_hex.includes(own))) &&
+        (e.targets.length === 0 || e.targets.some(coversAcl)),
+    );
   }
+
+  const ACCESS_CONTROL = 0x001f;
+  // A target by device type does not count: which endpoints it means is the node's to say.
+  const coversAcl = (g: AclEntry["targets"][number]) =>
+    g.device_type_hex === undefined && (g.endpoint ?? 0) === 0 && (g.cluster_hex === undefined || parseInt(g.cluster_hex, 16) === ACCESS_CONTROL);
 
   async function save() {
     if (!entries) return;
