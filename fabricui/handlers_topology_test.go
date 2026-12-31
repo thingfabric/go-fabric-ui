@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 // topologyNode3 is the sample node with a third session: a controller on
@@ -115,14 +116,14 @@ func TestBuildNodeGraph_EdgeCases(t *testing.T) {
 	diag := node.SessionDiagnostics{AsOf: testNow, Sessions: []node.SessionInfo{
 		{ID: 5, FabricIndex: 9, PeerNodeID: 1, PeerIdle: time.Hour},
 	}}
-	g := buildNodeGraph(topo, nil, diag, "", false, false)
+	g := buildNodeGraph(schema.VersionProfileNearest(0), topo, nil, diag, "", false, false)
 	if g.Nodes[0].State != "unknown" || len(g.Nodes) != 3 || g.Nodes[2].State != "ok" {
 		t.Fatalf("nodes %+v", g.Nodes)
 	}
 	if want := []topologyEdge{{"node", "ep:1", "contains"}, {"session:5", "node", "session"}}; !reflect.DeepEqual(g.Edges, want) {
 		t.Fatalf("edges %+v, want %+v", g.Edges, want)
 	}
-	if g := buildNodeGraph(topo, nil, node.SessionDiagnostics{}, "", true, false); g.Nodes[0].State != "unreachable" {
+	if g := buildNodeGraph(schema.VersionProfileNearest(0), topo, nil, node.SessionDiagnostics{}, "", true, false); g.Nodes[0].State != "unreachable" {
 		t.Fatalf("an unhealthy node is %q", g.Nodes[0].State)
 	}
 	f := fabricNode(&node.FabricInfo{FabricIndex: 3, VendorID: 0xFFF1})

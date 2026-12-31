@@ -47,7 +47,9 @@ info:
     where the host's report source declares it, and
     `DiagnosticReportList.diagnose_kinds` names those kinds.
     Contract 0.30.0 is additive: `data_version` on the ACL and on an
-    endpoint's bindings, and in the two writes, which it makes conditional.
+    endpoint's bindings, and in the two writes, which it makes conditional;
+    the query parameter `specification_version` of a cluster's model; and
+    the Matter version in `SurfaceReport`.
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter

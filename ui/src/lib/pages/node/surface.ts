@@ -39,6 +39,8 @@ export const REASON_CODES = [
   "profile-remove",
   "profile-warn",
   "mandatory-at-pin",
+  "absent-at-version",
+  "withheld-at-version",
 ] as const satisfies readonly NonNullable<SurfaceReason["code"]>[];
 
 const knownReason = (code: string): boolean => (REASON_CODES as readonly string[]).includes(code);

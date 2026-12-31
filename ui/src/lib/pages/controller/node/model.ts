@@ -288,20 +288,21 @@ export const commandOf = (list: readonly ModelCommand[] | undefined, id: number)
 const cache = new WeakMap<FabricClient, Map<string, Promise<ClusterModel | null>>>();
 
 /**
- * The cluster's model, asked for once per client: it is the same for every
- * node. null for a cluster no definition describes (404); any other failure
+ * The cluster's model in the version the node states, asked for once per
+ * client: it is the same for every node of the version. null for a cluster no definition describes (404); any other failure
  * is thrown and asked again next time, since it leaves open what is secret.
  */
-export function clusterModel(client: FabricClient, clusterHex: string): Promise<ClusterModel | null> {
+export function clusterModel(client: FabricClient, clusterHex: string, version: number | undefined): Promise<ClusterModel | null> {
+  const key = `${clusterHex}@${version ?? ""}`;
   let models = cache.get(client);
   if (!models) cache.set(client, (models = new Map()));
-  const held = models.get(clusterHex);
+  const held = models.get(key);
   if (held) return held;
-  const asked = client.clusterModel(clusterHex).catch((err: unknown) => {
+  const asked = client.clusterModel(clusterHex, version).catch((err: unknown) => {
     if (err instanceof ApiError && err.status === 404) return null;
-    models.delete(clusterHex);
+    models.delete(key);
     throw err;
   });
-  models.set(clusterHex, asked);
+  models.set(key, asked);
   return asked;
 }

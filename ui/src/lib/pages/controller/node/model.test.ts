@@ -167,16 +167,23 @@ describe("the model of a cluster", () => {
 
   it("is asked for once; an unknown cluster has none", async () => {
     const a = client([async () => model]);
-    await Promise.all([clusterModel(a.ui, "0x0003"), clusterModel(a.ui, "0x0003")]);
-    expect(await clusterModel(a.ui, "0x0003")).toBe(model);
+    await Promise.all([clusterModel(a.ui, "0x0003", undefined), clusterModel(a.ui, "0x0003", undefined)]);
+    expect(await clusterModel(a.ui, "0x0003", undefined)).toBe(model);
     expect(a.asked()).toBe(1);
     const b = client([() => Promise.reject(new ApiError(404, "none"))]);
-    expect(await clusterModel(b.ui, "0xFFF1FC00")).toBeNull();
+    expect(await clusterModel(b.ui, "0xFFF1FC00", undefined)).toBeNull();
+  });
+
+  it("is one per version a node states", async () => {
+    const asked: [string, number | undefined][] = [];
+    const ui = { clusterModel: async (hex: string, version?: number) => (asked.push([hex, version]), model) } as unknown as FabricClient;
+    for (const v of [0x01060100, 0x01070000, 0x01060100]) await clusterModel(ui, "0x0006", v);
+    expect(asked).toEqual([["0x0006", 0x01060100], ["0x0006", 0x01070000]]);
   });
 
   it("is asked for again after another failure, which is not taken for an unknown cluster", async () => {
     const c = client([() => Promise.reject(new ApiError(500, "boom")), async () => model]);
-    await expect(clusterModel(c.ui, "0x0003")).rejects.toThrow("boom");
-    expect(await clusterModel(c.ui, "0x0003")).toBe(model);
+    await expect(clusterModel(c.ui, "0x0003", undefined)).rejects.toThrow("boom");
+    expect(await clusterModel(c.ui, "0x0003", undefined)).toBe(model);
   });
 });

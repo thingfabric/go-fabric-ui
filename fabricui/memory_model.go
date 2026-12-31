@@ -17,7 +17,8 @@ const (
 
 // ClusterModel is the definition of the two clusters the in-memory light can
 // be commanded on, as the gofabric adapter answers them
-// (TestClusterModel_MemoryIsTheDefinition holds them together, in every version).
+// (TestClusterModel_MemoryIsTheDefinition holds them together): Matter
+// 1.6's whatever the version, for its nodes state none newer.
 func (m *MemoryController) ClusterModel(_ *schema.VersionProfile, cluster datatype.ClusterID) (ClusterModel, error) {
 	u16 := ModelValue{Kind: ModelUint, Type: "uint16", Min: "0", Max: "65535"}
 	flag := ModelValue{Kind: ModelBool, Type: "bool"}

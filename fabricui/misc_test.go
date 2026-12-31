@@ -425,7 +425,7 @@ func TestStream_FabricUpdatedCommissioningCompleteClusterEvent(t *testing.T) {
 	n.notify(func(o node.Observers) { o.OnCommissioningComplete(t.Context(), 3) })
 	at := testNow.Add(-time.Second)
 	n.notify(func(o node.Observers) {
-		o.OnEvent(t.Context(), node.Event{Number: 12, Priority: 1, Endpoint: 2, Cluster: 0x0039, Event: 0x03, Time: at})
+		o.OnEvent(t.Context(), node.Event{Version: node.Matter16, Number: 12, Priority: 1, Endpoint: 2, Cluster: 0x0039, Event: 0x03, Time: at})
 	})
 
 	ms := at.UnixMilli()

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 // contractOperation is one operation of contract/openapi.yaml.
@@ -216,12 +217,13 @@ func TestEvents_SinceStr(t *testing.T) {
 // The endpoint list and the endpoint's detail name a device type alike: the
 // operator's label where there is one, else the schema's name.
 func TestDeviceTypeNames_OneNameAcrossTheNodeFamily(t *testing.T) {
+	version := schema.VersionProfileNearest(0)
 	for _, id := range []datatype.DeviceTypeID{0x0100, 0x0302, 0x0013, 0x000E} {
-		if got, want := schemaDeviceTypeName(id), deviceTypeName(id); got != want {
+		if got, want := schemaDeviceTypeName(version, id), deviceTypeName(version, id); got != want {
 			t.Errorf("0x%04X: detail %q, list %q", id, got, want)
 		}
 	}
-	if got := schemaDeviceTypeName(0xFFF1_0001); got != "" {
+	if got := schemaDeviceTypeName(version, 0xFFF1_0001); got != "" {
 		t.Errorf("a manufacturer-specific type named %q", got)
 	}
 }

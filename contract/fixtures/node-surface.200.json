@@ -233,11 +233,13 @@
       "level_origin": {
         "kind": "explicit"
       },
-      "policies": "7e98237232a2d60e1557fc4c574ff6b0653986bc37cccafc3aff19f13c60a4fa",
+      "policies": "af62bb4f737d9df0d8c5e31bbc055a8a5ca07554096c37c86c5a83ca04d978d7",
       "profiles": [
         "apple-home",
         "home-assistant"
       ],
+      "version": "1.6",
+      "version_state": "complete",
       "withheld": [
         {
           "cluster": "0x00000000",

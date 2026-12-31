@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -348,11 +349,57 @@ func TestLinkOutcome_ChangedAndRecovery(t *testing.T) {
 			o.Grants = []LinkGrantOutcome{{State: c.grant}}
 		}
 		for create, w := range map[bool]want{true: c.create, false: c.remove} {
-			if got := linkOutcome(&o, create); (want{got.Changed, got.Recovery}) != w {
+			if got := linkOutcome(memoryNames(), &o, create); (want{got.Changed, got.Recovery}) != w {
 				t.Errorf("%s, grant %q, create %v: %v %s, want %+v", c.binding, c.grant, create, got.Changed, got.Recovery, w)
 			}
 		}
 	}
+}
+
+// memoryNames names clusters for nodes the in-memory controller holds or not.
+func memoryNames() linkNames { return (&controllerServer{src: NewMemoryController()}).linkNames() }
+
+// A link's cluster is named in the version of the target, which serves it; of
+// the source for a target the controller does not hold.
+func TestLinkNames_TheTargetsVersion(t *testing.T) {
+	const at16, at17, unknown datatype.NodeID = 1, 2, 3
+	src := versionedNodes{MemoryController: NewMemoryController(), stated: map[datatype.NodeID]uint32{at16: 0x01060100, at17: 0x01070000}}
+	names := (&controllerServer{src: src}).linkNames()
+	smoke := datatype.ClusterID(0x0434) // SmokeConcentrationMeasurement, new in Matter 1.7
+	for _, c := range []struct {
+		target, source datatype.NodeID
+		want           string
+	}{
+		{at17, at16, "SmokeConcentrationMeasurement"},
+		{at16, at17, ""},
+		{unknown, at17, "SmokeConcentrationMeasurement"},
+		{unknown, unknown, ""},
+	} {
+		id, name := names(c.target, c.source, &smoke)
+		if got := cmp.Or(name, new(string)); id == nil || *id != "0x0434" || *got != c.want {
+			t.Errorf("target %d, source %d: %q, want %q", c.target, c.source, *got, c.want)
+		}
+	}
+}
+
+// versionedNodes holds nodes that state the versions given.
+type versionedNodes struct {
+	*MemoryController
+	stated map[datatype.NodeID]uint32
+}
+
+func (v versionedNodes) Node(id datatype.NodeID) (ControllerNode, bool) {
+	stated, ok := v.stated[id]
+	return versionedNode{stated: stated}, ok
+}
+
+type versionedNode struct {
+	ControllerNode
+	stated uint32
+}
+
+func (n versionedNode) Properties() NodeProperties {
+	return NodeProperties{SpecificationVersion: n.stated}
 }
 
 // Where an operation stands: the wait that still holds beside the step it
@@ -376,11 +423,11 @@ func TestLinkFixtures_Operation(t *testing.T) {
 	runFixture(t, mux, "controller-links-operation.200-running")
 	ops, mux := begin(t)
 	ops.record("page-0001", api.LinkProgress{Phase: api.LinkProgressPhaseSucceeded, Result: &api.LinkResult{
-		Changes: linkChanges([]LinkChange{{Source: LinkEnd{0x21, 2}, Target: LinkEnd{0x22, 1}, Cluster: &onOff}}), UnknownNodes: []string{},
+		Changes: linkChanges(memoryNames(), []LinkChange{{Source: LinkEnd{0x21, 2}, Target: LinkEnd{0x22, 1}, Cluster: &onOff}}), UnknownNodes: []string{},
 	}})
 	runFixture(t, mux, "controller-links-operation.200-succeeded")
 	ops, mux = begin(t)
-	ops.record("page-0001", api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(codeLinkNodeAsleep), NodeIDHex: ptr(hex64(datatype.NodeID(0x21))), LinkOutcome: linkOutcome(&LinkOutcome{
+	ops.record("page-0001", api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(codeLinkNodeAsleep), NodeIDHex: ptr(hex64(datatype.NodeID(0x21))), LinkOutcome: linkOutcome(memoryNames(), &LinkOutcome{
 		Stage: LinkStageBinding, Node: 0x21, Binding: LinkBindingUnchanged, Grants: []LinkGrantOutcome{{Subject: 0x21, Target: LinkEnd{0x22, 1}, Cluster: &onOff, State: LinkGrantGone}},
 	}, true)})
 	runFixture(t, mux, "controller-links-operation.200-failed")
@@ -873,7 +920,7 @@ func TestMemoryLinks_Lifecycle(t *testing.T) {
 	if rec := do(t, mux, http.MethodPost, "/controller/links/remove", `{`+link+`,"operation":"op-00002"}`); rec.Code != http.StatusOK {
 		t.Fatalf("remove %d %s", rec.Code, rec.Body)
 	}
-	if now := m.Links().Links(); string(mustJSON(linkRows(now.Bindings))) != string(mustJSON(linkRows(was.Bindings))) || len(now.Grants) != len(was.Grants) {
+	if now := m.Links().Links(); string(mustJSON(linkRows(memoryNames(), now.Bindings))) != string(mustJSON(linkRows(memoryNames(), was.Bindings))) || len(now.Grants) != len(was.Grants) {
 		t.Errorf("after the removal %+v\nbefore %+v", now, was)
 	}
 	// The light's binding onto the sensor lacks its grant.

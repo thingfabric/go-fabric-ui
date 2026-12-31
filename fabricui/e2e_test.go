@@ -20,9 +20,13 @@ import (
 	"thingfabric.dev/go-fabric/device"
 	"thingfabric.dev/go-fabric/fabrictest"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/surface"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
+
+// testPolicies name the Matter version of the devices the tests build.
+var testPolicies = surface.Policies{Version: surface.Matter16}
 
 // site is one device of a fabrictest site behind the handler on an HTTP
 // test server, with the stream read into events. The device has started
@@ -54,17 +58,17 @@ func newSite(t *testing.T, configured bool) *site {
 func newSiteWith(t *testing.T, configured, erase bool) *site {
 	t.Helper()
 	s := &site{t: t, site: fabrictest.NewSite(t, fabrictest.Options{}), events: make(chan string, 32), seen: map[string]bool{}}
-	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("plug:1"), Name: "Plug"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A bridged node with a part: the part's clusters come from the
 	// topology too (node.BridgedDevice.Clusters), not from what was added.
-	owner, err := device.NewBridgedNode(t.Context(), device.Options{StableKey: device.StringKey("owner:1"), Name: "Owner"})
+	owner, err := device.NewBridgedNode(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("owner:1"), Name: "Owner"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	light, err := device.NewOnOffLight(t.Context(), device.Options{StableKey: device.StringKey("owner:1/light"), Name: "Light"})
+	light, err := device.NewOnOffLight(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("owner:1/light"), Name: "Light"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +510,7 @@ func TestEndToEnd_EraseBringsAFreshNode(t *testing.T) {
 // the Set carries the new node's transitions.
 func TestEndToEnd_PendingNodeStartsUnderAnOpenStream(t *testing.T) {
 	s := &site{t: t, site: fabrictest.NewSite(t, fabrictest.Options{}), events: make(chan string, 32), seen: map[string]bool{}}
-	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("plug:1"), Name: "Plug"})
 	if err != nil {
 		t.Fatal(err)
 	}

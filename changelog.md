@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
 - Pages: `ConfirmOptions.signal` aborts when the page that asked a question is gone; a host's dialog that listens closes.
 - `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. No checkout keeps the job token, and the release reads no cache.
 - Contract 0.30.0, additive: `data_version` on the ACL, on each endpoint's bindings and in the two write bodies. A write that names it is done only while the cluster still has that version, else 409 `conflict`.
+- Controller node pages: a form is built from the cluster's definition in the Matter version the node states. `GET /controller/model/clusters/{cluster_hex}` takes `specification_version` (contract 0.30.0, additive), `clusterModel` of the client an optional second argument.
+- Contract 0.30.0: `version` and `version_state` in the surface report, and the reasons `absent-at-version` and `withheld-at-version`, which the Surface page says in words.
 
 ### Changed
 
@@ -32,6 +34,9 @@ All notable changes to this project are documented here. The format follows
 - Status: requests share one `ExposureProvider.List`, whose count serves for a second or until an apply; the status no longer runs the mDNS diagnosis.
 - Controller node pages, ACL and Bindings: a write names the `data_version` its list was read at. When the list on the node was changed elsewhere, nothing is written and the page reads it again and says so. The ACL page puts the edit onto the new list, marked "Not saved"; the Bindings page keeps what was typed. `setNodeAcl` and `setNodeBindings` take the version as an optional last argument; `nodeAcl` returns `AclEntryList`.
 - Dependencies: `@lucide/svelte` 1.96.0 (was 1.94.0), bundled; the committed bundle is built with Vite 8.4.6 (was 8.4.5).
+- go-fabric v0.52.0 (was v0.51.0). A host names the Matter version of its nodes, devices and controllers; go-fabric's `docs/guides/migrating-to-the-facade.md` has the migration.
+- **Breaking (Go):** `ControllerSource.ClusterModel` takes the Matter version first. Migration: `ClusterModel(cluster)` becomes `ClusterModel(version, cluster)`, `version` a `*schema.VersionProfile`, for a node `schema.VersionProfileNearest(n.Properties().SpecificationVersion)`. Hosts that serve or embed `fabricui/gofabric` change nothing.
+- Names of clusters, attributes, commands, events, features and device types are those of the Matter version of the node they belong to, for a served node and for a commissioned one; a link's cluster has the target's. A `NodeSource` of a host's own sets `Version` in the `node.AttributeValue` and `node.Event` it builds.
 
 ### Fixed
 

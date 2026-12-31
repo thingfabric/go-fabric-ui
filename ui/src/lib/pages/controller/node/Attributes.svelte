@@ -93,7 +93,7 @@
     clearCluster();
     const mine = readSeq;
     try {
-      const [c, m] = await Promise.all([client.controllerClusterDetail(nodeId, Number(endpoint), v).catch(() => null), clusterModel(client, v)]);
+      const [c, m] = await Promise.all([client.controllerClusterDetail(nodeId, Number(endpoint), v).catch(() => null), clusterModel(client, v, detail.properties.specification_version)]);
       if (mine !== readSeq) return;
       listed = c;
       model = m;

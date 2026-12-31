@@ -569,7 +569,7 @@ What each route calls on the facade:
 | `POST …/interview`, `/enable`, `/disable`, `/auto-subscribe` | `Node.Read` (wildcard, no version filters), `Enable`, `Disable`, `SetAutoSubscribe` |
 | `POST …/window`, `/window/close` | `Node.OpenCommissioningWindow` (enhanced), `RevokeCommissioningWindow` |
 | `POST`/`PUT …/attributes`, `POST …/commands` | `Node.Read` / `Write` / `Invoke`, values through `client.EncodeJSON` and `DecodeJSON` by the generated cluster definitions |
-| `GET /controller/model/clusters/{cluster_hex}` (0.29.0) | `spec.Lookup` and `spec.ExtensionsOf` (go-fabric `cluster/spec`); no node is asked. A vendor's cluster or attribute the host registers (`spec.Register`, `spec.RegisterExtension`) is in it; nothing to wire |
+| `GET /controller/model/clusters/{cluster_hex}` (0.29.0) | `spec.DefinitionsOf` for the version the request names (`specification_version`, 0.30.0) and `spec.ExtensionsOf` (go-fabric `cluster/spec`); no node is asked. A vendor's cluster or attribute the host registers (`spec.Register`, `spec.RegisterExtension`) is in it; nothing to wire |
 | `GET`/`PUT …/acl`, `…/bindings` | `Node.Read` and one `Node.Write` of the whole list, built from `cluster/spec/accesscontrol` and `binding` with our fabric index, conditional on the `data_version` the request names |
 | `…/icd`, `/icd/register`, `/icd/unregister` | `Node.ICD()` (`Register`, `Unregister`, `Forget`) |
 | `GET …/fabrics`, `DELETE …/fabrics/{index}` | `Node.Read` of OperationalCredentials `Fabrics` and `CurrentFabricIndex`, `Node.Invoke` RemoveFabric |
@@ -680,6 +680,20 @@ additive):
   not know, which leaves the pages with ids and JSON. The `gofabric` adapter
   has it, so a host that passes or embeds the adapter changes nothing.
 - `ClusterAttribute.Secret`: the value is or holds a secret by the model.
+
+The port change of 0.30.0 beside `ControllerNode.Write` (a break of the Go API):
+`ControllerSource.ClusterModel` takes the Matter version first,
+`ClusterModel(version *schema.VersionProfile, cluster)`, never nil: the one of
+the node a form is for. The `gofabric` adapter has it, so a host that passes or
+embeds the adapter changes nothing.
+
+A node's data is named in the node's own Matter version, not the host's: for
+the node pages the `SpecificationVersion` of `NodeSource.SessionParameters` and
+the `Version` of each `node.AttributeValue` and `node.Event`, for the controller
+pages `client.Node.Version`, and for a link's clusters the
+`NodeProperties.SpecificationVersion` of the target. An implementation of
+`NodeSource` that builds values itself sets their `Version`; without one a value
+is not shown.
 
 One source per role, read by every surface (0.24.1 and after): the
 routes serve `fabricui.NodeReports(n)` for a node and

@@ -424,8 +424,11 @@ export interface FabricClient {
   controllerEndpointDetail(id: string, endpoint: number): Promise<EndpointDetail>;
   /** One cluster of an endpoint with the values the controller's image holds; nothing is read from the node. */
   controllerClusterDetail(id: string, endpoint: number, clusterHex: string): Promise<ClusterDetail>;
-  /** What the data model says about a cluster, the same for every node; 404 for one no definition describes (0.29.0). */
-  clusterModel(clusterHex: string): Promise<ClusterModel>;
+  /**
+   * What the data model says about a cluster in the Matter version a node states (its `properties.specification_version`,
+   * 0.30.0; the oldest without one); 404 for one no definition describes (0.29.0).
+   */
+  clusterModel(clusterHex: string, specificationVersion?: number): Promise<ClusterModel>;
   /** The events the controller received from the node, oldest first; nothing is read from the node. */
   controllerNodeEvents(id: string, window?: EventWindow): Promise<EventRecordList>;
   decommissionNode(id: string): Promise<void>;
@@ -819,7 +822,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       controllerNodes: () => call("GET", "/controller/nodes"),
       controllerNode: (id) => call("GET", node(id)),
       controllerEndpointDetail: (id, endpoint) => call("GET", `${node(id)}/endpoints/${endpoint}`, { keep: VALUE_KEYS }),
-      clusterModel: (clusterHex) => call("GET", `/controller/model/clusters/${encodeURIComponent(clusterHex)}`),
+      clusterModel: (clusterHex, version) =>
+        call("GET", `/controller/model/clusters/${encodeURIComponent(clusterHex)}${version === undefined ? "" : `?specification_version=${version}`}`),
       controllerClusterDetail: (id, endpoint, clusterHex) =>
         call("GET", `${node(id)}/endpoints/${endpoint}/clusters/${encodeURIComponent(clusterHex)}`, { keep: VALUE_KEYS }),
       controllerNodeEvents: (id, w) => call("GET", `${node(id)}/events${eventQuery(w)}`, { keep: VALUE_KEYS }),

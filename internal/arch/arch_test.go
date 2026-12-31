@@ -37,8 +37,9 @@ var facade = map[string]bool{
 	// go-fabric places it in the model-and-protocol layer beside contract
 	// and eligibility (script/archcheck/layers.json:7 at v0.15.2).
 	goFabric + "/surface": true,
-	// schema.DeviceTypeName is the one device type name go-fabric keeps; the
-	// package holds generated data and no node machinery.
+	// schema.VersionProfile names clusters, their elements and device types
+	// in one Matter version; the package holds generated data and no node
+	// machinery.
 	goFabric + "/schema": true,
 	// datatype holds the typed Matter identifiers every facade signature
 	// names (go-fabric v0.36.0); it imports nothing.
@@ -88,18 +89,21 @@ var generated = map[string]bool{"github.com/oapi-codegen/runtime": true}
 
 // testOnly is what a test may import beside the facade: the site the
 // end-to-end test runs on, the device constructors it bridges with the one
-// declaration a constructor asks for (a push button's Switch features), the
+// declaration a constructor asks for (a push button's Switch features), a
+// cluster only Matter 1.7 has, the
 // commissioner options fabrictest's Commission edits, and the in-memory BLE
 // central a site's device is reached over (fabrictest/ble.go:18-28 at
 // v0.18.0).
 var testOnly = map[string]bool{
-	goFabric + "/fabrictest":                 true,
-	goFabric + "/controller/ble/bletest":     true,
-	goFabric + "/device":                     true,
-	goFabric + "/cluster/spec/switchcluster": true,
-	goFabric + "/controller/commissioner":    true,
-	goFabric + "/controller":                 true,
-	goFabric + "/controller/attestation":     true,
+	goFabric + "/fabrictest":                                 true,
+	goFabric + "/controller/ble/bletest":                     true,
+	goFabric + "/device":                                     true,
+	goFabric + "/cluster/spec/switchcluster":                 true,
+	goFabric + "/cluster/spec/smokeconcentrationmeasurement": true,
+	goFabric + "/cluster/spec/smokecoalarm":                  true,
+	goFabric + "/controller/commissioner":                    true,
+	goFabric + "/controller":                                 true,
+	goFabric + "/controller/attestation":                     true,
 }
 
 func TestImportsStayOnTheFacade(t *testing.T) {

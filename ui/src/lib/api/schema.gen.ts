@@ -1649,7 +1649,9 @@ export interface paths {
         /**
          * What the data model says about a cluster — its attributes and commands with their types (0.29.0).
          * @description The cluster's definition, from which a page builds its forms: the
-         *     same for every node, so a client can keep it. It says what the
+         *     same for every node of one Matter version, so a client can keep it.
+         *     `specification_version` names the version, as the node states it.
+         *     It says what the
          *     model allows, not what a node serves; that is the cluster detail's
          *     AttributeList and AcceptedCommandList. Elements a host registered
          *     for a vendor are in it. 404 for a cluster no definition describes;
@@ -3389,6 +3391,13 @@ export interface components {
             policies: string;
             /** @description The selected controller profiles, sorted. */
             profiles: string[];
+            /** @description The Matter version the node is built at, "1.6"; empty when its policies name none (0.30.0). */
+            version: string;
+            /**
+             * @description Whether go-fabric serves that version completely or as a preview; null without a version (0.30.0).
+             * @enum {string|null}
+             */
+            version_state: "complete" | "preview" | null;
             /** @description The elements the level policy withheld an endpoint for. */
             withheld: components["schemas"]["SurfaceElement"][];
         };
@@ -3408,8 +3417,8 @@ export interface components {
              * @description Absent for no reason.
              * @enum {string}
              */
-            code?: "custom" | "extension-not-enabled" | "absent-at-level" | "withheld" | "feature-set-invalid" | "surface-change-signal" | "server-internal" | "profile-remove" | "profile-warn" | "mandatory-at-pin";
-            /** @description What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin"). */
+            code?: "custom" | "extension-not-enabled" | "absent-at-level" | "withheld" | "feature-set-invalid" | "surface-change-signal" | "server-internal" | "profile-remove" | "profile-warn" | "mandatory-at-pin" | "absent-at-version" | "withheld-at-version";
+            /** @description What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), the Matter version ("absent-at-version"), why the module does not serve the feature ("withheld-at-version"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin"). */
             detail?: string;
             /**
              * @description For "mandatory-at-pin" only: the code of the removing policy's reason, whose detail is `detail`.
@@ -7108,7 +7117,10 @@ export interface operations {
     };
     getClusterModel: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The node's `properties.specification_version` (0.30.0): the definition is that of the nearest Matter version go-fabric serves. Absent, that of the oldest, as for a node that states none. */
+                specification_version?: number;
+            };
             header?: never;
             path: {
                 /** @description The cluster id in hex, `0x` optional ("0x0006"). */

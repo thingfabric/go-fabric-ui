@@ -148,7 +148,7 @@ func TestEndToEnd_ICDOperatingModeFollowsTheRegistration(t *testing.T) {
 func newSwitchSite(t *testing.T) *ctrlSite {
 	t.Helper()
 	site := fabrictest.NewSite(t, fabrictest.Options{})
-	sw, err := device.NewOnOffLightSwitch(t.Context(), device.Options{StableKey: device.StringKey("switch:1"), Name: "Switch"})
+	sw, err := device.NewOnOffLightSwitch(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("switch:1"), Name: "Switch"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
 )
@@ -20,9 +21,13 @@ type modelController struct {
 	*MemoryController
 	model ClusterModel
 	err   error
+	asked *string
 }
 
-func (c modelController) ClusterModel(datatype.ClusterID) (ClusterModel, error) {
+func (c modelController) ClusterModel(version *schema.VersionProfile, _ datatype.ClusterID) (ClusterModel, error) {
+	if c.asked != nil {
+		*c.asked = version.Line()
+	}
 	return c.model, c.err
 }
 
@@ -64,6 +69,28 @@ func TestGetClusterModel(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"generated":[]`) {
 		t.Errorf("an empty list is not []: %s", rec.Body)
+	}
+}
+
+// The definition is that of the Matter version the node states, the nearest one
+// served; of the oldest for one that states none.
+func TestGetClusterModel_Version(t *testing.T) {
+	for query, want := range map[string]string{
+		"": "1.6", "?specification_version=0": "1.6", "?specification_version=17039360": "1.6", // 1.4
+		"?specification_version=17170688": "1.6", "?specification_version=17235968": "1.7", // 1.6.1, 1.7
+		"?specification_version=4294967295": "1.7",
+	} {
+		var asked string
+		_, mux := newTestHandler(t, testOptions{noNode: true, controller: modelController{MemoryController: NewMemoryController(), asked: &asked}})
+		if rec := do(t, mux, http.MethodGet, "/controller/model/clusters/0x0006"+query, ""); rec.Code != http.StatusOK || asked != want {
+			t.Errorf("%q: %d, asked for %q, want %q: %s", query, rec.Code, asked, want, rec.Body)
+		}
+	}
+	for _, query := range []string{"-1", "4294967296", "1.6"} {
+		_, mux := newTestHandler(t, testOptions{noNode: true, controller: modelController{MemoryController: NewMemoryController()}})
+		if rec := do(t, mux, http.MethodGet, "/controller/model/clusters/0x0006?specification_version="+query, ""); rec.Code != http.StatusBadRequest {
+			t.Errorf("%q: %d, want 400", query, rec.Code)
+		}
 	}
 }
 

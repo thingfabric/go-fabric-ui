@@ -177,14 +177,17 @@ func newTreeSource() *treeSource {
 }
 
 func (s *treeSource) Endpoints() []node.EndpointInfo { return s.infos }
-func (s *treeSource) Topology() node.BridgeTopology  { return sampleNode().topo }
+func (s *treeSource) SessionParameters() node.SessionParameters {
+	return node.SessionParameters{SpecificationVersion: 0x01060100}
+}
+func (s *treeSource) Topology() node.BridgeTopology { return sampleNode().topo }
 
 func (s *treeSource) ReadCluster(_ context.Context, ep datatype.EndpointNumber, cluster datatype.ClusterID) ([]node.AttributeValue, error) {
 	if !s.served[ep] {
 		return nil, contract.StatusError{Status: contract.StatusUnsupportedEndpoint}
 	}
 	return []node.AttributeValue{
-		{Endpoint: ep, Cluster: cluster, Attribute: attrServerList, Value: []datatype.ClusterID{clusterDescriptor}, DataVersion: 3},
+		{Version: node.Matter16, Endpoint: ep, Cluster: cluster, Attribute: attrServerList, Value: []datatype.ClusterID{clusterDescriptor}, DataVersion: 3},
 	}, nil
 }
 
@@ -236,7 +239,8 @@ func TestReadEndpointDetail_TreeFromEndpoints(t *testing.T) {
 
 // The list route renders the root and the Aggregator from Node.Endpoints.
 func TestStructuralEndpoints(t *testing.T) {
-	got := structuralEndpoints(sampleInfos(), flattenTopology(sampleNode().topo))
+	version := schema.VersionProfileNearest(0)
+	got := structuralEndpoints(version, sampleInfos(), flattenTopology(version, sampleNode().topo))
 	if len(got) != 2 {
 		t.Fatalf("structural %+v", got)
 	}
@@ -256,13 +260,14 @@ func TestStructuralEndpoints(t *testing.T) {
 func TestServedCluster_FailedAttributes(t *testing.T) {
 	const onOff = 0x0006
 	vals := []node.AttributeValue{
-		{Cluster: onOff, Attribute: 0x0000, Status: 0x86},
-		{Cluster: onOff, Attribute: attrAttributeList, Value: []datatype.AttributeID{0x0000, 0xFFFB, 0xFFFC, 0xFFFD}, DataVersion: 7},
-		{Cluster: onOff, Attribute: attrFeatureMap, Value: uint32(1), DataVersion: 7},
-		{Cluster: onOff, Attribute: attrClusterRevision, Value: uint16(6), DataVersion: 7},
-		{Cluster: onOff, Attribute: 0x4000, Status: 0x8F},
+		{Version: node.Matter16, Cluster: onOff, Attribute: 0x0000, Status: 0x86},
+		{Version: node.Matter16, Cluster: onOff, Attribute: attrAttributeList, Value: []datatype.AttributeID{0x0000, 0xFFFB, 0xFFFC, 0xFFFD}, DataVersion: 7},
+		{Version: node.Matter16, Cluster: onOff, Attribute: attrFeatureMap, Value: uint32(1), DataVersion: 7},
+		{Version: node.Matter16, Cluster: onOff, Attribute: attrClusterRevision, Value: uint16(6), DataVersion: 7},
+		{Version: node.Matter16, Cluster: onOff, Attribute: 0x4000, Status: 0x8F},
 	}
-	c := servedCluster(onOff, vals)
+	version := schema.VersionProfileNearest(0)
+	c := servedCluster(version, onOff, vals)
 	if c.DataVersion == nil || *c.DataVersion != 7 || c.Revision != 6 || c.FeatureMap != 1 {
 		t.Fatalf("cluster %+v", c)
 	}
@@ -283,10 +288,30 @@ func TestServedCluster_FailedAttributes(t *testing.T) {
 		t.Errorf("FeatureMap %+v", a)
 	}
 
-	all := servedCluster(onOff, []node.AttributeValue{{Cluster: onOff, Attribute: 0x4000, Status: 0x8F}, {Cluster: onOff, Attribute: 0x0000, Status: 0x01}})
-	rev, _ := schema.ClusterRevision(onOff)
+	all := servedCluster(version, onOff, []node.AttributeValue{{Cluster: onOff, Attribute: 0x4000, Status: 0x8F}, {Cluster: onOff, Attribute: 0x0000, Status: 0x01}})
+	rev, _ := version.ClusterRevision(onOff)
 	if all.DataVersion != nil || all.Revision != rev || len(all.Attributes) != 2 || all.Attributes[0].ID != 0 || all.Attributes[0].Status != 0x01 {
 		t.Fatalf("every attribute failed %+v", all)
+	}
+}
+
+// What a node serves is named in its own Matter version: the SpecificationVersion
+// of its session parameters for a cluster, an event's own version for the event.
+func TestNodeVersion_NamesWhatTheNodeServes(t *testing.T) {
+	const smoke, messages = 0x0434, 0x0097 // SmokeConcentrationMeasurement and MessageNotPresented are new in 1.7
+	n := sampleNode()
+	n.params.SpecificationVersion = 0x01070000
+	if c := servedCluster(n.version(), smoke, nil); c.Name != "SmokeConcentrationMeasurement" || c.Revision == 0 {
+		t.Errorf("at 1.7: %+v", c)
+	}
+	n.params.SpecificationVersion = 0
+	if c := servedCluster(n.version(), smoke, nil); c.Name != "" || c.Revision != 0 {
+		t.Errorf("a node that states no version: %+v", c)
+	}
+	for version, want := range map[node.Version]string{node.Matter17: "MessageNotPresented", node.Matter16: "", "": ""} {
+		if got := eventRecordOf(&node.Event{Version: version, Cluster: messages, Event: 3}).Name; got != want {
+			t.Errorf("event at %q: %q, want %q", version, got, want)
+		}
 	}
 }
 
