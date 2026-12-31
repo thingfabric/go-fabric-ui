@@ -73,6 +73,11 @@ leaves the name) and shows them before anything is written:
   and changes nothing. The page marks an item whose verdict moves. A host
   whose verdicts depend on each other (one item suppressing another)
   returns every item the change affects, not only the named ones.
+- `List` also gives the status its `enabled_count`. The status route is
+  open, so its requests share one list: one runs at a time, on a context
+  that does not end with a request (two minutes at most), and its count
+  serves for one second or until an `Apply`. A change the host makes
+  elsewhere shows there up to a second later.
 - `Apply` writes the updates and returns how many it applied. Whether a
   batch is atomic is the provider's decision; the in-memory example checks
   every update before it writes any. A provider that fails half-way returns

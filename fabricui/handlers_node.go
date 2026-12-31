@@ -274,7 +274,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	res.EndpointCount = len(h.node.topology().Devices)
 	rep := h.node.surface()
 	res.Surface = summariseSurface(&rep)
-	res.Advertising = h.node.mdns().Advertising
+	res.Advertising = h.node.advertising()
 	win := h.node.window()
 	res.WindowOpen = win.Open
 	res.WindowKind = windowKind(win.Kind)
@@ -293,13 +293,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	// request: the route is open.
 	h.logFabricsState(r.Context(), err)
 	if h.exposure != nil {
-		if items, err := h.exposure.List(r.Context()); err == nil {
-			n := 0
-			for i := range items {
-				if items[i].Enabled {
-					n++
-				}
-			}
+		if n, err := h.enabled.get(r.Context(), h.exposure); err == nil {
 			res.EnabledCount = &n
 		}
 	}

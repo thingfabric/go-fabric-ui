@@ -41,6 +41,8 @@ const RequestHeader = "X-Fabric-UI"
 type handler struct {
 	node     nodePort
 	exposure ExposureProvider
+	// enabled is the status's shared count of exposure's enabled items.
+	enabled enabledCount
 	// ctrl is the controller family's source; nil serves no controller
 	// routes. ctrlHub carries the handler's own controller events
 	// (commissioning progress).

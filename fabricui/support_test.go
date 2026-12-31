@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -198,12 +199,14 @@ type fakeNode struct {
 	qr, manual string
 	codesErr   error
 
-	topo   node.BridgeTopology
-	infos  []node.EndpointInfo
-	sess   node.SessionDiagnostics
-	md     mdnsResponse
-	events []node.DiagnosticEvent
-	rep    surface.Report
+	topo  node.BridgeTopology
+	infos []node.EndpointInfo
+	sess  node.SessionDiagnostics
+	md    mdnsResponse
+	// mdnsReads counts the mdns calls.
+	mdnsReads atomic.Int32
+	events    []node.DiagnosticEvent
+	rep       surface.Report
 
 	// details are the endpoints endpointDetail serves; detailErr fails it.
 	details   map[datatype.EndpointNumber]EndpointDetail
@@ -549,11 +552,15 @@ func (f *fakeNode) pairingCodesFor(creds node.WindowCredentials) (qr, manual str
 	return fmt.Sprintf("MT:FRESH%04d", creds.Discriminator), fmt.Sprintf("%011d", creds.Passcode), nil
 }
 
-func (f *fakeNode) topology() node.BridgeTopology            { return f.topo }
-func (f *fakeNode) endpointInfos() []node.EndpointInfo       { return f.infos }
-func (f *fakeNode) sessions() node.SessionDiagnostics        { return f.sess }
-func (f *fakeNode) now() time.Time                           { return testNow }
-func (f *fakeNode) mdns() mdnsResponse                       { return f.md }
+func (f *fakeNode) topology() node.BridgeTopology      { return f.topo }
+func (f *fakeNode) endpointInfos() []node.EndpointInfo { return f.infos }
+func (f *fakeNode) sessions() node.SessionDiagnostics  { return f.sess }
+func (f *fakeNode) now() time.Time                     { return testNow }
+func (f *fakeNode) mdns() mdnsResponse {
+	f.mdnsReads.Add(1)
+	return f.md
+}
+func (f *fakeNode) advertising() bool                        { return f.md.Advertising }
 func (f *fakeNode) diagnosticEvents() []node.DiagnosticEvent { return f.events }
 func (f *fakeNode) surface() surface.Report                  { return f.rep }
 

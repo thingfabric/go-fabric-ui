@@ -38,6 +38,10 @@ type nodePort interface {
 	now() time.Time
 	// observe registers o on the node until the returned function runs.
 	observe(o node.Observers) (unsubscribe func())
+	// advertising is whether the node advertises (Node.MDNSEnabled), what
+	// the status needs of it; mdns is the advertisement and its diagnosis,
+	// which resolves addresses.
+	advertising() bool
 	mdns() mdnsResponse
 	diagnosticEvents() []node.DiagnosticEvent
 	// surface is the node's surface report (Node.Surface).
@@ -121,6 +125,8 @@ func (a nodeAdapter) sessions() node.SessionDiagnostics { return a.n.SessionDiag
 func (a nodeAdapter) now() time.Time { return a.n.Clock().Now() }
 
 func (a nodeAdapter) observe(o node.Observers) (unsubscribe func()) { return a.n.Observe(o) }
+
+func (a nodeAdapter) advertising() bool { return a.n.MDNSEnabled() }
 
 // mdns reads the live advertisement and its diagnosis. Mirrors loom
 // cmd/openccu-loom/daemon_matter.go:1241-1298 at b40b289a

@@ -231,6 +231,7 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 // so the change is in effect; it reports whether the rebuild succeeded, nil
 // without one. The rebuild runs on when the client leaves.
 func (h *handler) selectionStored(ctx context.Context, updates []Update) (reassembled *bool) {
+	h.enabled.drop()
 	keys := make([]string, 0, len(updates))
 	for i := range updates {
 		keys = append(keys, updates[i].Key)

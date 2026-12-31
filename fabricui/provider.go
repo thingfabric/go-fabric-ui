@@ -25,7 +25,8 @@ type ExposureProvider interface {
 	// items are grouped.
 	Schema(ctx context.Context) (Schema, error)
 	// List returns every item the host could expose, in the order the page
-	// shows them.
+	// shows them. The status counts the enabled ones: however many requests
+	// read it, one list runs at a time and its count serves for a second.
 	List(ctx context.Context) ([]Item, error)
 	// Preview is a dry run: the items the updates touch, as they would be
 	// after Apply — the verdict each would carry and whether it would be
