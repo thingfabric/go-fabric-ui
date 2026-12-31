@@ -30,6 +30,7 @@ All notable changes to this project are documented here. The format follows
 - A pending node's `pending_reason` and `pending_report` go to requests with admin rights only, in the status and in `GET /nodes`.
 - Event streams: requests without admin rights hold at most half of `Options.MaxStreams` (with a limit of 1 there is no share). A client that falls 64 events behind gets the buffered ones and the end of its stream, so that it reads again on reconnecting.
 - Status: requests share one `ExposureProvider.List`, whose count serves for a second or until an apply; the status no longer runs the mDNS diagnosis.
+- Controller node pages, ACL and Bindings: a write names the `data_version` its list was read at. When the list on the node was changed elsewhere, nothing is written and the page reads it again and says so. The ACL page puts the edit onto the new list, marked "Not saved"; the Bindings page keeps what was typed. `setNodeAcl` and `setNodeBindings` take the version as an optional last argument; `nodeAcl` returns `AclEntryList`.
 
 ### Fixed
 
@@ -42,6 +43,9 @@ All notable changes to this project are documented here. The format follows
 - Factory reset closes an open commissioning window that is not the node's own and removes fabrics that join meanwhile. A node that still has one answers 500.
 - Selection: when `Apply` fails after storing a part, the endpoints are rebuilt and the change is announced. `Apply` no longer ends with its request.
 - Links: a very long client list of a device no longer costs quadratic time.
+- After a gap in the controller stream the onboarding inventory reloads too, as the link list does.
+- After a gap in the log stream the whole log ring (2000 records, was 500) is read again. A record filled in late no longer clears the records shown when the times have a different number of digits.
+- Bindings: a target the node did not take stays in the fields.
 
 ## [0.36.0] - 2026-12-29
 
