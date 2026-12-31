@@ -77,12 +77,13 @@ secret, route, Origin on an admin route, admin test, media type, body.
 - **Admin** (`isAdmin`), one of three:
   - *Host mode*, `Options.Admin` set: the header `X-Fabric-UI: 1` and the host's yes.
   - *Token mode with a secret*, `Options.AdminSecret` set: the header `X-Fabric-UI-Token` holds the host's
-    secret, compared in constant time. Five wrong ones in a minute close the source address for the rest of it.
+    secret, compared in constant time. Five wrong ones in a minute close the source address, and no other, for the rest of it.
   - *Token mode with a drawn token*, neither set, **the default**: a random token per process, handed out in the
     open statuses. It keeps foreign pages out; it is no access control. Host secrets and onboarding codes stay
     closed.
 - **Bounds**: JSON only, 1 MiB per body, unknown members refused (`fabricui/strict.go`); 64 streams
-  (`Options.MaxStreams`), 64 events buffered for each.
+  (`Options.MaxStreams`), half of them at most without admin rights; 64 events buffered for each, and one that
+  falls behind ends.
 
 ## Outbound connections
 
@@ -154,7 +155,9 @@ From the code of the three hosts, how each mounts the library and what it relies
 | `golangci-lint` with `gosec` | Go code outside tests | generated code in full; TypeScript |
 | CodeQL for Go and JavaScript/TypeScript | both halves on push, pull request and weekly | the built bundle |
 | `govulncheck`, `make npm-audit` | known vulnerabilities in Go and in bundled npm packages | development npm packages fail nothing; the nightly run reports them |
-| `make secrets`, `make licenses`, `make pins-check` | committed secrets, Go licences, actions pinned by commit | permissions and expressions in workflows |
+| `make secrets`, `make licenses`, `make pins-check` | committed secrets, Go licences, actions pinned by commit | |
+| `make workflow-lint` | permissions and expressions in workflows | the shared workflows of the organisation |
+| `html-sinks.test.ts` | every place of the pages that inserts HTML is on a list | |
 | `make dist-check`, `make notices-check` | the committed bundle equals a build of the sources | what a build dependency writes into both |
 | `make contract-check`, `make generate-check`, `TestControllerAdminMatchesTheContract`, `TestNodeAndOperationAdminMatchesTheContract`, `TestEveryHandWrittenRouteIsInTheContract` | the contract, the code generated from it, the admin tables | whether a route's `x-admin` mark is the right one |
 | `TestAdminSecret_*`, `TestHostCheck_*`, `TestAllowHost_*`, `TestAPI_NoRouteAdmitsAnotherOrigin`, `TestAdminRoutes_HeaderOriginAndMediaType`, `TestNodeStream_NonAdminFilter` | admission over the routes, the reduced stream | the quality of a host's `Admin` and `AllowHost` |
@@ -183,7 +186,7 @@ Not findings. An audit may question a decision, and then says so.
 | The full variant of a report holds identifiers; the public one is the default | [Contract](../../docs/contract.md), "Diagnostic reports" |
 | `FrameAncestors` does not recognise a wildcard over a public suffix of several labels | [Embedding](../../docs/embedding.md#response-headers-and-framing) |
 | In an Ingress frame the page has the origin of Home Assistant's frontend and reads its theme | [Embedding](../../docs/embedding.md#behind-an-ingress) |
-| Minor and patch updates of dependencies merge automatically once the checks pass; go-fabric is excluded | `.github/workflows/dependabot-auto-merge.yml` |
+| Minor and patch updates of Go and npm packages merge automatically once the checks pass; go-fabric and GitHub Actions are excluded | `.github/workflows/dependabot-auto-merge.yml` |
 
 ## Slices
 
