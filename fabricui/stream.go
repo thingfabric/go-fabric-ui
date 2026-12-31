@@ -140,7 +140,7 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 
 	tick := time.NewTicker(h.heartbeat)
 	defer tick.Stop()
-	overflow, ending := (<-chan struct{})(behind), false
+	overflow, ending := behind, false
 	for !ending || len(ch) > 0 {
 		select {
 		case <-ctx.Done():

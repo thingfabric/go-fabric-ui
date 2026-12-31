@@ -18,28 +18,26 @@ func TestListWrites_HoldTheVersionTheyWereReadAt(t *testing.T) {
 	const node = "/controller/nodes/0000000000000011"
 	for _, c := range []struct {
 		what, path string
-		version    func(t *testing.T, body []byte) *int64
+		version    func(body []byte) (*int64, error)
 		write      string // with one %s for the version member
 	}{
-		{"acl", node + "/acl", func(t *testing.T, body []byte) *int64 {
+		{"acl", node + "/acl", func(body []byte) (*int64, error) {
 			var l struct {
 				DataVersion *int64 `json:"data_version"`
 			}
-			if err := json.Unmarshal(body, &l); err != nil {
-				t.Fatal(err)
-			}
-			return l.DataVersion
+			err := json.Unmarshal(body, &l)
+			return l.DataVersion, err
 		}, `{"entries":[{"privilege":"administer","auth_mode":"case","subjects_hex":["000000000001B669"],"targets":[]}]%s}`},
-		{"bindings", node + "/bindings", func(t *testing.T, body []byte) *int64 {
+		{"bindings", node + "/bindings", func(body []byte) (*int64, error) {
 			var l struct {
 				Endpoints []struct {
 					DataVersion *int64 `json:"data_version"`
 				} `json:"endpoints"`
 			}
 			if err := json.Unmarshal(body, &l); err != nil || len(l.Endpoints) == 0 {
-				t.Fatal(err, l)
+				return nil, err
 			}
-			return l.Endpoints[0].DataVersion
+			return l.Endpoints[0].DataVersion, nil
 		}, `{"endpoint":1,"bindings":[]%s}`},
 	} {
 		t.Run(c.what, func(t *testing.T) {
@@ -47,9 +45,9 @@ func TestListWrites_HoldTheVersionTheyWereReadAt(t *testing.T) {
 			read := func() (string, int64) {
 				t.Helper()
 				b := do(t, mux, http.MethodGet, c.path, "").Body.Bytes()
-				v := c.version(t, b)
-				if v == nil {
-					t.Fatalf("read without data_version: %s", b)
+				v, err := c.version(b)
+				if err != nil || v == nil {
+					t.Fatalf("read without data_version (%v): %s", err, b)
 				}
 				return string(b), *v
 			}
