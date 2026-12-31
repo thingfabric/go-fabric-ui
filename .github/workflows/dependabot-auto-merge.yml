@@ -1,33 +1,42 @@
 name: Dependabot auto-merge
 
+# Queues Dependabot's minor and patch updates for auto-merge. go-fabric is
+# 0.x, where a minor bump is breaking, and each of its versions is a wave of
+# this repository (CLAUDE.md "State"): its bumps are merged by hand, never
+# automatically.
+#
+# The rule fails closed: only an update type fetch-metadata names, of an
+# ecosystem in the list below, is queued; an empty or unknown one waits. The
+# ecosystem is the name in Dependabot's branch
+# (dependabot/github_actions/...). Nothing merges before the required checks
+# passed. script/workflows holds the condition to this rule.
+
+# pull_request_target on purpose: Dependabot's pull requests get no write
+# token under pull_request. No job checks out or runs anything of the pull
+# request, and the merge step acts only on one whose author is Dependabot,
+# read from the pull request rather than from whoever triggered the event.
 # yamllint disable-line rule:truthy
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [opened, reopened]
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   auto-merge:
-    # The pull request's author, not only the event's actor: github.actor is
-    # whoever triggered this event, which can be Dependabot on a pull request
-    # someone else opened (as go-fabric and go-ha2fabric check).
-    if: >-
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.actor == 'dependabot[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Fetch Dependabot metadata
         id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      # go-fabric is 0.x, where a minor bump is breaking, and each of its
-      # versions is a wave of this repository (CLAUDE.md "State"): its bumps
-      # are merged by hand, never automatically.
-      - name: Enable auto-merge for non-major updates (go-fabric excluded)
+      - name: Enable auto-merge for minor and patch updates (go-fabric excluded)
         if: >-
-          steps.meta.outputs.update-type != 'version-update:semver-major' &&
+          contains(fromJSON('["go_modules", "npm_and_yarn", "github_actions"]'), steps.meta.outputs.package-ecosystem) &&
+          contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.meta.outputs.update-type) &&
           !contains(steps.meta.outputs.dependency-names, 'thingfabric.dev/go-fabric')
         run: gh pr merge --auto --squash "$PR_URL"
         env:
