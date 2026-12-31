@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-31
+
 ### Added
 
 - Pages: `FabricUI.reset()` ends a session. A host with its own sign-out calls it: it drops the token, the pairing codes and everything the stores hold, and closes the streams (`docs/embedding.md`). The node, nodes and controller stores have `reset()` and `adminDenied`, the controller store `onRightGone(fn)`.
