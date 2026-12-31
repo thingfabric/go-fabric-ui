@@ -5,12 +5,15 @@
      unicast (node and endpoint) or group target, remove one, write the
      endpoint's list back. An endpoint whose read the node refused carries
      the node's status (0.10.0): the page says so and offers no write, as
-     a write replaces a list it could not read. -->
+     a write replaces a list it could not read. Each write names the
+     version its endpoint's list was read at (data_version, 0.30.0); when
+     somebody else changed the list, nothing is written and the page reads
+     it again. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
-  import type { BindingTarget, ControllerNodeDetail, EndpointBindings } from "../../../api/client";
+  import { isConflict, type BindingTarget, type ControllerNodeDetail, type EndpointBindings } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
   import EmptyState from "../../../kit/EmptyState.svelte";
@@ -24,7 +27,10 @@
 
   let lists = $state<EndpointBindings[] | null>(null);
   let error = $state<string | null>(null);
-  let drafts = $state<Record<number, { target: string; endpoint: string; cluster: string }>>({});
+  let drafts = $state.raw<Record<number, { target: string; endpoint: string; cluster: string }>>({});
+
+  // The endpoint whose last write was not done, as somebody else changed its list.
+  let conflict = $state<number | null>(null);
 
   const hasBinding = $derived(detail.endpoints.some((e) => e.clusters.some((c) => c.id === 0x001e)));
 
@@ -48,19 +54,38 @@
   // never undo each other.
   let busy = $state(false);
 
-  async function write(eb: EndpointBindings, bindings: BindingTarget[]) {
-    if (busy) return;
+  /** Writes the endpoint's list; true once the node took it. */
+  async function write(eb: EndpointBindings, bindings: BindingTarget[]): Promise<boolean> {
+    if (busy) return false;
     busy = true;
+    conflict = null;
     try {
-      const res = await client.setNodeBindings(nodeId, eb.endpoint, bindings.map(({ fabric_index: _f, ...b }) => b));
+      const res = await client.setNodeBindings(nodeId, eb.endpoint, bindings.map(({ fabric_index: _f, ...b }) => b), eb.data_version);
       if (res.status === 0) toast.success(t("controller.bindings.saved"));
       else toast.error(t("controller.attributes.write_status", { status: hexId(res.status) }));
       await load();
+      return res.status === 0;
     } catch (err) {
-      toast.error(errorText(err));
+      if (!isConflict(err) || eb.data_version === undefined || !(await follow(eb.endpoint, eb.data_version))) toast.error(errorText(err));
+      return false;
     } finally {
       busy = false;
     }
+  }
+
+  // After a refused write: shows the lists as they are now. False when the
+  // endpoint's is still the one the write was made for, or none can be read:
+  // then the refusal says why.
+  async function follow(endpoint: number, version: number): Promise<boolean> {
+    try {
+      const now = (await client.nodeBindings(nodeId)).endpoints;
+      if (now.find((x) => x.endpoint === endpoint)?.data_version === version) return false;
+      lists = now;
+    } catch {
+      return false;
+    }
+    conflict = endpoint;
+    return true;
   }
 
   async function add(eb: EndpointBindings) {
@@ -85,8 +110,10 @@
       }
       b.cluster_hex = hexId(c);
     }
-    drafts = { ...drafts, [eb.endpoint]: { target: "", endpoint: "", cluster: "" } };
-    await write(eb, [...eb.bindings, b]);
+    // The fields keep what was typed until the node has it.
+    if ((await write(eb, [...eb.bindings, b])) && drafts[eb.endpoint] === d) {
+      drafts = { ...drafts, [eb.endpoint]: { target: "", endpoint: "", cluster: "" } };
+    }
   }
 
   function draft(ep: number, key: "target" | "endpoint" | "cluster", value: string) {
@@ -106,6 +133,12 @@
     {#each lists as eb, n (n)}
       <Card class="p-4" data-testid={`bindings-${eb.endpoint}`}>
         <h3 class="mb-2 font-medium text-[var(--ha-primary-text-color)]">{t("controller.endpoints.endpoint", { number: eb.endpoint })}</h3>
+        {#if conflict === eb.endpoint}
+          <p class="mb-2 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid={`bindings-conflict-${eb.endpoint}`}>
+            {t("controller.list.conflict")}
+            {t("controller.bindings.conflict_edit")}
+          </p>
+        {/if}
         {#if eb.status !== undefined}
           <p class="text-sm text-[var(--fui-error-text)]" data-testid={`bindings-status-${eb.endpoint}`}>{t("controller.bindings.read_status", { status: hexId(eb.status) })}</p>
         {:else if eb.bindings.length === 0}

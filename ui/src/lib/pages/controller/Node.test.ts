@@ -3,7 +3,7 @@
 
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import NodeHarness from "../../../test/NodeHarness.svelte";
 import { body, fixtureFetch, testUI } from "../../../test/support";
 import { createClient, type ControllerNodeDetail, type EndpointDetail } from "../../api/client";
@@ -665,4 +665,122 @@ describe("Controller Node — the lock-out question looks at what an entry cover
       expect(await save([...targets])).toBe(asks);
     });
   }
+});
+
+describe("Controller Node — a list someone else changed since it was read", () => {
+  const CONFLICT = { status: 409, body: { type: "x", title: "Conflict", status: 409, code: "conflict", detail: "the list changed" } };
+  const e = (subject: string, privilege = "operate") => ({ privilege, auth_mode: "case", subjects_hex: [subject], targets: [] });
+  const ADMIN = e("000000000001B669", "administer");
+  const [X, Y, Z] = ["00000000000000A1", "00000000000000A2", "00000000000000A3"].map((s) => e(s));
+  const puts = (ui: ReturnType<typeof testUI>) => ui.sent.filter((s) => s.method === "PUT").map((s) => s.body as Record<string, unknown>);
+
+  it("ACL: writes with the version it read, and keeps the change unsaved over the new list", async () => {
+    const acl = (version: number, entries: unknown[]) => ({ status: 200, body: { data_version: version, entries } });
+    const ui = renderNode(L, "acl", [], {
+      answers: { [`GET /controller/nodes/${L}/acl`]: acl(7, [ADMIN, X]), [`PUT /controller/nodes/${L}/acl`]: CONFLICT },
+    });
+    await screen.findByTestId("acl-entries");
+    expect(screen.queryByText("controller.list.unsaved")).toBeNull();
+    // The edit: X goes, Z comes. Meanwhile somebody added Y.
+    await fireEvent.click(screen.getAllByText("common.remove")[1]);
+    await fireEvent.input(screen.getByLabelText("controller.acl.subjects"), { target: { value: "0xA3" } });
+    await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+    ui.answer(`GET /controller/nodes/${L}/acl`, acl(9, [ADMIN, X, Y]));
+    await fireEvent.click(screen.getByText("common.save"));
+    expect(await screen.findByTestId("acl-conflict")).toHaveTextContent("controller.list.conflict controller.acl.conflict_edit");
+    expect(ui.toastSpy.success).not.toHaveBeenCalled();
+    expect(puts(ui)).toHaveLength(1);
+    expect(puts(ui)[0]).toEqual({ data_version: 7, entries: [ADMIN, Z] });
+    const list = screen.getByTestId("acl-entries");
+    expect(list).toHaveTextContent("0x00000000000000A2");
+    expect(list).not.toHaveTextContent("0x00000000000000A1");
+    expect(screen.getAllByText("controller.list.unsaved")).toHaveLength(1);
+    expect(screen.getByText("controller.list.unsaved").closest("li")).toHaveTextContent("0x00000000000000A3");
+    // Saving again writes the change onto the list as it is now.
+    await waitFor(() => expect(screen.getByText("common.save").closest("button")).toBeEnabled());
+    ui.answer(`PUT /controller/nodes/${L}/acl`, { status: 200, body: { status: 0 } });
+    ui.answer(`GET /controller/nodes/${L}/acl`, acl(10, [ADMIN, Y, Z]));
+    await fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.acl.saved"));
+    expect(puts(ui)[1]).toEqual({ data_version: 9, entries: [ADMIN, Y, Z] });
+    await waitFor(() => expect(screen.queryByTestId("acl-conflict")).toBeNull());
+    expect(screen.queryByText("controller.list.unsaved")).toBeNull();
+  });
+
+  it("ACL: a refusal whose list cannot be read again, or did not change, is shown as it came and keeps the change", async () => {
+    const ui = renderNode(L, "acl", [], {
+      answers: { [`GET /controller/nodes/${L}/acl`]: { status: 200, body: { data_version: 7, entries: [ADMIN, X] } }, [`PUT /controller/nodes/${L}/acl`]: CONFLICT },
+    });
+    await screen.findByTestId("acl-entries");
+    await fireEvent.click(screen.getAllByText("common.remove")[1]);
+    ui.answer(`GET /controller/nodes/${L}/acl`, { status: 502, body: { type: "x", title: "Node unreachable", status: 502, code: "node_unreachable" } });
+    await fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith(expect.stringContaining("the list changed")));
+    const kept = () => {
+      expect(screen.queryByTestId("acl-conflict")).toBeNull();
+      expect(screen.getByTestId("acl-entries")).not.toHaveTextContent("0x00000000000000A1");
+      expect(screen.getByText("common.save").closest("button")).toBeEnabled();
+    };
+    await waitFor(kept);
+    ui.answer(`GET /controller/nodes/${L}/acl`, { status: 200, body: { data_version: 7, entries: [ADMIN, X] } });
+    await fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledTimes(2));
+    await waitFor(kept);
+    expect(puts(ui)).toEqual([{ data_version: 7, entries: [ADMIN] }, { data_version: 7, entries: [ADMIN] }]);
+  });
+
+  it("ACL: sends no version when the node gave none", async () => {
+    const ui = renderNode(L, "acl", ["controller-node-acl-set.200"], { answers: { [`GET /controller/nodes/${L}/acl`]: { status: 200, body: { entries: [ADMIN, X] } } } });
+    await screen.findByTestId("acl-entries");
+    await fireEvent.click(screen.getAllByText("common.remove")[1]);
+    await fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(puts(ui)).toEqual([{ entries: [ADMIN] }]));
+  });
+
+  it("ACL: another 409 is an error, not a changed list", async () => {
+    const ui = renderNode(L, "acl", ["controller-node-acl.200"], {
+      answers: { [`PUT /controller/nodes/${L}/acl`]: { status: 409, body: { type: "x", title: "Interrupted removal", status: 409, code: "decommission_unfinished" } } },
+    });
+    await screen.findByTestId("acl-entries");
+    await fireEvent.input(screen.getByLabelText("controller.acl.subjects"), { target: { value: "1" } });
+    await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+    await fireEvent.click(screen.getByText("common.save"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("Interrupted removal"));
+    expect(screen.queryByTestId("acl-conflict")).toBeNull();
+  });
+
+  it("bindings: each endpoint writes with its own version; a changed list is read again and the target stays typed", async () => {
+    const b = (node: string) => ({ node_id_hex: node, endpoint: 1, cluster_hex: "0x0006", fabric_index: 1 });
+    const lists = (v1: number, one: unknown[]) => ({ status: 200, body: { endpoints: [{ endpoint: 1, data_version: v1, bindings: one }, { endpoint: 2, data_version: 40, bindings: [] }] } });
+    const ui = renderNode(L, "bindings", [], {
+      answers: { [`GET /controller/nodes/${L}/bindings`]: lists(5, [b("00000000000000B1")]), [`PUT /controller/nodes/${L}/bindings`]: CONFLICT },
+    });
+    const card = within(await screen.findByTestId("bindings-1"));
+    const target = () => card.getByLabelText("controller.bindings.target") as HTMLInputElement;
+    await fireEvent.input(target(), { target: { value: "B3" } });
+    await fireEvent.input(card.getByLabelText("controller.bindings.endpoint"), { target: { value: "1" } });
+    ui.answer(`GET /controller/nodes/${L}/bindings`, lists(6, [b("00000000000000B1"), b("00000000000000B2")]));
+    await fireEvent.click(card.getByText("controller.bindings.add"));
+    expect(await card.findByTestId("bindings-conflict-1")).toHaveTextContent("controller.list.conflict controller.bindings.conflict_edit");
+    expect(screen.queryByTestId("bindings-conflict-2")).toBeNull();
+    expect(puts(ui)).toHaveLength(1);
+    expect(puts(ui)[0]).toMatchObject({ endpoint: 1, data_version: 5 });
+    expect(screen.getByTestId("bindings-1")).toHaveTextContent("0x00000000000000B2");
+    expect(screen.getByTestId("bindings-1")).not.toHaveTextContent("0x00000000000000B3");
+    expect(target().value).toBe("B3");
+    ui.answer(`PUT /controller/nodes/${L}/bindings`, { status: 200, body: { status: 0 } });
+    await waitFor(() => expect(card.getByText("controller.bindings.add").closest("button")).toBeEnabled());
+    await fireEvent.click(card.getByText("controller.bindings.add"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.bindings.saved"));
+    expect(puts(ui)[1]).toMatchObject({ endpoint: 1, data_version: 6 });
+    expect((puts(ui)[1].bindings as unknown[]).length).toBe(3);
+    await waitFor(() => expect(target().value).toBe(""));
+    expect(screen.queryByTestId("bindings-conflict-1")).toBeNull();
+    // The other endpoint's list has a version of its own.
+    const two = within(screen.getByTestId("bindings-2"));
+    await fireEvent.input(two.getByLabelText("controller.bindings.target"), { target: { value: "g:7" } });
+    await fireEvent.click(two.getByText("controller.bindings.add"));
+    await waitFor(() => expect(puts(ui)).toHaveLength(3));
+    expect(puts(ui)[2]).toEqual({ endpoint: 2, data_version: 40, bindings: [{ group: 7 }] });
+  });
 });

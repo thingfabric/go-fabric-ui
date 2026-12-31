@@ -6,12 +6,16 @@
      controller locks it out; the page asks first. An entry is added with
      CASE or Group authentication only; a PASE entry the node
      holds is shown, and an entry the page cannot name (unknown) has to be
-     removed before the list is saved (0.10.0). -->
+     removed before the list is saved (0.10.0). The write holds only while
+     the node's list is the one that was read (data_version, 0.30.0): when
+     somebody else changed it, the page reads it again and puts the edit on
+     it, marked as not saved. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
-  import type { AclEntry, AclEntryWrite, ControllerNodeDetail } from "../../../api/client";
+  import { isConflict, type AclEntry, type AclEntryList, type AclEntryWrite, type ControllerNodeDetail } from "../../../api/client";
+  import { rebase, without } from "./acl-edit";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -25,9 +29,12 @@
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client, controller } = useFabricUI();
 
-  let entries = $state<AclEntry[] | null>(null);
+  // The list as it was read, and as the page shows it with the edit.
+  let read = $state.raw<AclEntryList | null>(null);
+  let entries = $state.raw<AclEntry[] | null>(null);
+  // Somebody else changed the list: the last write was not done.
+  let conflict = $state(false);
   let error = $state<string | null>(null);
-  let dirty = $state(false);
   let busy = $state(false);
 
   let privilege = $state<AclEntryWrite["privilege"]>("operate");
@@ -40,11 +47,15 @@
   // The add form's modes: no PASE.
   const MODES = ["case", "group"] as const;
 
+  const added = $derived(read && entries ? without(entries, read.entries) : []);
+  const dirty = $derived(!!read && !!entries && (added.length > 0 || without(read.entries, entries).length > 0));
+
   async function load() {
     error = null;
     try {
-      entries = (await client.nodeAcl(nodeId)).entries;
-      dirty = false;
+      read = await client.nodeAcl(nodeId);
+      entries = read.entries;
+      conflict = false;
     } catch (err) {
       error = errorText(err);
     }
@@ -82,12 +93,10 @@
     };
     entries = [...(entries ?? []), e];
     subjects = targetCluster = targetEndpoint = "";
-    dirty = true;
   }
 
   function remove(i: number) {
     entries = (entries ?? []).filter((_, j) => j !== i);
-    dirty = true;
   }
 
   // The list as the write takes it; undefined when an entry names a
@@ -118,7 +127,8 @@
     g.device_type_hex === undefined && (g.endpoint ?? 0) === 0 && (g.cluster_hex === undefined || parseInt(g.cluster_hex, 16) === ACCESS_CONTROL);
 
   async function save() {
-    if (!entries) return;
+    if (!entries || !read) return;
+    const version = read.data_version;
     // A list the write cannot take is refused before the lock-out
     // question: nothing would be written to confirm.
     const writable = writableEntries(entries);
@@ -132,15 +142,32 @@
     }
     busy = true;
     try {
-      const res = await client.setNodeAcl(nodeId, writable);
+      const res = await client.setNodeAcl(nodeId, writable, version);
       if (res.status === 0) toast.success(t("controller.acl.saved"));
       else toast.error(t("controller.attributes.write_status", { status: hexId(res.status) }));
       await load();
     } catch (err) {
-      toast.error(errorText(err));
+      if (!isConflict(err) || version === undefined || !(await follow(version))) toast.error(errorText(err));
     } finally {
       busy = false;
     }
+  }
+
+  // After a refused write: reads the list again and puts the edit on it.
+  // False when the list is still the one the write was made for, or cannot
+  // be read: the refusal then has another reason, or the edit stays as it is.
+  async function follow(version: number): Promise<boolean> {
+    let now: AclEntryList;
+    try {
+      now = await client.nodeAcl(nodeId);
+    } catch {
+      return false;
+    }
+    if (now.data_version === version) return false;
+    if (read && entries) entries = rebase(read.entries, entries, now.entries);
+    read = now;
+    conflict = true;
+    return true;
   }
 
   const privilegeOptions = $derived(PRIVILEGES.map((p) => ({ value: p, label: t(`controller.acl.privilege.${p}`) })));
@@ -153,6 +180,12 @@
   <LoadingState message={t("common.loading")} />
 {:else}
   <div class="space-y-4">
+    {#if conflict}
+      <p class="rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="acl-conflict">
+        {t("controller.list.conflict")}
+        {#if dirty}{t("controller.acl.conflict_edit")}{/if}
+      </p>
+    {/if}
     <Card class="p-4">
       {#if entries.length === 0}
         <EmptyState message={t("controller.acl.empty")} />
@@ -168,7 +201,8 @@
                   ? e.targets.map((x) => [x.endpoint !== undefined ? t("controller.endpoints.endpoint", { number: x.endpoint }) : "", x.cluster_hex ?? "", x.device_type_hex ?? ""].filter(Boolean).join(" ")).join("; ")
                   : t("controller.acl.whole_node")}
               </span>
-              <Button size="sm" variant="ghost" class="ml-auto text-[var(--fui-error-text)]" onclick={() => remove(i)}>{t("common.remove")}</Button>
+              {#if added.includes(e)}<Badge variant="warning">{t("controller.list.unsaved")}</Badge>{/if}
+              <Button size="sm" variant="ghost" class="ml-auto text-[var(--fui-error-text)]" disabled={busy} onclick={() => remove(i)}>{t("common.remove")}</Button>
             </li>
           {/each}
         </ul>
@@ -182,7 +216,7 @@
         <Input class="w-64 font-mono" bind:value={subjects} placeholder={t("controller.acl.subjects")} aria-label={t("controller.acl.subjects")} />
         <Input class="w-28 font-mono" bind:value={targetCluster} placeholder={t("controller.acl.target_cluster")} aria-label={t("controller.acl.target_cluster")} />
         <Input class="w-24" bind:value={targetEndpoint} placeholder={t("controller.acl.target_endpoint")} aria-label={t("controller.acl.target_endpoint")} inputmode="numeric" />
-        <Button variant="outline" onclick={add}>{t("controller.acl.add_entry")}</Button>
+        <Button variant="outline" disabled={busy} onclick={add}>{t("controller.acl.add_entry")}</Button>
       </div>
       <div class="mt-3 flex gap-2">
         <Button disabled={!dirty || busy} onclick={() => void save()}>{t("common.save")}</Button>

@@ -1263,6 +1263,9 @@ Details the fixtures pin:
   other writer left it. Without it the write replaces the list whatever
   it holds. The version is the whole cluster's, so a change of another
   fabric's entries is a conflict too; read again and write.
+  The pages send the version of their own read. On a conflict they read the
+  list again and say so: the ACL page puts the edit onto the new list,
+  marked as not saved; the bindings page keeps what was typed.
 - **Our fabric** is removed with `DELETE /controller/nodes/{id}`;
   `DELETE …/fabrics/{index}` with our index is 400, and with an index the
   node does not hold (NOCResponse InvalidFabricIndex) 404 (0.11.0).
