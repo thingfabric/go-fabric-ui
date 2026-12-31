@@ -1257,6 +1257,12 @@ Details the fixtures pin:
   the node refused with its `status` and `bindings: []`. The page warns before a list that
   keeps no Administer entry for this controller that covers the node's
   access list (AccessControl on endpoint 0).
+  From 0.30.0 a read carries `data_version`, the version of the list's cluster (per endpoint
+  for the bindings), and a write that sends it back is done only while the
+  cluster still has it: else 409 `conflict`, and the node's list is as the
+  other writer left it. Without it the write replaces the list whatever
+  it holds. The version is the whole cluster's, so a change of another
+  fabric's entries is a conflict too; read again and write.
 - **Our fabric** is removed with `DELETE /controller/nodes/{id}`;
   `DELETE …/fabrics/{index}` with our index is 400, and with an index the
   node does not hold (NOCResponse InvalidFabricIndex) 404 (0.11.0).

@@ -230,7 +230,7 @@ func TestLinkFixtures_CreateFails(t *testing.T) {
 		"controller-links-create.409-plan-changed": {func(_ *handler, m *MemoryController) {
 			// Someone else links the first target meanwhile.
 			_, _ = m.nodes[0x21].Write(context.Background(), AttributePath{2, clusterBinding, attributeBinding}, json.RawMessage(
-				`[{"node":34,"endpoint":1,"cluster":6,"fabricIndex":1}]`), 0)
+				`[{"node":34,"endpoint":1,"cluster":6,"fabricIndex":1}]`), WriteOptions{})
 		}, false},
 		"controller-links-create.409-conflict": {func(h *handler, _ *MemoryController) { _ = h.linkOps.begin("page-0001", func(error) {}) }, true},
 	} {

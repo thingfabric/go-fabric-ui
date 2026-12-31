@@ -48,7 +48,7 @@ func (failingNode) Read(context.Context, []AttributePath, bool) ([]AttributeValu
 	return nil, ErrNodeFailed
 }
 
-func (failingNode) Write(context.Context, AttributePath, any, time.Duration) (WriteStatus, error) {
+func (failingNode) Write(context.Context, AttributePath, any, WriteOptions) (WriteStatus, error) {
 	return WriteStatus{}, ErrNodeFailed
 }
 

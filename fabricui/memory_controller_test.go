@@ -58,7 +58,7 @@ func TestMemoryController_ReturnsNoAliases(t *testing.T) {
 	}
 
 	in := json.RawMessage(`true`)
-	if _, err := cn.Write(t.Context(), path, in, 0); err != nil {
+	if _, err := cn.Write(t.Context(), path, in, WriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	in[0] = 'X'

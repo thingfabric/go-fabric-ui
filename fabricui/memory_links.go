@@ -420,7 +420,7 @@ func (n *memoryNode) link(c *LinkChange) {
 		} else {
 			list = append(list, memoryBinding{Node: &c.Target.Node, Endpoint: &c.Target.Endpoint, Cluster: c.Cluster, Fabric: 1})
 		}
-		n.spec.values[path] = mustJSON(nonNil(list))
+		n.set(path, mustJSON(nonNil(list)))
 		return
 	}
 	path := AttributePath{0, clusterAccessControl, attributeACL}
@@ -444,7 +444,7 @@ func (n *memoryNode) link(c *LinkChange) {
 	default:
 		acl = append(acl, memoryEntry{Privilege: memoryOperate, AuthMode: memoryCASE, Subjects: []uint64{uint64(c.Source.Node)}, Targets: []memoryGrant{target}, Fabric: 1})
 	}
-	n.spec.values[path] = mustJSON(acl)
+	n.set(path, mustJSON(acl))
 }
 
 // byNode groups the changes of a kind by the node that is written, in node
