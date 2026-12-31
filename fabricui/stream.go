@@ -38,7 +38,7 @@ func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
 	swapped := h.nodeSwapped()
 	// The admin test runs once, when the stream opens.
 	admin := h.requestAdmin(r)
-	h.serveSSE(r.Context(), w, swapped, func(fn func(context.Context, Event)) func() { return h.subscribeAs(admin, fn) })
+	h.serveSSE(r.Context(), w, admin, swapped, func(fn func(context.Context, Event)) func() { return h.subscribeAs(admin, fn) })
 }
 
 // nodeSwapped is closed when the host sets another node into the [NodeSwitch]
@@ -78,17 +78,22 @@ func writeStreamHeaders(w http.ResponseWriter) {
 // serveSSE serves server-sent events from subscribe until ctx ends or
 // swapped is closed, with a comment line every heartbeat: the node stream
 // and the controller stream (GET /controller/stream) alike. swapped is
-// the node stream's NodeSwitch.Set (nodeSwapped); nil for the others.
-func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <-chan struct{}, subscribe func(func(context.Context, Event)) func()) {
+// the node stream's NodeSwitch.Set (nodeSwapped); nil for the others. admin
+// is whether the request has admin rights.
+func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin bool, swapped <-chan struct{}, subscribe func(func(context.Context, Event)) func()) {
 	// Every stream of the handler counts against Options.MaxStreams, the
-	// node's, the controller's and the log's alike.
-	if !h.streams.acquire() {
+	// node's, the controller's and the log's alike, one without admin rights
+	// against their share of it too.
+	if !h.streams.acquire(admin) {
 		w.Header().Set("Retry-After", strconv.Itoa(streamRetryAfter))
-		writeProblem(w, nil, http.StatusServiceUnavailable, codeTooManyStreams, "Too many streams",
-			fmt.Sprintf("the handler serves %d event streams at once", h.streams.max))
+		detail := fmt.Sprintf("the handler serves %d event streams at once", h.streams.max)
+		if !admin {
+			detail += fmt.Sprintf(", %d of them without admin rights", h.streams.share())
+		}
+		writeProblem(w, nil, http.StatusServiceUnavailable, codeTooManyStreams, "Too many streams", detail)
 		return
 	}
-	defer h.streams.release()
+	defer h.streams.release(admin)
 	rc := http.NewResponseController(w)
 	ch := make(chan Event, streamBuffer)
 	push := func(_ context.Context, ev Event) {

@@ -308,7 +308,8 @@ Details the fixtures pin:
   are registered per stream and removed when it closes. A request
   without admin rights (0.10.0) receives `nodes_changed`, `window_opened`
   and `window_closed` only, and no event of `Options.Events`
-  ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`
+  ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`,
+  or beyond half of it for a request without admin rights (0.30.0),
   answers 503 `too_many_streams` with `Retry-After: 5`; closing
   `Options.Done` ends every open stream.
 
@@ -561,7 +562,8 @@ over the node's own window: the route replaces it, unless it is the
 window the route opened and it still runs. An administrator's window is
 409 as before. Without the option nothing changes.
 - **503** `too_many_streams` with `Retry-After: 5` on the four streams
-  when the handler serves `Options.MaxStreams` streams already.
+  when the handler serves `Options.MaxStreams` streams already, or half of
+  them to requests without admin rights and this is one (0.30.0).
 
 ## Problems
 
@@ -601,7 +603,8 @@ The request carries a body that is not `application/json`, or a body
 without `Content-Type` (415, 0.10.0).
 
 ### problem-too_many_streams
-The handler serves `Options.MaxStreams` event streams already (503,
+The handler serves `Options.MaxStreams` event streams already, or half of
+them to requests without admin rights and this request is one (503,
 0.10.0); `Retry-After: 5`.
 
 ### problem-too_many_attempts
