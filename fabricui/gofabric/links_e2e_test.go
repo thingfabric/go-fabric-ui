@@ -50,7 +50,7 @@ func (s *linkSite) operation() string {
 
 func bridged[T node.Endpoint](t *testing.T, build func(context.Context, device.Options, ...device.Declaration) (T, error), name string, decls ...device.Declaration) T {
 	t.Helper()
-	ep, err := build(t.Context(), device.Options{StableKey: device.StringKey(name), Name: name}, decls...)
+	ep, err := build(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey(name), Name: name}, decls...)
 	if err != nil {
 		t.Fatal(err)
 	}

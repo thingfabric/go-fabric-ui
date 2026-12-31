@@ -340,14 +340,33 @@ func compareClusters(a, b *datatype.ClusterID) int {
 	return cmp.Compare(*a, *b)
 }
 
-// linkCluster is a cluster's id and name as the contract carries them, both
-// absent for the whole endpoint.
-func linkCluster(c *datatype.ClusterID) (id, name *string) {
-	if c == nil {
-		return nil, nil
+// linkNames gives a cluster's id and name as the contract carries them, both
+// absent for the whole endpoint. The name is that of the target's Matter
+// version, which serves the cluster; of the source's for a target the
+// controller does not hold.
+type linkNames func(target, source datatype.NodeID, c *datatype.ClusterID) (id, name *string)
+
+// linkNames reads each node's version once, for one answer.
+func (s *controllerServer) linkNames() linkNames {
+	versions := map[datatype.NodeID]*schema.VersionProfile{}
+	of := func(id datatype.NodeID) *schema.VersionProfile {
+		v, seen := versions[id]
+		if !seen {
+			if n, ok := s.src.Node(id); ok {
+				v = schema.VersionProfileNearest(n.Properties().SpecificationVersion)
+			}
+			versions[id] = v
+		}
+		return v
 	}
-	n, _ := schema.ClusterName(*c)
-	return ptr(hexID(*c)), optString(n)
+	return func(target, source datatype.NodeID, c *datatype.ClusterID) (id, name *string) {
+		if c == nil {
+			return nil, nil
+		}
+		version := cmp.Or(of(target), of(source), schema.VersionProfileNearest(0))
+		n, _ := version.ClusterName(*c)
+		return ptr(hexID(*c)), optString(n)
+	}
 }
 
 // linkStates are the states from the worst to the best: a link's state is the
@@ -359,15 +378,15 @@ func (s *controllerServer) ListLinks(context.Context, api.ListLinksRequestObject
 	if err != nil {
 		return nil, err
 	}
-	o := l.Links()
+	o, names := l.Links(), s.linkNames()
 	return api.ListLinks200JSONResponse{
-		Links: linkRows(o.Bindings), Grants: grantRows(o.Grants), Unread: unreadRows(o.Unread), OtherBindings: otherRows(o.Others),
+		Links: linkRows(names, o.Bindings), Grants: grantRows(names, o.Grants), Unread: unreadRows(o.Unread), OtherBindings: otherRows(o.Others),
 	}, nil
 }
 
 // linkRows groups the Bindings by source and target. Two equal Bindings are
 // one entry.
-func linkRows(in []LinkBinding) []api.Link {
+func linkRows(names linkNames, in []LinkBinding) []api.Link {
 	in = slices.Clone(in)
 	slices.SortStableFunc(in, func(a, b LinkBinding) int {
 		return cmp.Or(compareEnds(a.Source, b.Source), compareEnds(a.Target, b.Target), compareClusters(a.Cluster, b.Cluster))
@@ -380,7 +399,7 @@ func linkRows(in []LinkBinding) []api.Link {
 			continue
 		}
 		row := &out[len(out)-1]
-		id, name := linkCluster(b.Cluster)
+		id, name := names(b.Target.Node, b.Source.Node, b.Cluster)
 		row.Clusters = append(row.Clusters, api.LinkCluster{ClusterHex: id, Name: name, State: api.LinkState(b.State)})
 		if slices.Index(linkStates, b.State) < slices.Index(linkStates, LinkState(row.State)) {
 			row.State = api.LinkState(b.State)
@@ -391,7 +410,7 @@ func linkRows(in []LinkBinding) []api.Link {
 
 // grantRows groups the grants by target and subject. The state is the
 // subject's, so one row has one.
-func grantRows(in []LinkGrant) []api.LinkGrant {
+func grantRows(names linkNames, in []LinkGrant) []api.LinkGrant {
 	in = slices.Clone(in)
 	slices.SortStableFunc(in, func(a, b LinkGrant) int {
 		return cmp.Or(compareEnds(a.Target, b.Target), cmp.Compare(a.Subject, b.Subject), compareClusters(a.Cluster, b.Cluster))
@@ -404,7 +423,7 @@ func grantRows(in []LinkGrant) []api.LinkGrant {
 			continue
 		}
 		row := &out[len(out)-1]
-		id, name := linkCluster(g.Cluster)
+		id, name := names(g.Target.Node, g.Subject, g.Cluster)
 		row.Clusters = append(row.Clusters, api.LinkGrantCluster{ClusterHex: id, Name: name})
 	}
 	return out
@@ -542,10 +561,10 @@ func linkRemovalOf(b *api.LinkRemovalRequest) (LinkRemoval, error) {
 
 // --- the plan ---
 
-func linkChanges(in []LinkChange) []api.LinkChange {
+func linkChanges(names linkNames, in []LinkChange) []api.LinkChange {
 	out := make([]api.LinkChange, 0, len(in))
 	for _, c := range in {
-		id, name := linkCluster(c.Cluster)
+		id, name := names(c.Target.Node, c.Source.Node, c.Cluster)
 		w := api.LinkChange{Action: api.LinkChangeActionAdd, Target: linkEnd(c.Target), ClusterHex: id, Name: name}
 		if c.Remove {
 			w.Action = api.LinkChangeActionRemove
@@ -614,9 +633,9 @@ func (s *controllerServer) PlanLinks(ctx context.Context, r api.PlanLinksRequest
 		if isStopping(ctx) {
 			return nil, stopping("the plan was not made")
 		}
-		return nil, linkError(ctx, err, false)
+		return nil, s.linkError(ctx, err, false)
 	}
-	wire := linkChanges(changes)
+	wire := linkChanges(s.linkNames(), changes)
 	return api.PlanLinks200JSONResponse{Plan: linkDigest(wire), Empty: len(wire) == 0, Changes: wire, Warnings: s.linkWarnings(l, req)}, nil
 }
 
@@ -639,7 +658,7 @@ func (s *controllerServer) CreateLinks(ctx context.Context, r api.CreateLinksReq
 		return nil, badRequest("plan is required: the plan of planLinks")
 	}
 	approve := func(changes []LinkChange) error {
-		if linkDigest(linkChanges(changes)) != b.Plan {
+		if linkDigest(linkChanges(s.linkNames(), changes)) != b.Plan {
 			return ErrLinkPlanChanged
 		}
 		return nil
@@ -749,7 +768,7 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 	})
 	ended = true
 	if err != nil {
-		err = linkError(ctx, err, create)
+		err = s.linkError(ctx, err, create)
 		p := api.LinkProgress{Phase: api.LinkProgressPhaseFailed, Code: ptr(linkErrorCode(err))}
 		if lp, ok := errors.AsType[*linkProblem](err); ok {
 			p.NodeIDHex, p.Needed, p.Limit, p.LinkOutcome = lp.node, lp.needed, lp.limit, lp.outcome
@@ -757,7 +776,7 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 		publish(ctx, p)
 		return nil, err
 	}
-	out := api.LinkResult{Changes: linkChanges(res.Changes), Retries: res.Retries, UnknownNodes: []string{}}
+	out := api.LinkResult{Changes: linkChanges(s.linkNames(), res.Changes), Retries: res.Retries, UnknownNodes: []string{}}
 	for _, id := range res.UnknownNodes {
 		out.UnknownNodes = append(out.UnknownNodes, hex64(id))
 	}
@@ -851,11 +870,11 @@ var linkCodes = []linkCode{
 // when ctx was cancelled by cancelLinkOperation, a sentinel by linkCodes, any
 // other failure that had begun link_failed. What is neither keeps the port's
 // kinds.
-func linkError(ctx context.Context, err error, create bool) error {
+func (s *controllerServer) linkError(ctx context.Context, err error, create bool) error {
 	p := &linkProblem{detail: err.Error()}
 	fail, begun := errors.AsType[*LinkFailure](err)
 	if begun {
-		p.outcome = linkOutcome(&fail.Outcome, create)
+		p.outcome = linkOutcome(s.linkNames(), &fail.Outcome, create)
 		p.node = p.outcome.NodeIDHex
 	}
 	if ref, ok := errors.AsType[*LinkRefusal](err); ok {
@@ -907,7 +926,7 @@ func linkErrorCode(err error) string {
 // asked for again finishes what it left; a creation that left something is
 // taken back by the removal of the same links. A grant left to someone else's
 // Binding stays.
-func linkOutcome(o *LinkOutcome, create bool) *api.LinkOutcome {
+func linkOutcome(names linkNames, o *LinkOutcome, create bool) *api.LinkOutcome {
 	out := &api.LinkOutcome{
 		Stage: api.LinkOutcomeStage(o.Stage), Binding: api.LinkOutcomeBinding(o.Binding), Grants: []api.LinkGrantOutcome{},
 		Changed:  o.Binding != LinkBindingUnchanged && o.Binding != LinkBindingRestored,
@@ -922,7 +941,7 @@ func linkOutcome(o *LinkOutcome, create bool) *api.LinkOutcome {
 		before = LinkGrantGone
 	}
 	for _, g := range o.Grants {
-		id, name := linkCluster(g.Cluster)
+		id, name := names(g.Target.Node, g.Subject, g.Cluster)
 		w := api.LinkGrantOutcome{SubjectHex: hex64(g.Subject), Target: linkEnd(g.Target), ClusterHex: id, Name: name, State: api.LinkGrantOutcomeState(g.State)}
 		if g.Err != nil {
 			w.Detail = ptr(g.Err.Error())
@@ -990,7 +1009,7 @@ func (s *controllerServer) CheckLinks(ctx context.Context, r api.CheckLinksReque
 	out := api.CheckLinks200JSONResponse{State: api.LinkCheckState(got.State)}
 	if got.State == LinkReacted {
 		out.Target = ptr(linkEnd(got.Target))
-		out.ClusterHex, out.Name = linkCluster(&got.Cluster)
+		out.ClusterHex, out.Name = s.linkNames()(got.Target.Node, got.Target.Node, &got.Cluster)
 	}
 	if len(got.NotObservable) > 0 {
 		ends := make([]api.LinkEnd, 0, len(got.NotObservable))

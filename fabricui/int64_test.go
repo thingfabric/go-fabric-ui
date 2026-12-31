@@ -11,6 +11,7 @@ import (
 
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
 )
@@ -61,7 +62,7 @@ func TestDiscoveryOfAHighDeviceTypeOnA32BitHost(t *testing.T) {
 // A cluster whose every read failed lists its attributes by id, a
 // manufacturer-specific id (at or above 2^31) last, on a 32-bit host too.
 func TestFailedAttributesSortOnA32BitHost(t *testing.T) {
-	got := failedAttributes(0x0006, []node.AttributeValue{
+	got := failedAttributes(schema.VersionProfileNearest(0), 0x0006, []node.AttributeValue{
 		{Attribute: 0xFFF10000, Status: 0x86},
 		{Attribute: 0x0000, Status: 0x86},
 	})

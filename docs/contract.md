@@ -1105,7 +1105,10 @@ with 204 has to take 200 too. See [Links](#links-v0280).
 Contract 0.30.0 is additive over 0.29.0, which `contract/previous/` holds as
 release 0.36.0 shipped it: the optional `data_version` of `AclEntryList` and
 `EndpointBindings`, and of the write bodies `AclWriteRequest` and
-`EndpointBindingsWrite`, which makes the write conditional. No route and no
+`EndpointBindingsWrite`, which makes the write conditional; the optional query
+parameter `specification_version` of `GET /controller/model/clusters/{cluster_hex}`;
+`version` and `version_state` in `SurfaceReport`, and the reason codes
+`absent-at-version` and `withheld-at-version`. No route and no
 problem code is new. Four answers change for some requests: a request body
 without a required member is 400 ([Requests](#requests-0100)); a pending
 node's `pending_reason` and `pending_report` go to requests with admin rights
@@ -1224,8 +1227,11 @@ Details the fixtures pin:
   value, its type's name, `nullable`, `secret`, a number's `min` and `max` in
   decimal, a length's `min_length` and `max_length`, the `constraint` as the
   model writes it, the default, and an enum's values or a bitmap's members.
-  It is the same for every node, so a client keeps it; what a node serves is
-  the cluster detail's lists. `mandatory` is false for a field that depends on
+  It is the same for every node of one Matter version, so a client keeps it by
+  version: `specification_version` (0.30.0) is the node's
+  `properties.specification_version`, and the definition is that of the nearest
+  version go-fabric serves, of the oldest without the parameter. What a node
+  serves is the cluster detail's lists. `mandatory` is false for a field that depends on
   a feature. 404 is a cluster no definition describes: ids and JSON are left.
 - **Timed interactions** need no `timed_ms`: a write or an invoke the
   definition wants timed is sent timed. `timed_ms` is for an element without a

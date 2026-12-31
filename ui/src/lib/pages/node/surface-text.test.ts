@@ -21,6 +21,8 @@ describe("surface text", () => {
     expect(noReason({})).toBe(true);
     expect(reasonText(t, {})).toBe("");
     expect(reasonText(t, { code: "absent-at-level", detail: "1.4.2" })).toBe("absent at level 1.4.2");
+    expect(reasonText(t, { code: "absent-at-version", detail: "1.6" })).toBe("not in Matter 1.6");
+    expect(reasonText(t, { code: "withheld-at-version", detail: "no server" })).toBe("withheld: no server");
     expect(reasonText(t, { code: "custom", detail: "flagged" })).toBe("flagged");
     expect(reasonText(t, { code: "mandatory-at-pin", overruled: "absent-at-level", detail: "1.4.2" })).toBe(
       "kept: mandatory at pin (absent at level 1.4.2)",

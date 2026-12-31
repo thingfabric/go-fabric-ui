@@ -6,8 +6,10 @@ package fabricui
 import (
 	"context"
 	"encoding/json"
+	"math"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
 )
@@ -125,7 +127,11 @@ func (s *controllerServer) GetClusterModel(_ context.Context, req api.GetCluster
 	if err != nil {
 		return nil, err
 	}
-	m, err := s.src.ClusterModel(id)
+	stated, err := specificationVersion(req.Params.SpecificationVersion)
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.src.ClusterModel(schema.VersionProfileNearest(stated), id)
 	if err != nil {
 		return nil, declared(err, []error{ErrClusterNotFound})
 	}
@@ -144,6 +150,18 @@ func (s *controllerServer) GetClusterModel(_ context.Context, req api.GetCluster
 		out.Structs = append(out.Structs, api.ModelStruct{Name: st.Name, Fields: modelFields(st.Fields)})
 	}
 	return out, nil
+}
+
+// specificationVersion is the query's specification_version; 0, a node that
+// states none, when absent.
+func specificationVersion(v *int64) (uint32, error) {
+	if v == nil {
+		return 0, nil
+	}
+	if *v < 0 || *v > math.MaxUint32 {
+		return 0, badRequest("specification_version: %d is not a uint32", *v)
+	}
+	return uint32(*v), nil
 }
 
 func modelPrivilege(p datatype.Privilege) api.ModelPrivilege {

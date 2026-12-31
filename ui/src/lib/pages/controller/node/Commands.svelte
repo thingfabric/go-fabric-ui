@@ -89,7 +89,7 @@
     loadError = null;
     resetForm();
     try {
-      const [c, m] = await Promise.all([client.controllerClusterDetail(nodeId, Number(endpoint), v), clusterModel(client, v)]);
+      const [c, m] = await Promise.all([client.controllerClusterDetail(nodeId, Number(endpoint), v), clusterModel(client, v, detail.properties.specification_version)]);
       if (mine !== seq) return;
       loaded = c;
       model = m;

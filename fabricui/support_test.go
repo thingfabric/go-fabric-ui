@@ -27,6 +27,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/diagreport"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 	"thingfabric.dev/go-fabric/surface"
 )
 
@@ -258,8 +259,11 @@ func (f *fakeNode) reports() DiagnosticReportSource {
 	})
 }
 
-func (f *fakeNode) attestationError() error                   { return f.attestationErr }
-func (f *fakeNode) bootReason() gendiagdef.BootReasonEnum     { return f.boot }
+func (f *fakeNode) attestationError() error               { return f.attestationErr }
+func (f *fakeNode) bootReason() gendiagdef.BootReasonEnum { return f.boot }
+func (f *fakeNode) version() *schema.VersionProfile {
+	return schema.VersionProfileNearest(f.params.SpecificationVersion)
+}
 func (f *fakeNode) sessionParameters() node.SessionParameters { return f.params }
 
 func (f *fakeNode) reannounce(context.Context) {
@@ -687,6 +691,7 @@ func (k stringKey) String() string { return string(k) }
 // either's zero value (go-fabric surface/element.go:137-142 at v0.22.2).
 func sampleSurface() surface.Report {
 	r := surface.Policies{
+		Version:    surface.Matter16,
 		Level:      "1.5.1",
 		Profiles:   []string{"home-assistant", "apple-home"},
 		Extensions: surface.NewExtensions("BD-chip-TimeSynchronization-Features", "BD-chip-Thermostat-Events"),

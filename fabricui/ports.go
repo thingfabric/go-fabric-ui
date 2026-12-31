@@ -10,6 +10,7 @@ import (
 	gendiagdef "thingfabric.dev/go-fabric/cluster/spec/generaldiagnostics"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 	"thingfabric.dev/go-fabric/surface"
 )
 
@@ -30,6 +31,8 @@ type nodePort interface {
 	setupPayload() (node.SetupPayload, error)
 	pairingCodesFor(creds node.WindowCredentials) (qr, manual string, err error)
 	topology() node.BridgeTopology
+	// version is the Matter version the node is described in (nodeVersion).
+	version() *schema.VersionProfile
 	// endpointInfos is every endpoint the node serves, the root first
 	// (Node.Endpoints).
 	endpointInfos() []node.EndpointInfo
@@ -117,6 +120,16 @@ func (a nodeAdapter) pairingCodesFor(creds node.WindowCredentials) (qr, manual s
 }
 
 func (a nodeAdapter) topology() node.BridgeTopology { return a.n.Topology() }
+
+// nodeVersion is the Matter version a node's data is named by, from the
+// SpecificationVersion its session parameters state: the version it was built
+// at. A node that states none, a pending one, is read as a peer that states
+// none, by the oldest version (schema.VersionProfileNearest).
+func nodeVersion(n NodeSource) *schema.VersionProfile {
+	return schema.VersionProfileNearest(n.SessionParameters().SpecificationVersion)
+}
+
+func (a nodeAdapter) version() *schema.VersionProfile { return nodeVersion(a.n) }
 
 func (a nodeAdapter) endpointInfos() []node.EndpointInfo { return a.n.Endpoints() }
 

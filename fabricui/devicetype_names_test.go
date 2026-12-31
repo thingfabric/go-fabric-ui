@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 func TestDeviceTypeName(t *testing.T) {
@@ -21,7 +22,7 @@ func TestDeviceTypeName(t *testing.T) {
 		{"unknown id in hex", 0xABCD, "0xABCD"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := deviceTypeName(tc.id); got != tc.want {
+			if got := deviceTypeName(schema.VersionProfileNearest(0), tc.id); got != tc.want {
 				t.Errorf("deviceTypeName(0x%04X) = %q, want %q", tc.id, got, tc.want)
 			}
 		})

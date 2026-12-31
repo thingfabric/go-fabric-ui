@@ -28,7 +28,7 @@ import (
 // way (issue 132).
 func TestNodeReports_SameRefusalsAsTheRoute(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
-	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("plug:1"), Name: "Plug"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func (w withHost) Report(id string) (fabricui.ReportDocument, bool) {
 // the node's reports alone.
 func TestNodeReports_HostAddsItsOwnKind(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{})
-	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("plug:1"), Name: "Plug"})
 	if err != nil {
 		t.Fatal(err)
 	}

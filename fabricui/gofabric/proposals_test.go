@@ -15,7 +15,7 @@ import (
 // every cluster once, by id, each proposed or not.
 func TestProposals_AsTheListMatchedWithItself(t *testing.T) {
 	ids := []datatype.ClusterID{0x0300, 0x0006, 0x0003, 0x0008, 0x0006, 0xFFF1FC00, 0x0004}
-	got, want := proposals(ids), link.MatchClusters(ids, ids)
+	got, want := proposals(matter16, ids), link.MatchClusters(matter16, ids, ids)
 	if len(got) != len(want) || len(got) != 6 {
 		t.Fatalf("%d clusters, want %d", len(got), len(want))
 	}
@@ -41,7 +41,7 @@ func TestProposals_LongList(t *testing.T) {
 		ids[i] = datatype.ClusterID(i + 1)
 	}
 	start := time.Now()
-	if got := proposals(ids); len(got) != len(ids) {
+	if got := proposals(matter16, ids); len(got) != len(ids) {
 		t.Fatalf("%d clusters", len(got))
 	}
 	took := time.Since(start)

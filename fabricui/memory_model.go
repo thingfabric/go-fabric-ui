@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 const (
@@ -16,8 +17,9 @@ const (
 
 // ClusterModel is the definition of the two clusters the in-memory light can
 // be commanded on, as the gofabric adapter answers them
-// (TestClusterModel_MemoryIsTheDefinition holds them together).
-func (m *MemoryController) ClusterModel(cluster datatype.ClusterID) (ClusterModel, error) {
+// (TestClusterModel_MemoryIsTheDefinition holds them together): Matter
+// 1.6's whatever the version, for its nodes state none newer.
+func (m *MemoryController) ClusterModel(_ *schema.VersionProfile, cluster datatype.ClusterID) (ClusterModel, error) {
 	u16 := ModelValue{Kind: ModelUint, Type: "uint16", Min: "0", Max: "65535"}
 	flag := ModelValue{Kind: ModelBool, Type: "bool"}
 	seconds := ModelValue{Kind: ModelUint, Type: "uint16", Min: "0", Max: "65534", Constraint: "max 65534"}

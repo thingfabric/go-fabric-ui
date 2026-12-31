@@ -49,7 +49,7 @@ func TestEndToEnd_UpdateCheckFailsOneProduct(t *testing.T) {
 		ota:       &controller.OTAConfig{Images: images, AllowLocalImages: true},
 		configure: product(0x8101),
 	})
-	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:2"), Name: "Plug 2"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("plug:2"), Name: "Plug 2"})
 	if err != nil {
 		t.Fatal(err)
 	}

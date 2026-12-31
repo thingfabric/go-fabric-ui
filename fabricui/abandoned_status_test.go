@@ -47,7 +47,7 @@ func (s *logBuf) String() string {
 // cancel reaches in time varies); one pair at most may log.
 func TestStatus_AnAbandonedRequestIsNotAFabricFailure(t *testing.T) {
 	site := fabrictest.NewSite(t, fabrictest.Options{StoreOnDisk: true})
-	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug"})
+	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{Surface: testPolicies, StableKey: device.StringKey("plug:1"), Name: "Plug"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 	"thingfabric.dev/go-fabric/controller/client"
 	"thingfabric.dev/go-fabric/controller/link"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
@@ -519,12 +520,12 @@ func watchedOf(n *client.Node, t fabricui.LinkTarget) []watched {
 
 // clientClusters is an endpoint's Descriptor ClientList with what a link
 // proposes; nil while the image lacks the list.
-func clientClusters(ep *client.Endpoint) []fabricui.ClientCluster {
+func clientClusters(version *schema.VersionProfile, ep *client.Endpoint) []fabricui.ClientCluster {
 	var ids []datatype.ClusterID
-	if !endpointValue(ep, clusterDescriptor, attrClientList, &ids) {
+	if !endpointValue(version, ep, clusterDescriptor, attrClientList, &ids) {
 		return nil
 	}
-	return proposals(ids)
+	return proposals(version, ids)
 }
 
 // proposals are the clusters of a ClientList, each once and by ascending id,
@@ -532,13 +533,13 @@ func clientClusters(ep *client.Endpoint) []fabricui.ClientCluster {
 // of lists, and the proposal is a property of the cluster alone: it is asked
 // for one cluster at a time, for the list is the device's to make long and a
 // match looks each id up in the other list.
-func proposals(ids []datatype.ClusterID) []fabricui.ClientCluster {
+func proposals(version *schema.VersionProfile, ids []datatype.ClusterID) []fabricui.ClientCluster {
 	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
 	out := make([]fabricui.ClientCluster, 0, len(ids))
 	for i := range ids {
 		one := ids[i : i+1]
-		for _, m := range link.MatchClusters(one, one) {
-			out = append(out, fabricui.ClientCluster{ID: m.Cluster, Name: clusterName(m.Cluster, nil), Propose: m.Proposed})
+		for _, m := range link.MatchClusters(version, one, one) {
+			out = append(out, fabricui.ClientCluster{ID: m.Cluster, Name: clusterName(version, m.Cluster, nil), Propose: m.Proposed})
 		}
 	}
 	return out

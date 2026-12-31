@@ -11,13 +11,17 @@ import (
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-func clusterModel(t *testing.T, id datatype.ClusterID) fabricui.ClusterModel {
+// matter16 is the version the definitions below are read in.
+var matter16 = schema.VersionProfileNearest(0)
+
+func clusterModel(t *testing.T, version *schema.VersionProfile, id datatype.ClusterID) fabricui.ClusterModel {
 	t.Helper()
-	m, err := (&source{}).ClusterModel(id)
+	m, err := (&source{}).ClusterModel(version, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +50,8 @@ func modelField(t *testing.T, in []fabricui.ModelField, name string) fabricui.Mo
 // the pages' tests are recorded from, are the generated ones.
 func TestClusterModel_MemoryIsTheDefinition(t *testing.T) {
 	for _, id := range []datatype.ClusterID{0x0003, 0x0006} {
-		want := clusterModel(t, id)
-		got, err := fabricui.NewMemoryController().ClusterModel(id)
+		want := clusterModel(t, matter16, id)
+		got, err := fabricui.NewMemoryController().ClusterModel(matter16, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,13 +65,20 @@ func TestClusterModel_MemoryIsTheDefinition(t *testing.T) {
 // names a listed struct, a list has its entries' type, and each struct is
 // listed once.
 func TestClusterModel_EveryDefinition(t *testing.T) {
+	for _, version := range schema.VersionProfiles() {
+		t.Run(version.Line(), func(t *testing.T) { everyDefinition(t, version) })
+	}
+}
+
+func everyDefinition(t *testing.T, version *schema.VersionProfile) {
+	t.Helper()
 	n := 0
 	for id := range datatype.ClusterID(0x10000) {
-		if spec.Lookup(id) == nil {
+		if spec.DefinitionsOf(version).Cluster(id) == nil {
 			continue
 		}
 		n++
-		m := clusterModel(t, id)
+		m := clusterModel(t, version, id)
 		listed := map[string]bool{}
 		for _, s := range m.Structs {
 			if listed[s.Name] {
@@ -90,12 +101,12 @@ func TestClusterModel_EveryDefinition(t *testing.T) {
 			}
 		}
 		fields := func(where string, in []fabricui.ModelField) {
-			for _, f := range in {
-				check(where+"."+f.Name, f.Value)
+			for i := range in {
+				check(where+"."+in[i].Name, in[i].Value)
 			}
 		}
-		for _, a := range m.Attributes {
-			check(m.Name+"."+a.Name, a.Value)
+		for i := range m.Attributes {
+			check(m.Name+"."+m.Attributes[i].Name, m.Attributes[i].Value)
 		}
 		for _, c := range slices.Concat(m.Accepted, m.Generated) {
 			fields(m.Name+"."+c.Name, c.Fields)
@@ -112,7 +123,7 @@ func TestClusterModel_EveryDefinition(t *testing.T) {
 // What a form and the confirmation rest on, at DoorLock: timed, privilege,
 // secret, bounds of the constraint and of the width, a nullable's width.
 func TestClusterModel_DoorLock(t *testing.T) {
-	m := clusterModel(t, 0x0101)
+	m := clusterModel(t, matter16, 0x0101)
 	unlock := modelCmd(t, m.Accepted, "UnlockDoor")
 	if !unlock.Timed || unlock.Privilege != datatype.PrivilegeOperate {
 		t.Errorf("UnlockDoor %+v", unlock)
@@ -137,8 +148,19 @@ func TestClusterModel_DoorLock(t *testing.T) {
 	}
 }
 
+// A definition is the asked version's.
+func TestClusterModel_Version(t *testing.T) {
+	matter17, ok := schema.VersionProfileOf("1.7")
+	if !ok {
+		t.Fatal("no profile of 1.7")
+	}
+	if a, b := clusterModel(t, matter16, 0x0006).Revision, clusterModel(t, matter17, 0x0006).Revision; a != 6 || b != 7 {
+		t.Errorf("OnOff revisions %d and %d, want 6 and 7", a, b)
+	}
+}
+
 func TestClusterModel_Unknown(t *testing.T) {
-	if _, err := (&source{}).ClusterModel(0xFFF1FC7E); !errors.Is(err, fabricui.ErrClusterNotFound) {
+	if _, err := (&source{}).ClusterModel(matter16, 0xFFF1FC7E); !errors.Is(err, fabricui.ErrClusterNotFound) {
 		t.Errorf("got %v", err)
 	}
 }
@@ -152,13 +174,13 @@ func TestClusterModel_Extension(t *testing.T) {
 		Attributes: []spec.Attribute{{ID: attr, Name: "VendorKey", Type: spec.Type{Name: "octstr", Kind: spec.KindBytes}, Access: spec.Access{RW: spec.RWReadWrite, Timed: true}, Secret: true}},
 		Commands:   []spec.Command{{ID: cmd, Name: "VendorCommand", Access: spec.Access{Timed: true}}},
 	})
-	if !attributeTimed(0x0003, attr) || !commandTimed(0x0003, cmd) || attributeTimed(0x0003, 0) || commandTimed(0x0003, 0) {
+	if !attributeTimed(matter16, 0x0003, attr) || !commandTimed(matter16, 0x0003, cmd) || attributeTimed(matter16, 0x0003, 0) || commandTimed(matter16, 0x0003, 0) {
 		t.Error("the timed elements are not told apart")
 	}
-	if got := commands(0x0003, []datatype.CommandID{cmd, 0}, spec.Request); got[0].Name != "VendorCommand" || got[1].Name != "Identify" {
+	if got := commands(matter16, 0x0003, []datatype.CommandID{cmd, 0}, spec.Request); got[0].Name != "VendorCommand" || got[1].Name != "Identify" {
 		t.Errorf("names %+v", got)
 	}
-	m := clusterModel(t, 0x0003)
+	m := clusterModel(t, matter16, 0x0003)
 	if a := m.Attributes[len(m.Attributes)-1]; a.ID != attr || !a.Writable || !a.Timed || !a.Value.Secret {
 		t.Errorf("attribute %+v", a)
 	}

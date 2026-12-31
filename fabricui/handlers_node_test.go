@@ -115,13 +115,13 @@ func TestStatus_Warnings(t *testing.T) {
 	}
 }
 
-// A node composed under the zero policies reports the pin's level, origin
+// A node composed under policies that name the version alone reports the pin's level, origin
 // "pin", and its profiles and extensions as empty lists, not null; the
 // warning count reads the Warn verdict alone — a Keep or a Refuse with a
 // warning reason does not count, a Warn of any policy does.
 func TestStatus_SurfaceOfTheZeroPolicies(t *testing.T) {
 	n := sampleNode()
-	n.rep = surface.Policies{}.Report()
+	n.rep = surface.Policies{Version: surface.Matter16}.Report()
 	n.rep.Decisions = []surface.Decision{
 		{Policy: "profile:alexa", Verdict: surface.Keep},
 		{Policy: "profile:alexa", Verdict: surface.Keep, Reason: surface.Reason{Code: surface.ReasonProfileWarn, Detail: "warning (Reported) profile alexa: kept"}},
@@ -137,7 +137,7 @@ func TestStatus_SurfaceOfTheZeroPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"level": `"` + string(surface.PinLevel()) + `"`, "level_origin": `{"kind":"pin"}`,
+		"level": `"` + string(n.rep.Level) + `"`, "level_origin": `{"kind":"pin"}`,
 		"profiles": "[]", "extensions": "[]", "assembled": "false",
 		"withheld_count": "0", "warning_count": "1", "changed_count": "0",
 	}

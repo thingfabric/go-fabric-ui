@@ -37,6 +37,9 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui/gofabric"
 )
 
+// testPolicies name the Matter version of the devices the tests build.
+var testPolicies = surface.Policies{Version: surface.Matter16}
+
 // ctrlSite is a go-fabric controller (controller.New on a fabrictest site)
 // behind the controller family's handlers, next to one device. Every
 // HTTP call runs under Site.Run, which moves the site's fake clock while
@@ -59,7 +62,8 @@ type ctrlSite struct {
 type ctrlSiteOptions struct {
 	configure func(*node.Config)
 	// surface are the policies the plug is composed under: the node's,
-	// when configure sets them (device.Options.Surface).
+	// when configure sets them (device.Options.Surface); testPolicies
+	// without a version.
 	surface surface.Policies
 	ota     *controller.OTAConfig
 	// ble builds the device with a BLE radio (fabrictest.Topology.BLE) and
@@ -118,6 +122,9 @@ func (testApplier) ApplyUpdate(context.Context, uint32, string) error { return n
 
 func newCtrlSiteWith(t *testing.T, o ctrlSiteOptions) *ctrlSite {
 	t.Helper()
+	if o.surface.Version == "" {
+		o.surface = testPolicies
+	}
 	site := fabrictest.NewSite(t, fabrictest.Options{})
 	plug, err := device.NewOnOffPlugInUnit(t.Context(), device.Options{StableKey: device.StringKey("plug:1"), Name: "Plug", Surface: o.surface})
 	if err != nil {
@@ -938,7 +945,7 @@ const termsRow = "BD-chip-GeneralCommissioning-TermsAndConditions"
 
 // termsPolicies serve the terms row; requireTerms makes the device
 // require terms version 1, bit 1, under them.
-var termsPolicies = surface.Policies{Extensions: surface.NewExtensions(termsRow)}
+var termsPolicies = surface.Policies{Version: testPolicies.Version, Extensions: surface.NewExtensions(termsRow)}
 
 func requireTerms(cfg *node.Config) {
 	cfg.Commissioning.TermsAndConditions = &node.TermsAndConditions{Version: 1, Acknowledgements: 1}

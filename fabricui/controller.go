@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 // ControllerSource is what the controller page family reads and drives: a
 // go-fabric controller seen through types of this package, so the port
 // carries no go-fabric type but the Matter identifiers of go-fabric's
-// leaf package datatype, and the module's controller half does not move
+// leaf package datatype and the version profile of its package schema, and the module's controller half does not move
 // with go-fabric's facade. The adapter
 // [thingfabric.dev/go-fabric-ui/fabricui/gofabric.ControllerOf] is the
 // one implementation over *controller.Controller; [NewMemoryController] is
@@ -131,10 +132,11 @@ type ControllerSource interface {
 	// serves none (the routes answer 501).
 	Links() LinkSource
 	// ClusterModel is the data model's definition of a cluster (contract
-	// 0.29.0), with the elements the host registered for a vendor. It is
-	// the same for every node. [ErrClusterNotFound] (404) for a cluster no
-	// definition describes; any other error is 500.
-	ClusterModel(cluster datatype.ClusterID) (ClusterModel, error)
+	// 0.29.0) in a Matter version, the asked node's and never nil, with the
+	// elements the host registered for a vendor. It is the same for every
+	// node of the version. [ErrClusterNotFound] (404) for a cluster no
+	// definition of the version describes; any other error is 500.
+	ClusterModel(version *schema.VersionProfile, cluster datatype.ClusterID) (ClusterModel, error)
 }
 
 // ControllerDiagnostics is the controller's diagnostic snapshot as GET

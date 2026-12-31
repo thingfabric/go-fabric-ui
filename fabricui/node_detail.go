@@ -67,6 +67,7 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep datatype.EndpointN
 		}
 		return EndpointDetail{}, err
 	}
+	version := nodeVersion(n)
 	infos := n.Endpoints()
 	i := slices.IndexFunc(infos, func(e node.EndpointInfo) bool { return e.Endpoint == ep })
 	if i < 0 {
@@ -77,7 +78,7 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep datatype.EndpointN
 	info := &infos[i]
 	d := EndpointDetail{
 		Number: ep, Parent: treeParent(info), Name: info.Name, Reachable: true, Scope: info.Scope,
-		DeviceTypes: deviceTypesOf(info.DeviceTypes), Tags: tagsOf(desc),
+		DeviceTypes: deviceTypesOf(version, info.DeviceTypes), Tags: tagsOf(desc),
 		Labels: []EndpointLabel{}, Parts: childrenOf(infos, ep), Clusters: []ClusterDetail{},
 	}
 	if d.Name == "" && len(d.DeviceTypes) > 0 {
@@ -96,7 +97,7 @@ func readEndpointDetail(ctx context.Context, n NodeSource, ep datatype.EndpointN
 			// schema's name, revision and features, without values.
 			vals, _ = n.ReadCluster(ctx, ep, id)
 		}
-		d.Clusters = append(d.Clusters, servedCluster(id, vals))
+		d.Clusters = append(d.Clusters, servedCluster(version, id, vals))
 		switch id {
 		case clusterFixedLabel:
 			d.Labels = append(d.Labels, labelsOf(vals, false)...)
@@ -141,11 +142,12 @@ func childrenOf(infos []node.EndpointInfo, ep datatype.EndpointNumber) []datatyp
 	return out
 }
 
-// deviceTypesOf is a DeviceTypeList in its order, each named by the schema.
-func deviceTypesOf(dts []node.DeviceTypeInfo) []NodeDeviceType {
+// deviceTypesOf is a DeviceTypeList in its order, each named by the node's
+// version.
+func deviceTypesOf(version *schema.VersionProfile, dts []node.DeviceTypeInfo) []NodeDeviceType {
 	out := make([]NodeDeviceType, 0, len(dts))
 	for _, dt := range dts {
-		out = append(out, NodeDeviceType{ID: dt.ID, Name: schemaDeviceTypeName(dt.ID), Revision: dt.Revision})
+		out = append(out, NodeDeviceType{ID: dt.ID, Name: schemaDeviceTypeName(version, dt.ID), Revision: dt.Revision})
 	}
 	return out
 }
@@ -169,27 +171,27 @@ func findDevice(topo node.BridgeTopology, ep datatype.EndpointNumber) *node.Brid
 }
 
 // servedCluster is a cluster's inventory from the values the node serves:
-// ClusterRevision, FeatureMap with the features the schema names for its
+// ClusterRevision, FeatureMap with the features version, the node's, names for its
 // set bits, the DataVersion, the AttributeList in id order with each
 // value rendered by name (node.AttributeValue.JSON) — absent where the
 // read left the attribute out or the value does not render — and the
-// command and event lists, each named by go-fabric's schema
-// (schema.AttributeName, CommandName, ResponseCommandName, EventName,
-// ClusterFeatures; schema/lookup.go at 894adbcd). An attribute whose read
+// command and event lists, each named by the version
+// (schema.VersionProfile's AttributeName, CommandName, ResponseCommandName,
+// EventName and ClusterFeatures). An attribute whose read
 // failed (AttributeValue.Status, go-fabric node/served.go:20-40 at
 // 82591648) is listed with its status and no value, the AttributeList's or
 // not. Without a value (a read that failed as a whole, or every attribute
-// failed) it is the schema's revision and the cluster's name.
-func servedCluster(id datatype.ClusterID, vals []node.AttributeValue) ClusterDetail {
+// failed) it is the version's revision and the cluster's name.
+func servedCluster(version *schema.VersionProfile, id datatype.ClusterID, vals []node.AttributeValue) ClusterDetail {
 	c := ClusterDetail{
 		ID: id, Features: []ClusterFeature{}, Attributes: []ClusterAttribute{},
 		Accepted: []ClusterElement{}, Generated: []ClusterElement{}, Events: []ClusterElement{},
 	}
-	c.Name, _ = schema.ClusterName(id)
+	c.Name, _ = version.ClusterName(id)
 	first := slices.IndexFunc(vals, func(v node.AttributeValue) bool { return v.Status == 0 })
 	if first < 0 {
-		c.Revision, _ = schema.ClusterRevision(id)
-		c.Attributes = failedAttributes(id, vals)
+		c.Revision, _ = version.ClusterRevision(id)
+		c.Attributes = failedAttributes(version, id, vals)
 		return c
 	}
 	// A failed attribute carries DataVersion 0: the version is a value's.
@@ -197,7 +199,7 @@ func servedCluster(id datatype.ClusterID, vals []node.AttributeValue) ClusterDet
 	c.DataVersion = &v
 	valueOf(vals, attrClusterRevision, &c.Revision)
 	valueOf(vals, attrFeatureMap, &c.FeatureMap)
-	for _, f := range schema.ClusterFeatures(id) {
+	for _, f := range version.ClusterFeatures(id) {
 		if c.FeatureMap&(1<<f.Bit) != 0 {
 			c.Features = append(c.Features, ClusterFeature{Code: f.Name, Title: f.Title, Bit: f.Bit})
 		}
@@ -217,7 +219,7 @@ func servedCluster(id datatype.ClusterID, vals []node.AttributeValue) ClusterDet
 	slices.Sort(attrs)
 	for _, a := range attrs {
 		e := ClusterAttribute{ID: a}
-		e.Name, _ = schema.AttributeName(id, a)
+		e.Name, _ = version.AttributeName(id, a)
 		if i := slices.IndexFunc(vals, func(v node.AttributeValue) bool { return v.Attribute == a }); i >= 0 {
 			if vals[i].Status != 0 {
 				e.Status = uint8(vals[i].Status)
@@ -227,20 +229,20 @@ func servedCluster(id datatype.ClusterID, vals []node.AttributeValue) ClusterDet
 		}
 		c.Attributes = append(c.Attributes, e)
 	}
-	c.Accepted = named(id, accepted, schema.CommandName)
-	c.Generated = named(id, generated, schema.ResponseCommandName)
-	c.Events = named(id, events, schema.EventName)
+	c.Accepted = named(id, accepted, version.CommandName)
+	c.Generated = named(id, generated, version.ResponseCommandName)
+	c.Events = named(id, events, version.EventName)
 	return c
 }
 
 // failedAttributes are the attributes of vals whose read failed, in id
 // order, each with its status.
-func failedAttributes(cluster datatype.ClusterID, vals []node.AttributeValue) []ClusterAttribute {
+func failedAttributes(version *schema.VersionProfile, cluster datatype.ClusterID, vals []node.AttributeValue) []ClusterAttribute {
 	out := []ClusterAttribute{}
 	for _, v := range vals {
 		if v.Status != 0 {
 			e := ClusterAttribute{ID: v.Attribute, Status: uint8(v.Status)}
-			e.Name, _ = schema.AttributeName(cluster, v.Attribute)
+			e.Name, _ = version.AttributeName(cluster, v.Attribute)
 			out = append(out, e)
 		}
 	}
@@ -308,20 +310,21 @@ func jsonOf(av node.AttributeValue, v any) bool {
 
 // schemaDeviceTypeName is a device type's name in the node family: the
 // operator's label deviceTypeName gives, as the endpoint list and the
-// selection name it, else the schema's name; empty for a manufacturer-specific
+// selection name it, else the name in the node's version; empty for a manufacturer-specific
 // or unknown one.
-func schemaDeviceTypeName(id datatype.DeviceTypeID) string {
+func schemaDeviceTypeName(version *schema.VersionProfile, id datatype.DeviceTypeID) string {
 	if label, ok := deviceTypeLabels[id]; ok {
 		return label
 	}
-	if name, ok := schema.DeviceTypeName(id); ok {
+	if name, ok := version.DeviceTypeName(id); ok {
 		return name
 	}
 	return ""
 }
 
 // eventRecordOf is the port's EventRecord of an event the node served: its
-// name from the schema, its time as epoch milliseconds, its payload
+// name from the event's Matter version — none for a version the module does
+// not serve —, its time as epoch milliseconds, its payload
 // rendered by name (node.Event.JSON, go-fabric node/served.go:140-144 at
 // 894adbcd) — absent without one or when it does not render.
 func eventRecordOf(e *node.Event) EventRecord {
@@ -329,7 +332,9 @@ func eventRecordOf(e *node.Event) EventRecord {
 		Number: e.Number, Priority: EventPriorityName(uint8(e.Priority)),
 		Endpoint: e.Endpoint, Cluster: e.Cluster, Event: e.Event,
 	}
-	r.Name, _ = schema.EventName(e.Cluster, e.Event)
+	if version, err := e.Version.Profile(); err == nil {
+		r.Name, _ = version.EventName(e.Cluster, e.Event)
+	}
 	if ms := e.Time.UnixMilli(); ms > 0 {
 		r.EpochMS = &ms
 	}
