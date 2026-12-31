@@ -98,10 +98,10 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // reportEpoch moves on every diagnostic_report (0.24.0): the reports
   // card and a node's offline hint reload.
   let reportEpoch = $state(0);
-  // nodeSetEpoch moves on every node_added and node_removed: the onboarding
+  // nodeSetEpoch moves on every node_added and node_removed, and after a gap: the onboarding
   // inventory (0.13.0), which the store does not hold, reloads.
   let nodeSetEpoch = $state(0);
-  // linkEpoch moves when a link operation ended, whoever ran it (0.28.0):
+  // linkEpoch moves when a link operation ended, whoever ran it (0.28.0), and after a gap:
   // the link list reloads.
   let linkEpoch = $state(0);
   // The pages that follow a link operation; each gets every event, in order.
@@ -474,6 +474,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     void loadNodes();
     if (updates !== null) void loadUpdates();
     revision++;
+    nodeSetEpoch++;
+    linkEpoch++;
     graphEpoch++;
     diagnosticEpoch++;
     reportEpoch++;

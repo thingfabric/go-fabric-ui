@@ -73,7 +73,9 @@ families (routes key `operation`); it answers its empty state when the host
 serves no operations port (503). It reads the log stream through the
 context's `subscribeLog` (default `subscribeLogStream` on
 `client.logStreamUrl()`); its optional second argument, `onDenied(code)`,
-tells the page a refused stream ended (v0.12.0). `NodeEcosystemHints` is the pairing hints card
+tells the page a refused stream ended (v0.12.0). A host's own `subscribeLog`
+delivers the ring's records again after a gap in its stream, as the default
+does; the page drops the ones it has. `NodeEcosystemHints` is the pairing hints card
 `NodePair` renders below its flow.
 
 Several device nodes (v0.5.0): `client.nodes()` lists them, the default

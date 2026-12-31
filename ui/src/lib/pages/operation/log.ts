@@ -26,7 +26,8 @@ export function mergeRecords(a: LogRecord[], b: LogRecord[]): LogRecord[] {
  * newest one is a record already held (dropped), a gap filled late
  * (merged), or the first record of a restarted daemon, which numbers from
  * the start again: then the previous process's records go, so two
- * sequences never interleave.
+ * sequences never interleave. The times are compared as times: their
+ * texts have as many digits as they need, so they do not sort.
  */
 export function appendRecord(records: LogRecord[], rec: LogRecord): LogRecord[] {
   const last = records.at(-1);
@@ -36,7 +37,7 @@ export function appendRecord(records: LogRecord[], rec: LogRecord): LogRecord[] 
   }
   const same = records.find((r) => r.seq === rec.seq);
   if (same) return same.msg === rec.msg && same.level === rec.level ? records : [rec];
-  if (rec.seq > records[0].seq && rec.time <= last.time) return mergeRecords(records, [rec]);
+  if (rec.seq > records[0].seq && Date.parse(rec.time) <= Date.parse(last.time)) return mergeRecords(records, [rec]);
   return [rec];
 }
 

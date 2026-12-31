@@ -236,8 +236,8 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
   };
 }
 
-/** How many of the newest ring records a log resync reads. */
-const LOG_RESYNC_LIMIT = 500;
+/** How many of the newest ring records a log resync reads: all the route gives, as nothing says how many were missed. */
+const LOG_RESYNC_LIMIT = 2000;
 
 /**
  * The default log subscription: the stream, and after a gap in it (a
