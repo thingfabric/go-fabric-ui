@@ -456,6 +456,16 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 // at b40b289a).
 const factoryResetConfirmation = "remove-all-fabrics"
 
+// factoryResetRequest and eraseRequest are the bodies that confirm the two.
+type (
+	factoryResetRequest struct {
+		Confirm string `json:"confirm"`
+	}
+	eraseRequest struct {
+		Confirm string `json:"confirm"`
+	}
+)
+
 // resetRounds is how often the reset lists the fabrics and removes what it
 // finds, this module's judgement: one round is the whole work, a second takes
 // a fabric whose commissioning ended meanwhile, and a node that still gains
@@ -473,9 +483,7 @@ func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
 	}
-	var body struct {
-		Confirm string `json:"confirm"`
-	}
+	var body factoryResetRequest
 	if err := decodeJSON(w, r, &body); err != nil {
 		badBody(w, r, err)
 		return
@@ -566,9 +574,7 @@ func (h *handler) eraseNode(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotImplemented, codeNotImplemented, "Erase not available", "the host wires no Erase")
 		return
 	}
-	var body struct {
-		Confirm string `json:"confirm"`
-	}
+	var body eraseRequest
 	if err := decodeJSON(w, r, &body); err != nil {
 		badBody(w, r, err)
 		return

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"reflect"
@@ -19,11 +20,14 @@ import (
 // errTrailingData refuses a body with more than one JSON value.
 var errTrailingData = errors.New("data after the JSON value")
 
+// errNullBody refuses a body that is null: every body is an object.
+var errNullBody = errors.New("body is null")
+
 // decodeStrict decodes data into v as every request body is read (contract
 // 0.10.0): one JSON value and nothing after it but white space, no member the
 // type does not name, and every member name exactly as the type spells it —
-// encoding/json alone matches names case-insensitively. The same holds for
-// nested objects.
+// encoding/json alone matches names case-insensitively. No member the contract
+// requires is absent or null (0.30.0). The same holds for nested objects.
 func decodeStrict(data []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -39,16 +43,23 @@ func decodeStrict(data []byte, v any) error {
 	if err := gen.Decode(&raw); err != nil {
 		return err
 	}
-	return exactNames(raw, reflect.TypeOf(v), "body")
+	if raw == nil {
+		return errNullBody
+	}
+	return matchesType(raw, reflect.TypeOf(v), "body")
 }
 
 // rawMessageType is json.RawMessage, whose content is not checked.
 var rawMessageType = reflect.TypeFor[json.RawMessage]()
 
-// exactNames reports the first object member of raw whose name t does not
+// matchesType reports the first object member of raw whose name t does not
 // spell exactly, walking structs, maps, slices and pointers; a member
 // typed json.RawMessage or an interface is not walked.
-func exactNames(raw any, t reflect.Type, at string) error {
+//
+// A struct's required members are there and not null, and no list holds a
+// null: encoding/json leaves the zero value for either, and an empty list is a
+// value of its own, the one that clears what a write replaces.
+func matchesType(raw any, t reflect.Type, at string) error {
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -61,17 +72,23 @@ func exactNames(raw any, t reflect.Type, at string) error {
 		case reflect.Struct:
 			fields := jsonFields(t)
 			for k, val := range v {
-				ft, ok := fields[k]
+				f, ok := fields[k]
 				if !ok {
 					return fmt.Errorf("%s: member %q is not named so in the contract", at, k)
 				}
-				if err := exactNames(val, ft, at+"."+k); err != nil {
+				if err := matchesType(val, f.typ, at+"."+k); err != nil {
 					return err
+				}
+			}
+			for _, k := range slices.Sorted(maps.Keys(fields)) {
+				f := fields[k]
+				if val, ok := v[k]; f.required && (!ok || val == nil && f.typ != rawMessageType) {
+					return fmt.Errorf("%s: member %q is required", at, k)
 				}
 			}
 		case reflect.Map:
 			for k, val := range v {
-				if err := exactNames(val, t.Elem(), at+"."+k); err != nil {
+				if err := matchesType(val, t.Elem(), at+"."+k); err != nil {
 					return err
 				}
 			}
@@ -80,7 +97,10 @@ func exactNames(raw any, t reflect.Type, at string) error {
 	case []any:
 		if t.Kind() == reflect.Slice || t.Kind() == reflect.Array {
 			for i, val := range v {
-				if err := exactNames(val, t.Elem(), fmt.Sprintf("%s[%d]", at, i)); err != nil {
+				if val == nil && t.Elem().Kind() != reflect.Pointer && t.Elem() != rawMessageType {
+					return fmt.Errorf("%s[%d] is null", at, i)
+				}
+				if err := matchesType(val, t.Elem(), fmt.Sprintf("%s[%d]", at, i)); err != nil {
 					return err
 				}
 			}
@@ -89,15 +109,23 @@ func exactNames(raw any, t reflect.Type, at string) error {
 	return nil
 }
 
+// jsonField is a struct's member: its type, and whether the contract requires
+// it, which a body type says by the absence of omitempty
+// (TestRequiredMembersMatchTheContract).
+type jsonField struct {
+	typ      reflect.Type
+	required bool
+}
+
 // jsonFields are a struct's members by their JSON name, embedded structs
 // flattened.
-func jsonFields(t reflect.Type) map[string]reflect.Type {
-	out := map[string]reflect.Type{}
+func jsonFields(t reflect.Type) map[string]jsonField {
+	out := map[string]jsonField{}
 	for f := range t.Fields() {
 		if !f.IsExported() && !f.Anonymous {
 			continue
 		}
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		name, options, _ := strings.Cut(f.Tag.Get("json"), ",")
 		if name == "-" {
 			continue
 		}
@@ -107,16 +135,14 @@ func jsonFields(t reflect.Type) map[string]reflect.Type {
 				ft = ft.Elem()
 			}
 			if ft.Kind() == reflect.Struct {
-				for k, v := range jsonFields(ft) {
-					out[k] = v
-				}
+				maps.Copy(out, jsonFields(ft))
 				continue
 			}
 		}
 		if name == "" {
 			name = f.Name
 		}
-		out[name] = f.Type
+		out[name] = jsonField{typ: f.Type, required: !slices.Contains(strings.Split(options, ","), "omitempty")}
 	}
 	return out
 }

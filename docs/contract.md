@@ -536,7 +536,12 @@ Origin on an admin route (403 `origin_not_allowed`), the admin test
   At most 1 MiB, else `413 payload_too_large`. Strict, nested objects
   included: one JSON value with nothing after it, no unknown member,
   member names exactly as the contract spells them (case included), the
-  declared types; anything else is `400 bad_request`.
+  declared types; anything else is `400 bad_request`. From 0.30.0 every
+  member the contract lists as `required` has to be there and must not be
+  `null`, on every level, and no list holds a `null`: an absent list is
+  not an empty one, which clears what the write replaces. The `value` of
+  an attribute write may be `null`, the value of a nullable attribute, but
+  not absent; an optional member that is `null` counts as absent.
   `POST /node/maintenance/factory-reset` and `/erase` answer a body that
   does not decode with 400 as well. The controller's ACL and binding
   writes take bodies of their own, `AclWriteRequest` of `AclEntryWrite`

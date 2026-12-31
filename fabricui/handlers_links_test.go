@@ -791,9 +791,15 @@ func TestLinks_NotServed(t *testing.T) {
 		checked++
 		body := ""
 		if op.body {
-			body = `{"operation":"op-00001"}`
-			if strings.HasSuffix(op.path, "/plan") || strings.HasSuffix(op.path, "/check") {
+			const source = `"source":{"node_id_hex":"0000000000000011","endpoint":1},"targets":[]`
+			body = `{` + source + `,"plan":"p","operation":"op-00001"}`
+			switch {
+			case strings.HasSuffix(op.path, "/plan"):
+				body = `{` + source + `}`
+			case strings.HasSuffix(op.path, "/check"):
 				body = `{"targets":[]}`
+			case strings.HasSuffix(op.path, "/remove"):
+				body = `{"operation":"op-00001"}`
 			}
 		}
 		if rec := do(t, mux, op.method, samplePath(op.path), body); rec.Code != http.StatusNotImplemented || problemOf(t, rec).Code != codeNotImplemented {

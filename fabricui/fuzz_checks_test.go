@@ -146,7 +146,7 @@ func FuzzMediaType(f *testing.F) {
 // decodes to the same value; nothing it accepts holds a second value.
 func FuzzDecodeStrict(f *testing.F) {
 	for _, s := range []string{
-		`{"label":"a"}`, `{"Label":"a"}`, `{"label":"a"} {}`, `{"label":"a","x":1}`, `{}`, `[]`, `null`,
+		`{"label":"a"}`, `{"Label":"a"}`, `{"label":"a"} {}`, `{"label":"a","x":1}`, `{}`, `[]`, `null`, `{"list":[null]}`, `{"terms_and_conditions":{"version":1}}`,
 		`{"code":"1","terms_and_conditions":{"version":1,"acknowledgements":2}}`, `{"code":"1","terms_and_conditions":{"VERSION":1,"acknowledgements":2}}`,
 	} {
 		f.Add([]byte(s))
@@ -156,12 +156,12 @@ func FuzzDecodeStrict(f *testing.F) {
 		Acknowledgement int `json:"acknowledgements"`
 	}
 	type body struct {
-		Label string           `json:"label"`
-		Code  string           `json:"code"`
-		Terms *terms           `json:"terms_and_conditions"`
-		Map   map[string]terms `json:"map"`
-		Raw   json.RawMessage  `json:"raw"`
-		List  []terms          `json:"list"`
+		Label string           `json:"label,omitempty"`
+		Code  string           `json:"code,omitempty"`
+		Terms *terms           `json:"terms_and_conditions,omitempty"`
+		Map   map[string]terms `json:"map,omitempty"`
+		Raw   json.RawMessage  `json:"raw,omitempty"`
+		List  []terms          `json:"list,omitempty"`
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var strict, lenient body

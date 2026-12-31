@@ -160,7 +160,7 @@ type openedWindow struct {
 
 // windowRequest is the body of POST /node/pairing/window.
 type windowRequest struct {
-	DurationSeconds uint16 `json:"duration_seconds"`
+	DurationSeconds uint16 `json:"duration_seconds,omitempty"`
 }
 
 // windowResponse is its answer: what a controller needs to commission the
