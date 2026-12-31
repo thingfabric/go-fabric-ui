@@ -193,18 +193,18 @@ concurrency, K supply chain, M Matter. L, MQTT, does not apply.
 
 | # | Slice | Files | Topics | Last audit |
 | --- | --- | --- | --- | --- |
-| 1 | Admission: Host, Origin, admin test, throttle, bodies | `fabricui/handler.go`, `options.go`, `host.go`, `attempts.go`, `strict.go`, `problem.go` | A, B, C, D, E | |
-| 2 | Delivery of the page | `fabricui/spa.go`, `ui/src/shell/`, `ui/src/lib/theme/`, the index of `fabricui/dist/` | C, D, F | |
-| 3 | Streams, events and the log | `fabricui/stream.go`, `events.go`, `operations.go`, `fabricui/gofabric/hooks.go` | B, I, J | |
-| 4 | Node family: pairing, fabrics, exposure, maintenance, registry | `fabricui/handlers_node.go`, `handlers_pairing.go`, `handlers_exposure.go`, `handlers_surface.go`, `handlers_topology.go`, `node_detail.go`, `nodeswitch.go`, `registry.go`, `ports.go`, `provider.go`, `devicetype_names.go`, `doc.go` | B, E, I, J, M | |
-| 5 | Controller family: commissioning, credentials, attributes, commands, ACL, inventory | `fabricui/handlers_controller.go`, `controller.go`, `handlers_diagnostics.go`, `cluster_model.go`; `contract/openapi.yaml` against `internal/api/` | B, E, I, M | |
-| 6 | Links between devices | `fabricui/handlers_links.go`, `links.go`, `fabricui/gofabric/links.go` | B, E, J, M | |
-| 7 | Diagnostic reports | `fabricui/handlers_reports.go`, `reports.go`, `memory_reports.go`, `fabricui/gofabric/reports.go` | B, E, I | |
-| 8 | Adapter to the controller | the other files of `fabricui/gofabric/` | E, H, I, J, M | |
-| 9 | Browser client, stores, QR code | `ui/src/lib/api/`, the files directly in `ui/src/lib/` | A, C, E, I | |
-| 10 | Controller pages | `ui/src/lib/pages/controller/` | C, F, I | |
-| 11 | Node, report and operation pages, kit, scan, issue text | `ui/src/lib/pages/node/`, `pages/reports/`, `pages/operation/`, `ui/src/lib/kit/`, `scan/`, `issue/`, `i18n/` | C, F, H, I | |
-| 12 | Build, release, dependencies | `.github/`, `Makefile`, `script/`, `tools/`, `ui/scripts/`, `ui/vite.config.ts`, the package files, `internal/arch`, `internal/statusguard`, `internal/statusobs`, `internal/version` | G, K | |
+| 1 | Admission: Host, Origin, admin test, throttle, bodies | `fabricui/handler.go`, `options.go`, `host.go`, `attempts.go`, `strict.go`, `problem.go` | A, B, C, D, E | 2026-12-31, `1fcd688` |
+| 2 | Delivery of the page | `fabricui/spa.go`, `ui/src/shell/`, `ui/src/lib/theme/`, the index of `fabricui/dist/` | C, D, F | 2026-12-31, `1fcd688` |
+| 3 | Streams, events and the log | `fabricui/stream.go`, `events.go`, `operations.go`, `fabricui/gofabric/hooks.go` | B, I, J | 2026-12-31, `1fcd688` |
+| 4 | Node family: pairing, fabrics, exposure, maintenance, registry | `fabricui/handlers_node.go`, `handlers_pairing.go`, `handlers_exposure.go`, `handlers_surface.go`, `handlers_topology.go`, `node_detail.go`, `nodeswitch.go`, `registry.go`, `ports.go`, `provider.go`, `devicetype_names.go`, `doc.go` | B, E, I, J, M | 2026-12-31, `1fcd688` |
+| 5 | Controller family: commissioning, credentials, attributes, commands, ACL, inventory | `fabricui/handlers_controller.go`, `controller.go`, `handlers_diagnostics.go`, `cluster_model.go`; `contract/openapi.yaml` against `internal/api/` | B, E, I, M | 2026-12-31, `1fcd688` |
+| 6 | Links between devices | `fabricui/handlers_links.go`, `links.go`, `fabricui/gofabric/links.go` | B, E, J, M | 2026-12-31, `1fcd688` |
+| 7 | Diagnostic reports | `fabricui/handlers_reports.go`, `reports.go`, `memory_reports.go`, `fabricui/gofabric/reports.go` | B, E, I | 2026-12-31, `1fcd688` |
+| 8 | Adapter to the controller | the other files of `fabricui/gofabric/` | E, H, I, J, M | 2026-12-31, `1fcd688` |
+| 9 | Browser client, stores, QR code | `ui/src/lib/api/`, the files directly in `ui/src/lib/` | A, C, E, I | 2026-12-31, `1fcd688` |
+| 10 | Controller pages | `ui/src/lib/pages/controller/` | C, F, I | 2026-12-31, `1fcd688` |
+| 11 | Node, report and operation pages, kit, scan, issue text | `ui/src/lib/pages/node/`, `pages/reports/`, `pages/operation/`, `ui/src/lib/kit/`, `scan/`, `issue/`, `i18n/` | C, F, H, I | 2026-12-31, `1fcd688` |
+| 12 | Build, release, dependencies | `.github/`, `Makefile`, `script/`, `tools/`, `ui/scripts/`, `ui/vite.config.ts`, the package files, `internal/arch`, `internal/statusguard`, `internal/statusobs`, `internal/version` | G, K | 2026-12-31, `1fcd688` |
 
 Slices 10 and 11 follow every text a device, a controller or a host supplies to where the page shows it, and
 read every use of `{@html}`.

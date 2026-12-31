@@ -7,6 +7,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Pages: `FabricUI.reset()` ends a session. A host with its own sign-out calls it: it drops the token, the pairing codes and everything the stores hold, and closes the streams (`docs/embedding.md`). The node, nodes and controller stores have `reset()` and `adminDenied`, the controller store `onRightGone(fn)`.
+- Shell: "Sign out" for the host's admin secret.
+- Pages: `ConfirmOptions.signal` aborts when the page that asked a question is gone; a host's dialog that listens closes.
+- `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. No checkout keeps the job token, and the release reads no cache.
+
+### Changed
+
+- Pages: what only an administrator may read (pairing codes, fabrics, credentials, inventory, reports, log) leaves the stores when the admin right goes. The controller store's `status` is null after a 403.
+- Pages: `useFabricUI().confirm` belongs to the component that asked. After a switch to another node a confirmation of the earlier question does nothing.
+- Pages: questions name their target by name and id (node, fabric with vendor and index, link ends, stored code, credential); names are set apart and lose control and direction characters.
+- Shell: the admin secret is kept only once a status accepted it, and per mount path: the `sessionStorage` key is `fabric-ui.admin-secret:<path>`. A tab that is signed in asks once more after the update.
+- Client: calls and streams to the page's own origin use fetch mode `same-origin`, so a redirect to another origin fails instead of being followed. `FetchEventSourceInit` has `mode`.
+- Operation: a copied log record is one line; texts with line breaks, control characters, `=` or quotes are written as JSON text.
+- Dependabot's updates of GitHub Actions wait for a person; minor and patch updates of Go modules and npm packages merge as before, go-fabric's never. An update whose type or ecosystem is unknown waits too.
+- `make web-install` installs without the packages' install scripts.
+
+### Fixed
+
+- Selection: a preview's answer that a later change overtook is not shown, and nothing can be changed while Apply writes.
+- Controller ACL: the lock-out question is asked unless an Administer entry for this controller covers the AccessControl cluster on endpoint 0.
+- Onboarding inventory: a photograph read for one node no longer fills the dialog opened for another.
+- Reports: "Copy issue text" on a page over plain HTTP says that the copy failed and still saves the file.
+
 ## [0.36.0] - 2026-12-29
 
 Contract 0.29.0 over 0.28.0, additive. Carries go-fabric v0.51.0. Commands and
