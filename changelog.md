@@ -31,6 +31,7 @@ All notable changes to this project are documented here. The format follows
 - Event streams: requests without admin rights hold at most half of `Options.MaxStreams` (with a limit of 1 there is no share). A client that falls 64 events behind gets the buffered ones and the end of its stream, so that it reads again on reconnecting.
 - Status: requests share one `ExposureProvider.List`, whose count serves for a second or until an apply; the status no longer runs the mDNS diagnosis.
 - Controller node pages, ACL and Bindings: a write names the `data_version` its list was read at. When the list on the node was changed elsewhere, nothing is written and the page reads it again and says so. The ACL page puts the edit onto the new list, marked "Not saved"; the Bindings page keeps what was typed. `setNodeAcl` and `setNodeBindings` take the version as an optional last argument; `nodeAcl` returns `AclEntryList`.
+- Dependencies: `@lucide/svelte` 1.96.0 (was 1.94.0), bundled; the committed bundle is built with Vite 8.4.6 (was 8.4.5).
 
 ### Fixed
 
