@@ -4,7 +4,7 @@
 // The host's admin secret in the browser (contract 0.18.0): the second
 // e2e server runs with Options.AdminSecret. The status hands out no token,
 // the shell asks for the secret, refuses a wrong one, keeps the right one
-// for the tab and sends it on every request. The address and the secret
+// for the tab, sends it on every request and drops it at the sign-out. The address and the secret
 // are playwright.config.ts's.
 import { expect, test } from "@playwright/test";
 
@@ -45,11 +45,17 @@ test("the shell asks for the secret, refuses a wrong one and keeps the right one
   await expect(page.getByTestId("admin-login")).toHaveCount(0);
   expect(sent.length).toBeGreaterThan(0);
   expect(sent.every((t) => t === SECRET)).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem("fabric-ui.admin-secret"))).toBe(SECRET);
+  expect(await page.evaluate(() => sessionStorage.getItem("fabric-ui.admin-secret:/"))).toBe(SECRET);
 
   // A reload in the same tab: no form.
   await page.reload();
   await expect(page.getByText("Home", { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("admin-login")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByTestId("admin-login")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  await page.reload();
+  await expect(page.getByTestId("admin-login")).toBeVisible();
   expect(errors).toEqual([]);
 });

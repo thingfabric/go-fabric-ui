@@ -107,9 +107,13 @@ request's verdict. Without the secret every `x-admin` route answers 403
 `forbidden` and the open routes answer as to any non-admin.
 
 The page asks for the secret once with a login form, keeps it in the
-tab's `sessionStorage` (gone with the tab, never in `localStorage` or a
-cookie) and sends it in the header on every request, the streams
-included. A wrong secret — the status's `admin` false, or a 403
+tab's `sessionStorage` once a status accepted it (never in `localStorage`
+or a cookie) and sends it in the header on every request, the streams
+included. It is kept under the path the page is served at, so two hosts
+behind one proxy are each sent only their own. "Sign out" in the header
+drops the secret and everything the pages read; closing the tab drops it
+too, but a browser that restores a closed tab may restore it with the
+tab, so a shared browser is left through "Sign out". A wrong secret — the status's `admin` false, or a 403
 `forbidden` to a request that carried it — drops the stored value and
 the form asks again; so does a 429, with its own notice.
 

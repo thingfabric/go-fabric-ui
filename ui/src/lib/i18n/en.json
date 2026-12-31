@@ -1248,11 +1248,13 @@
   "shell.family.operation": "Operation",
   "shell.language": "Language",
   "shell.login.intro": "This host protects its pages with an admin secret, usually its API token. Enter it once; the page keeps it until this tab is closed.",
+  "shell.login.invalid": "No admin secret looks like this: it holds a space or a character that is not plain ASCII. Check what was pasted.",
   "shell.login.label": "Admin secret",
   "shell.login.rejected": "The host did not accept this secret. Enter it again.",
   "shell.login.submit": "Sign in",
   "shell.login.throttled": "Too many wrong secrets from this address. Wait a minute, then enter it again.",
   "shell.login.title": "Sign in",
+  "shell.login.unanswered": "The host did not answer. The secret is not kept; send it again.",
   "shell.no_family": "This host serves neither a node nor a controller.",
   "shell.node": "Node",
   "shell.node_create": "Create node…",
@@ -1264,5 +1266,6 @@
   "shell.node_created": "Node \"{label}\" created. Select its devices here; its pairing code is on the Pair page.",
   "shell.node_disabled": "{label} (off)",
   "shell.node_pending": "{label} (pending)",
-  "shell.probe_failed": "The server did not answer. The page tries again by itself."
+  "shell.probe_failed": "The server did not answer. The page tries again by itself.",
+  "shell.sign_out": "Sign out"
 }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { body as fixtureBody, fixtureFetch } from "../test/support";
 import App from "./App.svelte";
+import { secretKey } from "./secret";
 
 type Source = { url: string; closed: boolean; addEventListener: () => void; close: () => void };
 let sources: Source[] = [];
@@ -309,19 +310,19 @@ describe("the host's admin secret (0.18.0)", () => {
     expect(live("/controller/stream")).toHaveLength(0);
     await enter("wrong");
     expect(await screen.findByTestId("admin-login-rejected")).toBeInTheDocument();
-    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
+    expect(sessionStorage.getItem(secretKey())).toBeNull();
     // The refused entry is cleared once its check is done.
     await waitFor(() => expect((screen.getByLabelText("Admin secret") as HTMLInputElement).value).toBe(""));
     await enter(ENTRY);
     expect(await screen.findByText("Kitchen")).toBeInTheDocument();
     expect(screen.queryByTestId("admin-login")).toBeNull();
-    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBe(ENTRY);
+    expect(sessionStorage.getItem(secretKey())).toBe(ENTRY);
     await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
     expect(live("/controller/stream")[0].headers["X-Fabric-UI-Token"]).toBe(ENTRY);
   });
 
   it("a stored secret is sent from the start: no form", async () => {
-    sessionStorage.setItem("fabric-ui.admin-secret", ENTRY);
+    sessionStorage.setItem(secretKey(), ENTRY);
     secretHost();
     render(App);
     expect(await screen.findByText("Kitchen")).toBeInTheDocument();
@@ -342,14 +343,105 @@ describe("the host's admin secret (0.18.0)", () => {
     await enter(ENTRY);
     expect(await screen.findByTestId("admin-login-throttled")).toBeInTheDocument();
     expect(screen.queryByTestId("admin-login-rejected")).toBeNull();
-    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
+    expect(sessionStorage.getItem(secretKey())).toBeNull();
   });
 
   it("a stored secret the host no longer takes is dropped and the form asks again", async () => {
-    sessionStorage.setItem("fabric-ui.admin-secret", "rotated");
+    sessionStorage.setItem(secretKey(), "rotated");
     secretHost();
     render(App);
     expect(await screen.findByTestId("admin-login-rejected")).toBeInTheDocument();
-    expect(sessionStorage.getItem("fabric-ui.admin-secret")).toBeNull();
+    expect(sessionStorage.getItem(secretKey())).toBeNull();
+  });
+
+  it("an entry nobody answered is not kept: the form stays and says so", async () => {
+    secretHost();
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const base = inner.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    render(App);
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    for (const broken of [async () => new Response("<html>502</html>", { status: 502 }), () => Promise.reject(new TypeError("Failed to fetch"))]) {
+      inner.mockImplementation(broken);
+      await enter(ENTRY);
+      expect(await screen.findByTestId("admin-login-unanswered")).toBeInTheDocument();
+      expect(screen.getByTestId("admin-login")).toBeInTheDocument();
+      expect(sessionStorage.length).toBe(0);
+      // The same entry again, without typing it once more.
+      await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).not.toBeDisabled());
+    }
+    inner.mockImplementation(base);
+    await fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    expect(sessionStorage.getItem(secretKey())).toBe(ENTRY);
+  });
+
+  it("an entry a header cannot carry is refused unsent, and a stored one is ignored", async () => {
+    sessionStorage.setItem(secretKey(), "right-entry-\u20ac-0123456789");
+    secretHost();
+    render(App);
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const calls = inner.mock.calls.length;
+    for (const bad of ["right-entry-\u20ac-0123456789", "right\u200bentry", "two words"]) {
+      await enter(bad);
+      expect(await screen.findByTestId("admin-login-invalid")).toBeInTheDocument();
+    }
+    expect(inner.mock.calls.length).toBe(calls);
+    await enter(ENTRY);
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+  });
+
+  it("Sign out drops the secret, empties the stores, closes the stream and asks again", async () => {
+    secretHost();
+    render(App);
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    await enter(ENTRY);
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
+    await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    expect(screen.queryByTestId("admin-login-rejected")).toBeNull();
+    expect(screen.queryByText("Kitchen")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+    expect(live("/controller/stream")).toHaveLength(0);
+    // Nothing of the session before is sent with the next entry.
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const calls = inner.mock.calls.length;
+    await enter("wrong");
+    expect(await screen.findByTestId("admin-login-rejected")).toBeInTheDocument();
+    await waitFor(() => expect((screen.getByLabelText("Admin secret") as HTMLInputElement).value).toBe(""));
+    for (const [, init] of inner.mock.calls.slice(calls)) expect(((init as RequestInit)?.headers as Record<string, string>)["X-Fabric-UI-Token"]).not.toBe(ENTRY);
+    await enter(ENTRY);
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
+  });
+
+  it("no Sign out where the host takes no secret", async () => {
+    serve(["controller-status.200", "controller-nodes.200"], (url) => streamAnswer(url));
+    render(App);
+    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+
+  it("the stored secret is the mount path's: another host of the origin does not get it", async () => {
+    const base = document.createElement("base");
+    document.head.append(base);
+    try {
+      base.href = "/a/";
+      sessionStorage.setItem(secretKey(), ENTRY);
+      base.href = "/b/";
+      secretHost();
+      render(App);
+      expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+      expect(screen.queryByTestId("admin-login-rejected")).toBeNull();
+      cleanup();
+      base.href = "/a/";
+      render(App);
+      expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    } finally {
+      base.remove();
+    }
   });
 });
