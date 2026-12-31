@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 - Shell: "Sign out" for the host's admin secret.
 - Pages: `ConfirmOptions.signal` aborts when the page that asked a question is gone; a host's dialog that listens closes.
 - `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. No checkout keeps the job token, and the release reads no cache.
+- Contract 0.30.0, additive: `data_version` on the ACL, on each endpoint's bindings and in the two write bodies. A write that names it is done only while the cluster still has that version, else 409 `conflict`.
 
 ### Changed
 
@@ -24,6 +25,11 @@ All notable changes to this project are documented here. The format follows
 - Operation: a copied log record is one line; texts with line breaks, control characters, `=` or quotes are written as JSON text.
 - Dependabot's updates of GitHub Actions wait for a person; minor and patch updates of Go modules and npm packages merge as before, go-fabric's never. An update whose type or ecosystem is unknown waits too.
 - `make web-install` installs without the packages' install scripts.
+- **Breaking (Go):** `ControllerNode.Write` takes a `WriteOptions{Timed, DataVersion}` in place of the timeout. Migration: `n.Write(ctx, path, value, timed)` becomes `n.Write(ctx, path, value, fabricui.WriteOptions{Timed: timed})`. A host's own `ControllerNode` passes `DataVersion` on and fills the new `AttributeValue.DataVersion` in `Read`. Hosts that serve `fabricui/gofabric` change nothing.
+- Request bodies: a member the contract requires that is absent or `null`, a `null` in a list and a `null` body are 400. An absent list was read as an empty one before.
+- A pending node's `pending_reason` and `pending_report` go to requests with admin rights only, in the status and in `GET /nodes`.
+- Event streams: requests without admin rights hold at most half of `Options.MaxStreams` (with a limit of 1 there is no share). A client that falls 64 events behind gets the buffered ones and the end of its stream, so that it reads again on reconnecting.
+- Status: requests share one `ExposureProvider.List`, whose count serves for a second or until an apply; the status no longer runs the mDNS diagnosis.
 
 ### Fixed
 
@@ -31,6 +37,11 @@ All notable changes to this project are documented here. The format follows
 - Controller ACL: the lock-out question is asked unless an Administer entry for this controller covers the AccessControl cluster on endpoint 0.
 - Onboarding inventory: a photograph read for one node no longer fills the dialog opened for another.
 - Reports: "Copy issue text" on a page over plain HTTP says that the copy failed and still saves the file.
+- Admin secret: wrong tries count for their source alone. The right secret from another source is never refused because of them, and parallel tries do not pass the limit.
+- The mux's redirects carry the common response headers.
+- Factory reset closes an open commissioning window that is not the node's own and removes fabrics that join meanwhile. A node that still has one answers 500.
+- Selection: when `Apply` fails after storing a part, the endpoints are rebuilt and the change is announced. `Apply` no longer ends with its request.
+- Links: a very long client list of a device no longer costs quadratic time.
 
 ## [0.36.0] - 2026-12-29
 
