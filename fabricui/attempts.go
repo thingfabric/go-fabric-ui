@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"container/list"
 	"net"
 	"net/http"
 	"strconv"
@@ -21,88 +22,82 @@ const (
 	// from then on every request of it that carries a secret, the right
 	// one too, answers 429 until the window ends.
 	attemptLimit = 5
-	// attemptSources bounds the table. A source that finds it full of
-	// live entries is counted in one shared overflow entry, so many
-	// sources neither grow the table nor escape the limit.
+	// attemptSources bounds the table; in a full one the oldest entry
+	// gives way to a new source.
 	attemptSources = 1024
 )
 
-// overflowSource is the key of the shared overflow entry; no remote
-// address is empty.
-const overflowSource = ""
-
-// attemptLimiter counts wrong admin secrets per source.
+// attemptLimiter counts wrong admin secrets per source, and a source's
+// count concerns that source alone: whatever others send, one without
+// attemptLimit wrong secrets of its own is never refused. The price is
+// that the sum over all sources has no bound: a client with more than
+// attemptSources addresses tries as fast as the server answers. A bound on
+// the sum would be one a client with many addresses could use up on
+// purpose, and the right secret of everyone else would be refused with it.
 type attemptLimiter struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	sources map[string]*attemptEntry
+	// order holds the entries by start, the oldest first: an entry's
+	// start never moves, so appending keeps the order.
+	order list.List
 }
 
 // attemptEntry is one source's window.
 type attemptEntry struct {
-	start time.Time
-	fails int
+	source string
+	start  time.Time
+	fails  int
 }
 
 func newAttemptLimiter(now func() time.Time) *attemptLimiter {
 	return &attemptLimiter{now: now, sources: map[string]*attemptEntry{}}
 }
 
-// blocked reports how long source still waits; 0 when it may try.
-func (l *attemptLimiter) blocked(source string) time.Duration {
+// attempt is one try of source: it reports how long source still waits,
+// and 0 when right was asked, counting a wrong secret. The test, the
+// comparison and the count are one step under the lock, so requests sent at
+// once get no more tries than requests sent one after another. right is
+// not asked for a source that waits.
+func (l *attemptLimiter) attempt(source string, right func() bool) (wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	e := l.entry(source, now, false)
-	if e == nil || e.fails < attemptLimit {
+	l.expire(now)
+	e := l.sources[source]
+	if e != nil && e.fails >= attemptLimit {
+		return e.start.Add(attemptWindow).Sub(now)
+	}
+	if right() {
 		return 0
 	}
-	return e.start.Add(attemptWindow).Sub(now)
+	if e == nil {
+		if len(l.sources) >= attemptSources {
+			l.drop(l.order.Front())
+		}
+		e = &attemptEntry{source: source, start: now}
+		l.sources[source] = e
+		l.order.PushBack(e)
+	}
+	e.fails++
+	return 0
 }
 
-// fail counts one wrong secret of source.
-func (l *attemptLimiter) fail(source string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	l.entry(source, now, true).fails++
+// expire removes the entries whose window ended. Called with l.mu held.
+func (l *attemptLimiter) expire(now time.Time) {
+	for f := l.order.Front(); f != nil; f = l.order.Front() {
+		if e, ok := f.Value.(*attemptEntry); ok && now.Before(e.start.Add(attemptWindow)) {
+			return
+		}
+		l.drop(f)
+	}
 }
 
-// entry is source's live entry, or with create a new one; an expired
-// entry is removed on the way. A full table is swept of expired
-// entries first; still full, the overflow entry stands in. Called with
-// l.mu held.
-func (l *attemptLimiter) entry(source string, now time.Time, create bool) *attemptEntry {
-	if e, ok := l.sources[source]; ok {
-		if now.Before(e.start.Add(attemptWindow)) {
-			return e
-		}
-		delete(l.sources, source)
+// drop removes the entry f holds. Called with l.mu held.
+func (l *attemptLimiter) drop(f *list.Element) {
+	if e, ok := l.order.Remove(f).(*attemptEntry); ok {
+		delete(l.sources, e.source)
 	}
-	if !create {
-		if e, ok := l.sources[overflowSource]; ok && len(l.sources) >= attemptSources && now.Before(e.start.Add(attemptWindow)) {
-			// A source the full table could not take is counted there.
-			return e
-		}
-		return nil
-	}
-	if len(l.sources) >= attemptSources {
-		for k, e := range l.sources {
-			if !now.Before(e.start.Add(attemptWindow)) {
-				delete(l.sources, k)
-			}
-		}
-	}
-	if len(l.sources) >= attemptSources {
-		source = overflowSource
-		if e, ok := l.sources[source]; ok {
-			return e
-		}
-		// The overflow entry may exceed the bound by this one.
-	}
-	e := &attemptEntry{start: now}
-	l.sources[source] = e
-	return e
 }
 
 // size is the table's entries (tests).
@@ -140,8 +135,7 @@ func (h *handler) secretGate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		source := sourceOf(r)
-		if wait := h.attempts.blocked(source); wait > 0 {
+		if wait := h.attempts.attempt(sourceOf(r), func() bool { return h.tokenMatches(got) }); wait > 0 {
 			if sw, ok := w.(*statusWriter); ok {
 				// Declared at the handler level, not per operation.
 				sw.pathLevel = true
@@ -150,9 +144,6 @@ func (h *handler) secretGate(next http.Handler) http.Handler {
 			writeProblem(w, r, http.StatusTooManyRequests, codeTooManyAttempts, "Too many attempts",
 				"too many wrong admin secrets from this address; try again later")
 			return
-		}
-		if !h.tokenMatches(got) {
-			h.attempts.fail(source)
 		}
 		next.ServeHTTP(w, r)
 	})

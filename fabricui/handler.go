@@ -377,9 +377,10 @@ func newHandler(o Options) (*handler, error) {
 	return h, nil
 }
 
-// minAdminSecret is the shortest Options.AdminSecret (issue 102): with the
-// attempts throttled per source, 16 visible ASCII bytes leave guessing
-// hopeless.
+// minAdminSecret is the shortest Options.AdminSecret (issue 102): 16 visible
+// ASCII bytes drawn at random leave guessing hopeless at any rate the
+// handler answers, which matters because the attempts are throttled per
+// source only (attemptLimiter).
 const minAdminSecret = 16
 
 // validAdminSecret refuses an Options.AdminSecret beside Options.Admin —

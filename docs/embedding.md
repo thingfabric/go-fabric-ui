@@ -122,13 +122,22 @@ without its port: after 5 within a minute (counted from the first),
 every request of that source that carries the header answers 429
 `too_many_attempts` with `Retry-After` until the minute ends — the right
 secret too, since it is not compared then, so the answer's time tells
-nothing about it. A request without the header passes. The table of
-sources holds at most 1024 entries and each expires with its minute; a
-source that finds it full of live entries is counted in one shared
-entry, so many addresses neither grow it nor escape the limit. Behind a
-proxy every request has the proxy's address: one wrong user throttles
-all, so a host behind a proxy weighs that before choosing the secret
-over host mode.
+nothing about it. Requests sent at once count as those sent one after
+another. A request without the header passes. A source's count concerns
+that source alone: wrong secrets from other addresses never refuse the
+right one. The table of sources holds at most 1024 entries and each
+expires with its minute; in a full one the oldest gives way.
+
+What this does not bound is the sum over all sources: a client that holds
+more than 1024 addresses, as any host with an IPv6 network does, tries as
+fast as the daemon answers. A common bound would refuse the right secret
+too once such a client had used it up, so the secret itself has to stand
+against guessing: draw it at random (16 random bytes in hex, say) and do
+not let a user choose a word or a phrase.
+
+Behind a proxy every request has the proxy's address: one wrong user
+throttles all, so a host behind a proxy weighs that before choosing the
+secret over host mode.
 
 A header, not a cookie: a cross-site form or link cannot set a header,
 and a cross-origin `fetch` that sets one needs a CORS preflight the
