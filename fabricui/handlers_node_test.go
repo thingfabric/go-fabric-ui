@@ -416,6 +416,85 @@ func TestFactoryReset_PassesOverAFabricGoneMeanwhile(t *testing.T) {
 	}
 }
 
+const resetBody = `{"confirm":"remove-all-fabrics"}`
+
+// The reset ends every window whose code is not the node's own configured one,
+// before the first fabric goes, so the node opens its own when the last one
+// is gone. The node's own window stays as it is.
+func TestFactoryReset_ClosesAWindowThatIsNotTheNodesOwn(t *testing.T) {
+	for _, kind := range []node.WindowKind{node.WindowEnhanced, node.WindowAdministratorBasic, node.WindowBasic} {
+		n := sampleNode()
+		n.open, n.duration, n.kind, n.reopens = true, 600, kind, true
+		n.afterRemove = func() {
+			if w := n.window(); w.Open && w.Kind == kind {
+				t.Errorf("%v: still open while the fabrics go", kind)
+			}
+		}
+		_, mux := newTestHandler(t, testOptions{node: n})
+		if rec := do(t, mux, http.MethodPost, "/node/maintenance/factory-reset", resetBody); rec.Code != http.StatusNoContent {
+			t.Fatalf("%v: %d %s", kind, rec.Code, rec.Body)
+		}
+		if w := n.window(); n.closed != 1 || !w.Open || w.Kind != node.WindowOwn {
+			t.Errorf("%v: closed %d times, then open %v kind %v; want the node's own window", kind, n.closed, w.Open, w.Kind)
+		}
+	}
+	n := sampleNode()
+	n.open, n.duration = true, 600
+	_, mux := newTestHandler(t, testOptions{node: n})
+	if rec := do(t, mux, http.MethodPost, "/node/maintenance/factory-reset", resetBody); rec.Code != http.StatusNoContent || n.closed != 0 {
+		t.Errorf("the node's own window: %d, closed %d times", rec.Code, n.closed)
+	}
+}
+
+// A window that does not close is a reset that did not happen: 500, and no
+// fabric is removed.
+func TestFactoryReset_FailsWhenTheWindowStays(t *testing.T) {
+	n := sampleNode()
+	n.open, n.duration, n.kind = true, 600, node.WindowEnhanced
+	n.closeErr = errors.New("no")
+	_, mux := newTestHandler(t, testOptions{node: n})
+	if rec := do(t, mux, http.MethodPost, "/node/maintenance/factory-reset", resetBody); rec.Code != http.StatusInternalServerError || len(n.removed) != 0 {
+		t.Fatalf("%d, removed %v", rec.Code, n.removed)
+	}
+}
+
+// A fabric that joins while the reset runs is removed too; a node that gains
+// one in every round answers 500, never 204 with a fabric left.
+func TestFactoryReset_LooksAgain(t *testing.T) {
+	n := sampleNode()
+	once := false
+	n.afterRemove = func() {
+		if !once {
+			once = true
+			n.mu.Lock()
+			n.fabricList = append(n.fabricList, node.FabricInfo{FabricIndex: 7})
+			n.open, n.duration, n.kind = true, 600, node.WindowEnhanced
+			n.mu.Unlock()
+		}
+	}
+	_, mux := newTestHandler(t, testOptions{node: n})
+	if rec := do(t, mux, http.MethodPost, "/node/maintenance/factory-reset", resetBody); rec.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if !slices.Equal(n.removed, []datatype.FabricIndex{1, 2, 7}) || n.window().Open {
+		t.Fatalf("removed %v, window open %v", n.removed, n.window().Open)
+	}
+
+	n = sampleNode()
+	next := datatype.FabricIndex(10)
+	n.afterRemove = func() {
+		n.mu.Lock()
+		n.fabricList = append(n.fabricList, node.FabricInfo{FabricIndex: next})
+		next++
+		n.mu.Unlock()
+	}
+	_, mux = newTestHandler(t, testOptions{node: n})
+	rec := do(t, mux, http.MethodPost, "/node/maintenance/factory-reset", resetBody)
+	if rec.Code != http.StatusInternalServerError || !strings.HasPrefix(problemOf(t, rec).Title, "Factory reset incomplete") {
+		t.Fatalf("a node that keeps gaining fabrics: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // The status names a refused attestation chain and the boot reason
 // (go-fabric Node.AttestationError, Node.BootReason), and reports erase
 // when the host wires one (contract 0.7.0).

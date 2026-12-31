@@ -457,9 +457,18 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 // at b40b289a).
 const factoryResetConfirmation = "remove-all-fabrics"
 
+// resetRounds is how often the reset lists the fabrics and removes what it
+// finds, this module's judgement: one round is the whole work, a second takes
+// a fabric whose commissioning ended meanwhile, and a node that still gains
+// one in the third is not reset.
+const resetRounds = 3
+
 // factoryReset serves POST /node/maintenance/factory-reset: every fabric
-// is removed and each controller has to commission the node again. The
-// written confirmation is part of the contract. Mirrors loom
+// is removed and each controller has to commission the node again, on the
+// node's own code (removeEveryFabric). The written confirmation is part of
+// the contract. go-fabric's Node.FactoryReset is not the call here: it stops
+// the node and erases its store, which is the erase route (eraseNode); this
+// one leaves the node running. Mirrors loom
 // matter_maintenance.go:67-116 at b40b289a (MatterFactoryReset).
 func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
@@ -478,36 +487,65 @@ func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 				`and each paired controller has to commission the node again`)
 		return
 	}
-	infos, err := h.node.fabrics(r.Context())
-	if err != nil {
-		h.serverError(w, r, "Failed to list fabrics", err)
-		return
-	}
-	// Once the first fabric goes, the reset runs to its end: a client that
-	// leaves mid-loop would leave the node paired to some controllers.
+	// Once started, the reset runs to its end: a client that leaves mid-loop
+	// would leave the node paired to some controllers.
 	ctx, cancel := detached(r.Context())
 	defer cancel()
-	removed := make([]datatype.FabricIndex, 0, len(infos))
-	for _, f := range infos {
-		err := h.node.removeFabric(ctx, f.FabricIndex)
-		if errors.Is(err, node.ErrFabricNotFound) {
-			// Removed meanwhile by its controller: gone, as the reset wants;
-			// go-fabric's own FactoryReset passes over it too
-			// (node/factory_reset.go:78 at v0.23.0).
-			continue
-		}
-		if err != nil {
-			// Reported rather than skipped: a partial reset leaves the
-			// node paired to a controller the operator believes removed.
-			h.log.WarnContext(r.Context(), "fabricui.factory_reset.partial",
-				slog.Int("removed", len(removed)), slog.Int("of", len(infos)), slog.Any("fabric_indexes", removed))
-			h.serverError(w, r, fmt.Sprintf("Factory reset incomplete: removed %d of %d fabrics", len(removed), len(infos)), err)
-			return
-		}
-		removed = append(removed, f.FabricIndex)
+	removed, of, err := h.removeEveryFabric(ctx)
+	if err != nil {
+		// Reported rather than skipped: a partial reset leaves the
+		// node paired to a controller the operator believes removed.
+		h.log.WarnContext(r.Context(), "fabricui.factory_reset.partial",
+			slog.Int("removed", len(removed)), slog.Int("of", of), slog.Any("fabric_indexes", removed))
+		h.serverError(w, r, fmt.Sprintf("Factory reset incomplete: removed %d of %d fabrics", len(removed), of), err)
+		return
 	}
 	h.log.InfoContext(r.Context(), "fabricui.factory_reset.done", slog.Int("removed", len(removed)))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeEveryFabric removes the node's fabrics until it lists none, at most
+// resetRounds times, and reports those removed and how many there were.
+//
+// Each round starts by closing an open window unless it is the node's own: an
+// administrator's window, or one on fresh credentials, outlives the fabrics
+// (go-fabric's RemoveFabric leaves it open), and whoever holds its code could
+// pair the reset node. Closed before the fabrics go, it also leaves room for
+// the node's own window, which the node opens with its last fabric gone. What
+// a close does not end is a commissioning already past its passcode
+// ([node.Node.CloseWindow]); the next round's list takes the fabric it added.
+func (h *handler) removeEveryFabric(ctx context.Context) (removed []datatype.FabricIndex, of int, err error) {
+	for round := 0; ; round++ {
+		if win := h.node.window(); win.Open && win.Kind != node.WindowOwn {
+			if err := h.node.closeWindow(ctx); err != nil {
+				return removed, of, fmt.Errorf("close the commissioning window: %w", err)
+			}
+		}
+		infos, err := h.node.fabrics(ctx)
+		if err != nil {
+			return removed, of, fmt.Errorf("list the fabrics: %w", err)
+		}
+		of = len(removed) + len(infos)
+		if len(infos) == 0 {
+			return removed, of, nil
+		}
+		if round == resetRounds {
+			return removed, of, fmt.Errorf("the node gained a fabric in each of %d rounds", resetRounds)
+		}
+		for _, f := range infos {
+			err := h.node.removeFabric(ctx, f.FabricIndex)
+			if errors.Is(err, node.ErrFabricNotFound) {
+				// Removed meanwhile by its controller: gone, as the reset wants;
+				// go-fabric's own FactoryReset passes over it too
+				// (node/factory_reset.go:79 at v0.51.0).
+				continue
+			}
+			if err != nil {
+				return removed, of, fmt.Errorf("remove fabric %d: %w", f.FabricIndex, err)
+			}
+			removed = append(removed, f.FabricIndex)
+		}
+	}
 }
 
 // eraseConfirmation is the word the body of POST /node/maintenance/erase

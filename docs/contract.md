@@ -226,7 +226,16 @@ Details the fixtures pin:
   `Options.AllowEmptyTopology`.
 - **Factory reset** needs the body `{"confirm":"remove-all-fabrics"}`; a
   generic confirmation or an empty body answers 400 and removes nothing. A
-  partial reset answers 500 naming how many fabrics went.
+  partial reset answers 500 naming how many fabrics went. From 0.30.0 an
+  open commissioning window that is not the node's own (`window_kind`
+  `enhanced`, `administrator_basic` or `basic`) is closed first, so its code
+  pairs nobody afterwards, and the fabrics are listed again until none is
+  left, so one that joins meanwhile goes too; the node then opens its own
+  window, unless its host opens it on demand. A commissioning that is
+  already past the passcode when the reset ends is not cut off. The reset
+  keeps the node running; `maintenance/erase` is the one that ends it.
+  `DELETE /node/fabrics/{index}` leaves an open window as it is, as the
+  RemoveFabric command does.
 - **Selection writes**: an empty batch is 204 for `PUT` and an empty list
   for the preview. A provider error wrapping `fabricui.ErrUnknownItem` or
   `fabricui.ErrInvalidUpdate` is 400 with its text; any other is 500.
