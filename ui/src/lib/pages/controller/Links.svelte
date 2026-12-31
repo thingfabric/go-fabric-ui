@@ -27,6 +27,7 @@
   import EmptyState from "../../kit/EmptyState.svelte";
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
+  import { withId } from "../../kit/utils";
   import type { BadgeVariant } from "./format";
   import { durationText, focusLost, functionLabel, linkEndName, linkNodeName, linkRefusal } from "./link-words";
   import { nothingChanged } from "./links/link-operation.svelte";
@@ -193,11 +194,20 @@
     shown = v;
   });
 
+  // A question says which devices it means by their ids too: names repeat,
+  // and a device chooses its own.
+  const endWithId = (e: End) => withId(endName(e), t("controller.links.details.node_endpoint", { node: `0x${e.node_id_hex}`, endpoint: e.endpoint }));
+  const nodeWithId = (id: string) => withId(nodeOf(id), `0x${id}`);
+  const linkWithIds = (l: Link) => t("controller.links.controls", { source: endWithId(l.source), target: endWithId(l.target) });
+  const grantWithIds = (g: LinkGrant) => t("controller.links.grant", { source: nodeWithId(g.subject_hex), target: endWithId(g.target) });
+  // As many entries as a question lists; the others are counted.
+  const NAMED = 5;
+
   async function removeLink(l: Link) {
-    const names = { source: endName(l.source), target: endName(l.target) };
+    const names = { source: endWithId(l.source), target: endWithId(l.target) };
     const ok = await confirm({
       title: t("controller.links.remove.confirm"),
-      body: l.state === "target_unknown" ? t("controller.links.remove.confirm_unknown", { source: names.source }) : t("controller.links.remove.confirm_body", names),
+      body: l.state === "target_unknown" ? `${linkWithIds(l)}. ${t("controller.links.remove.confirm_unknown", { source: names.source })}` : t("controller.links.remove.confirm_body", names),
       destructive: true,
       confirmLabel: t("common.remove"),
     });
@@ -209,8 +219,8 @@
       title: t("controller.links.grant_remove.confirm"),
       body:
         g.state === "subject_unknown"
-          ? t("controller.links.grant_remove.confirm_unknown")
-          : t("controller.links.grant_remove.confirm_body", { source: nodeOf(g.subject_hex), target: endName(g.target) }),
+          ? `${grantWithIds(g)} ${t("controller.links.grant_remove.confirm_unknown")}`
+          : t("controller.links.grant_remove.confirm_body", { source: nodeWithId(g.subject_hex), target: endWithId(g.target) }),
       destructive: true,
       confirmLabel: t("common.remove"),
     });
@@ -223,9 +233,11 @@
     const count = links.length + grants.length;
     if (count < 2) return links[0] ? removeLink(links[0]) : grants[0] ? removeGrant(grants[0]) : undefined;
     const unknown = links.some((l) => l.state === "target_unknown") || grants.some((g) => g.state === "subject_unknown");
+    const named = [...links.map((l) => `${linkWithIds(l)}.`), ...grants.map(grantWithIds)];
+    const listed = named.slice(0, NAMED).join(" ") + (count > NAMED ? ` ${t("controller.links.remove.more", { count: count - NAMED })}` : "");
     const ok = await confirm({
       title: t("controller.links.remove.title_many", { count }),
-      body: t("controller.links.remove.body_many") + (unknown ? ` ${t("controller.links.remove.body_many_unknown")}` : ""),
+      body: `${listed} ${t("controller.links.remove.body_many")}` + (unknown ? ` ${t("controller.links.remove.body_many_unknown")}` : ""),
       destructive: true,
       confirmLabel: t("common.remove"),
     });

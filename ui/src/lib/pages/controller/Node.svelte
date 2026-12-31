@@ -198,15 +198,15 @@
       {:else if active === "commands"}
         <Commands {nodeId} {detail} />
       {:else if active === "acl"}
-        <Acl {nodeId} />
+        <Acl {nodeId} {detail} />
       {:else if active === "bindings"}
         <Bindings {nodeId} {detail} />
       {:else if active === "window"}
         <Window {nodeId} />
       {:else if active === "icd"}
-        <Icd {nodeId} />
+        <Icd {nodeId} {detail} />
       {:else if active === "fabrics"}
-        <Fabrics {nodeId} />
+        <Fabrics {nodeId} {detail} />
       {:else if active === "updates"}
         <Updates {nodeId} />
       {/if}

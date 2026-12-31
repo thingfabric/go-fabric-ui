@@ -7,7 +7,7 @@
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
-  import type { NodeFabric } from "../../../api/client";
+  import type { ControllerNodeDetail, NodeFabric } from "../../../api/client";
   import type { DataColumn } from "../../../kit/data-table";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
@@ -15,9 +15,10 @@
   import DataTable from "../../../kit/DataTable.svelte";
   import ErrorState from "../../../kit/ErrorState.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
-  import { vendorLabel } from "../format";
+  import { withId } from "../../../kit/utils";
+  import { nodeWithId, vendorLabel } from "../format";
 
-  let { nodeId }: { nodeId: string } = $props();
+  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client } = useFabricUI();
 
   let fabrics = $state<NodeFabric[] | null>(null);
@@ -49,7 +50,13 @@
   async function removeAsked(f: NodeFabric) {
     const ok = await confirm({
       title: t("controller.fabrics.remove_confirm"),
-      body: f.label || vendorLabel(f.vendor_name, f.vendor_id),
+      // The other administrator chooses the label: the vendor, the index and
+      // the id say which entry of the list it is.
+      body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t("controller.fabrics.remove_confirm_body", {
+        vendor: vendorLabel(f.vendor_name, f.vendor_id),
+        index: f.fabric_index,
+        label: withId(f.label || t("node.fabric.label_unknown"), `0x${f.fabric_id_hex}`),
+      })}`,
       destructive: true,
       confirmLabel: t("common.remove"),
     });

@@ -5,7 +5,7 @@
 // translator, toast and confirm, the node and controller stores and the
 // links between the pages. A host provides it once above the pages (provideFabricUI); the
 // standalone shell provides its own.
-import { getContext, hasContext, setContext } from "svelte";
+import { getContext, hasContext, onDestroy, setContext } from "svelte";
 import { ENDPOINT_MAX, NODE_ID_PATTERN, type FabricClient, type LogRecord, type TopologyRef } from "./api/client";
 import { subscribeLogStream } from "./api/stream";
 import { defaultT, type Translate } from "./i18n";
@@ -20,6 +20,12 @@ export interface ConfirmOptions {
   body?: string;
   destructive?: boolean;
   confirmLabel?: string;
+  /**
+   * Aborted when the page that asks is gone — the user went to another
+   * node. A dialog that listens closes; one that does not is answered into
+   * nothing, as the page then takes every answer for no.
+   */
+  signal?: AbortSignal;
 }
 
 export type Confirm = (opts: ConfirmOptions) => Promise<boolean>;
@@ -261,11 +267,22 @@ export function provideFabricUI(ui: FabricUI): FabricUI {
   return ui;
 }
 
-/** The context the pages read; it throws outside provideFabricUI. */
+/**
+ * The context the pages read; it throws outside provideFabricUI. Its
+ * confirm is the calling component's: a question is about what that
+ * component shows, and a dialog outlives a change of the route. Once the
+ * component is destroyed, its questions are answered no, whatever the
+ * dialog says, so the action behind one never meets another node.
+ */
 export function useFabricUI(): FabricUI {
   const ui = getContext<FabricUI | undefined>(KEY);
   if (!ui) throw new Error("fabric-ui: no context — call provideFabricUI above the pages");
-  return ui;
+  const page = new AbortController();
+  onDestroy(() => page.abort());
+  return {
+    ...ui,
+    confirm: async (opts) => !page.signal.aborted && (await ui.confirm({ ...opts, signal: page.signal })) && !page.signal.aborted,
+  };
 }
 
 /** The translator of the context, or English outside one (the kit uses it). */

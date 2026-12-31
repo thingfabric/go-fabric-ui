@@ -7,7 +7,7 @@
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
-  import { ApiError, type IcdState } from "../../../api/client";
+  import { ApiError, type ControllerNodeDetail, type IcdState } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -15,8 +15,9 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { formatDate } from "../../../kit/dates";
+  import { nodeWithId } from "../format";
 
-  let { nodeId }: { nodeId: string } = $props();
+  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client } = useFabricUI();
 
   let icd = $state<IcdState | null>(null);
@@ -44,7 +45,7 @@
       // 409 is the client's own state.
       if (!allowMultiAdmin && err instanceof ApiError && err.problem?.code === "icd_multi_admin") {
         busy = false;
-        const ok = await confirm({ title: t("controller.icd.multi_admin"), body: errorText(err), confirmLabel: t("controller.icd.register") });
+        const ok = await confirm({ title: t("controller.icd.multi_admin"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${errorText(err)}`, confirmLabel: t("controller.icd.register") });
         if (ok) await register(true);
         return;
       }
@@ -60,7 +61,7 @@
     if (force) {
       const ok = await confirm({
         title: t("controller.icd.forget_confirm"),
-        body: t("controller.icd.forget_confirm_body"),
+        body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t("controller.icd.forget_confirm_body")}`,
         destructive: true,
         confirmLabel: t("controller.icd.forget"),
       });

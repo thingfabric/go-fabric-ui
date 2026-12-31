@@ -18,7 +18,7 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import Input from "../../../kit/Input.svelte";
   import Select from "../../../kit/Select.svelte";
-  import { hexId, parseHexId } from "../format";
+  import { hexId, nodeWithId, parseHexId } from "../format";
   import ValueInput from "./ValueInput.svelte";
   import { asksFirst, clusterModel, FormError, fromValue, holdsSecret, isOpaque, newDraft, redact, TIMED_MS, toValue, type Draft } from "./model";
 
@@ -208,7 +208,7 @@
     if (asksFirst(attr && { privilege: attr.write_privilege, timed: attr.timed })) {
       const ok = await confirm({
         title: t("controller.attributes.confirm_title", { attribute: attr?.name ?? p.attribute_hex }),
-        body: t(attr ? "controller.attributes.confirm_body" : "controller.attributes.confirm_unknown", { endpoint, cluster: listed?.name ?? cluster }),
+        body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t(attr ? "controller.attributes.confirm_body" : "controller.attributes.confirm_unknown", { endpoint, cluster: listed?.name ?? cluster })}`,
         destructive: true,
         confirmLabel: t("controller.attributes.write"),
       });

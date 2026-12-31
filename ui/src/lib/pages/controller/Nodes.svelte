@@ -27,7 +27,7 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
   import Tabs from "../../kit/Tabs.svelte";
-  import { connectionLabel, connectionVariant, nodeIdDecimal, nodeName, vendorLabel } from "./format";
+  import { connectionLabel, connectionVariant, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
   import Links from "./Links.svelte";
   import Network from "./Network.svelte";
@@ -127,7 +127,7 @@
   async function decommission(n: ControllerNodeSummary) {
     const ok = await confirm({
       title: t("controller.nodes.remove_confirm"),
-      body: withCode(n, t("controller.nodes.remove_confirm_body", { name: nodeName(n) })),
+      body: withCode(n, t("controller.nodes.remove_confirm_body", { name: nodeWithId(n) })),
       destructive: true,
       confirmLabel: t("common.remove"),
     });
@@ -137,7 +137,7 @@
   async function forget(n: ControllerNodeSummary) {
     const ok = await confirm({
       title: t("controller.nodes.forget_confirm"),
-      body: withCode(n, t("controller.nodes.forget_confirm_body", { name: nodeName(n) })),
+      body: withCode(n, t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) })),
       destructive: true,
       confirmLabel: t("controller.nodes.forget"),
     });

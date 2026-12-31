@@ -5,12 +5,18 @@
 // a connection state, ids as the contract carries them.
 import type { ConnectionState, ControllerNodeSummary } from "../../api/client";
 import type { Translate } from "../../i18n";
+import { withId } from "../../kit/utils";
 
 /** A node's name: its label, else its product, else its id. */
 export function nodeName(
   n: Pick<ControllerNodeSummary, "node_label" | "product_name" | "node_id_hex">,
 ): string {
   return n.node_label || n.product_name || `0x${n.node_id_hex}`;
+}
+
+/** A node in a question: its name, which the device chooses, and its id. */
+export function nodeWithId(n: Parameters<typeof nodeName>[0]): string {
+  return withId(nodeName(n), `0x${n.node_id_hex}`);
 }
 
 /**

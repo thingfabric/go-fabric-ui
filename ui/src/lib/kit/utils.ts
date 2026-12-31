@@ -14,6 +14,21 @@ export function cn(...inputs: ClassValue[]): string {
 }
 
 /**
+ * A name somebody else chose — a device, another controller, a host's
+ * user — with the id it cannot imitate, for a question or a title: the name
+ * between Unicode isolates and without line breaks, control characters and
+ * characters that turn the reading direction, so it changes nothing of the
+ * text around it. The id alone when there is no other name.
+ */
+export function withId(name: string, id: string): string {
+  const clean = name
+    .replace(/[\p{Zl}\p{Zp}\t\n\r]+/gu, " ")
+    .replace(/[\p{Cc}\p{Bidi_Control}]/gu, "")
+    .trim();
+  return clean === "" || clean === id ? id : `\u2068${clean}\u2069 (${id})`;
+}
+
+/**
  * A case-insensitive predicate over a free-text search term: `|` separates
  * alternatives, each matched as a literal substring, so `lamp|light` finds
  * both and a pasted name with parentheses finds itself. The term is never

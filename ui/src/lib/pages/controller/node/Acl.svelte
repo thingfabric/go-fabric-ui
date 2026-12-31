@@ -11,7 +11,7 @@
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
-  import type { AclEntry, AclEntryWrite } from "../../../api/client";
+  import type { AclEntry, AclEntryWrite, ControllerNodeDetail } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -20,9 +20,9 @@
   import Input from "../../../kit/Input.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
   import Select from "../../../kit/Select.svelte";
-  import { hexId, MAX_ENDPOINT, parseHexId, parseUint16 } from "../format";
+  import { hexId, MAX_ENDPOINT, nodeWithId, parseHexId, parseUint16 } from "../format";
 
-  let { nodeId }: { nodeId: string } = $props();
+  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client, controller } = useFabricUI();
 
   let entries = $state<AclEntry[] | null>(null);
@@ -115,7 +115,7 @@
       return;
     }
     if (!keepsUs(entries)) {
-      const ok = await confirm({ title: t("controller.acl.lockout"), body: t("controller.acl.lockout_body"), destructive: true, confirmLabel: t("common.save") });
+      const ok = await confirm({ title: t("controller.acl.lockout"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t("controller.acl.lockout_body")}`, destructive: true, confirmLabel: t("common.save") });
       if (!ok) return;
     }
     busy = true;

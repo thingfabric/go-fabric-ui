@@ -38,6 +38,11 @@ toast and confirm:
 <NodePair />
 ```
 
+A question belongs to the page that asked it: when that page goes (the user
+opens another node), the options' `signal` aborts, and a dialog that
+listens closes. A dialog that does not is answered into nothing: the page
+takes the answer for no.
+
 Pages: `NodeStatus`, `NodePair`, `NodeFabrics` (with maintenance),
 `NodeSelection`, `NodeEndpoints`, `NodeSurface` (the node's surface
 report), `NodeDiagnostics`, `NodeTopology` (the node as a graph, v0.4.0;

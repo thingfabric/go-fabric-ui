@@ -28,7 +28,7 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import { formatDate } from "../../kit/dates";
   import { qrSvgOrNull } from "../../qr";
-  import { nodeName, vendorLabel } from "./format";
+  import { nodeName, nodeWithId, vendorLabel } from "./format";
   import QrScan from "./QrScan.svelte";
 
   type Entry = OnboardingInventoryEntry;
@@ -54,6 +54,10 @@
   let refusal = $state<{ title: string; detail?: string } | null>(null);
   let photoReading = $state(false);
   let photoNone = $state(false);
+  // Counts the dialog's openings and closings: what was started in one — a
+  // photograph, a scan, the request — says nothing to the next, which is
+  // about another node.
+  let attachGen = $state(0);
 
   // The status says so before the route is asked.
   const served = $derived(controller.status?.capabilities.onboarding_codes !== false);
@@ -153,10 +157,8 @@
 
   // The dialog opens above the table: the focus moves to its field.
   async function openAttach(e: Entry) {
+    closeAttach();
     attachFor = e;
-    code = "";
-    refusal = null;
-    photoNone = false;
     await tick();
     const input = attachCard?.querySelector("input[data-testid='attach-code']") as HTMLInputElement | null;
     input?.focus();
@@ -164,6 +166,8 @@
   }
 
   function closeAttach() {
+    attachGen++;
+    photoReading = false;
     attachFor = null;
     code = "";
     refusal = null;
@@ -177,17 +181,19 @@
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    const mine = attachGen;
     photoReading = true;
     photoNone = false;
     try {
       const scan = await import("../../scan");
       const text = await scan.decodeImage(file);
+      if (mine !== attachGen) return;
       if (text) code = text;
       else photoNone = true;
     } catch {
-      photoNone = true;
+      if (mine === attachGen) photoNone = true;
     } finally {
-      photoReading = false;
+      if (mine === attachGen) photoReading = false;
     }
   }
 
@@ -211,15 +217,18 @@
     const e = attachFor;
     const text = code.trim();
     if (!e || !text) return;
+    const mine = attachGen;
     sending = true;
     refusal = null;
     try {
       const stored = await client.setOnboardingCode(e.node_id_hex, text);
       entries = entries.map((x) => (x.node_id_hex === stored.node_id_hex ? stored : x));
-      closeAttach();
+      if (mine === attachGen) closeAttach();
       toast.success(t("controller.inventory.attached"));
     } catch (err) {
-      refusal = refusalOf(err);
+      const r = refusalOf(err);
+      if (mine === attachGen) refusal = r;
+      else toast.error(`${nodeWithId(e)}: ${r.title}`);
     } finally {
       sending = false;
     }
@@ -228,7 +237,7 @@
   async function remove(e: Entry) {
     const ok = await confirm({
       title: t("controller.inventory.remove"),
-      body: t("controller.inventory.remove_confirm", { name: name(e) }),
+      body: t("controller.inventory.remove_confirm", { name: nodeWithId(e) }),
       destructive: true,
       confirmLabel: t("controller.inventory.remove"),
     });
@@ -367,9 +376,10 @@
     <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.inventory.intro")}</p>
 
     {#if attachFor}
+      {#key attachGen}
       <Card class="space-y-3 p-4">
-        <div role="group" aria-label={t("controller.inventory.attach_title", { name: name(attachFor) })} class="space-y-3" data-testid="attach-dialog" bind:this={attachCard}>
-          <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.inventory.attach_title", { name: name(attachFor) })}</h3>
+        <div role="group" aria-label={t("controller.inventory.attach_title", { name: nodeWithId(attachFor) })} class="space-y-3" data-testid="attach-dialog" bind:this={attachCard}>
+          <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.inventory.attach_title", { name: nodeWithId(attachFor) })}</h3>
           <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.inventory.attach_hint")}</p>
           {#if attachFor.has_code && attachFor.source === "paired"}
             <!-- The device accepted this code; its replacement is unproven. -->
@@ -409,6 +419,7 @@
           </form>
         </div>
       </Card>
+      {/key}
     {/if}
 
     <Card class="p-4">

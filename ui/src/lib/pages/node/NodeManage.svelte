@@ -19,6 +19,7 @@
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
   import Input from "../../kit/Input.svelte";
+  import { withId } from "../../kit/utils";
   import { NODE_LABEL_INPUT_MAX, nodeLabelFits } from "./fields";
 
   const { t, client, node, nodes, toast, confirm } = useFabricUI();
@@ -62,16 +63,17 @@
   async function remove() {
     if (!key || !entry) return;
     const name = entry.label;
+    const label = withId(name, key);
     const count = node.status?.fabric_count ?? 0;
     const first = await confirm({
-      title: t("node.manage.delete_title", { label: name }),
-      body: t("node.manage.delete_body", { label: name, count }),
+      title: t("node.manage.delete_title", { label }),
+      body: t("node.manage.delete_body", { label, count }),
       destructive: true,
       confirmLabel: t("node.manage.delete"),
     });
     if (!first) return;
     const second = await confirm({
-      title: t("node.manage.delete_again_title", { label: name }),
+      title: t("node.manage.delete_again_title", { label }),
       body: t("node.manage.delete_again_body", { count }),
       destructive: true,
       confirmLabel: t("node.manage.delete_confirm"),

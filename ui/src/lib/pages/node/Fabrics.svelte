@@ -18,6 +18,7 @@
   import { errorText } from "../../store.svelte";
   import type { Fabric } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
+  import { withId } from "../../kit/utils";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -77,7 +78,7 @@
   async function factoryReset() {
     const ok = await confirm({
       title: t("node.maint.reset_confirm"),
-      body: t("node.maint.reset_confirm_body"),
+      body: t("node.maint.reset_confirm_body", { label: nodeAsked() }),
       destructive: true,
       confirmLabel: t("node.maint.reset_confirm_label"),
     });
@@ -106,8 +107,17 @@
     if (poll) clearTimeout(poll);
   });
 
+  // The node's entry in the list; without a key it is the default, the first.
+  const entry = () => (client.nodeKey === undefined ? nodes.list[0] : nodes.find(client.nodeKey));
+
   function nodeLabel(): string {
-    return nodes.find(client.nodeKey)?.label ?? node.status?.config?.label ?? client.nodeKey ?? t("node.maint.erase_this_node");
+    return entry()?.label ?? node.status?.config?.label ?? client.nodeKey ?? t("node.maint.erase_this_node");
+  }
+
+  /** The node in a question: its label and its key, which no other node has. */
+  function nodeAsked(): string {
+    const key = client.nodeKey ?? entry()?.key;
+    return key === undefined ? nodeLabel() : withId(nodeLabel(), key);
   }
 
   function waitForNode() {
@@ -130,16 +140,17 @@
 
   async function erase() {
     const name = nodeLabel();
+    const label = nodeAsked();
     const count = node.status?.fabric_count ?? node.fabrics.length;
     const first = await confirm({
-      title: t("node.maint.erase_confirm", { label: name }),
-      body: t("node.maint.erase_confirm_body", { label: name, count }),
+      title: t("node.maint.erase_confirm", { label }),
+      body: t("node.maint.erase_confirm_body", { label, count }),
       destructive: true,
       confirmLabel: t("node.maint.erase"),
     });
     if (!first) return;
     const second = await confirm({
-      title: t("node.maint.erase_again", { label: name }),
+      title: t("node.maint.erase_again", { label }),
       body: t("node.maint.erase_again_body", { count }),
       destructive: true,
       confirmLabel: t("node.maint.erase_confirm_label"),
@@ -170,7 +181,14 @@
     try {
       const ok = await confirm({
         title: t("node.fabric.unpair_confirm"),
-        body: f.label || t("node.fabric.label_unknown"),
+        // The controller chooses the label; the vendor, the index and the
+        // node id say which row it is.
+        body: t("node.fabric.unpair_confirm_body", {
+          vendor: vendorName(f),
+          index: f.fabric_index,
+          label: withId(f.label || t("node.fabric.label_unknown"), nodeIdHex(f)),
+          node: nodeAsked(),
+        }),
         destructive: true,
         confirmLabel: t("common.remove"),
       });

@@ -40,6 +40,26 @@ describe("a double click does not pass both steps", () => {
   });
 });
 
+describe("a question whose page is gone", () => {
+  it("is answered no; a later question stays", async () => {
+    const c = createConfirm(() => 0);
+    const page = new AbortController();
+    const q = c.ask({ title: "Erase?", signal: page.signal });
+    expect(c.current?.title).toBe("Erase?");
+    page.abort();
+    expect(await q).toBe(false);
+    expect(c.current).toBeNull();
+    const first = new AbortController();
+    const old = c.ask({ title: "First?", signal: first.signal });
+    void c.ask({ title: "Second?" });
+    expect(await old).toBe(false);
+    first.abort();
+    expect(c.current?.title).toBe("Second?");
+    // Asked by a page already gone: not shown at all.
+    expect(await createConfirm(() => 0).ask({ title: "Late?", signal: page.signal })).toBe(false);
+  });
+});
+
 describe("the shell's dialogs take the focus", () => {
   it("confirm: the focus moves to Cancel, Tab stays inside, Escape answers no, and the focus returns", async () => {
     const trigger = document.createElement("button");

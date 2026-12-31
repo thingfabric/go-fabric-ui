@@ -276,6 +276,27 @@ describe("the onboarding inventory's tab (0.13.0)", () => {
   });
 });
 
+describe("a question over a switch of the node", () => {
+  it("closes with the page that asked it and sends nothing", async () => {
+    const nodes = { nodes: [{ key: "default", label: "Home", enabled: true, state: "running" }, { key: "kitchen", label: "Kitchen", enabled: true, state: "running" }] };
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const fetchImpl = serve([], (url) => {
+      if (url.endsWith("/nodes")) return ok(nodes);
+      if (url.endsWith("/status") && !url.includes("/controller/")) return ok(fixtureBody("node-status.200"));
+      if (url.endsWith("/fabrics")) return ok(fixtureBody("node-fabrics.200"));
+      return streamAnswer(url);
+    });
+    location.hash = "#/node/kitchen/fabrics";
+    render(App);
+    await fireEvent.click(await screen.findByRole("button", { name: "Remove all pairings" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Kitchen");
+    location.hash = "#/node/fabrics";
+    window.dispatchEvent(new Event("hashchange"));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(fetchImpl.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET")).toEqual([]);
+  });
+});
+
 describe("the host's admin secret (0.18.0)", () => {
   const ENTRY = "right-entry-0123456789";
   const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
