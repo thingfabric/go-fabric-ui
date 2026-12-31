@@ -35,7 +35,7 @@ type statusResponse struct {
 	State runState `json:"state"`
 	// PendingReason and PendingSince are the pending NodeSwitch's reason
 	// and since (0.23.0); absent unless pending, the reason also when the
-	// host names none.
+	// host names none and, as PendingReport, without admin rights (0.30.0).
 	PendingReason string `json:"pending_reason,omitempty"`
 	PendingSince  string `json:"pending_since,omitempty"`
 	// PendingReport is the report that explains why the node is pending
@@ -244,9 +244,14 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	if res.State == runStatePending {
 		// A pending node has nothing to read; the page shows the reason
 		// and reads again when the node starts (NodeSwitch).
-		res.PendingReason, res.PendingSince = pending.Reason, pendingSince(pending)
-		if reportIDPattern.MatchString(pending.ReportID) {
-			res.PendingReport = pending.ReportID
+		res.PendingSince = pendingSince(pending)
+		if admin {
+			// The host's text is a start's error in most hosts and names files
+			// and addresses; the report routes are an administrator's as well.
+			res.PendingReason = pending.Reason
+			if reportIDPattern.MatchString(pending.ReportID) {
+				res.PendingReport = pending.ReportID
+			}
 		}
 		writeJSON(w, res)
 		return

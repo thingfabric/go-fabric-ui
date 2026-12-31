@@ -86,7 +86,8 @@ A request it answers no — or one without the header — is served:
 `GET /node/status` and `/nodes/{node}/status` without the configuration
 block's `store` and with every warning reduced to its code, the rest as
 for an admin (health, addresses, window state, counts, surface summary,
-counters); `GET /nodes`; `GET /operation/info` and
+counters), a pending node without its reason and report; `GET /nodes`,
+likewise without a pending node's reason; `GET /operation/info` and
 `/operation/log/level`; `GET /controller/status` with `enabled`,
 `capabilities` and `admin`, every other member empty or 0; the node
 stream with `nodes_changed`, `window_opened` and `window_closed` only;
@@ -428,7 +429,8 @@ observes nothing; a host never needs a nil check. The handlers read the
 state per request:
 
 - `GET /node/status` answers 200 with `enabled: true`, `state:
-  "pending"`, `pending_reason` and `pending_since`, and nothing of a node;
+  "pending"` and `pending_since`, for a request with admin rights
+  `pending_reason` too, and nothing of a node;
   `GET /nodes` lists the node the same way. `state` is `running` for a
   served node and `disabled` without one.
 - Every node route that reads the node (`fabrics`, `pairing`, the window,
@@ -448,7 +450,8 @@ state per request:
   `ErrNodePending` (503 `node_pending`), a `HostDiagnoser` kind may
   still be cut.
 - The status page names pending, the reason and since when, and links
-  the report `NodePending.ReportID` names (`pending_report`); the
+  the report `NodePending.ReportID` names (`pending_report`), the reason
+  and the link for an administrator only; the
   Diagnostics page shows the host's reports while pending; the pairing
   page offers no window and no codes.
 

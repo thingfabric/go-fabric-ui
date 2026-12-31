@@ -202,7 +202,8 @@ From 0.23.0 a node may be pending: the host serves it through a pending
 `fabricui.NodeSwitch` and has not started it yet. `Status.state` and
 `NodeSummary.state` are `disabled` (no node, `enabled: false`), `pending`
 or `running`; a pending node carries `pending_reason`, the host's text,
-absent when it names none, and `pending_since`. Every node route that
+absent when it names none and, from 0.30.0, without admin rights, and
+`pending_since`. Every node route that
 reads the node answers `503 node_pending` with the reason as `detail`;
 the status, the selection routes, `maintenance/reassemble` and the node
 stream are served. From 0.26.0 the three report routes
@@ -456,8 +457,10 @@ Open to a request without admin rights, with this answer:
   every `warnings[]` entry with its `code`, an empty `message` and no
   `since`; `attestation_error`, when present, the fixed sentence "The
   node's attestation files did not load." instead of the loader's text;
-  `counters` unchanged.
-- `GET /nodes`, `/operation/info`, `/operation/log/level`: unchanged.
+  `counters` unchanged. A pending node carries `state` and
+  `pending_since`, neither `pending_reason` nor `pending_report` (0.30.0).
+- `GET /nodes`: without a pending node's `pending_reason` (0.30.0).
+- `/operation/info`, `/operation/log/level`: unchanged.
 - `GET /controller/status`: `enabled`, `capabilities`, `admin`,
   `admin_secret` and `csrf_token` as they are, every other member empty
   (`""`) or 0.
@@ -651,8 +654,9 @@ A dependency is not wired, or the node is not ready for the action.
 ### problem-node_pending
 503 on a node route while the node is pending (0.23.0): the host has not
 started it yet. `detail` is the host's reason, or "the host has not
-started the node yet" when it names none; `GET /node/status` says the
-same in `state`, `pending_reason` and `pending_since`. The report routes
+started the node yet" when it names none; the routes that answer it are
+an administrator's. `GET /node/status` says the same in `state`,
+`pending_reason` and `pending_since`. The report routes
 answer it only when the host set no report source for the node (0.26.0).
 
 ### problem-internal

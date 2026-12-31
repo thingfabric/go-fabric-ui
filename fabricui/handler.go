@@ -760,7 +760,7 @@ type deviceNodeSummary struct {
 	Kind    string `json:"kind,omitempty"`
 	Enabled bool   `json:"enabled"`
 	// State, PendingReason and PendingSince are as the node's Status says
-	// them (0.23.0).
+	// them (0.23.0), the reason to an admin only.
 	State         runState `json:"state"`
 	PendingReason string   `json:"pending_reason,omitempty"`
 	PendingSince  string   `json:"pending_since,omitempty"`
@@ -773,8 +773,8 @@ type deviceNodeSummary struct {
 }
 
 // summaryOf is e as GET /nodes lists it; the label is the key when the
-// host names none.
-func summaryOf(e nodeEntry) deviceNodeSummary {
+// host names none. admin is whether the request has admin rights.
+func summaryOf(e nodeEntry, admin bool) deviceNodeSummary {
 	label := e.label
 	if label == "" {
 		label = e.key
@@ -783,7 +783,10 @@ func summaryOf(e nodeEntry) deviceNodeSummary {
 	var pending NodePending
 	out.State, pending = runStateOf(e.port)
 	if out.State == runStatePending {
-		out.PendingReason, out.PendingSince = pending.Reason, pendingSince(pending)
+		out.PendingSince = pendingSince(pending)
+		if admin {
+			out.PendingReason = pending.Reason
+		}
 	}
 	return out
 }
@@ -795,7 +798,8 @@ type deviceNodeList struct {
 // listNodes serves GET /nodes: the configured nodes in the options' order,
 // the default first, then the registry's; empty when the host serves
 // none.
-func (h *handler) listNodes(w http.ResponseWriter, _ *http.Request) {
+func (h *handler) listNodes(w http.ResponseWriter, r *http.Request) {
+	admin := h.requestAdmin(r)
 	reg := h.registryEntries()
 	out := deviceNodeList{Nodes: make([]deviceNodeSummary, 0, len(h.served)+len(reg))}
 	for i := range h.served {
@@ -804,10 +808,10 @@ func (h *handler) listNodes(w http.ResponseWriter, _ *http.Request) {
 			// The default node serves Options.Exposure (h.exposure).
 			e.exposure = h.exposure
 		}
-		out.Nodes = append(out.Nodes, summaryOf(e))
+		out.Nodes = append(out.Nodes, summaryOf(e, admin))
 	}
 	for i := range reg {
-		out.Nodes = append(out.Nodes, summaryOf(entryOf(&reg[i], true)))
+		out.Nodes = append(out.Nodes, summaryOf(entryOf(&reg[i], true), admin))
 	}
 	writeJSON(w, out)
 }

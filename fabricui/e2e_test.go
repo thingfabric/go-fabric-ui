@@ -538,10 +538,13 @@ func TestEndToEnd_PendingNodeStartsUnderAnOpenStream(t *testing.T) {
 		}
 	}
 	st := read()
-	if !st.Enabled || st.State != "pending" || st.Reason != "Waiting for the first device list." || st.Since != "2026-12-12T08:00:00Z" || st.Listening {
-		t.Fatalf("pending status %+v", st)
+	if !st.Enabled || st.State != "pending" || st.Reason != "" || st.Since != "2026-12-12T08:00:00Z" || st.Listening {
+		t.Fatalf("pending status without the token %+v", st)
 	}
 	s.token = st.CSRFToken
+	if st := read(); st.Reason != "Waiting for the first device list." {
+		t.Fatalf("pending status with the token %+v", st)
+	}
 	var prob struct {
 		Code   string `json:"code"`
 		Detail string `json:"detail"`

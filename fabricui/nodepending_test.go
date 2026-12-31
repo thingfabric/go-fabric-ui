@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -184,4 +185,25 @@ func statusState(t *testing.T, mux http.Handler, path string) (state, reason, si
 		t.Fatal(err)
 	}
 	return st.State, st.Reason, st.Since
+}
+
+// Without admin rights a pending node's status and its entry in GET /nodes
+// say pending and since when, never the host's reason nor the report that
+// explains it: the reason is a start's error in most hosts, and names files
+// and addresses.
+func TestNodePending_TheReasonIsForAdmins(t *testing.T) {
+	const reason = "open /srv/bridge/key.pem: permission denied"
+	_, mux := pendingHandler(t, NewPendingNodeSwitch(NodePending{Reason: reason, Since: pendingSinceTest, ReportID: pendingStartReport}), nil)
+	for _, path := range []string{"/node/status", "/nodes/default/status", "/nodes"} {
+		body := reqWith(t, mux, http.MethodGet, DefaultPrefix+path, "", nil).Body.String()
+		if strings.Contains(body, "pending_reason") || strings.Contains(body, reason) || strings.Contains(body, pendingStartReport) {
+			t.Errorf("GET %s without admin rights gives the reason or the report: %s", path, body)
+		}
+		if !strings.Contains(body, `"state":"pending"`) || !strings.Contains(body, `"pending_since":"2026-12-12T08:00:00Z"`) {
+			t.Errorf("GET %s without admin rights: %s, want pending and since", path, body)
+		}
+		if body := do(t, mux, http.MethodGet, path, "").Body.String(); !strings.Contains(body, reason) {
+			t.Errorf("GET %s as an admin lacks the reason: %s", path, body)
+		}
+	}
 }
