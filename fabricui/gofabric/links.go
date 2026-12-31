@@ -518,16 +518,28 @@ func watchedOf(n *client.Node, t fabricui.LinkTarget) []watched {
 }
 
 // clientClusters is an endpoint's Descriptor ClientList with what a link
-// proposes (link.MatchClusters of the list with itself: the proposal is a
-// property of the cluster); nil while the image lacks the list.
+// proposes; nil while the image lacks the list.
 func clientClusters(ep *client.Endpoint) []fabricui.ClientCluster {
 	var ids []datatype.ClusterID
 	if !endpointValue(ep, clusterDescriptor, attrClientList, &ids) {
 		return nil
 	}
-	out := []fabricui.ClientCluster{}
-	for _, m := range link.MatchClusters(ids, ids) {
-		out = append(out, fabricui.ClientCluster{ID: m.Cluster, Name: clusterName(m.Cluster, nil), Propose: m.Proposed})
+	return proposals(ids)
+}
+
+// proposals are the clusters of a ClientList, each once and by ascending id,
+// with what a link proposes of it. link.MatchClusters answers that for a pair
+// of lists, and the proposal is a property of the cluster alone: it is asked
+// for one cluster at a time, for the list is the device's to make long and a
+// match looks each id up in the other list.
+func proposals(ids []datatype.ClusterID) []fabricui.ClientCluster {
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	out := make([]fabricui.ClientCluster, 0, len(ids))
+	for i := range ids {
+		one := ids[i : i+1]
+		for _, m := range link.MatchClusters(one, one) {
+			out = append(out, fabricui.ClientCluster{ID: m.Cluster, Name: clusterName(m.Cluster, nil), Propose: m.Proposed})
+		}
 	}
 	return out
 }
