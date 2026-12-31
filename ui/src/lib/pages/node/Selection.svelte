@@ -219,8 +219,12 @@
 
   async function preview() {
     previewing = true;
+    // Every change replaces the map: an answer to an older one is not shown,
+    // as Apply writes the changes there are, not the ones asked about.
+    const of = node.pending;
     try {
-      previewItems = await node.preview();
+      const items = await node.preview();
+      if (node.pending === of) previewItems = items;
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -228,6 +232,7 @@
     }
   }
 
+  // Nothing changes while it writes: a success clears every pending change.
   async function apply() {
     saving = true;
     try {
@@ -286,7 +291,7 @@
       <input
         type="checkbox"
         checked={selected.has(item.key)}
-        disabled={!bulkable(item)}
+        disabled={saving || !bulkable(item)}
         title={bulkable(item) ? undefined : t("node.selection.unmappable_checkbox_title")}
         onclick={(e) => {
           e.stopPropagation();
@@ -301,7 +306,7 @@
     <span class="inline-flex justify-center"><Icon name={si.icon} size={18} class={si.color} aria-label={si.label} title={si.label} /></span>
   {:else if col.key === "name"}
     {#if isAdmin}
-      <button type="button" class="text-left hover:underline" onclick={() => openDrawer(item)}>
+      <button type="button" class="text-left hover:underline" disabled={saving} onclick={() => openDrawer(item)}>
         <span class="text-[var(--ha-primary-text-color)]">{current(item).name}</span>
         {#if node.pending.has(item.key)}
           <span class="ml-1 text-xs text-[var(--fui-primary-text)]">{t("common.modified")}</span>
@@ -365,8 +370,8 @@
     {#if isAdmin}
     <div class="flex flex-wrap items-center gap-2">
       {#if selected.size > 0}
-        <Button size="sm" onclick={() => bulkSet(true)}>{t("node.selection.bulk_expose")}</Button>
-        <Button size="sm" variant="outline" onclick={() => bulkSet(false)}>{t("node.selection.bulk_hide")}</Button>
+        <Button size="sm" disabled={saving} onclick={() => bulkSet(true)}>{t("node.selection.bulk_expose")}</Button>
+        <Button size="sm" variant="outline" disabled={saving} onclick={() => bulkSet(false)}>{t("node.selection.bulk_hide")}</Button>
         <Button size="sm" variant="ghost" onclick={() => (selected = new Set())}>{t("common.cancel")}</Button>
       {:else}
         <Button size="sm" variant="ghost" onclick={selectAll}>{t("node.selection.select_all")}</Button>
@@ -374,8 +379,8 @@
       {#if node.hasDirty}
         <div class="ml-auto flex flex-wrap items-center gap-2" data-testid="save-bar">
           <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("node.selection.pending", { count: node.pending.size })}</span>
-          <Button size="sm" disabled={previewing} onclick={() => void preview()}>{t("node.selection.preview")}</Button>
-          <Button size="sm" variant="outline" onclick={discard}>{t("node.selection.discard")}</Button>
+          <Button size="sm" disabled={previewing || saving} onclick={() => void preview()}>{t("node.selection.preview")}</Button>
+          <Button size="sm" variant="outline" disabled={saving} onclick={discard}>{t("node.selection.discard")}</Button>
         </div>
       {/if}
     </div>
@@ -406,7 +411,7 @@
       </ul>
       <div class="mt-4 flex gap-2">
         <Button size="sm" disabled={saving} onclick={() => void apply()}>{saving ? t("common.saving") : t("node.selection.apply")}</Button>
-        <Button size="sm" variant="outline" onclick={() => (previewItems = null)}>{t("node.selection.back")}</Button>
+        <Button size="sm" variant="outline" disabled={saving} onclick={() => (previewItems = null)}>{t("node.selection.back")}</Button>
       </div>
     </Card>
   {/if}
@@ -499,7 +504,7 @@
       {/if}
     </div>
     <div class="flex gap-2 border-t border-[var(--ha-divider-color)] p-4">
-      <Button size="sm" onclick={saveDrawer}>{t("common.save")}</Button>
+      <Button size="sm" disabled={saving} onclick={saveDrawer}>{t("common.save")}</Button>
       <Button size="sm" variant="outline" onclick={closeDrawer}>{t("common.cancel")}</Button>
     </div>
   </div>
