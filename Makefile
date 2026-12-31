@@ -112,8 +112,10 @@ licenses: ## fail on a forbidden, restricted, reciprocal or unclassified Go depe
 secrets: ## scan the tracked git history for committed secrets (gitleaks)
 	$(GO) run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --no-banner --redact .
 
-web-install: ## npm ci in ui/
-	cd $(UI_DIR) && $(NPM) ci --no-audit --no-fund
+# No package's install script runs: nothing in the build, the checks or the
+# browser tests needs one (Playwright's browser is a command of its own).
+web-install: ## npm ci in ui/, without the packages' install scripts
+	cd $(UI_DIR) && $(NPM) ci --ignore-scripts --no-audit --no-fund
 
 npm-audit: ## fail on any npm advisory of a runtime (bundled) package
 	cd $(UI_DIR) && $(NPM) audit --omit=dev --audit-level=low

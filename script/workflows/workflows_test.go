@@ -102,3 +102,25 @@ func TestAutoMergeRule(t *testing.T) {
 		}
 	}
 }
+
+// TestNpmInstallsRunNoScripts: no install of the web half runs the install
+// scripts of the packages.
+func TestNpmInstallsRunNoScripts(t *testing.T) {
+	install := regexp.MustCompile(`(?m)^.*(?:\bnpm|\$\(NPM\)) (?:ci|install)\b.*$`)
+	n := 0 // the commands; a comment or a step's name is none
+	for _, path := range []string{"Makefile", ".github/workflows/ci.yml", ".github/workflows/nightly.yml", ".github/workflows/release-on-tag.yml"} {
+		for _, line := range install.FindAllString(read(t, path), -1) {
+			command, _, _ := strings.Cut(line, "#")
+			if !install.MatchString(command) || strings.HasPrefix(strings.TrimSpace(command), "- name:") {
+				continue
+			}
+			n++
+			if !strings.Contains(line, "--ignore-scripts") {
+				t.Errorf("%s: installs with scripts: %s", path, strings.TrimSpace(line))
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no npm install found")
+	}
+}
