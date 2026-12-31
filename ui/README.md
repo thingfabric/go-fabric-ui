@@ -164,7 +164,10 @@ why); a 503 `too_many_streams` is reopened after its `Retry-After`.
 
 The client sends `X-Fabric-UI: 1` on every request, and the admin token
 (`X-Fabric-UI-Token`, token mode) on every request to a base of the page's
-own origin; a base on another origin never receives the token. Without
+own origin; a base on another origin never receives the token. A request
+to the page's own origin has `mode: "same-origin"`, so a redirect to
+another origin fails instead of taking the token along; a host whose fetch
+sends the API's requests elsewhere names that origin in the base. Without
 admin rights most routes answer 403 `forbidden` (contract 0.10.0): the
 shell shows the node family's status and pairing only, and a page whose
 routes are refused shows a notice (`DeniedState`) instead of an error.

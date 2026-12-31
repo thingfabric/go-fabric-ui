@@ -544,6 +544,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   }
   // The token goes only to a base of the page's own origin.
   const sameOrigin = isSameOrigin(base);
+  // A browser that follows a redirect to another origin takes the token's
+  // header and a 307's body along. In mode same-origin it fails such a
+  // redirect instead.
+  const modeOf = (own: boolean): { mode?: RequestMode } => (own ? { mode: "same-origin" } : {});
 
   // The headers of every request, the streams included; a stream's URL
   // is tested on its own.
@@ -568,7 +572,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const attach = () => {
       const headers = requestHeaders(url);
       const token = headers[TOKEN_HEADER];
-      const s = fetchEventSource({ headers: () => headers, fetch: fetchImpl })(url);
+      const s = fetchEventSource({ headers: () => headers, fetch: fetchImpl, ...modeOf(isSameOrigin(url)) })(url);
       src = s;
       s.addEventListener("error", (ev) => {
         if (src !== s || closed) return;
@@ -667,6 +671,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       headers,
       body,
       credentials: "same-origin",
+      ...modeOf(sameOrigin),
       ...(opts.cache ? { cache: opts.cache } : {}),
     });
     if (res.status === 204) return undefined as T;

@@ -33,6 +33,28 @@ describe("the client's rules", () => {
     expect(seen).toEqual(["same-origin", "same-origin"]);
   });
 
+  // Rule 2: what a request to the page's own origin carries (the token, a
+  // commissioning code) stays there, also when the answer is a redirect.
+  it("a call and a stream to the page's origin have mode same-origin, one to another origin has none", async () => {
+    const seen: string[] = [];
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      seen.push(`${url} ${init?.mode ?? "-"}`);
+      return url.endsWith("/stream") ? new Response(null, { status: 503 }) : json({ fabrics: [] });
+    };
+    for (const base of ["/api/v1", "https://other.example/api/v1"]) {
+      const client = createClient(base, fetchImpl);
+      client.setToken("t");
+      await client.fabrics();
+      client.openStream?.(client.streamUrl()).close();
+    }
+    expect(seen).toEqual([
+      "/api/v1/node/fabrics same-origin",
+      "/api/v1/node/stream same-origin",
+      "https://other.example/api/v1/node/fabrics -",
+      "https://other.example/api/v1/node/stream -",
+    ]);
+  });
+
   // Rule 3: a call is repeated once at most, even when every reload brings
   // another token: the bound on a reload that waits for itself.
   it("a call refused 403 forbidden is repeated once, not again on a second refusal", async () => {
