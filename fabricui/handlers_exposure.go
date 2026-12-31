@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 // verdictResponse is an item's eligibility on the wire: the state token of
@@ -60,7 +61,7 @@ func listsOf(in map[string][]string) map[string][]string {
 	return out
 }
 
-func itemsOf(items []Item) []itemResponse {
+func itemsOf(version *schema.VersionProfile, items []Item) []itemResponse {
 	out := make([]itemResponse, 0, len(items))
 	for i := range items {
 		it := &items[i]
@@ -74,7 +75,7 @@ func itemsOf(items []Item) []itemResponse {
 			Verdict: verdictResponse{
 				State:          it.Verdict.State.String(),
 				DeviceType:     it.Verdict.DeviceType,
-				DeviceTypeName: deviceTypeName(it.Verdict.DeviceType),
+				DeviceTypeName: deviceTypeName(version, it.Verdict.DeviceType),
 				Clusters:       clusters,
 				Reason:         it.Verdict.Reason,
 			},
@@ -83,6 +84,15 @@ func itemsOf(items []Item) []itemResponse {
 		})
 	}
 	return out
+}
+
+// nodeVersion is the version the items' device types are named in: the node's,
+// for a host without one as for a node that states none (nodeVersion).
+func (h *handler) nodeVersion() *schema.VersionProfile {
+	if h.node == nil {
+		return schema.VersionProfileNearest(0)
+	}
+	return h.node.version()
 }
 
 func exposureUnready(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +138,7 @@ func (h *handler) exposureList(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, "Failed to list the selection", err)
 		return
 	}
-	writeJSON(w, itemList{Items: itemsOf(items)})
+	writeJSON(w, itemList{Items: itemsOf(h.nodeVersion(), items)})
 }
 
 // readUpdates decodes and checks an update list; false when it answered.
@@ -177,7 +187,7 @@ func (h *handler) exposurePreview(w http.ResponseWriter, r *http.Request) {
 		h.providerError(w, r, "Failed to preview the selection", err)
 		return
 	}
-	writeJSON(w, itemList{Items: itemsOf(items)})
+	writeJSON(w, itemList{Items: itemsOf(h.nodeVersion(), items)})
 }
 
 // appliedResponse is the answer of PUT /node/exposure.

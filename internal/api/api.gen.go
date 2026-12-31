@@ -1071,6 +1071,7 @@ func (e SurfaceDecisionVerdict) Valid() bool {
 // Defines values for SurfaceReasonCode.
 const (
 	SurfaceReasonCodeAbsentAtLevel       SurfaceReasonCode = "absent-at-level"
+	SurfaceReasonCodeAbsentAtVersion     SurfaceReasonCode = "absent-at-version"
 	SurfaceReasonCodeCustom              SurfaceReasonCode = "custom"
 	SurfaceReasonCodeExtensionNotEnabled SurfaceReasonCode = "extension-not-enabled"
 	SurfaceReasonCodeFeatureSetInvalid   SurfaceReasonCode = "feature-set-invalid"
@@ -1080,12 +1081,15 @@ const (
 	SurfaceReasonCodeServerInternal      SurfaceReasonCode = "server-internal"
 	SurfaceReasonCodeSurfaceChangeSignal SurfaceReasonCode = "surface-change-signal"
 	SurfaceReasonCodeWithheld            SurfaceReasonCode = "withheld"
+	SurfaceReasonCodeWithheldAtVersion   SurfaceReasonCode = "withheld-at-version"
 )
 
 // Valid indicates whether the value is a known member of the SurfaceReasonCode enum.
 func (e SurfaceReasonCode) Valid() bool {
 	switch e {
 	case SurfaceReasonCodeAbsentAtLevel:
+		return true
+	case SurfaceReasonCodeAbsentAtVersion:
 		return true
 	case SurfaceReasonCodeCustom:
 		return true
@@ -1104,6 +1108,8 @@ func (e SurfaceReasonCode) Valid() bool {
 	case SurfaceReasonCodeSurfaceChangeSignal:
 		return true
 	case SurfaceReasonCodeWithheld:
+		return true
+	case SurfaceReasonCodeWithheldAtVersion:
 		return true
 	default:
 		return false
@@ -3317,7 +3323,7 @@ type SurfaceReason struct {
 	// Code Absent for no reason.
 	Code *SurfaceReasonCode `json:"code,omitempty"`
 
-	// Detail What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin").
+	// Detail What the code names: a host policy's own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), the Matter version ("absent-at-version"), why the module does not serve the feature ("withheld-at-version"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason's detail ("mandatory-at-pin").
 	Detail *string `json:"detail,omitempty"`
 
 	// Overruled For "mandatory-at-pin" only: the code of the removing policy's reason, whose detail is `detail`.
@@ -3595,6 +3601,12 @@ type DiscoverDevicesParams struct {
 
 // DiscoverDevicesParamsFilter defines parameters for DiscoverDevices.
 type DiscoverDevicesParamsFilter string
+
+// GetClusterModelParams defines parameters for GetClusterModel.
+type GetClusterModelParams struct {
+	// SpecificationVersion The node's `properties.specification_version` (0.30.0): the definition is that of the nearest Matter version go-fabric serves. Absent, that of the oldest, as for a node that states none.
+	SpecificationVersion *int64 `form:"specification_version,omitempty" json:"specification_version,omitempty"`
+}
 
 // ListNodeEventsParams defines parameters for ListNodeEvents.
 type ListNodeEventsParams struct {
@@ -4637,7 +4649,7 @@ type ServerInterface interface {
 	GetControllerMdns(w http.ResponseWriter, r *http.Request)
 	// GetClusterModel What the data model says about a cluster — its attributes and commands with their types (0.29.0).
 	// (GET /controller/model/clusters/{cluster_hex})
-	GetClusterModel(w http.ResponseWriter, r *http.Request, clusterHex string)
+	GetClusterModel(w http.ResponseWriter, r *http.Request, clusterHex string, params GetClusterModelParams)
 	// ListControllerNodes The commissioned nodes.
 	// (GET /controller/nodes)
 	ListControllerNodes(w http.ResponseWriter, r *http.Request)
@@ -5240,8 +5252,24 @@ func (siw *ServerInterfaceWrapper) GetClusterModel(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetClusterModelParams
+
+	// ------------- Optional query parameter "specification_version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "specification_version", r.URL.Query(), &params.SpecificationVersion, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "specification_version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "specification_version", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetClusterModel(w, r, clusterHex)
+		siw.Handler.GetClusterModel(w, r, clusterHex, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8535,6 +8563,7 @@ func (response GetControllerMdns501ApplicationProblemPlusJSONResponse) VisitGetC
 
 type GetClusterModelRequestObject struct {
 	ClusterHex string `json:"cluster_hex"`
+	Params     GetClusterModelParams
 }
 
 type GetClusterModelResponseObject interface {
@@ -13096,10 +13125,11 @@ func (sh *strictHandler) GetControllerMdns(w http.ResponseWriter, r *http.Reques
 }
 
 // GetClusterModel operation middleware
-func (sh *strictHandler) GetClusterModel(w http.ResponseWriter, r *http.Request, clusterHex string) {
+func (sh *strictHandler) GetClusterModel(w http.ResponseWriter, r *http.Request, clusterHex string, params GetClusterModelParams) {
 	var request GetClusterModelRequestObject
 
 	request.ClusterHex = clusterHex
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetClusterModel(ctx, request.(GetClusterModelRequestObject))

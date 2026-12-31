@@ -99,13 +99,13 @@ func (w *node) imageValue(cluster datatype.ClusterID, attr datatype.AttributeID,
 	if e == nil {
 		return false
 	}
-	return endpointValue(e, cluster, attr, v)
+	return endpointValue(w.n.Version(), e, cluster, attr, v)
 }
 
 // endpointValue decodes an attribute of an endpoint of the image into v,
-// rendered by name as Read renders it; false when the image lacks it or
-// it does not fit.
-func endpointValue(e *client.Endpoint, cluster datatype.ClusterID, attr datatype.AttributeID, v any) bool {
+// rendered by name as Read renders it, in version, the node's; false when
+// the image lacks it or it does not fit.
+func endpointValue(version *schema.VersionProfile, e *client.Endpoint, cluster datatype.ClusterID, attr datatype.AttributeID, v any) bool {
 	c := e.Cluster(cluster)
 	if c == nil {
 		return false
@@ -114,7 +114,7 @@ func endpointValue(e *client.Endpoint, cluster datatype.ClusterID, attr datatype
 	if !ok {
 		return false
 	}
-	raw, err := client.DecodeJSON(client.AttributeField(cluster, attr), val, client.NameBased)
+	raw, err := client.DecodeJSON(client.AttributeField(version, cluster, attr), val, client.NameBased)
 	if err != nil {
 		return false
 	}
@@ -144,15 +144,15 @@ func (w *node) Disabled() bool           { return w.n.Disabled() }
 func (w *node) DecommissionUnfinished() bool { return w.n.DecommissionUnfinished() }
 
 func (w *node) Endpoints() []fabricui.NodeEndpoint {
-	eps := w.n.Endpoints()
+	version, eps := w.n.Version(), w.n.Endpoints()
 	out := make([]fabricui.NodeEndpoint, 0, len(eps))
 	for _, ep := range eps {
-		e := fabricui.NodeEndpoint{Number: ep.Number(), Name: ep.Name(), Parent: parentOf(ep), DeviceTypes: deviceTypes(ep), Clusters: []fabricui.NodeCluster{}, ClientClusters: clientClusters(ep)}
+		e := fabricui.NodeEndpoint{Number: ep.Number(), Name: ep.Name(), Parent: parentOf(ep), DeviceTypes: deviceTypes(version, ep), Clusters: []fabricui.NodeCluster{}, ClientClusters: clientClusters(version, ep)}
 		var reachable bool
-		if endpointValue(ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &reachable) {
+		if endpointValue(version, ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &reachable) {
 			e.Reachable = &reachable
 		}
-		e.Bridged = bridgedOf(ep)
+		e.Bridged = bridgedOf(version, ep)
 		for _, c := range ep.Clusters() {
 			e.Clusters = append(e.Clusters, fabricui.NodeCluster{ID: c.ID(), Name: c.Name(), Revision: c.Revision(), Features: append([]string{}, c.Features()...)})
 		}
@@ -164,13 +164,13 @@ func (w *node) Endpoints() []fabricui.NodeEndpoint {
 // bridgedOf is the endpoint's BridgedDeviceBasicInformation SerialNumber,
 // NodeLabel, ProductName and UniqueID as the image holds them; empty for
 // an endpoint that does not serve the cluster.
-func bridgedOf(ep *client.Endpoint) fabricui.BridgedIdentity {
+func bridgedOf(version *schema.VersionProfile, ep *client.Endpoint) fabricui.BridgedIdentity {
 	var b fabricui.BridgedIdentity
 	const bb = bridgeddevicebasicinformation.ClusterID
-	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrSerialNumber, &b.SerialNumber)
-	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrNodeLabel, &b.NodeLabel)
-	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrProductName, &b.ProductName)
-	endpointValue(ep, bb, bridgeddevicebasicinformation.AttrUniqueId, &b.UniqueID)
+	endpointValue(version, ep, bb, bridgeddevicebasicinformation.AttrSerialNumber, &b.SerialNumber)
+	endpointValue(version, ep, bb, bridgeddevicebasicinformation.AttrNodeLabel, &b.NodeLabel)
+	endpointValue(version, ep, bb, bridgeddevicebasicinformation.AttrProductName, &b.ProductName)
+	endpointValue(version, ep, bb, bridgeddevicebasicinformation.AttrUniqueId, &b.UniqueID)
 	return b
 }
 
@@ -187,15 +187,15 @@ func parentOf(ep *client.Endpoint) *datatype.EndpointNumber {
 // deviceTypes is the endpoint's Descriptor DeviceTypeList in its order,
 // each with the schema's name; the endpoint's device type alone while the
 // image holds no list.
-func deviceTypes(ep *client.Endpoint) []fabricui.NodeDeviceType {
+func deviceTypes(version *schema.VersionProfile, ep *client.Endpoint) []fabricui.NodeDeviceType {
 	var list []struct {
 		DeviceType datatype.DeviceTypeID `json:"deviceType"`
 		Revision   uint16                `json:"revision"`
 	}
 	out := []fabricui.NodeDeviceType{}
-	if endpointValue(ep, clusterDescriptor, attrDeviceTypeList, &list) && len(list) > 0 {
+	if endpointValue(version, ep, clusterDescriptor, attrDeviceTypeList, &list) && len(list) > 0 {
 		for _, dt := range list {
-			out = append(out, fabricui.NodeDeviceType{ID: dt.DeviceType, Name: deviceTypeName(dt.DeviceType), Revision: dt.Revision})
+			out = append(out, fabricui.NodeDeviceType{ID: dt.DeviceType, Name: deviceTypeName(version, dt.DeviceType), Revision: dt.Revision})
 		}
 		return out
 	}
@@ -212,20 +212,20 @@ func deviceTypes(ep *client.Endpoint) []fabricui.NodeDeviceType {
 	return out
 }
 
-// deviceTypeName is the schema's name of a device type; empty for a
+// deviceTypeName is a device type's name in the node's version; empty for a
 // manufacturer-specific or unknown one.
-func deviceTypeName(id datatype.DeviceTypeID) string {
-	name, _ := schema.DeviceTypeName(id)
+func deviceTypeName(version *schema.VersionProfile, id datatype.DeviceTypeID) string {
+	name, _ := version.DeviceTypeName(id)
 	return name
 }
 
-// clusterName is a cluster's name: its definition's, else the schema's;
+// clusterName is a cluster's name: its definition's, else the node's version's;
 // empty for one neither names.
-func clusterName(id datatype.ClusterID, def *spec.Cluster) string {
+func clusterName(version *schema.VersionProfile, id datatype.ClusterID, def *spec.Cluster) string {
 	if def != nil {
 		return def.Name
 	}
-	name, _ := schema.ClusterName(id)
+	name, _ := version.ClusterName(id)
 	return name
 }
 
@@ -250,19 +250,20 @@ func (w *node) EndpointDetail(number datatype.EndpointNumber) (fabricui.Endpoint
 	if ep == nil {
 		return fabricui.EndpointDetail{}, fmt.Errorf("%w: %d", fabricui.ErrEndpointNotFound, number)
 	}
+	version := w.n.Version()
 	d := fabricui.EndpointDetail{
-		Number: number, Parent: parentOf(ep), Name: ep.Name(), Reachable: true, DeviceTypes: deviceTypes(ep),
-		Tags: tagsOf(ep), Labels: labelsOf(ep), Parts: []datatype.EndpointNumber{}, Clusters: []fabricui.ClusterDetail{},
+		Number: number, Parent: parentOf(ep), Name: ep.Name(), Reachable: true, DeviceTypes: deviceTypes(version, ep),
+		Tags: tagsOf(version, ep), Labels: labelsOf(version, ep), Parts: []datatype.EndpointNumber{}, Clusters: []fabricui.ClusterDetail{},
 	}
-	endpointValue(ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &d.Reachable)
-	d.Bridged = bridgedOf(ep)
+	endpointValue(version, ep, bridgeddevicebasicinformation.ClusterID, bridgeddevicebasicinformation.AttrReachable, &d.Reachable)
+	d.Bridged = bridgedOf(version, ep)
 	for _, p := range ep.Parts() {
 		d.Parts = append(d.Parts, p.Number())
 	}
 	for _, c := range ep.Clusters() {
-		d.Clusters = append(d.Clusters, clusterDetail(c, false))
+		d.Clusters = append(d.Clusters, clusterDetail(version, c, false))
 	}
-	d.Conformance = conformanceOf(ep.Conformance())
+	d.Conformance = conformanceOf(version, ep.Conformance())
 	return d, nil
 }
 
@@ -273,6 +274,7 @@ func (w *node) ClusterDetail(number datatype.EndpointNumber, cluster datatype.Cl
 	if ep == nil {
 		return fabricui.ClusterDetail{}, fmt.Errorf("%w: %d", fabricui.ErrEndpointNotFound, number)
 	}
+	version := w.n.Version()
 	c := ep.Cluster(cluster)
 	if c == nil {
 		// Until the Descriptor is read the image cannot tell a cluster
@@ -281,23 +283,23 @@ func (w *node) ClusterDetail(number datatype.EndpointNumber, cluster datatype.Cl
 			return fabricui.ClusterDetail{}, fmt.Errorf("%w: the Descriptor of endpoint %d", fabricui.ErrNotRead, number)
 		}
 		var servers []datatype.ClusterID
-		if endpointValue(ep, clusterDescriptor, attrServerList, &servers) && slices.Contains(servers, cluster) {
+		if endpointValue(version, ep, clusterDescriptor, attrServerList, &servers) && slices.Contains(servers, cluster) {
 			return fabricui.ClusterDetail{}, fmt.Errorf("%w: cluster 0x%04X on endpoint %d", fabricui.ErrNotRead, cluster, number)
 		}
 		return fabricui.ClusterDetail{}, fmt.Errorf("%w: 0x%04X on endpoint %d", fabricui.ErrClusterNotFound, cluster, number)
 	}
-	return clusterDetail(c, true), nil
+	return clusterDetail(version, c, true), nil
 }
 
 // tagsOf is the endpoint's Descriptor TagList; empty without one.
-func tagsOf(ep *client.Endpoint) []fabricui.SemanticTag {
+func tagsOf(version *schema.VersionProfile, ep *client.Endpoint) []fabricui.SemanticTag {
 	var list []struct {
 		MfgCode     *datatype.VendorID `json:"mfgCode"`
 		NamespaceID uint8              `json:"namespaceId"`
 		Tag         uint8              `json:"tag"`
 		Label       *string            `json:"label"`
 	}
-	endpointValue(ep, clusterDescriptor, attrTagList, &list)
+	endpointValue(version, ep, clusterDescriptor, attrTagList, &list)
 	out := make([]fabricui.SemanticTag, 0, len(list))
 	for _, t := range list {
 		st := fabricui.SemanticTag{MfgCode: t.MfgCode, Namespace: t.NamespaceID, Tag: t.Tag}
@@ -311,17 +313,17 @@ func tagsOf(ep *client.Endpoint) []fabricui.SemanticTag {
 
 // labelsOf is the endpoint's FixedLabel LabelList, then its UserLabel
 // LabelList.
-func labelsOf(ep *client.Endpoint) []fabricui.EndpointLabel {
-	return append(labelList(ep, clusterFixedLabel, false), labelList(ep, clusterUserLabel, true)...)
+func labelsOf(version *schema.VersionProfile, ep *client.Endpoint) []fabricui.EndpointLabel {
+	return append(labelList(version, ep, clusterFixedLabel, false), labelList(version, ep, clusterUserLabel, true)...)
 }
 
 // labelList is the LabelList of a FixedLabel or UserLabel cluster.
-func labelList(ep *client.Endpoint, cluster datatype.ClusterID, user bool) []fabricui.EndpointLabel {
+func labelList(version *schema.VersionProfile, ep *client.Endpoint, cluster datatype.ClusterID, user bool) []fabricui.EndpointLabel {
 	var list []struct {
 		Label string `json:"label"`
 		Value string `json:"value"`
 	}
-	endpointValue(ep, cluster, attrLabelList, &list)
+	endpointValue(version, ep, cluster, attrLabelList, &list)
 	out := make([]fabricui.EndpointLabel, 0, len(list))
 	for _, l := range list {
 		out = append(out, fabricui.EndpointLabel{Label: l.Label, Value: l.Value, User: user})
@@ -331,7 +333,7 @@ func labelList(ep *client.Endpoint, cluster datatype.ClusterID, user bool) []fab
 
 // conformanceOf is the port's form of client.ConformanceReport; its
 // informational client findings stay out.
-func conformanceOf(r client.ConformanceReport) *fabricui.Conformance {
+func conformanceOf(version *schema.VersionProfile, r client.ConformanceReport) *fabricui.Conformance {
 	out := &fabricui.Conformance{Status: r.Status.String(), Violations: []fabricui.ConformanceViolation{}, Unjudged: []fabricui.ClusterElement{}}
 	for i := range r.Violations {
 		v := &r.Violations[i]
@@ -340,7 +342,7 @@ func conformanceOf(r client.ConformanceReport) *fabricui.Conformance {
 		})
 	}
 	for _, id := range r.Unjudged {
-		out.Unjudged = append(out.Unjudged, fabricui.ClusterElement{ID: uint32(id), Name: clusterName(id, nil)})
+		out.Unjudged = append(out.Unjudged, fabricui.ClusterElement{ID: uint32(id), Name: clusterName(version, id, nil)})
 	}
 	return out
 }
@@ -351,18 +353,18 @@ func conformanceOf(r client.ConformanceReport) *fabricui.Conformance {
 // AttributeList — with the values when values is set — the command lists
 // and the EventList where the peer reports one, each named by the
 // definition where it has one.
-func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
+func clusterDetail(version *schema.VersionProfile, c *client.Cluster, values bool) fabricui.ClusterDetail {
 	def := c.Definition()
 	d := fabricui.ClusterDetail{
-		ID: c.ID(), Name: clusterName(c.ID(), def), Revision: c.Revision(), FeatureMap: c.FeatureMap(),
+		ID: c.ID(), Name: clusterName(version, c.ID(), def), Revision: c.Revision(), FeatureMap: c.FeatureMap(),
 		Features: []fabricui.ClusterFeature{}, Attributes: []fabricui.ClusterAttribute{},
-		Accepted: commands(c.ID(), c.AcceptedCommands(), spec.Request), Generated: commands(c.ID(), c.GeneratedCommands(), spec.Response),
+		Accepted: commands(version, c.ID(), c.AcceptedCommands(), spec.Request), Generated: commands(version, c.ID(), c.GeneratedCommands(), spec.Response),
 		Events: []fabricui.ClusterElement{},
 	}
 	if v, ok := c.Version(); ok {
 		d.DataVersion = &v
 	}
-	known := schema.ClusterFeatures(c.ID())
+	known := version.ClusterFeatures(c.ID())
 	for _, code := range c.Features() {
 		f := fabricui.ClusterFeature{Code: code}
 		if i := slices.IndexFunc(known, func(k schema.ClusterFeature) bool { return k.Name == code }); i >= 0 {
@@ -377,14 +379,14 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 	}
 	for _, id := range c.AttributeList() {
 		a := fabricui.ClusterAttribute{ID: id, Name: globalAttributeNames[id]}
-		if da := modelAttribute(c.ID(), id); da != nil {
+		if da := modelAttribute(version, c.ID(), id); da != nil {
 			a.Name = da.Name
 			a.Secret = spec.ContainsSecret(spec.AttributeField(da))
 		}
 		if values {
 			if v, ok := c.Value(id); ok {
 				// A value that does not render is left out, not null.
-				if raw, err := client.DecodeJSON(client.AttributeField(c.ID(), id), v, client.NameBased); err == nil {
+				if raw, err := client.DecodeJSON(client.AttributeField(version, c.ID(), id), v, client.NameBased); err == nil {
 					a.Value = raw
 				}
 			}
@@ -393,7 +395,7 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 	}
 	var events []datatype.EventID
 	if v, ok := c.Value(spec.AttrEventList); ok {
-		if raw, err := client.DecodeJSON(client.AttributeField(c.ID(), spec.AttrEventList), v, client.NameBased); err == nil {
+		if raw, err := client.DecodeJSON(client.AttributeField(version, c.ID(), spec.AttrEventList), v, client.NameBased); err == nil {
 			_ = json.Unmarshal(raw, &events)
 		}
 	}
@@ -411,11 +413,11 @@ func clusterDetail(c *client.Cluster, values bool) fabricui.ClusterDetail {
 
 // commands names a command list by the commands of the direction the
 // definition and its extensions have.
-func commands(cluster datatype.ClusterID, ids []datatype.CommandID, dir spec.Direction) []fabricui.ClusterElement {
+func commands(version *schema.VersionProfile, cluster datatype.ClusterID, ids []datatype.CommandID, dir spec.Direction) []fabricui.ClusterElement {
 	out := make([]fabricui.ClusterElement, 0, len(ids))
 	for _, id := range ids {
 		e := fabricui.ClusterElement{ID: uint32(id)}
-		if dc := modelCommand(cluster, id, dir); dc != nil {
+		if dc := modelCommand(version, cluster, id, dir); dc != nil {
 			e.Name = dc.Name
 		}
 		out = append(out, e)
@@ -426,11 +428,11 @@ func commands(cluster datatype.ClusterID, ids []datatype.CommandID, dir spec.Dir
 // Events are the events the controller received from the node, from its
 // event history (client.Node.EventHistory, go-fabric
 // controller/client/event_history.go:100-115 at 894adbcd), each named by
-// the schema (schema.EventName) and its data rendered by name as Read
+// the node's version (client.Node.Version) and its data rendered by name as Read
 // renders a value (client.DecodeJSON with client.EventField); data that
 // does not render is left out.
 func (w *node) Events(since datatype.EventNumber, limit int) []fabricui.EventRecord {
-	hist := w.n.EventHistory(since, limit)
+	version, hist := w.n.Version(), w.n.EventHistory(since, limit)
 	out := make([]fabricui.EventRecord, 0, len(hist))
 	for i := range hist {
 		e := &hist[i]
@@ -439,10 +441,10 @@ func (w *node) Events(since datatype.EventNumber, limit int) []fabricui.EventRec
 			Number: e.Number, Priority: fabricui.EventPriorityName(uint8(e.Priority)),
 			Endpoint: p.Endpoint, Cluster: p.Cluster, Event: p.Event,
 		}
-		r.Name, _ = schema.EventName(p.Cluster, p.Event)
+		r.Name, _ = version.EventName(p.Cluster, p.Event)
 		r.EpochMS = epochMS(e.EpochTimestamp)
 		if e.HasValue {
-			if raw, err := client.DecodeJSON(client.EventField(p.Cluster, p.Event), e.Value, client.NameBased); err == nil {
+			if raw, err := client.DecodeJSON(client.EventField(version, p.Cluster, p.Event), e.Value, client.NameBased); err == nil {
 				r.Data = raw
 			}
 		}
@@ -464,11 +466,12 @@ func (w *node) Read(ctx context.Context, paths []fabricui.AttributePath, fabricF
 	if err != nil {
 		return nil, nodeError(err)
 	}
+	version := w.n.Version()
 	got := map[fabricui.AttributePath]fabricui.AttributeValue{}
 	for i := range rep.Attributes {
 		d := &rep.Attributes[i]
 		p := fabricui.AttributePath{Endpoint: d.Path.Endpoint, Cluster: d.Path.Cluster, Attribute: d.Path.Attribute}
-		raw, err := client.DecodeJSON(client.AttributeField(p.Cluster, p.Attribute), d.Value, client.NameBased)
+		raw, err := client.DecodeJSON(client.AttributeField(version, p.Cluster, p.Attribute), d.Value, client.NameBased)
 		if err != nil {
 			raw = json.RawMessage("null")
 		}
@@ -566,7 +569,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 	var enc client.Encodable
 	switch v := value.(type) {
 	case json.RawMessage:
-		e, err := client.EncodeJSON(client.AttributeField(p.Cluster, p.Attribute), v)
+		e, err := client.EncodeJSON(client.AttributeField(w.n.Version(), p.Cluster, p.Attribute), v)
 		if err != nil {
 			return fabricui.WriteStatus{}, nodeError(err)
 		}
@@ -592,7 +595,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 	default:
 		return fabricui.WriteStatus{}, fmt.Errorf("%w: a value of type %T", fabricui.ErrInvalidArgument, value)
 	}
-	opts := client.WriteOptions{Timed: o.Timed > 0 || attributeTimed(p.Cluster, p.Attribute), TimedTimeout: o.Timed}
+	opts := client.WriteOptions{Timed: o.Timed > 0 || attributeTimed(w.n.Version(), p.Cluster, p.Attribute), TimedTimeout: o.Timed}
 	path := client.AttributeAt(p.Endpoint, p.Cluster, p.Attribute)
 	statuses, err := w.n.Write(ctx, []client.WriteRequest{{Path: path, Value: enc, DataVersion: o.DataVersion}}, opts)
 	if len(statuses) > 0 {
@@ -617,14 +620,14 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 
 // attributeTimed reports an attribute whose write must be timed by its
 // definition's access ("T").
-func attributeTimed(cluster datatype.ClusterID, attr datatype.AttributeID) bool {
-	a := modelAttribute(cluster, attr)
+func attributeTimed(version *schema.VersionProfile, cluster datatype.ClusterID, attr datatype.AttributeID) bool {
+	a := modelAttribute(version, cluster, attr)
 	return a != nil && a.Access.Timed
 }
 
 // commandTimed reports a command whose invoke must be timed.
-func commandTimed(cluster datatype.ClusterID, cmd datatype.CommandID) bool {
-	c := modelCommand(cluster, cmd, spec.Request)
+func commandTimed(version *schema.VersionProfile, cluster datatype.ClusterID, cmd datatype.CommandID) bool {
+	c := modelCommand(version, cluster, cmd, spec.Request)
 	return c != nil && c.Access.Timed
 }
 
@@ -635,7 +638,8 @@ func commandTimed(cluster datatype.ClusterID, cmd datatype.CommandID) bool {
 // spec.CustomRequest, which names its cluster and command (go-fabric
 // cluster/spec/codec.go CustomRequest); nil fields are the empty structure.
 func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.RawMessage, timed time.Duration) (fabricui.InvokeResult, error) {
-	field := client.CommandField(p.Cluster, p.Command)
+	version := w.n.Version()
+	field := client.CommandField(version, p.Cluster, p.Command)
 	var fields client.Encodable
 	if t := bytes.TrimSpace(payload); field.Typed() || (len(t) > 0 && string(t) != "null") {
 		e, err := client.EncodeJSON(field, payload)
@@ -644,7 +648,7 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 		}
 		fields = e
 	}
-	opts := client.InvokeOptions{Timed: timed > 0 || commandTimed(p.Cluster, p.Command), TimedTimeout: timed}
+	opts := client.InvokeOptions{Timed: timed > 0 || commandTimed(version, p.Cluster, p.Command), TimedTimeout: timed}
 	req := spec.CustomRequest{Cluster: p.Cluster, Command: p.Command, Fields: fields}
 	res, err := w.n.Invoke(ctx, p.Endpoint, req, opts)
 	if se, ok := errors.AsType[*client.StatusError](err); ok {
@@ -656,7 +660,7 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 	out := fabricui.InvokeResult{Status: uint8(res.Status), ClusterStatus: res.ClusterStatus}
 	if res.HasFields {
 		out.HasResponse, out.Command = true, res.Command
-		raw, err := client.DecodeJSON(client.ResponseField(p.Cluster, res.Command), res.Fields, client.NameBased)
+		raw, err := client.DecodeJSON(client.ResponseField(version, p.Cluster, res.Command), res.Fields, client.NameBased)
 		if err == nil {
 			out.Response = raw
 		}

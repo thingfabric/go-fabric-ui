@@ -12,7 +12,7 @@ import (
 
 // deviceTypeLabels are the operator-facing names of the contract's
 // device_type_name that differ from the Matter device type's own name (in
-// the comment). go-fabric v0.16.0 keeps one name, schema.DeviceTypeName, and
+// the comment). go-fabric keeps one name, schema.VersionProfile.DeviceTypeName, and
 // leaves a host's labels to the host.
 var deviceTypeLabels = map[datatype.DeviceTypeID]string{
 	0x000A: "Door Lock",               // DoorLock
@@ -43,16 +43,16 @@ var deviceTypeLabels = map[datatype.DeviceTypeID]string{
 }
 
 // deviceTypeName is the contract's device_type_name: empty for no device
-// type, the label or the schema's name, and the id in hex for a device type
-// neither knows.
-func deviceTypeName(id datatype.DeviceTypeID) string {
+// type, the label or the name in version, the node's, and the id in hex for a
+// device type neither knows.
+func deviceTypeName(version *schema.VersionProfile, id datatype.DeviceTypeID) string {
 	if id == 0 {
 		return ""
 	}
 	if label, ok := deviceTypeLabels[id]; ok {
 		return label
 	}
-	if name, ok := schema.DeviceTypeName(id); ok {
+	if name, ok := version.DeviceTypeName(id); ok {
 		return name
 	}
 	return fmt.Sprintf("0x%04X", id)

@@ -11,14 +11,15 @@ import (
 
 	"thingfabric.dev/go-fabric/cluster/spec"
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-// modelAttribute is the definition of an attribute: the cluster's own, else
+// modelAttribute is the definition of an attribute in version: the cluster's own, else
 // one a host registered for a vendor ([spec.RegisterExtension]).
-func modelAttribute(cluster datatype.ClusterID, id datatype.AttributeID) *spec.Attribute {
-	if def := spec.Lookup(cluster); def != nil {
+func modelAttribute(version *schema.VersionProfile, cluster datatype.ClusterID, id datatype.AttributeID) *spec.Attribute {
+	if def := spec.DefinitionsOf(version).Cluster(cluster); def != nil {
 		if a := def.Attribute(id); a != nil {
 			return a
 		}
@@ -32,8 +33,8 @@ func modelAttribute(cluster datatype.ClusterID, id datatype.AttributeID) *spec.A
 }
 
 // modelCommand is the definition of a command, as modelAttribute's.
-func modelCommand(cluster datatype.ClusterID, id datatype.CommandID, dir spec.Direction) *spec.Command {
-	if def := spec.Lookup(cluster); def != nil {
+func modelCommand(version *schema.VersionProfile, cluster datatype.ClusterID, id datatype.CommandID, dir spec.Direction) *spec.Command {
+	if def := spec.DefinitionsOf(version).Cluster(cluster); def != nil {
 		if c := def.Command(id, dir); c != nil {
 			return c
 		}
@@ -46,12 +47,13 @@ func modelCommand(cluster datatype.ClusterID, id datatype.CommandID, dir spec.Di
 	return nil
 }
 
-// ClusterModel is the generated or registered definition of a cluster
-// (go-fabric cluster/spec) with its registered extensions.
-func (s *source) ClusterModel(cluster datatype.ClusterID) (fabricui.ClusterModel, error) {
-	def, exts := spec.Lookup(cluster), spec.ExtensionsOf(cluster)
+// ClusterModel is the definition of a cluster in version, generated or
+// registered for a vendor (go-fabric cluster/spec), with its registered
+// extensions.
+func (s *source) ClusterModel(version *schema.VersionProfile, cluster datatype.ClusterID) (fabricui.ClusterModel, error) {
+	def, exts := spec.DefinitionsOf(version).Cluster(cluster), spec.ExtensionsOf(cluster)
 	if def == nil && len(exts) == 0 {
-		return fabricui.ClusterModel{}, fmt.Errorf("%w: no definition of 0x%04X", fabricui.ErrClusterNotFound, cluster)
+		return fabricui.ClusterModel{}, fmt.Errorf("%w: no definition of 0x%04X in Matter %s", fabricui.ErrClusterNotFound, cluster, version.Line())
 	}
 	b := modelBuilder{out: fabricui.ClusterModel{ID: cluster}, names: map[*spec.Struct]string{}, taken: map[string]bool{}}
 	if def != nil {

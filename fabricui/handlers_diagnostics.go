@@ -12,6 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
 )
@@ -229,15 +230,16 @@ func (h *handler) endpoints(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
 	}
-	bridged := flattenTopology(h.node.topology())
-	writeJSON(w, endpointList{Endpoints: bridged, Structural: structuralEndpoints(h.node.endpointInfos(), bridged)})
+	version := h.node.version()
+	bridged := flattenTopology(version, h.node.topology())
+	writeJSON(w, endpointList{Endpoints: bridged, Structural: structuralEndpoints(version, h.node.endpointInfos(), bridged)})
 }
 
 // structuralEndpoints are the endpoints of infos (Node.Endpoints, the root
 // first, then by number) that bridged does not list — the root and the
 // Aggregator — with their tree parent, name, device types and direct
 // children as the endpoint detail renders them (readEndpointDetail).
-func structuralEndpoints(infos []node.EndpointInfo, bridged []endpointResponse) []structuralEndpoint {
+func structuralEndpoints(version *schema.VersionProfile, infos []node.EndpointInfo, bridged []endpointResponse) []structuralEndpoint {
 	out := []structuralEndpoint{}
 	for i := range infos {
 		info := &infos[i]
@@ -248,7 +250,7 @@ func structuralEndpoints(infos []node.EndpointInfo, bridged []endpointResponse) 
 			EndpointID: info.Endpoint, ParentEndpointID: treeParent(info), Name: info.Name,
 			DeviceTypes: []api.EndpointDeviceType{}, Parts: childrenOf(infos, info.Endpoint),
 		}
-		dts := deviceTypesOf(info.DeviceTypes)
+		dts := deviceTypesOf(version, info.DeviceTypes)
 		for _, dt := range dts {
 			e.DeviceTypes = append(e.DeviceTypes, api.EndpointDeviceType{ID: int64(dt.ID), IDHex: hexID(dt.ID), Name: optString(dt.Name), Revision: int(dt.Revision)})
 		}
@@ -262,7 +264,7 @@ func structuralEndpoints(infos []node.EndpointInfo, bridged []endpointResponse) 
 
 // flattenTopology lists every bridged endpoint, parts after the device
 // that holds them; a top-level device's parent is the Aggregator.
-func flattenTopology(topo node.BridgeTopology) []endpointResponse {
+func flattenTopology(version *schema.VersionProfile, topo node.BridgeTopology) []endpointResponse {
 	out := []endpointResponse{}
 	var walk func(parent datatype.EndpointNumber, devs []node.BridgedDevice)
 	walk = func(parent datatype.EndpointNumber, devs []node.BridgedDevice) {
@@ -272,7 +274,7 @@ func flattenTopology(topo node.BridgeTopology) []endpointResponse {
 				EndpointID:         d.Endpoint,
 				ParentEndpointID:   parent,
 				DeviceType:         d.DeviceType,
-				DeviceTypeName:     deviceTypeName(d.DeviceType),
+				DeviceTypeName:     deviceTypeName(version, d.DeviceType),
 				DeviceTypeRevision: d.DeviceTypeRevision,
 				Reachable:          d.Reachable,
 				Name:               d.Name,
@@ -353,7 +355,7 @@ func (h *handler) compatibility(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deviceTypes := map[datatype.DeviceTypeID]int{}
-	for _, ep := range flattenTopology(h.node.topology()) {
+	for _, ep := range flattenTopology(h.node.version(), h.node.topology()) {
 		deviceTypes[ep.DeviceType]++
 		out.EndpointCount++
 	}

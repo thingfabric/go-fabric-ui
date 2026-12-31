@@ -12,6 +12,7 @@ import (
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 	"thingfabric.dev/go-fabric/node"
+	"thingfabric.dev/go-fabric/schema"
 )
 
 // The kinds, states and edge kinds of the node family's graph (the
@@ -103,7 +104,7 @@ func (h *handler) topology(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	healthy, _, healthOK := h.node.health()
-	writeJSON(w, buildNodeGraph(topo, fabrics, h.node.sessions(), h.node.localAddr(), healthOK, healthy))
+	writeJSON(w, buildNodeGraph(h.node.version(), topo, fabrics, h.node.sessions(), h.node.localAddr(), healthOK, healthy))
 }
 
 // buildNodeGraph is the node family's graph:
@@ -115,7 +116,7 @@ func (h *handler) topology(w http.ResponseWriter, r *http.Request) {
 // index 0) hangs on the node alone. Nodes come in that order: the node, the
 // aggregator, each device followed by its parts, each fabric, the sessions
 // by fabric and then those without one — the order the page lays rows in.
-func buildNodeGraph(topo node.BridgeTopology, fabrics []node.FabricInfo, diag node.SessionDiagnostics, addr string, healthOK, healthy bool) topologyGraph {
+func buildNodeGraph(version *schema.VersionProfile, topo node.BridgeTopology, fabrics []node.FabricInfo, diag node.SessionDiagnostics, addr string, healthOK, healthy bool) topologyGraph {
 	g := topologyGraph{
 		AsOf:   diag.AsOf.UTC().Format(time.RFC3339),
 		Family: "node",
@@ -154,7 +155,7 @@ func buildNodeGraph(topo node.BridgeTopology, fabrics []node.FabricInfo, diag no
 		for i := range devs {
 			d := &devs[i]
 			id := endpointNodeID(d.Endpoint)
-			g.Nodes = append(g.Nodes, deviceNode(d, id, kind))
+			g.Nodes = append(g.Nodes, deviceNode(version, d, id, kind))
 			edge(parent, id, topoEdgeContains)
 			walk(id, d.Parts, topoKindPart)
 		}
@@ -217,8 +218,8 @@ func sessionNodeID(id datatype.SessionID) string       { return "session:" + str
 // deviceNode is a bridged device or a part: named by the host (its
 // NodeLabel), reachable as a controller reads it, with its device type and
 // revision, its cluster count and its stable key.
-func deviceNode(d *node.BridgedDevice, id, kind string) topologyNode {
-	typeName := deviceTypeName(d.DeviceType)
+func deviceNode(version *schema.VersionProfile, d *node.BridgedDevice, id, kind string) topologyNode {
+	typeName := deviceTypeName(version, d.DeviceType)
 	label := d.Name
 	if label == "" {
 		label = typeName
