@@ -25,6 +25,13 @@ GOLANGCI_LINT_VERSION ?= v2.15.0
 GOVULNCHECK_VERSION   ?= v1.10.0
 GOLICENSES_VERSION    ?= v1.6.0
 GITLEAKS_VERSION      ?= v8.30.1
+# The workflow linters (`make workflow-lint`): actionlint is a Go tool
+# `make setup` installs; zizmor is a Python package (pip install
+# zizmor==$(ZIZMOR_VERSION)), which ci.yml installs into a venv.
+ACTIONLINT_VERSION    ?= v1.7.12
+ZIZMOR_VERSION        ?= 1.33.1
+ACTIONLINT            ?= actionlint
+ZIZMOR                ?= zizmor
 
 # The one release version: internal/version, ui/package.json and the
 # changelog's newest section must agree (version-check).
@@ -37,11 +44,12 @@ VERSION_LOG  = $(shell sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' changelog.md | h
 help: ## show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-15s %s\n", $$1, $$2}'
 
-setup: ## install the pinned gofumpt, golangci-lint, govulncheck and go-licenses
+setup: ## install the pinned gofumpt, golangci-lint, govulncheck, go-licenses and actionlint
 	$(GO) install mvdan.cc/gofumpt@$(GOFUMPT_VERSION)
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	$(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 	$(GO) install github.com/google/go-licenses@$(GOLICENSES_VERSION)
+	$(GO) install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 
 build: ## go build ./...
 	CGO_ENABLED=0 $(GO) build ./...
@@ -92,6 +100,14 @@ pins-check: ## fail on a workflow `uses:` not pinned by a 40-hex commit SHA with
 	@bad=$$(grep -nE '^[[:space:]-]*uses:' .github/workflows/*.yml | grep -vE 'uses: [^@[:space:]]+@[0-9a-f]{40} # v[0-9]+\.[0-9]+\.[0-9]+$$'); \
 	if [ -n "$$bad" ]; then echo "pins-check: not pinned by SHA:"; echo "$$bad"; exit 1; fi; echo "pins-check: every action is pinned by SHA"
 
+workflow-lint: ## actionlint and zizmor over .github/workflows (pinned: ACTIONLINT_VERSION, ZIZMOR_VERSION)
+	@# shellcheck runs inside actionlint over every run script; without it on
+	@# PATH actionlint skips that check silently, so the target refuses to
+	@# run. pyflakes is off: no step's shell is python.
+	@command -v shellcheck >/dev/null || { echo "workflow-lint: shellcheck is not on PATH; actionlint would skip the run scripts"; exit 1; }
+	$(ACTIONLINT) -pyflakes=
+	$(ZIZMOR) --offline .github/workflows
+
 vuln: ## govulncheck ./...
 	govulncheck ./...
 
@@ -112,8 +128,10 @@ licenses: ## fail on a forbidden, restricted, reciprocal or unclassified Go depe
 secrets: ## scan the tracked git history for committed secrets (gitleaks)
 	$(GO) run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --no-banner --redact .
 
-web-install: ## npm ci in ui/
-	cd $(UI_DIR) && $(NPM) ci --no-audit --no-fund
+# No package's install script runs: nothing in the build, the checks or the
+# browser tests needs one (Playwright's browser is a command of its own).
+web-install: ## npm ci in ui/, without the packages' install scripts
+	cd $(UI_DIR) && $(NPM) ci --ignore-scripts --no-audit --no-fund
 
 npm-audit: ## fail on any npm advisory of a runtime (bundled) package
 	cd $(UI_DIR) && $(NPM) audit --omit=dev --audit-level=low
@@ -184,9 +202,9 @@ spectext-check: ## compare the tracked text with the Matter specification's, who
 	@test -n "$$MATTER_SPEC_TEXT" || { echo "spectext-check: MATTER_SPEC_TEXT names no directory with the text of the specification: not compared"; exit 2; }
 	$(GO) test -count=1 -v -run TestSpecificationText ./script/headercheck
 
-ci: build vet test lint generate-check web-check dist-check ## the main Go and web checks; the pipeline also runs race, cover-check, vuln, licenses, secrets, pins-check, npm-audit, notices-check, version-check, contract-check, e2e-web and the 386 build and test-386
+ci: build vet test lint generate-check web-check dist-check ## the main Go and web checks; the pipeline also runs race, cover-check, vuln, licenses, secrets, pins-check, workflow-lint, npm-audit, notices-check, version-check, contract-check, e2e-web and the 386 build and test-386
 
 clean: ## remove local build artefacts (never the committed bundle)
 	rm -rf coverage.out $(CHECK_DIR)
 
-.PHONY: help setup build vet test test-386 race e2e e2e-web fuzz fmt fmt-check lint tidy-check pins-check cover cover-check vuln licenses secrets web-install npm-audit npm-audit-all web web-check dist-check notices-check contract-check generate generate-check gen-types version-check ci clean
+.PHONY: help setup build vet test test-386 race e2e e2e-web fuzz fmt fmt-check lint tidy-check pins-check workflow-lint cover cover-check vuln licenses secrets web-install npm-audit npm-audit-all web web-check dist-check notices-check contract-check generate generate-check gen-types version-check ci clean

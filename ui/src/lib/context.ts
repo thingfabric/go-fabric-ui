@@ -5,7 +5,7 @@
 // translator, toast and confirm, the node and controller stores and the
 // links between the pages. A host provides it once above the pages (provideFabricUI); the
 // standalone shell provides its own.
-import { getContext, hasContext, setContext } from "svelte";
+import { getContext, hasContext, onDestroy, setContext } from "svelte";
 import { ENDPOINT_MAX, NODE_ID_PATTERN, type FabricClient, type LogRecord, type TopologyRef } from "./api/client";
 import { subscribeLogStream } from "./api/stream";
 import { defaultT, type Translate } from "./i18n";
@@ -20,6 +20,12 @@ export interface ConfirmOptions {
   body?: string;
   destructive?: boolean;
   confirmLabel?: string;
+  /**
+   * Aborted when the page that asks is gone — the user went to another
+   * node. A dialog that listens closes; one that does not is answered into
+   * nothing, as the page then takes every answer for no.
+   */
+  signal?: AbortSignal;
 }
 
 export type Confirm = (opts: ConfirmOptions) => Promise<boolean>;
@@ -174,6 +180,14 @@ export interface FabricUI {
    * stream is refused, which ends it.
    */
   subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void) => () => void;
+  /**
+   * The user signed out: forgets everything the stores read, the client's
+   * token or secret and what the link pages keep for a reload, and closes
+   * the streams. A host that keeps one context across users calls it at
+   * every sign-out. Pages still shown turn to their notice; the next
+   * loadStatus() or connect() starts for whoever is there then.
+   */
+  reset: () => void;
 }
 
 export interface FabricUIOptions {
@@ -201,21 +215,29 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
   const t = opts.t ?? defaultT;
   const toast = opts.toast ?? consoleToast;
   const nodes = createNodesStore(opts.client);
+  const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, onNodesChanged: () => void nodes.load() });
+  const controller = createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController });
   return {
     client: opts.client,
     t,
     toast,
     confirm: opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title)),
-    node: createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, onNodesChanged: () => void nodes.load() }),
+    node,
     nodes,
-    controller: createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController }),
+    controller,
     routes: { ...defaultRoutes, ...opts.routes },
     subscribeLog: opts.subscribeLog ?? ((fn, onDenied) => logSubscription(opts.client, fn, onDenied)),
+    reset() {
+      opts.client.setToken(undefined);
+      node.reset();
+      controller.reset();
+      nodes.reset();
+    },
   };
 }
 
-/** How many of the newest ring records a log resync reads. */
-const LOG_RESYNC_LIMIT = 500;
+/** How many of the newest ring records a log resync reads: all the route gives, as nothing says how many were missed. */
+const LOG_RESYNC_LIMIT = 2000;
 
 /**
  * The default log subscription: the stream, and after a gap in it (a
@@ -245,11 +267,22 @@ export function provideFabricUI(ui: FabricUI): FabricUI {
   return ui;
 }
 
-/** The context the pages read; it throws outside provideFabricUI. */
+/**
+ * The context the pages read; it throws outside provideFabricUI. Its
+ * confirm is the calling component's: a question is about what that
+ * component shows, and a dialog outlives a change of the route. Once the
+ * component is destroyed, its questions are answered no, whatever the
+ * dialog says, so the action behind one never meets another node.
+ */
 export function useFabricUI(): FabricUI {
   const ui = getContext<FabricUI | undefined>(KEY);
   if (!ui) throw new Error("fabric-ui: no context — call provideFabricUI above the pages");
-  return ui;
+  const page = new AbortController();
+  onDestroy(() => page.abort());
+  return {
+    ...ui,
+    confirm: async (opts) => !page.signal.aborted && (await ui.confirm({ ...opts, signal: page.signal })) && !page.signal.aborted,
+  };
 }
 
 /** The translator of the context, or English outside one (the kit uses it). */

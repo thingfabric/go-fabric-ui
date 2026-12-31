@@ -2,7 +2,10 @@
   "route": "GET /nodes",
   "request": {
     "method": "GET",
-    "path": "/nodes"
+    "path": "/nodes",
+    "headers": {
+      "X-Fabric-UI": "1"
+    }
   },
   "response": {
     "status": 200,

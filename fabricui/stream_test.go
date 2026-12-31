@@ -89,7 +89,7 @@ func TestStream_UnflushableWriterIsLogged(t *testing.T) {
 	h.heartbeat = 5 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	h.serveSSE(ctx, plainWriter{httptest.NewRecorder()}, nil, func(func(context.Context, Event)) func() { return func() {} })
+	h.serveSSE(ctx, plainWriter{httptest.NewRecorder()}, true, nil, func(func(context.Context, Event)) func() { return func() {} })
 	if !strings.Contains(log.String(), "level=WARN") || !strings.Contains(log.String(), "fabricui.stream.flush_failed") {
 		t.Fatalf("no warn record for a writer that cannot flush; log:\n%s", log.String())
 	}
@@ -102,7 +102,7 @@ func TestStream_InvalidTypeIsLoggedBounded(t *testing.T) {
 	h.heartbeat = time.Hour
 	ctx, cancel := context.WithCancel(context.Background())
 	long := strings.Repeat("A", 10000)
-	h.serveSSE(ctx, httptest.NewRecorder(), nil, func(fn func(context.Context, Event)) func() {
+	h.serveSSE(ctx, httptest.NewRecorder(), true, nil, func(fn func(context.Context, Event)) func() {
 		fn(ctx, Event{Type: long})
 		go func() { time.Sleep(50 * time.Millisecond); cancel() }()
 		return func() {}
@@ -232,5 +232,45 @@ func TestStream_DataStaysOnOneLine(t *testing.T) {
 	}
 	if want := []string{EventEndpointsChanged, EventEndpointsChanged, EventExposureChanged}; !slices.Equal(types, want) {
 		t.Errorf("event lines %v, want %v", types, want)
+	}
+}
+
+// A client that falls behind the buffer gets the events buffered so far, in
+// order and without a hole, and then the end of the stream: it reconnects and
+// reads again, so an event it did not get is not lost unnoticed. A client that
+// keeps up stays connected.
+func TestStream_EndsWhenTheClientFallsBehind(t *testing.T) {
+	h, _ := newTestHandler(t, testOptions{})
+	h.heartbeat = time.Hour
+	serve := func(ctx context.Context, events int) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.serveSSE(ctx, rec, true, nil, func(fn func(context.Context, Event)) func() {
+			for i := range events {
+				fn(ctx, Event{Type: EventAttributeChanged, Data: i})
+			}
+			return func() {}
+		})
+		return rec
+	}
+	for _, events := range []int{streamBuffer + 1, 3 * streamBuffer} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		body := serve(ctx, events).Body.String()
+		if ctx.Err() != nil {
+			t.Fatalf("%d events: the stream did not end", events)
+		}
+		cancel()
+		var want strings.Builder
+		want.WriteString(": connected\n\n")
+		for i := range streamBuffer {
+			fmt.Fprintf(&want, "event: attribute_changed\ndata: %d\n\n", i)
+		}
+		if body != want.String() {
+			t.Errorf("%d events: %q", events, body)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if body := serve(ctx, streamBuffer).Body.String(); ctx.Err() == nil || strings.Count(body, "event: ") != streamBuffer {
+		t.Errorf("a client that keeps up: ended early (%v) after %d events", ctx.Err() == nil, strings.Count(body, "event: "))
 	}
 }

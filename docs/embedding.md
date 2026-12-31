@@ -59,7 +59,7 @@ valid prefix and serves no page.
 | `Warnings` | The host's findings about its own configuration, shown on the status and selection pages. |
 | `AllowedHosts` | The DNS names besides loopback names and IP addresses under which the handler answers (0.10.0); host names only, no scheme, port, path, wildcard or white space. Any other `Host` is 403 `host_not_allowed`. The check sees the `Host` the proxy sends: a proxy that replaces it makes the check constant (stated from 0.11.0). See [Behind an Ingress](#behind-an-ingress). |
 | `AllowHost` | Admits a request whose `Host` the names do not (0.10.0), asked once per request; nil admits by name only. It answers from what only the host's proxy produces, never from `Host` or anything else the browser chooses. Every name it admits passes, reads and writes: the Host check is then the proxy's (its authentication, its server names); see [Behind an Ingress](#behind-an-ingress). |
-| `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more answers 503 `too_many_streams` with `Retry-After: 5`. |
+| `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more answers 503 `too_many_streams` with `Retry-After: 5`. Requests without admin rights hold at most half of them, rounded down and at least one, so an administrator's node, controller and log streams open however many readers there are; with a limit of 1 there is no such share. In token mode with a drawn token every reader can take the token, and the share separates nobody. |
 | `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. It also ends the link operations that run (0.28.0); see [the order of a stop](#the-order-of-a-stop). |
 | `Counters` | The host's own counters (0.8.0), shown on the status page and served to a scraper on `GET /node/status`. |
 | `HostSecrets` | Values of the host an administrator needs and nobody else may read (0.17.0, #100), such as an API token the host created. See [Host secrets](#host-secrets). |
@@ -86,7 +86,8 @@ A request it answers no — or one without the header — is served:
 `GET /node/status` and `/nodes/{node}/status` without the configuration
 block's `store` and with every warning reduced to its code, the rest as
 for an admin (health, addresses, window state, counts, surface summary,
-counters); `GET /nodes`; `GET /operation/info` and
+counters), a pending node without its reason and report; `GET /nodes`,
+likewise without a pending node's reason; `GET /operation/info` and
 `/operation/log/level`; `GET /controller/status` with `enabled`,
 `capabilities` and `admin`, every other member empty or 0; the node
 stream with `nodes_changed`, `window_opened` and `window_closed` only;
@@ -107,9 +108,13 @@ request's verdict. Without the secret every `x-admin` route answers 403
 `forbidden` and the open routes answer as to any non-admin.
 
 The page asks for the secret once with a login form, keeps it in the
-tab's `sessionStorage` (gone with the tab, never in `localStorage` or a
-cookie) and sends it in the header on every request, the streams
-included. A wrong secret — the status's `admin` false, or a 403
+tab's `sessionStorage` once a status accepted it (never in `localStorage`
+or a cookie) and sends it in the header on every request, the streams
+included. It is kept under the path the page is served at, so two hosts
+behind one proxy are each sent only their own. "Sign out" in the header
+drops the secret and everything the pages read; closing the tab drops it
+too, but a browser that restores a closed tab may restore it with the
+tab, so a shared browser is left through "Sign out". A wrong secret — the status's `admin` false, or a 403
 `forbidden` to a request that carried it — drops the stored value and
 the form asks again; so does a 429, with its own notice.
 
@@ -118,13 +123,22 @@ without its port: after 5 within a minute (counted from the first),
 every request of that source that carries the header answers 429
 `too_many_attempts` with `Retry-After` until the minute ends — the right
 secret too, since it is not compared then, so the answer's time tells
-nothing about it. A request without the header passes. The table of
-sources holds at most 1024 entries and each expires with its minute; a
-source that finds it full of live entries is counted in one shared
-entry, so many addresses neither grow it nor escape the limit. Behind a
-proxy every request has the proxy's address: one wrong user throttles
-all, so a host behind a proxy weighs that before choosing the secret
-over host mode.
+nothing about it. Requests sent at once count as those sent one after
+another. A request without the header passes. A source's count concerns
+that source alone: wrong secrets from other addresses never refuse the
+right one. The table of sources holds at most 1024 entries and each
+expires with its minute; in a full one the oldest gives way.
+
+What this does not bound is the sum over all sources: a client that holds
+more than 1024 addresses, as any host with an IPv6 network does, tries as
+fast as the daemon answers. A common bound would refuse the right secret
+too once such a client had used it up, so the secret itself has to stand
+against guessing: draw it at random (16 random bytes in hex, say) and do
+not let a user choose a word or a phrase.
+
+Behind a proxy every request has the proxy's address: one wrong user
+throttles all, so a host behind a proxy weighs that before choosing the
+secret over host mode.
 
 A header, not a cookie: a cross-site form or link cannot set a header,
 and a cross-origin `fetch` that sets one needs a CORS preflight the
@@ -415,7 +429,8 @@ observes nothing; a host never needs a nil check. The handlers read the
 state per request:
 
 - `GET /node/status` answers 200 with `enabled: true`, `state:
-  "pending"`, `pending_reason` and `pending_since`, and nothing of a node;
+  "pending"` and `pending_since`, for a request with admin rights
+  `pending_reason` too, and nothing of a node;
   `GET /nodes` lists the node the same way. `state` is `running` for a
   served node and `disabled` without one.
 - Every node route that reads the node (`fabrics`, `pairing`, the window,
@@ -435,7 +450,8 @@ state per request:
   `ErrNodePending` (503 `node_pending`), a `HostDiagnoser` kind may
   still be cut.
 - The status page names pending, the reason and since when, and links
-  the report `NodePending.ReportID` names (`pending_report`); the
+  the report `NodePending.ReportID` names (`pending_report`), the reason
+  and the link for an administrator only; the
   Diagnostics page shows the host's reports while pending; the pairing
   page offers no window and no codes.
 
@@ -554,7 +570,7 @@ What each route calls on the facade:
 | `POST …/window`, `/window/close` | `Node.OpenCommissioningWindow` (enhanced), `RevokeCommissioningWindow` |
 | `POST`/`PUT …/attributes`, `POST …/commands` | `Node.Read` / `Write` / `Invoke`, values through `client.EncodeJSON` and `DecodeJSON` by the generated cluster definitions |
 | `GET /controller/model/clusters/{cluster_hex}` (0.29.0) | `spec.Lookup` and `spec.ExtensionsOf` (go-fabric `cluster/spec`); no node is asked. A vendor's cluster or attribute the host registers (`spec.Register`, `spec.RegisterExtension`) is in it; nothing to wire |
-| `GET`/`PUT …/acl`, `…/bindings` | `Node.Read` and one `Node.Write` of the whole list, built from `cluster/spec/accesscontrol` and `binding` with our fabric index |
+| `GET`/`PUT …/acl`, `…/bindings` | `Node.Read` and one `Node.Write` of the whole list, built from `cluster/spec/accesscontrol` and `binding` with our fabric index, conditional on the `data_version` the request names |
 | `…/icd`, `/icd/register`, `/icd/unregister` | `Node.ICD()` (`Register`, `Unregister`, `Forget`) |
 | `GET …/fabrics`, `DELETE …/fabrics/{index}` | `Node.Read` of OperationalCredentials `Fabrics` and `CurrentFabricIndex`, `Node.Invoke` RemoveFabric |
 | `POST /controller/commission` | `Controller.Pair` with `controller.ByCode`, or with `controller.Discovered` for a discovered device (go-fabric v0.49.0; from 0.12.0 on `Controller.PairDiscovered`, before that `Registry().ForDevice` and `Commission`); `PairOptions.Progress` for the steps, `PairOptions.TermsAndConditions` (0.8.0). Both run go-fabric's one pairing pipeline: the template's attestation policy, an unset one rejecting a failed attestation, the pairing entries in the trace `GET /controller/events` serves and the `pair.failures` metric; a discovered device's commissioning reports Discovery 2.1 as skipped. The template's `BLE` and `Address` are not handed on with a `Discovered` target, which reaches the device at its discovered addresses |
@@ -796,6 +812,11 @@ for the context the pages read (`provideFabricUI`), the stylesheet, and
 feeding the event stream into a host's own hub. The host serves the API
 with `fabricui.Mount`.
 
+A host whose application has a login of its own and keeps one context
+across users calls `ui.reset()` at every sign-out: it empties the stores,
+the pairing codes among them, forgets the token and closes the streams
+(ui/README.md, "Sign-out").
+
 ## Behind an Ingress
 
 The bundle and the shell are built for a proxy that serves them under a
@@ -862,7 +883,9 @@ What the handler sets on its responses, so a host does not have to:
   problem, stream — carries `X-Content-Type-Options: nosniff` and
   `Referrer-Policy: no-referrer`; every API answer carries
   `Cache-Control: no-store`, since answers hold pairing codes, the token
-  and the daemon's state.
+  and the daemon's state. That includes the redirect `net/http`'s mux
+  answers for a path it cleans (`//`, `/../`). With `Mount` that redirect
+  is the host's own mux's and carries what the host sets.
 
 `Options.FrameAncestors` admits further parents that may frame the page —
 a dashboard on another origin that shows it in a frame:

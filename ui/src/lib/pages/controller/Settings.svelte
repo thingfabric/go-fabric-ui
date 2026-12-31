@@ -19,6 +19,7 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import Input from "../../kit/Input.svelte";
   import Select from "../../kit/Select.svelte";
+  import { withId } from "../../kit/utils";
   import { vendorLabel } from "./format";
 
   const { t, toast, confirm, client, controller } = useFabricUI();
@@ -90,7 +91,7 @@
   }
 
   async function removeCredential(c: Credential) {
-    const ok = await confirm({ title: t("controller.settings.credential_remove"), body: c.name, destructive: true, confirmLabel: t("common.remove") });
+    const ok = await confirm({ title: t("controller.settings.credential_remove"), body: withId(c.name, c.id), destructive: true, confirmLabel: t("common.remove") });
     if (!ok) return;
     try {
       await client.removeCredential(c.kind, c.id);
@@ -128,7 +129,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if controller.status !== null && !controller.isAdmin}
+{#if controller.adminDenied}
   <DeniedState />
 {:else}
 <div class="space-y-6">

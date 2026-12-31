@@ -18,7 +18,7 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import Input from "../../../kit/Input.svelte";
   import Select from "../../../kit/Select.svelte";
-  import { hexId, parseHexId } from "../format";
+  import { hexId, nodeWithId, parseHexId } from "../format";
   import ImStatus from "./ImStatus.svelte";
   import ValueInput from "./ValueInput.svelte";
   import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, type Draft } from "./model";
@@ -174,7 +174,7 @@
     if (asksFirst(cmd)) {
       const ok = await confirm({
         title: t("controller.commands.confirm_title", { command: cmd?.name ?? req.command_hex }),
-        body: t(cmd ? "controller.commands.confirm_body" : "controller.commands.confirm_unknown", { endpoint, cluster: loaded.name ?? cluster }),
+        body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t(cmd ? "controller.commands.confirm_body" : "controller.commands.confirm_unknown", { endpoint, cluster: loaded.name ?? cluster })}`,
         destructive: true,
         confirmLabel: t("controller.commands.send"),
       });

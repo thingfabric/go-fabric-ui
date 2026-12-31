@@ -60,7 +60,7 @@
   }
 
   // Admin routes only (0.10.0): without admin rights nothing is asked.
-  const allowed = () => controller.status === null || controller.isAdmin;
+  const allowed = () => !controller.adminDenied;
   onMount(() => {
     if (!allowed()) return;
     void controller.loadNodes();
@@ -137,7 +137,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if controller.status !== null && !controller.isAdmin}
+{#if controller.adminDenied}
   <DeniedState />
 {:else if controller.updates && !controller.updates.available}
   <EmptyState message={t("controller.updates.unavailable")} />

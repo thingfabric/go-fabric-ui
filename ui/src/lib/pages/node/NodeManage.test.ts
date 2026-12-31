@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/sv
 import Harness from "../../../test/Harness.svelte";
 import { body, testUI, type TestUI } from "../../../test/support";
 import type { Status as NodeStatus } from "../../api/client";
+import { withId } from "../../kit/utils";
 import { createNodeStore } from "../../store.svelte";
 import Status from "./Status.svelte";
 
@@ -90,8 +91,10 @@ describe("a managed node", () => {
     await waitFor(() => expect(ui.sent.some((r) => r.method === "DELETE")).toBe(true));
     expect(ui.confirmSpy).toHaveBeenCalledTimes(2);
     const [first, second] = ui.confirmSpy.mock.calls.map((c) => (c as unknown as [{ title: string; body: string }])[0]);
-    expect(first.title).toBe('node.manage.delete_title:{"label":"Kitchen"}');
-    expect(first.body).toBe('node.manage.delete_body:{"label":"Kitchen","count":1}');
+    // The label with the key, which no other node has.
+    const label = withId("Kitchen", "kitchen");
+    expect(first.title).toBe(`node.manage.delete_title:${JSON.stringify({ label })}`);
+    expect(first.body).toBe(`node.manage.delete_body:${JSON.stringify({ label, count: 1 })}`);
     expect(second.body).toBe('node.manage.delete_again_body:{"count":1}');
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith('node.manage.deleted:{"label":"Kitchen"}'));
   });

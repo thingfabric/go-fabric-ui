@@ -230,7 +230,7 @@ func TestLinkFixtures_CreateFails(t *testing.T) {
 		"controller-links-create.409-plan-changed": {func(_ *handler, m *MemoryController) {
 			// Someone else links the first target meanwhile.
 			_, _ = m.nodes[0x21].Write(context.Background(), AttributePath{2, clusterBinding, attributeBinding}, json.RawMessage(
-				`[{"node":34,"endpoint":1,"cluster":6,"fabricIndex":1}]`), 0)
+				`[{"node":34,"endpoint":1,"cluster":6,"fabricIndex":1}]`), WriteOptions{})
 		}, false},
 		"controller-links-create.409-conflict": {func(h *handler, _ *MemoryController) { _ = h.linkOps.begin("page-0001", func(error) {}) }, true},
 	} {
@@ -791,9 +791,15 @@ func TestLinks_NotServed(t *testing.T) {
 		checked++
 		body := ""
 		if op.body {
-			body = `{"operation":"op-00001"}`
-			if strings.HasSuffix(op.path, "/plan") || strings.HasSuffix(op.path, "/check") {
+			const source = `"source":{"node_id_hex":"0000000000000011","endpoint":1},"targets":[]`
+			body = `{` + source + `,"plan":"p","operation":"op-00001"}`
+			switch {
+			case strings.HasSuffix(op.path, "/plan"):
+				body = `{` + source + `}`
+			case strings.HasSuffix(op.path, "/check"):
 				body = `{"targets":[]}`
+			case strings.HasSuffix(op.path, "/remove"):
+				body = `{"operation":"op-00001"}`
 			}
 		}
 		if rec := do(t, mux, op.method, samplePath(op.path), body); rec.Code != http.StatusNotImplemented || problemOf(t, rec).Code != codeNotImplemented {

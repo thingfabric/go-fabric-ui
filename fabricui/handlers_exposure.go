@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -205,30 +206,47 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	applied, err := h.exposure.Apply(r.Context(), updates)
+	// The batch is written to its end, whether or not the client stays: a
+	// provider that is not atomic would stop in the middle of it.
+	ctx, cancel := detached(r.Context())
+	defer cancel()
+	applied, err := h.exposure.Apply(ctx, updates)
 	if err != nil {
+		if applied > 0 {
+			// What was stored takes effect as a whole batch does; else an item
+			// taken out of the selection would stay served until the next
+			// rebuild, with a list that says it is off.
+			h.log.WarnContext(r.Context(), "fabricui.exposure.partial", slog.Int("applied", applied), slog.Int("of", len(updates)))
+			h.selectionStored(r.Context(), updates)
+		}
 		h.providerError(w, r, "Failed to apply the selection", err)
 		return
 	}
+	out := appliedResponse{Applied: applied, Reassembled: h.selectionStored(r.Context(), updates)}
+	h.log.InfoContext(r.Context(), "fabricui.exposure.applied", slog.Int("applied", applied))
+	writeJSON(w, out)
+}
+
+// selectionStored announces the stored updates and rebuilds the endpoints,
+// so the change is in effect; it reports whether the rebuild succeeded, nil
+// without one. The rebuild runs on when the client leaves.
+func (h *handler) selectionStored(ctx context.Context, updates []Update) (reassembled *bool) {
+	h.enabled.drop()
 	keys := make([]string, 0, len(updates))
 	for i := range updates {
 		keys = append(keys, updates[i].Key)
 	}
-	h.publish(r.Context(), Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: keys}})
-	out := appliedResponse{Applied: applied}
-	if reassemble := h.reassembleFn(); reassemble != nil {
-		// The provider has persisted the change: a client that leaves now must
-		// not cancel the rebuild that makes it visible.
-		ctx, cancel := detached(r.Context())
-		defer cancel()
-		err := reassemble(ctx)
-		out.Reassembled = ptr(err == nil)
-		if err != nil {
-			h.log.WarnContext(r.Context(), "fabricui.exposure.reassemble_failed", slog.String("error", err.Error()))
-		} else {
-			h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
-		}
+	h.publish(ctx, Event{Type: EventExposureChanged, Data: ExposureEvent{Keys: keys}})
+	reassemble := h.reassembleFn()
+	if reassemble == nil {
+		return nil
 	}
-	h.log.InfoContext(r.Context(), "fabricui.exposure.applied", slog.Int("applied", applied))
-	writeJSON(w, out)
+	run, cancel := detached(ctx)
+	defer cancel()
+	if err := reassemble(run); err != nil {
+		h.log.WarnContext(ctx, "fabricui.exposure.reassemble_failed", slog.String("error", err.Error()))
+		return ptr(false)
+	}
+	h.publish(run, Event{Type: EventEndpointsChanged, Data: struct{}{}})
+	return ptr(true)
 }

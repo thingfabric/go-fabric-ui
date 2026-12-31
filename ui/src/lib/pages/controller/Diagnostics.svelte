@@ -103,7 +103,7 @@
     // The peers are named from the node list, which only a stream reload
     // or another page loaded: a page opened first loads it itself. An admin's route, as this page's
     // are.
-    if (controller.nodes.length === 0 && (controller.status === null || controller.isAdmin)) void controller.loadNodes();
+    if (controller.nodes.length === 0 && !controller.adminDenied) void controller.loadNodes();
   });
 
   // A session's peer links to its page only when the controller holds the
@@ -169,7 +169,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if controller.status !== null && !controller.isAdmin}
+{#if controller.adminDenied}
   <DeniedState />
 {:else}
 {#snippet sessionCell(s: Session, col: DataColumn<Session>)}

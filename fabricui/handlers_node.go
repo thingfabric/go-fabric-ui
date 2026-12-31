@@ -35,7 +35,7 @@ type statusResponse struct {
 	State runState `json:"state"`
 	// PendingReason and PendingSince are the pending NodeSwitch's reason
 	// and since (0.23.0); absent unless pending, the reason also when the
-	// host names none.
+	// host names none and, as PendingReport, without admin rights (0.30.0).
 	PendingReason string `json:"pending_reason,omitempty"`
 	PendingSince  string `json:"pending_since,omitempty"`
 	// PendingReport is the report that explains why the node is pending
@@ -244,9 +244,14 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	if res.State == runStatePending {
 		// A pending node has nothing to read; the page shows the reason
 		// and reads again when the node starts (NodeSwitch).
-		res.PendingReason, res.PendingSince = pending.Reason, pendingSince(pending)
-		if reportIDPattern.MatchString(pending.ReportID) {
-			res.PendingReport = pending.ReportID
+		res.PendingSince = pendingSince(pending)
+		if admin {
+			// The host's text is a start's error in most hosts and names files
+			// and addresses; the report routes are an administrator's as well.
+			res.PendingReason = pending.Reason
+			if reportIDPattern.MatchString(pending.ReportID) {
+				res.PendingReport = pending.ReportID
+			}
 		}
 		writeJSON(w, res)
 		return
@@ -269,7 +274,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	res.EndpointCount = len(h.node.topology().Devices)
 	rep := h.node.surface()
 	res.Surface = summariseSurface(&rep)
-	res.Advertising = h.node.mdns().Advertising
+	res.Advertising = h.node.advertising()
 	win := h.node.window()
 	res.WindowOpen = win.Open
 	res.WindowKind = windowKind(win.Kind)
@@ -288,13 +293,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	// request: the route is open.
 	h.logFabricsState(r.Context(), err)
 	if h.exposure != nil {
-		if items, err := h.exposure.List(r.Context()); err == nil {
-			n := 0
-			for i := range items {
-				if items[i].Enabled {
-					n++
-				}
-			}
+		if n, err := h.enabled.get(r.Context(), h.exposure); err == nil {
 			res.EnabledCount = &n
 		}
 	}
@@ -457,17 +456,34 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 // at b40b289a).
 const factoryResetConfirmation = "remove-all-fabrics"
 
+// factoryResetRequest and eraseRequest are the bodies that confirm the two.
+type (
+	factoryResetRequest struct {
+		Confirm string `json:"confirm"`
+	}
+	eraseRequest struct {
+		Confirm string `json:"confirm"`
+	}
+)
+
+// resetRounds is how often the reset lists the fabrics and removes what it
+// finds, this module's judgement: one round is the whole work, a second takes
+// a fabric whose commissioning ended meanwhile, and a node that still gains
+// one in the third is not reset.
+const resetRounds = 3
+
 // factoryReset serves POST /node/maintenance/factory-reset: every fabric
-// is removed and each controller has to commission the node again. The
-// written confirmation is part of the contract. Mirrors loom
+// is removed and each controller has to commission the node again, on the
+// node's own code (removeEveryFabric). The written confirmation is part of
+// the contract. go-fabric's Node.FactoryReset is not the call here: it stops
+// the node and erases its store, which is the erase route (eraseNode); this
+// one leaves the node running. Mirrors loom
 // matter_maintenance.go:67-116 at b40b289a (MatterFactoryReset).
 func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 	if !h.nodeServes(w, r) {
 		return
 	}
-	var body struct {
-		Confirm string `json:"confirm"`
-	}
+	var body factoryResetRequest
 	if err := decodeJSON(w, r, &body); err != nil {
 		badBody(w, r, err)
 		return
@@ -478,36 +494,65 @@ func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 				`and each paired controller has to commission the node again`)
 		return
 	}
-	infos, err := h.node.fabrics(r.Context())
-	if err != nil {
-		h.serverError(w, r, "Failed to list fabrics", err)
-		return
-	}
-	// Once the first fabric goes, the reset runs to its end: a client that
-	// leaves mid-loop would leave the node paired to some controllers.
+	// Once started, the reset runs to its end: a client that leaves mid-loop
+	// would leave the node paired to some controllers.
 	ctx, cancel := detached(r.Context())
 	defer cancel()
-	removed := make([]datatype.FabricIndex, 0, len(infos))
-	for _, f := range infos {
-		err := h.node.removeFabric(ctx, f.FabricIndex)
-		if errors.Is(err, node.ErrFabricNotFound) {
-			// Removed meanwhile by its controller: gone, as the reset wants;
-			// go-fabric's own FactoryReset passes over it too
-			// (node/factory_reset.go:78 at v0.23.0).
-			continue
-		}
-		if err != nil {
-			// Reported rather than skipped: a partial reset leaves the
-			// node paired to a controller the operator believes removed.
-			h.log.WarnContext(r.Context(), "fabricui.factory_reset.partial",
-				slog.Int("removed", len(removed)), slog.Int("of", len(infos)), slog.Any("fabric_indexes", removed))
-			h.serverError(w, r, fmt.Sprintf("Factory reset incomplete: removed %d of %d fabrics", len(removed), len(infos)), err)
-			return
-		}
-		removed = append(removed, f.FabricIndex)
+	removed, of, err := h.removeEveryFabric(ctx)
+	if err != nil {
+		// Reported rather than skipped: a partial reset leaves the
+		// node paired to a controller the operator believes removed.
+		h.log.WarnContext(r.Context(), "fabricui.factory_reset.partial",
+			slog.Int("removed", len(removed)), slog.Int("of", of), slog.Any("fabric_indexes", removed))
+		h.serverError(w, r, fmt.Sprintf("Factory reset incomplete: removed %d of %d fabrics", len(removed), of), err)
+		return
 	}
 	h.log.InfoContext(r.Context(), "fabricui.factory_reset.done", slog.Int("removed", len(removed)))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeEveryFabric removes the node's fabrics until it lists none, at most
+// resetRounds times, and reports those removed and how many there were.
+//
+// Each round starts by closing an open window unless it is the node's own: an
+// administrator's window, or one on fresh credentials, outlives the fabrics
+// (go-fabric's RemoveFabric leaves it open), and whoever holds its code could
+// pair the reset node. Closed before the fabrics go, it also leaves room for
+// the node's own window, which the node opens with its last fabric gone. What
+// a close does not end is a commissioning already past its passcode
+// ([node.Node.CloseWindow]); the next round's list takes the fabric it added.
+func (h *handler) removeEveryFabric(ctx context.Context) (removed []datatype.FabricIndex, of int, err error) {
+	for round := 0; ; round++ {
+		if win := h.node.window(); win.Open && win.Kind != node.WindowOwn {
+			if err := h.node.closeWindow(ctx); err != nil {
+				return removed, of, fmt.Errorf("close the commissioning window: %w", err)
+			}
+		}
+		infos, err := h.node.fabrics(ctx)
+		if err != nil {
+			return removed, of, fmt.Errorf("list the fabrics: %w", err)
+		}
+		of = len(removed) + len(infos)
+		if len(infos) == 0 {
+			return removed, of, nil
+		}
+		if round == resetRounds {
+			return removed, of, fmt.Errorf("the node gained a fabric in each of %d rounds", resetRounds)
+		}
+		for _, f := range infos {
+			err := h.node.removeFabric(ctx, f.FabricIndex)
+			if errors.Is(err, node.ErrFabricNotFound) {
+				// Removed meanwhile by its controller: gone, as the reset wants;
+				// go-fabric's own FactoryReset passes over it too
+				// (node/factory_reset.go:79 at v0.51.0).
+				continue
+			}
+			if err != nil {
+				return removed, of, fmt.Errorf("remove fabric %d: %w", f.FabricIndex, err)
+			}
+			removed = append(removed, f.FabricIndex)
+		}
+	}
 }
 
 // eraseConfirmation is the word the body of POST /node/maintenance/erase
@@ -529,9 +574,7 @@ func (h *handler) eraseNode(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotImplemented, codeNotImplemented, "Erase not available", "the host wires no Erase")
 		return
 	}
-	var body struct {
-		Confirm string `json:"confirm"`
-	}
+	var body eraseRequest
 	if err := decodeJSON(w, r, &body); err != nil {
 		badBody(w, r, err)
 		return

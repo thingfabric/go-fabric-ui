@@ -288,3 +288,50 @@ describe("a host schema naming one column twice", () => {
     expect(screen.queryAllByText("Second")).toEqual([]);
   });
 });
+
+describe("Selection — Apply writes what a preview showed", () => {
+  const PREVIEW = { status: 200, body: { items: body<ItemList>("node-exposure.200").items.slice(0, 1) } };
+  /** The page with one change marked and the POST or PUT held until release(). */
+  async function held(method: "POST" | "PUT") {
+    const ui = renderSel({ answers: { "POST /node/exposure/preview": PREVIEW, "PUT /node/exposure": { status: 200, body: { applied: 1 } } } });
+    await screen.findByText("Kitchen lamp");
+    let release = () => {};
+    const key = method === "POST" ? "previewExposure" : "applyExposureResult";
+    const real = ui.client[key] as (u: never) => Promise<never>;
+    const sent: unknown[] = [];
+    ui.client[key] = (async (u: never) => {
+      sent.push(u);
+      await new Promise<void>((r) => (release = r));
+      return real(u);
+    }) as never;
+    ui.node.markDirty(ui.node.items[0], { name: "one" });
+    return { ui, sent, release: () => release() };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+
+  it("drops a preview's answer that a change overtook", async () => {
+    const { ui, release } = await held("POST");
+    await fireEvent.click(await screen.findByText("node.selection.preview"));
+    ui.node.markDirty(ui.node.items[1], { name: "two" });
+    release();
+    await settle();
+    expect(screen.queryByTestId("preview")).toBeNull();
+    await fireEvent.click(screen.getByText("node.selection.preview"));
+    await settle();
+    release();
+    expect(await screen.findByTestId("preview")).toBeInTheDocument();
+  });
+
+  it("takes no change while it writes", async () => {
+    const { ui, release } = await held("PUT");
+    await fireEvent.click(await screen.findByText("node.selection.preview"));
+    await fireEvent.click(await screen.findByText("node.selection.apply"));
+    await settle();
+    expect(screen.getByText("node.selection.discard").closest("button")).toBeDisabled();
+    expect(screen.getByText("node.selection.back").closest("button")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Kitchen lamp|one/ })).toBeDisabled();
+    for (const box of screen.getAllByLabelText("node.selection.select_row")) expect(box).toBeDisabled();
+    release();
+    await waitFor(() => expect(ui.node.hasDirty).toBe(false));
+  });
+});

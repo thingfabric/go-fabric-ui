@@ -282,7 +282,7 @@ func (h *handler) logStream(w http.ResponseWriter, r *http.Request) {
 	if streamHead(w, r) {
 		return
 	}
-	h.serveSSE(r.Context(), w, nil, func(fn func(context.Context, Event)) func() {
+	h.serveSSE(r.Context(), w, true, nil, func(fn func(context.Context, Event)) func() {
 		return h.ops.ObserveLog(func(ctx context.Context, rec LogRecord) {
 			fn(ctx, Event{Type: EventLogRecord, Data: logRecordOf(&rec)})
 		})

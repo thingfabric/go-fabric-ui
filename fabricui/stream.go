@@ -10,14 +10,15 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 )
 
-// streamBuffer is how many events a slow stream client may fall behind;
-// once the buffer is full, every further event is dropped until the
-// client catches up (the buffered, older ones are kept). A page reloads
-// what an event names, so a dropped event costs a stale view until the
-// next one.
+// streamBuffer is how many events a slow stream client may fall behind. An
+// event that finds the buffer full ends the stream once the buffered ones
+// are written: the client reconnects and reads again what it shows. Dropping
+// events instead, the oldest or the newest, would leave a client with a stale
+// view and no sign of it.
 const streamBuffer = 64
 
 // streamRetryAfter is the Retry-After, in seconds, of a stream refused at
@@ -38,7 +39,7 @@ func (h *handler) stream(w http.ResponseWriter, r *http.Request) {
 	swapped := h.nodeSwapped()
 	// The admin test runs once, when the stream opens.
 	admin := h.requestAdmin(r)
-	h.serveSSE(r.Context(), w, swapped, func(fn func(context.Context, Event)) func() { return h.subscribeAs(admin, fn) })
+	h.serveSSE(r.Context(), w, admin, swapped, func(fn func(context.Context, Event)) func() { return h.subscribeAs(admin, fn) })
 }
 
 // nodeSwapped is closed when the host sets another node into the [NodeSwitch]
@@ -78,23 +79,38 @@ func writeStreamHeaders(w http.ResponseWriter) {
 // serveSSE serves server-sent events from subscribe until ctx ends or
 // swapped is closed, with a comment line every heartbeat: the node stream
 // and the controller stream (GET /controller/stream) alike. swapped is
-// the node stream's NodeSwitch.Set (nodeSwapped); nil for the others.
-func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <-chan struct{}, subscribe func(func(context.Context, Event)) func()) {
+// the node stream's NodeSwitch.Set (nodeSwapped); nil for the others. admin
+// is whether the request has admin rights.
+func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin bool, swapped <-chan struct{}, subscribe func(func(context.Context, Event)) func()) {
 	// Every stream of the handler counts against Options.MaxStreams, the
-	// node's, the controller's and the log's alike.
-	if !h.streams.acquire() {
+	// node's, the controller's and the log's alike, one without admin rights
+	// against their share of it too.
+	if !h.streams.acquire(admin) {
 		w.Header().Set("Retry-After", strconv.Itoa(streamRetryAfter))
-		writeProblem(w, nil, http.StatusServiceUnavailable, codeTooManyStreams, "Too many streams",
-			fmt.Sprintf("the handler serves %d event streams at once", h.streams.max))
+		detail := fmt.Sprintf("the handler serves %d event streams at once", h.streams.max)
+		if !admin {
+			detail += fmt.Sprintf(", %d of them without admin rights", h.streams.share())
+		}
+		writeProblem(w, nil, http.StatusServiceUnavailable, codeTooManyStreams, "Too many streams", detail)
 		return
 	}
-	defer h.streams.release()
+	defer h.streams.release(admin)
 	rc := http.NewResponseController(w)
 	ch := make(chan Event, streamBuffer)
+	// behind is closed by the first event that finds the buffer full; no
+	// event is taken after it, so what the client gets has no hole.
+	behind := make(chan struct{})
+	fallBehind := sync.OnceFunc(func() { close(behind) })
 	push := func(_ context.Context, ev Event) {
+		select {
+		case <-behind:
+			return
+		default:
+		}
 		select {
 		case ch <- ev:
 		default:
+			fallBehind()
 		}
 	}
 	// The node's observers are registered for this stream while it is
@@ -124,7 +140,8 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 
 	tick := time.NewTicker(h.heartbeat)
 	defer tick.Stop()
-	for {
+	overflow, ending := behind, false
+	for !ending || len(ch) > 0 {
 		select {
 		case <-ctx.Done():
 			return
@@ -137,6 +154,9 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 		case <-swapped:
 			// The host set a new node: the page reconnects and observes it.
 			return
+		case <-overflow:
+			ending, overflow = true, nil
+			continue
 		case <-tick.C:
 			writable()
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
@@ -165,6 +185,7 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, swapped <
 			return
 		}
 	}
+	h.log.DebugContext(ctx, "fabricui.stream.behind", "buffer", streamBuffer)
 }
 
 // validEventType reports whether t is a non-empty [a-z_]+.

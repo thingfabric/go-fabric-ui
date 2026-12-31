@@ -63,6 +63,16 @@ describe("ReportActions", () => {
     expect(screen.queryByTestId("report-open-issue")).toBeNull();
   });
 
+  it("without a clipboard (a page over plain HTTP) says so and still saves the JSON", async () => {
+    const { ui, saved } = mount("# Public report");
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    await waitFor(() => expect(screen.getByTestId("report-copy-issue")).not.toBeDisabled());
+    await fireEvent.click(screen.getByTestId("report-copy-issue"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("report.copy_failed"));
+    expect(saved).toEqual([JSON_NAME]);
+    expect(ui.toastSpy.success).not.toHaveBeenCalled();
+  });
+
   it("opens the issue in the click", async () => {
     const { open, saved } = mount("# Public report", TEMPLATE);
     await waitFor(() => expect(screen.getByTestId("report-open-issue")).not.toBeDisabled());

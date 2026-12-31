@@ -22,10 +22,15 @@
   let scoped: FabricUI | null = null;
   if (key) {
     const client = parent.client.forNode(key);
+    const node = createNodeStore(client, { t: parent.t, toast: parent.toast, onNodesChanged: () => void parent.nodes.load() });
     scoped = provideFabricUI({
       ...parent,
       client,
-      node: createNodeStore(client, { t: parent.t, toast: parent.toast, onNodesChanged: () => void parent.nodes.load() }),
+      node,
+      reset() {
+        node.reset();
+        parent.reset();
+      },
       routes: routesForNode(parent.routes, key),
     });
   }

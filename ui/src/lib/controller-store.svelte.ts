@@ -48,6 +48,10 @@ export interface ControllerStoreDeps {
   subscribe?: (onEvent: (ev: ControllerStreamEvent) => void, onResync?: () => void) => () => void;
 }
 
+/** The session storage's records of the link pages (pages/controller/links), which a reload picks up; they go with the admin right. */
+export const linkRunKey = (baseUrl: string) => `fabric-ui.link-operation:${baseUrl}`;
+export const linkRemovalKey = (baseUrl: string) => `fabric-ui.link-removal:${baseUrl}`;
+
 const IDLE: CommissionProgress = { phase: "idle", detail: null, nodeIdHex: null, steps: [], ble: null, reportId: null };
 
 /** How long the store waits before reloading after an event, so a burst reloads once. */
@@ -62,6 +66,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let statusDenied = $state<string | null>(null);
   // The 403 problem code the stream was refused with, or null (0.10.0).
   let streamDenied = $state<string | null>(null);
+  // Set by reset() until the next status stands, as the node store's.
+  let signedOut = $state(false);
   // The id of the commissioning this page runs: progress events of
   // another commissioning are not shown.
   let runId: string | null = null;
@@ -92,17 +98,21 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // reportEpoch moves on every diagnostic_report (0.24.0): the reports
   // card and a node's offline hint reload.
   let reportEpoch = $state(0);
-  // nodeSetEpoch moves on every node_added and node_removed: the onboarding
+  // nodeSetEpoch moves on every node_added and node_removed, and after a gap: the onboarding
   // inventory (0.13.0), which the store does not hold, reloads.
   let nodeSetEpoch = $state(0);
-  // linkEpoch moves when a link operation ended, whoever ran it (0.28.0):
+  // linkEpoch moves when a link operation ended, whoever ran it (0.28.0), and after a gap:
   // the link list reloads.
   let linkEpoch = $state(0);
   // The pages that follow a link operation; each gets every event, in order.
   const linkListeners = new Set<(p: LinkProgress) => void>();
   const resyncListeners = new Set<() => void>();
+  const rightGoneListeners = new Set<() => void>();
 
   let unsub: (() => void) | null = null;
+  // connect() was called and disconnect() was not: a status that grants the
+  // right opens the stream.
+  let wanted = false;
   // Whether the stream was connected before: connecting again resyncs.
   let connectedBefore = false;
   let reload: ReturnType<typeof setTimeout> | null = null;
@@ -111,6 +121,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
   const isAdmin = () => isAdminStatus(status);
+  // As the node store's: a status that could not be read says nothing.
+  const adminDenied = () => (status !== null ? !isAdmin() : statusDenied !== null || signedOut);
 
   // Each loader counts its calls: an answer a newer call overtook is
   // dropped.
@@ -118,6 +130,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let nodesGen = 0;
   let credentialsGen = 0;
   let updatesGen = 0;
+  // Moves when the admin right ends, as the node store's adminGen.
+  let rightGen = 0;
 
   /** Reads the status; a 404 marks the family absent, not an error. */
   async function loadStatus() {
@@ -130,9 +144,11 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       status = s;
       present = true;
       statusDenied = null;
-      // A stream refused 403 ends for good; a status that grants the
-      // rights again opens it again.
-      if (unsub && !deps.subscribe && streamDenied !== null && !wasAdmin && isAdmin()) {
+      signedOut = false;
+      if (!isAdmin()) return rightGone();
+      // A stream refused 403, or closed with the right, is over; a status
+      // that grants the right again opens it again.
+      if (wanted && !deps.subscribe && (!unsub || (streamDenied !== null && !wasAdmin))) {
         disconnect();
         connect();
       }
@@ -145,7 +161,68 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       }
       statusError = message(err);
       statusDenied = deniedCode(err) ?? null;
+      if (statusDenied !== null) {
+        status = null;
+        signedOut = false;
+        rightGone();
+      }
     }
+  }
+
+  // Drops what only an administrator's requests put here: the nodes, the
+  // credentials' names, the updates, a commissioning's progress and the
+  // link pages' operations. An answer still on its way is dropped too.
+  function dropAdminData() {
+    nodesGen++;
+    credentialsGen++;
+    updatesGen++;
+    rightGen++;
+    nodesLoading = false;
+    nodesError = credentialsError = null;
+    if (nodes.length > 0) nodes = [];
+    if (credentials.length > 0) credentials = [];
+    updates = null;
+    if (checkErrors.length > 0) checkErrors = [];
+    runId = changed = null;
+    progress = { ...IDLE };
+    if (reload) clearTimeout(reload);
+    reload = null;
+    for (const fn of [...rightGoneListeners]) fn();
+    try {
+      sessionStorage.removeItem(linkRunKey(client.baseUrl));
+      sessionStorage.removeItem(linkRemovalKey(client.baseUrl));
+    } catch {
+      // Without a session storage nothing was kept.
+    }
+  }
+
+  // The right ended: its data goes, and the stream opened with it closes —
+  // the server tests the right once, at the open.
+  function rightGone() {
+    dropAdminData();
+    if (deps.subscribe || streamDenied !== null) return;
+    unsub?.();
+    unsub = null;
+  }
+
+  /**
+   * Forgets everything read and closes the stream, as the node store's
+   * reset; that the host serves a controller (present) stays.
+   */
+  function reset() {
+    disconnect();
+    clearTimers();
+    dropAdminData();
+    statusGen++;
+    status = null;
+    statusError = statusDenied = streamDenied = null;
+    signedOut = true;
+  }
+
+  /** Calls fn when the admin right ended or the host reset the store, until the returned function is called. */
+  function onRightGone(fn: () => void): () => void {
+    rightGoneListeners.add(fn);
+    return () => rightGoneListeners.delete(fn);
   }
 
   async function loadNodes() {
@@ -189,7 +266,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
    * are kept as checkErrors. A failed check throws and keeps both.
    */
   async function checkUpdates(): Promise<AvailableUpdateList> {
+    const mine = rightGen;
     const res = await client.checkUpdates();
+    if (mine !== rightGen) return res;
     checkErrors = res.errors ?? [];
     await loadUpdates();
     return res;
@@ -256,6 +335,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   function applyEvent(ev: ControllerStreamEvent) {
+    // Every event of this stream is an administrator's; a host's own
+    // subscription may deliver it to anyone.
+    if (adminDenied()) return;
     switch (ev.type) {
       case "commissioning_progress": {
         // Another commissioning's progress (one started elsewhere) is not this run's.
@@ -387,17 +469,20 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   function resync() {
     void loadStatus();
     // The node list and the queue are an admin's (0.10.0).
-    if (status !== null && !isAdmin()) return;
+    if (adminDenied()) return;
     for (const fn of [...resyncListeners]) fn();
     void loadNodes();
     if (updates !== null) void loadUpdates();
     revision++;
+    nodeSetEpoch++;
+    linkEpoch++;
     graphEpoch++;
     diagnosticEpoch++;
     reportEpoch++;
   }
 
   function connect() {
+    wanted = true;
     if (unsub) return;
     if (deps.subscribe) {
       // A host's own subscription: reload now when connecting again.
@@ -407,7 +492,11 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       // Connecting again, the reload waits for the new stream's open, so
       // no event falls between the reload and the subscription. The stream is
       // an admin's (0.10.0): without admin rights none is opened.
-      if (status !== null && !isAdmin()) return;
+      if (adminDenied()) {
+        // After a reset the status says who is there now; it opens the stream.
+        if (signedOut) void loadStatus();
+        return;
+      }
       streamDenied = null;
       unsub = subscribeControllerStream(client.controllerStreamUrl(), applyEvent, client.openStream, {
         onResync: resync,
@@ -425,15 +514,19 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   /** Closes the stream only; connect() opens it again and reloads (the shell, while another family is shown). */
   function disconnect() {
+    wanted = false;
     unsub?.();
     unsub = null;
   }
 
-  function close() {
+  function clearTimers() {
     for (const timer of [reload, graphTimer, diagnosticTimer]) if (timer) clearTimeout(timer);
     reload = graphTimer = diagnosticTimer = null;
-    unsub?.();
-    unsub = null;
+  }
+
+  function close() {
+    clearTimers();
+    disconnect();
   }
 
   return {
@@ -450,6 +543,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
      * members are empty or 0 and every other controller route is refused.
      */
     get isAdmin() { return isAdmin(); },
+    /** Whether the last status says there is no admin right, as the node store's adminDenied. */
+    get adminDenied() { return adminDenied(); },
     get nodes() { return nodes; },
     get nodesLoading() { return nodesLoading; },
     get nodesError() { return nodesError; },
@@ -478,6 +573,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get linkEpoch() { return linkEpoch; },
     onLinkProgress,
     onResync,
+    onRightGone,
     loadStatus,
     loadNodes,
     loadCredentials,
@@ -491,6 +587,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     connect,
     disconnect,
     resync,
+    reset,
     close,
   };
 }

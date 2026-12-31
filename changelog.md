@@ -7,6 +7,46 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Pages: `FabricUI.reset()` ends a session. A host with its own sign-out calls it: it drops the token, the pairing codes and everything the stores hold, and closes the streams (`docs/embedding.md`). The node, nodes and controller stores have `reset()` and `adminDenied`, the controller store `onRightGone(fn)`.
+- Shell: "Sign out" for the host's admin secret.
+- Pages: `ConfirmOptions.signal` aborts when the page that asked a question is gone; a host's dialog that listens closes.
+- `make workflow-lint` and the CI job "workflow lint": actionlint and zizmor over the workflows. No checkout keeps the job token, and the release reads no cache.
+- Contract 0.30.0, additive: `data_version` on the ACL, on each endpoint's bindings and in the two write bodies. A write that names it is done only while the cluster still has that version, else 409 `conflict`.
+
+### Changed
+
+- Pages: what only an administrator may read (pairing codes, fabrics, credentials, inventory, reports, log) leaves the stores when the admin right goes. The controller store's `status` is null after a 403.
+- Pages: `useFabricUI().confirm` belongs to the component that asked. After a switch to another node a confirmation of the earlier question does nothing.
+- Pages: questions name their target by name and id (node, fabric with vendor and index, link ends, stored code, credential); names are set apart and lose control and direction characters.
+- Shell: the admin secret is kept only once a status accepted it, and per mount path: the `sessionStorage` key is `fabric-ui.admin-secret:<path>`. A tab that is signed in asks once more after the update.
+- Client: calls and streams to the page's own origin use fetch mode `same-origin`, so a redirect to another origin fails instead of being followed. `FetchEventSourceInit` has `mode`.
+- Operation: a copied log record is one line; texts with line breaks, control characters, `=` or quotes are written as JSON text.
+- Dependabot's updates of GitHub Actions wait for a person; minor and patch updates of Go modules and npm packages merge as before, go-fabric's never. An update whose type or ecosystem is unknown waits too.
+- `make web-install` installs without the packages' install scripts.
+- **Breaking (Go):** `ControllerNode.Write` takes a `WriteOptions{Timed, DataVersion}` in place of the timeout. Migration: `n.Write(ctx, path, value, timed)` becomes `n.Write(ctx, path, value, fabricui.WriteOptions{Timed: timed})`. A host's own `ControllerNode` passes `DataVersion` on and fills the new `AttributeValue.DataVersion` in `Read`. Hosts that serve `fabricui/gofabric` change nothing.
+- Request bodies: a member the contract requires that is absent or `null`, a `null` in a list and a `null` body are 400. An absent list was read as an empty one before.
+- A pending node's `pending_reason` and `pending_report` go to requests with admin rights only, in the status and in `GET /nodes`.
+- Event streams: requests without admin rights hold at most half of `Options.MaxStreams` (with a limit of 1 there is no share). A client that falls 64 events behind gets the buffered ones and the end of its stream, so that it reads again on reconnecting.
+- Status: requests share one `ExposureProvider.List`, whose count serves for a second or until an apply; the status no longer runs the mDNS diagnosis.
+- Controller node pages, ACL and Bindings: a write names the `data_version` its list was read at. When the list on the node was changed elsewhere, nothing is written and the page reads it again and says so. The ACL page puts the edit onto the new list, marked "Not saved"; the Bindings page keeps what was typed. `setNodeAcl` and `setNodeBindings` take the version as an optional last argument; `nodeAcl` returns `AclEntryList`.
+
+### Fixed
+
+- Selection: a preview's answer that a later change overtook is not shown, and nothing can be changed while Apply writes.
+- Controller ACL: the lock-out question is asked unless an Administer entry for this controller covers the AccessControl cluster on endpoint 0.
+- Onboarding inventory: a photograph read for one node no longer fills the dialog opened for another.
+- Reports: "Copy issue text" on a page over plain HTTP says that the copy failed and still saves the file.
+- Admin secret: wrong tries count for their source alone. The right secret from another source is never refused because of them, and parallel tries do not pass the limit.
+- The mux's redirects carry the common response headers.
+- Factory reset closes an open commissioning window that is not the node's own and removes fabrics that join meanwhile. A node that still has one answers 500.
+- Selection: when `Apply` fails after storing a part, the endpoints are rebuilt and the change is announced. `Apply` no longer ends with its request.
+- Links: a very long client list of a device no longer costs quadratic time.
+- After a gap in the controller stream the onboarding inventory reloads too, as the link list does.
+- After a gap in the log stream the whole log ring (2000 records, was 500) is read again. A record filled in late no longer clears the records shown when the times have a different number of digits.
+- Bindings: a target the node did not take stays in the fields.
+
 ## [0.36.0] - 2026-12-29
 
 Contract 0.29.0 over 0.28.0, additive. Carries go-fabric v0.51.0. Commands and

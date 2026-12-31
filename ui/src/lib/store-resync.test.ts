@@ -113,7 +113,7 @@ describe("a store reloads after a gap in its stream", () => {
     emit("open");
     await vi.advanceTimersByTimeAsync(10);
     // The newest page of the ring, not since the last streamed record: a restarted daemon numbers from 1 again.
-    expect(seen).toEqual(["/api/v1/operation/log?limit=500"]);
+    expect(seen).toEqual(["/api/v1/operation/log?limit=2000"]);
     expect(got).toEqual([5, 6, 7]);
     close();
     vi.unstubAllGlobals();

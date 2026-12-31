@@ -93,6 +93,8 @@ export interface FetchEventSourceInit {
   /** Read on every open, so a header that changes (a token) is current. */
   headers?: () => Record<string, string>;
   fetch?: Fetch;
+  /** The requests' mode; "same-origin" fails a redirect to another origin, which would take the headers along. */
+  mode?: RequestMode;
 }
 
 /**
@@ -158,6 +160,7 @@ class FetchEventSource implements EventSourceLike {
         method: "GET",
         headers: { Accept: "text/event-stream", ...(init.headers?.() ?? {}) },
         credentials: "same-origin",
+        ...(init.mode ? { mode: init.mode } : {}),
         cache: "no-store",
         signal: this.ctrl.signal,
       });

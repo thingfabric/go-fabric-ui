@@ -472,7 +472,7 @@ func (w *node) Read(ctx context.Context, paths []fabricui.AttributePath, fabricF
 		if err != nil {
 			raw = json.RawMessage("null")
 		}
-		got[p] = fabricui.AttributeValue{Path: p, Value: raw}
+		got[p] = fabricui.AttributeValue{Path: p, Value: raw, DataVersion: d.DataVersion}
 	}
 	for _, st := range rep.Statuses {
 		p := fabricui.AttributePath{Endpoint: st.Path.Endpoint, Cluster: st.Path.Cluster, Attribute: st.Path.Attribute}
@@ -558,8 +558,11 @@ func bindingList(targets []fabricui.BindingTarget, idx datatype.FabricIndex) spe
 // set_node_binding (controllerapi/cmd_interact.go:285-340,
 // cmd_acl.go:37-62 at v0.3.2): a JSON value by the attribute's definition
 // (client.EncodeJSON), an ACL or a Binding list from the generated
-// structs. The node's status for the path is the answer, not an error.
-func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, timed time.Duration) (fabricui.WriteStatus, error) {
+// structs. The node's status for the path is the answer, not an error. With
+// a DataVersion a list goes as a whole or not at all: its elements follow
+// only once the node took the REPLACE-ALL at that version (go-fabric
+// client/interaction/write_chunk.go:272-280 at v0.51.0).
+func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o fabricui.WriteOptions) (fabricui.WriteStatus, error) {
 	var enc client.Encodable
 	switch v := value.(type) {
 	case json.RawMessage:
@@ -589,9 +592,9 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, t
 	default:
 		return fabricui.WriteStatus{}, fmt.Errorf("%w: a value of type %T", fabricui.ErrInvalidArgument, value)
 	}
-	opts := client.WriteOptions{Timed: timed > 0 || attributeTimed(p.Cluster, p.Attribute), TimedTimeout: timed}
+	opts := client.WriteOptions{Timed: o.Timed > 0 || attributeTimed(p.Cluster, p.Attribute), TimedTimeout: o.Timed}
 	path := client.AttributeAt(p.Endpoint, p.Cluster, p.Attribute)
-	statuses, err := w.n.Write(ctx, []client.WriteRequest{{Path: path, Value: enc}}, opts)
+	statuses, err := w.n.Write(ctx, []client.WriteRequest{{Path: path, Value: enc, DataVersion: o.DataVersion}}, opts)
 	if len(statuses) > 0 {
 		// A list not ACL or Extension is written as REPLACE-ALL and one append
 		// per element, each with its status (go-fabric

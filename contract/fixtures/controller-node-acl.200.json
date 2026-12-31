@@ -10,6 +10,7 @@
   "response": {
     "status": 200,
     "body": {
+      "data_version": 1,
       "entries": [
         {
           "auth_mode": "case",

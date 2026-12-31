@@ -322,9 +322,10 @@ type ControllerNode interface {
 	Read(ctx context.Context, paths []AttributePath, fabricFiltered bool) ([]AttributeValue, error)
 	// Write writes one attribute. value is a JSON value
 	// (json.RawMessage) in the shape a read answers, or the typed list of
-	// an ACL ([]ACLEntry) or a Binding ([]BindingTarget) attribute. A
-	// timed of 0 writes untimed unless the attribute needs a timed write.
-	Write(ctx context.Context, path AttributePath, value any, timed time.Duration) (WriteStatus, error)
+	// an ACL ([]ACLEntry) or a Binding ([]BindingTarget) attribute. The
+	// node's refusal is the WriteStatus, not an error, a version that moved
+	// on included (contract.StatusDataVersionMismatch).
+	Write(ctx context.Context, path AttributePath, value any, opts WriteOptions) (WriteStatus, error)
 	// Invoke invokes one command; payload is its fields by name as JSON,
 	// nil for none.
 	Invoke(ctx context.Context, path CommandPath, payload json.RawMessage, timed time.Duration) (InvokeResult, error)
@@ -816,6 +817,21 @@ type AttributeValue struct {
 	Value json.RawMessage
 	// Status is the node's status for the path; 0 with a value.
 	Status uint8
+	// DataVersion is the version of the path's cluster the value was read
+	// at, what WriteOptions.DataVersion takes; nil without a value and when
+	// the node reported none.
+	DataVersion *datatype.DataVersion
+}
+
+// WriteOptions are the conditions of one write; the zero value writes
+// unconditionally.
+type WriteOptions struct {
+	// Timed is the timeout of a timed write; 0 writes untimed unless the
+	// attribute needs a timed write.
+	Timed time.Duration
+	// DataVersion, when set, has the node write only while the path's
+	// cluster still has that version.
+	DataVersion *datatype.DataVersion
 }
 
 // WriteStatus is the node's answer to a write.

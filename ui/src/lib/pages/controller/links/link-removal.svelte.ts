@@ -7,7 +7,7 @@
 // keeps what is left in the session storage: the operation under way is asked
 // for, and what comes after it is offered, never sent unasked.
 import type { FabricClient, LinkRemovalRequest } from "../../../api/client";
-import type { ControllerStore } from "../../../controller-store.svelte";
+import { linkRemovalKey, type ControllerStore } from "../../../controller-store.svelte";
 import { createOperation, newOperation, WAIT_SECONDS } from "./link-operation.svelte";
 
 /** One request of a removal: the links of one source, or grants. */
@@ -36,7 +36,7 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
   // A reload found the removal: only what is under way goes on by itself.
   let found = false;
   let done: (unknown: boolean) => void = () => {};
-  const key = `fabric-ui.link-removal:${client.baseUrl}`;
+  const key = linkRemovalKey(client.baseUrl);
 
   function keep(k: Kept | null) {
     try {
@@ -90,6 +90,17 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
   }
   resume();
 
+  // What is left names nodes, and none of it may be sent any more: it goes
+  // with the admin right. The request the server has goes on there.
+  controller.onRightGone(close);
+
+  function close() {
+    rest = [];
+    offered = false;
+    keep(null);
+    op.clear();
+  }
+
   return {
     /** Something is shown: a removal that runs, failed, whose end is not known, or whose rest is offered. */
     get active() { return offered || op.operation !== null; },
@@ -121,12 +132,7 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
     cancel: op.cancel,
 
     /** Drops a failure the user has seen. */
-    close() {
-      rest = [];
-      offered = false;
-      keep(null);
-      op.clear();
-    },
+    close,
   };
 }
 

@@ -38,6 +38,11 @@ toast and confirm:
 <NodePair />
 ```
 
+A question belongs to the page that asked it: when that page goes (the user
+opens another node), the options' `signal` aborts, and a dialog that
+listens closes. A dialog that does not is answered into nothing: the page
+takes the answer for no.
+
 Pages: `NodeStatus`, `NodePair`, `NodeFabrics` (with maintenance),
 `NodeSelection`, `NodeEndpoints`, `NodeSurface` (the node's surface
 report), `NodeDiagnostics`, `NodeTopology` (the node as a graph, v0.4.0;
@@ -68,7 +73,9 @@ families (routes key `operation`); it answers its empty state when the host
 serves no operations port (503). It reads the log stream through the
 context's `subscribeLog` (default `subscribeLogStream` on
 `client.logStreamUrl()`); its optional second argument, `onDenied(code)`,
-tells the page a refused stream ended (v0.12.0). `NodeEcosystemHints` is the pairing hints card
+tells the page a refused stream ended (v0.12.0). A host's own `subscribeLog`
+delivers the ring's records again after a gap in its stream, as the default
+does; the page drops the ones it has. `NodeEcosystemHints` is the pairing hints card
 `NodePair` renders below its flow.
 
 Several device nodes (v0.5.0): `client.nodes()` lists them, the default
@@ -164,10 +171,34 @@ why); a 503 `too_many_streams` is reopened after its `Retry-After`.
 
 The client sends `X-Fabric-UI: 1` on every request, and the admin token
 (`X-Fabric-UI-Token`, token mode) on every request to a base of the page's
-own origin; a base on another origin never receives the token. Without
+own origin; a base on another origin never receives the token. A request
+to the page's own origin has `mode: "same-origin"`, so a redirect to
+another origin fails instead of taking the token along; a host whose fetch
+sends the API's requests elsewhere names that origin in the base. Without
 admin rights most routes answer 403 `forbidden` (contract 0.10.0): the
 shell shows the node family's status and pairing only, and a page whose
 routes are refused shows a notice (`DeniedState`) instead of an error.
+
+### Sign-out
+
+What an administrator's requests put into the stores (pairing codes,
+fabrics, selection, nodes, credential names, updates, the log) goes as
+soon as a status no longer grants the right (`adminDenied` of `ui.node`
+and `ui.controller`), and the pages show their notice. The page learns of
+another user only with the next status, so a host that keeps one context
+across users — a module-level `createFabricUI` in an application with its
+own login — calls `ui.reset()` at every sign-out:
+
+```ts
+function onLogout() {
+  ui.reset(); // empties the stores, forgets the token, closes the streams
+}
+```
+
+After the next sign-in `ui.node.loadStatus()` (and
+`ui.controller.loadStatus()`), or `connect()`, starts again. A host with a
+`createNodeStore` of its own per node calls that store's `reset()` too. A
+context built per login needs only `close()`.
 
 ## Licence
 

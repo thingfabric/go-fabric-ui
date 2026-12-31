@@ -117,6 +117,7 @@ export type ModelEnumValue = S["ModelEnumValue"];
 export type ModelBitmapMember = S["ModelBitmapMember"];
 export type AclEntry = S["AclEntry"];
 /** An entry as PUT /controller/nodes/{id}/acl takes it (0.10.0): no `unknown`. */
+export type AclEntryList = S["AclEntryList"];
 export type AclEntryWrite = S["AclEntryWrite"];
 export type AclTarget = S["AclTarget"];
 export type BindingTarget = S["BindingTarget"];
@@ -308,6 +309,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether err is a 409 `conflict`: the server or the node refused what the state there does not allow. */
+export function isConflict(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && err.problem?.code === "conflict";
+}
+
 export interface FabricClient {
   /** The base URL the routes are relative to (the mount prefix). */
   readonly baseUrl: string;
@@ -441,10 +447,15 @@ export interface FabricClient {
   writeAttribute(id: string, req: WriteRequest): Promise<WriteResult>;
   /** The payload as writeAttribute's value; the response's integers as readAttributes'. */
   invokeCommand(id: string, req: InvokeRequest): Promise<InvokeResult>;
-  nodeAcl(id: string): Promise<{ entries: AclEntry[] }>;
-  setNodeAcl(id: string, entries: AclEntryWrite[]): Promise<WriteResult>;
+  nodeAcl(id: string): Promise<AclEntryList>;
+  /**
+   * Replaces the list. With dataVersion, the data_version entries were read
+   * at, only while the node still has it (0.30.0): else 409 `conflict`.
+   */
+  setNodeAcl(id: string, entries: AclEntryWrite[], dataVersion?: number): Promise<WriteResult>;
   nodeBindings(id: string): Promise<BindingList>;
-  setNodeBindings(id: string, endpoint: number, bindings: BindingTarget[]): Promise<WriteResult>;
+  /** Replaces the endpoint's list; dataVersion as in setNodeAcl, the endpoint's own. */
+  setNodeBindings(id: string, endpoint: number, bindings: BindingTarget[], dataVersion?: number): Promise<WriteResult>;
   nodeIcd(id: string): Promise<IcdState>;
   registerNodeIcd(id: string, allowMultiAdmin?: boolean): Promise<IcdState>;
   unregisterNodeIcd(id: string, force?: boolean): Promise<IcdState>;
@@ -544,6 +555,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   }
   // The token goes only to a base of the page's own origin.
   const sameOrigin = isSameOrigin(base);
+  // A browser that follows a redirect to another origin takes the token's
+  // header and a 307's body along. In mode same-origin it fails such a
+  // redirect instead.
+  const modeOf = (own: boolean): { mode?: RequestMode } => (own ? { mode: "same-origin" } : {});
 
   // The headers of every request, the streams included; a stream's URL
   // is tested on its own.
@@ -568,7 +583,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const attach = () => {
       const headers = requestHeaders(url);
       const token = headers[TOKEN_HEADER];
-      const s = fetchEventSource({ headers: () => headers, fetch: fetchImpl })(url);
+      const s = fetchEventSource({ headers: () => headers, fetch: fetchImpl, ...modeOf(isSameOrigin(url)) })(url);
       src = s;
       s.addEventListener("error", (ev) => {
         if (src !== s || closed) return;
@@ -667,6 +682,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       headers,
       body,
       credentials: "same-origin",
+      ...modeOf(sameOrigin),
       ...(opts.cache ? { cache: opts.cache } : {}),
     });
     if (res.status === 204) return undefined as T;
@@ -826,9 +842,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       writeAttribute: (id, req) => call("PUT", node(id) + "/attributes", { body: req }),
       invokeCommand: (id, req) => call("POST", node(id) + "/commands", { body: req, keep: VALUE_KEYS }),
       nodeAcl: (id) => call("GET", node(id) + "/acl"),
-      setNodeAcl: (id, entries) => call("PUT", node(id) + "/acl", { body: { entries } }),
+      setNodeAcl: (id, entries, dataVersion) => call("PUT", node(id) + "/acl", { body: { entries, data_version: dataVersion } satisfies S["AclWriteRequest"] }),
       nodeBindings: (id) => call("GET", node(id) + "/bindings"),
-      setNodeBindings: (id, endpoint, bindings) => call("PUT", node(id) + "/bindings", { body: { endpoint, bindings } }),
+      setNodeBindings: (id, endpoint, bindings, dataVersion) =>
+        call("PUT", node(id) + "/bindings", { body: { endpoint, bindings, data_version: dataVersion } satisfies S["EndpointBindingsWrite"] }),
       nodeIcd: (id) => call("GET", node(id) + "/icd"),
       registerNodeIcd: (id, allowMultiAdmin) =>
         call("POST", node(id) + "/icd/register", { body: allowMultiAdmin === undefined ? {} : { allow_multi_admin: allowMultiAdmin } }),

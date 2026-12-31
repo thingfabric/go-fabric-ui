@@ -70,7 +70,7 @@ func (n errNode) Read(context.Context, []AttributePath, bool) ([]AttributeValue,
 	return nil, n.err
 }
 
-func (n errNode) Write(context.Context, AttributePath, any, time.Duration) (WriteStatus, error) {
+func (n errNode) Write(context.Context, AttributePath, any, WriteOptions) (WriteStatus, error) {
 	return WriteStatus{}, n.err
 }
 

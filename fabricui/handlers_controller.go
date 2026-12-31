@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/eligibility"
 
@@ -1046,7 +1047,7 @@ func (s *controllerServer) WriteNodeAttribute(ctx context.Context, req api.Write
 	if err != nil {
 		return nil, err
 	}
-	st, err := n.Write(ctx, path, b.Value, timed)
+	st, err := n.Write(ctx, path, b.Value, WriteOptions{Timed: timed})
 	if err != nil {
 		return nil, err
 	}
@@ -1104,30 +1105,57 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 // (ACL, Fabrics, CurrentFabricIndex) is non-nullable, and json.Unmarshal of
 // null leaves the zero value without an error — no ACL, no fabric, fabric
 // index 0.
-func readOne(ctx context.Context, n ControllerNode, path AttributePath, filtered bool) (json.RawMessage, error) {
+func readOne(ctx context.Context, n ControllerNode, path AttributePath, filtered bool) (AttributeValue, error) {
 	values, err := n.Read(ctx, []AttributePath{path}, filtered)
 	if err != nil {
-		return nil, err
+		return AttributeValue{}, err
 	}
 	for _, v := range values {
 		if v.Path != path {
 			continue
 		}
 		if v.Status != 0 {
-			return nil, fmt.Errorf("%w: status %#x for %s/%s/%s", ErrNodeFailed, v.Status, strconv.Itoa(int(path.Endpoint)), hexID(path.Cluster), hexID(path.Attribute))
+			return AttributeValue{}, fmt.Errorf("%w: status %#x for %s/%s/%s", ErrNodeFailed, v.Status, strconv.Itoa(int(path.Endpoint)), hexID(path.Cluster), hexID(path.Attribute))
 		}
 		if isNull(v.Value) {
-			return nil, fmt.Errorf("%w: null for the non-nullable %s/%s/%s", ErrNodeFailed, strconv.Itoa(int(path.Endpoint)), hexID(path.Cluster), hexID(path.Attribute))
+			return AttributeValue{}, fmt.Errorf("%w: null for the non-nullable %s/%s/%s", ErrNodeFailed, strconv.Itoa(int(path.Endpoint)), hexID(path.Cluster), hexID(path.Attribute))
 		}
-		return v.Value, nil
+		return v, nil
 	}
-	return nil, fmt.Errorf("%w: no value for %s/%s/%s", ErrNodeFailed, strconv.Itoa(int(path.Endpoint)), hexID(path.Cluster), hexID(path.Attribute))
+	return AttributeValue{}, fmt.Errorf("%w: no value for %s/%s/%s", ErrNodeFailed, strconv.Itoa(int(path.Endpoint)), hexID(path.Cluster), hexID(path.Attribute))
 }
 
 // isNull reports whether raw is absent or JSON null.
 func isNull(raw json.RawMessage) bool {
 	t := bytes.TrimSpace(raw)
 	return len(t) == 0 || bytes.Equal(t, []byte("null"))
+}
+
+// versionOut is a cluster's data version on the wire; nil stays absent.
+func versionOut(v *datatype.DataVersion) *int64 {
+	if v == nil {
+		return nil
+	}
+	return ptr(int64(*v))
+}
+
+// writeList writes a whole list, with version only while the cluster still
+// has it. A version that moved on is ErrConflict rather than a status in the
+// answer: the node did not judge the list, someone else changed it since the
+// caller read it.
+func writeList(ctx context.Context, n ControllerNode, path AttributePath, list any, version *int64) (WriteStatus, error) {
+	var opts WriteOptions
+	if version != nil {
+		if *version < 0 || *version > math.MaxUint32 {
+			return WriteStatus{}, badRequest("data_version: %d is outside 0..%d", *version, uint32(math.MaxUint32))
+		}
+		opts.DataVersion = ptr(datatype.DataVersion(*version))
+	}
+	st, err := n.Write(ctx, path, list, opts)
+	if err == nil && version != nil && st.Status == uint8(contract.StatusDataVersionMismatch) {
+		return st, fmt.Errorf("%w: the list changed since data_version %d; read it again", ErrConflict, *version)
+	}
+	return st, err
 }
 
 // --- ACL ---
@@ -1173,15 +1201,15 @@ func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLReq
 	if err != nil {
 		return nil, err
 	}
-	raw, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, true)
+	acl, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, true)
 	if err != nil {
 		return nil, err
 	}
 	var entries []aclJSON
-	if err := json.Unmarshal(raw, &entries); err != nil {
+	if err := json.Unmarshal(acl.Value, &entries); err != nil {
 		return nil, fmt.Errorf("%w: the ACL does not read as a list of entries: %w", ErrNodeFailed, err)
 	}
-	out := api.GetNodeACL200JSONResponse{Entries: []api.ACLEntry{}}
+	out := api.GetNodeACL200JSONResponse{Entries: []api.ACLEntry{}, DataVersion: versionOut(acl.DataVersion)}
 	for i, e := range entries {
 		priv, ok := privilegeNames[e.Privilege]
 		if !ok {
@@ -1282,7 +1310,7 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		}
 		entries = append(entries, entry)
 	}
-	st, err := n.Write(ctx, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, 0)
+	st, err := writeList(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, req.Body.DataVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -1342,7 +1370,7 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 		if err := json.Unmarshal(v.Value, &targets); err != nil {
 			return nil, fmt.Errorf("%w: endpoint %d's bindings do not read as a list: %w", ErrNodeFailed, v.Path.Endpoint, err)
 		}
-		eb := api.EndpointBindings{Endpoint: int(v.Path.Endpoint), Bindings: []api.BindingTarget{}}
+		eb := api.EndpointBindings{Endpoint: int(v.Path.Endpoint), Bindings: []api.BindingTarget{}, DataVersion: versionOut(v.DataVersion)}
 		for _, t := range targets {
 			var b api.BindingTarget
 			if t.Node != nil {
@@ -1412,7 +1440,7 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 		}
 		targets = append(targets, t)
 	}
-	st, err := n.Write(ctx, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, 0)
+	st, err := writeList(ctx, n, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, req.Body.DataVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -1490,12 +1518,12 @@ type fabricJSON struct {
 }
 
 func (s *controllerServer) ownIndex(ctx context.Context, n ControllerNode) (datatype.FabricIndex, error) {
-	raw, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeCurrentFabricIndex}, true)
+	v, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeCurrentFabricIndex}, true)
 	if err != nil {
 		return 0, err
 	}
 	var idx datatype.FabricIndex
-	if err := json.Unmarshal(raw, &idx); err != nil {
+	if err := json.Unmarshal(v.Value, &idx); err != nil {
 		return 0, fmt.Errorf("%w: CurrentFabricIndex: %w", ErrNodeFailed, err)
 	}
 	if idx == 0 {
@@ -1510,7 +1538,7 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 	if err != nil {
 		return nil, err
 	}
-	raw, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeFabrics}, false)
+	v, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeFabrics}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1519,7 +1547,7 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 		return nil, err
 	}
 	var fabrics []fabricJSON
-	if err := json.Unmarshal(raw, &fabrics); err != nil {
+	if err := json.Unmarshal(v.Value, &fabrics); err != nil {
 		return nil, fmt.Errorf("%w: the fabrics do not read as a list: %w", ErrNodeFailed, err)
 	}
 	out := api.ListNodeFabrics200JSONResponse{Fabrics: []api.NodeFabric{}}
@@ -2132,7 +2160,7 @@ type controllerStream struct {
 }
 
 func (c controllerStream) VisitControllerStreamResponse(w http.ResponseWriter) error {
-	c.h.serveSSE(c.ctx, w, nil, c.h.subscribeController)
+	c.h.serveSSE(c.ctx, w, true, nil, c.h.subscribeController)
 	return nil
 }
 

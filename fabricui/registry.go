@@ -305,7 +305,7 @@ func (h *handler) createNode(w http.ResponseWriter, r *http.Request) {
 	h.publishNodesChanged(r.Context(), e.Key)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(summaryOf(entryOf(&e, true)))
+	_ = json.NewEncoder(w).Encode(summaryOf(entryOf(&e, true), true))
 }
 
 // renameNode serves PUT /nodes/{node}/label (contract 0.6.0).

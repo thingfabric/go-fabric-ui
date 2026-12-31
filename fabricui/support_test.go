@@ -16,8 +16,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -160,6 +162,9 @@ type fakeNode struct {
 	// afterRemove, when set, runs after each removal: a client that
 	// leaves mid-reset.
 	afterRemove func()
+	// reopens makes the removal of the last fabric open the node's own
+	// window, as a node does that does not leave it to its host.
+	reopens bool
 
 	// open, duration, kind and disc are the window node.Window reports;
 	// an open window without a kind is the node's own.
@@ -194,12 +199,14 @@ type fakeNode struct {
 	qr, manual string
 	codesErr   error
 
-	topo   node.BridgeTopology
-	infos  []node.EndpointInfo
-	sess   node.SessionDiagnostics
-	md     mdnsResponse
-	events []node.DiagnosticEvent
-	rep    surface.Report
+	topo  node.BridgeTopology
+	infos []node.EndpointInfo
+	sess  node.SessionDiagnostics
+	md    mdnsResponse
+	// mdnsReads counts the mdns calls.
+	mdnsReads atomic.Int32
+	events    []node.DiagnosticEvent
+	rep       surface.Report
 
 	// details are the endpoints endpointDetail serves; detailErr fails it.
 	details   map[datatype.EndpointNumber]EndpointDetail
@@ -397,6 +404,7 @@ func (f *fakeNode) removeFabric(ctx context.Context, idx datatype.FabricIndex) e
 	}
 	f.mu.Lock()
 	if f.removeGone != 0 && idx == f.removeGone {
+		f.fabricList = slices.DeleteFunc(slices.Clone(f.fabricList), func(i node.FabricInfo) bool { return i.FabricIndex == idx })
 		f.mu.Unlock()
 		return fmt.Errorf("remove fabric %d: %w", idx, node.ErrFabricNotFound)
 	}
@@ -408,6 +416,14 @@ func (f *fakeNode) removeFabric(ctx context.Context, idx datatype.FabricIndex) e
 		return errors.New("store: disk /var/lib/node.db is read-only")
 	}
 	f.removed = append(f.removed, idx)
+	f.fabricList = slices.DeleteFunc(slices.Clone(f.fabricList), func(i node.FabricInfo) bool { return i.FabricIndex == idx })
+	// With its last fabric gone the node opens its own window unless one is
+	// open (go-fabric node/commissioning.go reopenIfDecommissioned).
+	reopen := f.reopens && len(f.fabricList) == 0 && !f.open
+	if reopen {
+		f.stampOpen()
+		f.open, f.duration, f.kind, f.disc = true, 900, node.WindowOwn, fakeDiscriminator
+	}
 	after := f.afterRemove
 	f.mu.Unlock()
 	if after != nil {
@@ -444,9 +460,9 @@ func (f *fakeNode) window() node.WindowSnapshot {
 	if w.Kind == node.WindowBasic && f.unannounced {
 		w.Discriminator = 0
 	}
-	// Own is false exactly for an enhanced window (go-fabric
-	// node/observers.go:181-196 at v0.22.2).
-	w.Own = w.Kind != node.WindowEnhanced
+	// Own is false exactly for an administrator's window (go-fabric
+	// node/commissioning.go snapshot).
+	w.Own = w.Kind != node.WindowEnhanced && w.Kind != node.WindowAdministratorBasic
 	w.OpenedAt = testNow
 	if !f.openedAt.IsZero() {
 		w.OpenedAt = f.openedAt
@@ -536,11 +552,15 @@ func (f *fakeNode) pairingCodesFor(creds node.WindowCredentials) (qr, manual str
 	return fmt.Sprintf("MT:FRESH%04d", creds.Discriminator), fmt.Sprintf("%011d", creds.Passcode), nil
 }
 
-func (f *fakeNode) topology() node.BridgeTopology            { return f.topo }
-func (f *fakeNode) endpointInfos() []node.EndpointInfo       { return f.infos }
-func (f *fakeNode) sessions() node.SessionDiagnostics        { return f.sess }
-func (f *fakeNode) now() time.Time                           { return testNow }
-func (f *fakeNode) mdns() mdnsResponse                       { return f.md }
+func (f *fakeNode) topology() node.BridgeTopology      { return f.topo }
+func (f *fakeNode) endpointInfos() []node.EndpointInfo { return f.infos }
+func (f *fakeNode) sessions() node.SessionDiagnostics  { return f.sess }
+func (f *fakeNode) now() time.Time                     { return testNow }
+func (f *fakeNode) mdns() mdnsResponse {
+	f.mdnsReads.Add(1)
+	return f.md
+}
+func (f *fakeNode) advertising() bool                        { return f.md.Advertising }
 func (f *fakeNode) diagnosticEvents() []node.DiagnosticEvent { return f.events }
 func (f *fakeNode) surface() surface.Report                  { return f.rep }
 

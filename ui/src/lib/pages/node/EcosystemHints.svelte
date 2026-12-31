@@ -21,12 +21,18 @@
 
   onMount(async () => {
     // The compatibility is an admin's (0.10.0): without admin rights the hints show alone.
-    if (node.status !== null && !node.isAdmin) return;
+    if (node.adminDenied) return;
     try {
-      compat = await client.compatibility();
+      const c = await client.compatibility();
+      if (!node.adminDenied) compat = c;
     } catch {
       compat = null;
     }
+  });
+
+  // It goes with the right on a page that stays open.
+  $effect(() => {
+    if (node.adminDenied) compat = null;
   });
 
   const paired = $derived(new Set((compat?.ecosystems ?? []).map((e) => e.ecosystem)));

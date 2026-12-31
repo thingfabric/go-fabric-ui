@@ -184,7 +184,7 @@ It never carries the passcode — that stays with the admin route `GET
 | `/operation/log/level` | GET | – | 200, 403, 503 | `Operations.LogLevel`: `{level, levels[]}` |
 | `/operation/log/level` | PUT | yes | 200, 400, 403, 413, 415, 500, 503 | `Operations.SetLogLevel` with `{level}` |
 | `/operation/log` | GET | yes | 200, 400, 403, 503 | `Operations.Log(since, limit)`: `{records: [{seq, time, level, msg, attrs}]}`, oldest first; `limit` 1..2000, default 200 |
-| `/operation/log/stream` | GET | yes | 200 (`text/event-stream`), 403, 503 | `Operations.ObserveLog`: `event: log_record` with a `LogRecord`, a comment line every 15 s, the oldest dropped for a client 64 records behind |
+| `/operation/log/stream` | GET | yes | 200 (`text/event-stream`), 403, 503 | `Operations.ObserveLog`: `event: log_record` with a `LogRecord`, a comment line every 15 s, ended for a client 64 records behind (0.30.0), which reads `/operation/log` for what it missed |
 
 The levels are slog's four, lower-case: `debug`, `info`, `warn`, `error`;
 a level between two names reads as the lower one. Every route answers 503
@@ -202,7 +202,8 @@ From 0.23.0 a node may be pending: the host serves it through a pending
 `fabricui.NodeSwitch` and has not started it yet. `Status.state` and
 `NodeSummary.state` are `disabled` (no node, `enabled: false`), `pending`
 or `running`; a pending node carries `pending_reason`, the host's text,
-absent when it names none, and `pending_since`. Every node route that
+absent when it names none and, from 0.30.0, without admin rights, and
+`pending_since`. Every node route that
 reads the node answers `503 node_pending` with the reason as `detail`;
 the status, the selection routes, `maintenance/reassemble` and the node
 stream are served. From 0.26.0 the three report routes
@@ -226,12 +227,23 @@ Details the fixtures pin:
   `Options.AllowEmptyTopology`.
 - **Factory reset** needs the body `{"confirm":"remove-all-fabrics"}`; a
   generic confirmation or an empty body answers 400 and removes nothing. A
-  partial reset answers 500 naming how many fabrics went.
+  partial reset answers 500 naming how many fabrics went. From 0.30.0 an
+  open commissioning window that is not the node's own (`window_kind`
+  `enhanced`, `administrator_basic` or `basic`) is closed first, so its code
+  pairs nobody afterwards, and the fabrics are listed again until none is
+  left, so one that joins meanwhile goes too; the node then opens its own
+  window, unless its host opens it on demand. A commissioning that is
+  already past the passcode when the reset ends is not cut off. The reset
+  keeps the node running; `maintenance/erase` is the one that ends it.
+  `DELETE /node/fabrics/{index}` leaves an open window as it is, as the
+  RemoveFabric command does.
 - **Selection writes**: an empty batch is 204 for `PUT` and an empty list
   for the preview. A provider error wrapping `fabricui.ErrUnknownItem` or
   `fabricui.ErrInvalidUpdate` is 400 with its text; any other is 500.
   After `Apply` the handler runs `Options.Reassemble`; a failed reassembly
-  is logged, and the change stays.
+  is logged, and the change stays. An `Apply` that fails after it stored a
+  part (0.30.0) is followed by the rebuild and the events too, and the
+  answer is the error; a client reads the selection again.
 
 ## Identifiers, secrets, events
 
@@ -298,8 +310,10 @@ Details the fixtures pin:
   whose attributes a controller's write, a command or the host changed,
   `{endpoint, cluster_hex, attributes[]}` with the attribute ids in hex
   and never a value — a page refetches what it shows. A burst of changes
-  is a burst of events; a stream that falls 64 events behind drops the
-  oldest. `health_sample` (0.5.0) is every verdict of the node's health
+  is a burst of events. A stream that falls 64 events behind (0.30.0, every
+  stream of both families and the log's) ends once the buffered events are
+  written: what arrived has no hole, and the client reconnects and reads
+  again what it shows. `health_sample` (0.5.0) is every verdict of the node's health
   probe (`Node.OnHealthSample`): `{healthy, note, sampled_at}`, the time
   the handler received it on the node's clock — the status page reloads on
   a burst of them. `diagnostic_event` (0.5.0) is every entry the node adds
@@ -308,7 +322,8 @@ Details the fixtures pin:
   are registered per stream and removed when it closes. A request
   without admin rights (0.10.0) receives `nodes_changed`, `window_opened`
   and `window_closed` only, and no event of `Options.Events`
-  ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`
+  ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`,
+  or beyond half of it for a request without admin rights (0.30.0),
   answers 503 `too_many_streams` with `Retry-After: 5`; closing
   `Options.Done` ends every open stream.
 
@@ -442,8 +457,10 @@ Open to a request without admin rights, with this answer:
   every `warnings[]` entry with its `code`, an empty `message` and no
   `since`; `attestation_error`, when present, the fixed sentence "The
   node's attestation files did not load." instead of the loader's text;
-  `counters` unchanged.
-- `GET /nodes`, `/operation/info`, `/operation/log/level`: unchanged.
+  `counters` unchanged. A pending node carries `state` and
+  `pending_since`, neither `pending_reason` nor `pending_report` (0.30.0).
+- `GET /nodes`: without a pending node's `pending_reason` (0.30.0).
+- `/operation/info`, `/operation/log/level`: unchanged.
 - `GET /controller/status`: `enabled`, `capabilities`, `admin`,
   `admin_secret` and `csrf_token` as they are, every other member empty
   (`""`) or 0.
@@ -519,7 +536,12 @@ Origin on an admin route (403 `origin_not_allowed`), the admin test
   At most 1 MiB, else `413 payload_too_large`. Strict, nested objects
   included: one JSON value with nothing after it, no unknown member,
   member names exactly as the contract spells them (case included), the
-  declared types; anything else is `400 bad_request`.
+  declared types; anything else is `400 bad_request`. From 0.30.0 every
+  member the contract lists as `required` has to be there and must not be
+  `null`, on every level, and no list holds a `null`: an absent list is
+  not an empty one, which clears what the write replaces. The `value` of
+  an attribute write may be `null`, the value of a nullable attribute, but
+  not absent; an optional member that is `null` counts as absent.
   `POST /node/maintenance/factory-reset` and `/erase` answer a body that
   does not decode with 400 as well. The controller's ACL and binding
   writes take bodies of their own, `AclWriteRequest` of `AclEntryWrite`
@@ -561,7 +583,8 @@ over the node's own window: the route replaces it, unless it is the
 window the route opened and it still runs. An administrator's window is
 409 as before. Without the option nothing changes.
 - **503** `too_many_streams` with `Retry-After: 5` on the four streams
-  when the handler serves `Options.MaxStreams` streams already.
+  when the handler serves `Options.MaxStreams` streams already, or half of
+  them to requests without admin rights and this is one (0.30.0).
 
 ## Problems
 
@@ -601,7 +624,8 @@ The request carries a body that is not `application/json`, or a body
 without `Content-Type` (415, 0.10.0).
 
 ### problem-too_many_streams
-The handler serves `Options.MaxStreams` event streams already (503,
+The handler serves `Options.MaxStreams` event streams already, or half of
+them to requests without admin rights and this request is one (503,
 0.10.0); `Retry-After: 5`.
 
 ### problem-too_many_attempts
@@ -635,8 +659,9 @@ A dependency is not wired, or the node is not ready for the action.
 ### problem-node_pending
 503 on a node route while the node is pending (0.23.0): the host has not
 started it yet. `detail` is the host's reason, or "the host has not
-started the node yet" when it names none; `GET /node/status` says the
-same in `state`, `pending_reason` and `pending_since`. The report routes
+started the node yet" when it names none; the routes that answer it are
+an administrator's. `GET /node/status` says the same in `state`,
+`pending_reason` and `pending_since`. The report routes
 answer it only when the host set no report source for the node (0.26.0).
 
 ### problem-internal
@@ -1077,6 +1102,17 @@ members `node_id_hex`, `needed`, `limit` and `link_outcome`;
 `PUT /controller/credentials` as stored notices nothing; one that compares
 with 204 has to take 200 too. See [Links](#links-v0280).
 
+Contract 0.30.0 is additive over 0.29.0, which `contract/previous/` holds as
+release 0.36.0 shipped it: the optional `data_version` of `AclEntryList` and
+`EndpointBindings`, and of the write bodies `AclWriteRequest` and
+`EndpointBindingsWrite`, which makes the write conditional. No route and no
+problem code is new. Four answers change for some requests: a request body
+without a required member is 400 ([Requests](#requests-0100)); a pending
+node's `pending_reason` and `pending_report` go to requests with admin rights
+only ([Admin rights](#admin-rights)); the stream of a client that falls behind
+ends ([Identifiers, secrets, events](#identifiers-secrets-events)); and the
+factory reset also closes a window that is not the node's own.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1219,7 +1255,17 @@ Details the fixtures pin:
   `privilege` or `auth_mode` `unknown` for a value the node sends that
   the contract does not name, and lists an endpoint whose Binding read
   the node refused with its `status` and `bindings: []`. The page warns before a list that
-  keeps no Administer entry for this controller.
+  keeps no Administer entry for this controller that covers the node's
+  access list (AccessControl on endpoint 0).
+  From 0.30.0 a read carries `data_version`, the version of the list's cluster (per endpoint
+  for the bindings), and a write that sends it back is done only while the
+  cluster still has it: else 409 `conflict`, and the node's list is as the
+  other writer left it. Without it the write replaces the list whatever
+  it holds. The version is the whole cluster's, so a change of another
+  fabric's entries is a conflict too; read again and write.
+  The pages send the version of their own read. On a conflict they read the
+  list again and say so: the ACL page puts the edit onto the new list,
+  marked as not saved; the bindings page keeps what was typed.
 - **Our fabric** is removed with `DELETE /controller/nodes/{id}`;
   `DELETE …/fabrics/{index}` with our index is 400, and with an index the
   node does not hold (NOCResponse InvalidFabricIndex) 404 (0.11.0).

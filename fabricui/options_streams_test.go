@@ -54,6 +54,62 @@ func TestStreams_MaxStreams(t *testing.T) {
 	}
 }
 
+// Requests without admin rights hold at most half of Options.MaxStreams, so
+// an administrator's streams of every kind still open beside them; an
+// administrator's may take every place.
+func TestStreams_ReadersLeaveHalfToAdmins(t *testing.T) {
+	h, mux := newTestHandler(t, testOptions{controller: NewMemoryController(), operations: sampleOperations(), second: secondNode()})
+	h.streams.max = 5
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close) // after the streams' bodies close
+	reader := func(path string) *http.Response {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+DefaultPrefix+path, http.NoBody)
+		res, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = res.Body.Close() })
+		return res
+	}
+	for i, p := range []string{"/node/stream", "/nodes/second/stream"} {
+		if res := reader(p); res.StatusCode != http.StatusOK { //nolint:bodyclose // reader's cleanup closes it
+			t.Fatalf("reader %d: %d", i, res.StatusCode)
+		}
+	}
+	res := reader("/node/stream") //nolint:bodyclose // reader's cleanup closes it
+	if res.StatusCode != http.StatusServiceUnavailable || res.Header.Get("Retry-After") != "5" || res.Header.Get("X-Problem-Code") != codeTooManyStreams {
+		t.Fatalf("a reader beyond the share: %d Retry-After %q %s", res.StatusCode, res.Header.Get("Retry-After"), res.Header.Get("X-Problem-Code"))
+	}
+	for _, p := range []string{"/controller/stream", "/operation/log/stream", "/node/stream"} {
+		if res := openStream(t.Context(), t, srv, p); res.StatusCode != http.StatusOK { //nolint:bodyclose // openStream's cleanup closes it
+			t.Fatalf("an administrator's %s beside the readers: %d", p, res.StatusCode)
+		}
+	}
+	if res := openStream(t.Context(), t, srv, "/node/stream"); res.StatusCode != http.StatusServiceUnavailable { //nolint:bodyclose // openStream's cleanup closes it
+		t.Fatalf("one stream more than MaxStreams: %d", res.StatusCode)
+	}
+}
+
+// The readers' share is half, rounded down, and at least one place.
+func TestStreamCount_Share(t *testing.T) {
+	for limit, want := range map[int64]int64{1: 1, 2: 1, 3: 1, 4: 2, 64: 32} {
+		c := &streamCount{max: limit}
+		got := int64(0)
+		for c.acquire(false) {
+			got++
+		}
+		if got != want {
+			t.Errorf("max %d: %d places for readers, want %d", limit, got, want)
+		}
+		for range got {
+			c.release(false)
+		}
+		if c.open.Load() != 0 || c.readers.Load() != 0 {
+			t.Errorf("max %d: %d open, %d readers after every release", limit, c.open.Load(), c.readers.Load())
+		}
+	}
+}
+
 // Closing Options.Done ends every open stream.
 func TestStreams_DoneEndsThem(t *testing.T) {
 	h, mux := newTestHandler(t, testOptions{controller: NewMemoryController()})

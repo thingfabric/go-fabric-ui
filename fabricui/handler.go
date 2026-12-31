@@ -41,6 +41,8 @@ const RequestHeader = "X-Fabric-UI"
 type handler struct {
 	node     nodePort
 	exposure ExposureProvider
+	// enabled is the status's shared count of exposure's enabled items.
+	enabled enabledCount
 	// ctrl is the controller family's source; nil serves no controller
 	// routes. ctrlHub carries the handler's own controller events
 	// (commissioning progress).
@@ -142,22 +144,38 @@ type handler struct {
 	skipped    map[string]bool
 }
 
-// streamCount is the open streams and their bound.
+// streamCount is the open streams and their bound. Requests without admin
+// rights hold a share of it at most, so they never take every place from
+// the administrators.
 type streamCount struct {
-	open atomic.Int64
-	max  int64
+	open    atomic.Int64
+	readers atomic.Int64
+	max     int64
 }
 
-// acquire takes one stream if fewer than max are open.
-func (c *streamCount) acquire() bool {
+// share is the places requests without admin rights may hold: half, and at
+// least one, since a single place cannot be shared.
+func (c *streamCount) share() int64 { return max(c.max/2, 1) }
+
+// acquire takes a place for one stream if one is free for it.
+func (c *streamCount) acquire(admin bool) bool {
+	if !admin && c.readers.Add(1) > c.share() {
+		c.readers.Add(-1)
+		return false
+	}
 	if c.open.Add(1) > c.max {
-		c.open.Add(-1)
+		c.release(admin)
 		return false
 	}
 	return true
 }
 
-func (c *streamCount) release() { c.open.Add(-1) }
+func (c *streamCount) release(admin bool) {
+	c.open.Add(-1)
+	if !admin {
+		c.readers.Add(-1)
+	}
+}
 
 // nodeEntry is one node of the family in the handler's terms.
 type nodeEntry struct {
@@ -377,9 +395,10 @@ func newHandler(o Options) (*handler, error) {
 	return h, nil
 }
 
-// minAdminSecret is the shortest Options.AdminSecret (issue 102): with the
-// attempts throttled per source, 16 visible ASCII bytes leave guessing
-// hopeless.
+// minAdminSecret is the shortest Options.AdminSecret (issue 102): 16 visible
+// ASCII bytes drawn at random leave guessing hopeless at any rate the
+// handler answers, which matters because the attempts are throttled per
+// source only (attemptLimiter).
 const minAdminSecret = 16
 
 // validAdminSecret refuses an Options.AdminSecret beside Options.Admin —
@@ -743,7 +762,7 @@ type deviceNodeSummary struct {
 	Kind    string `json:"kind,omitempty"`
 	Enabled bool   `json:"enabled"`
 	// State, PendingReason and PendingSince are as the node's Status says
-	// them (0.23.0).
+	// them (0.23.0), the reason to an admin only.
 	State         runState `json:"state"`
 	PendingReason string   `json:"pending_reason,omitempty"`
 	PendingSince  string   `json:"pending_since,omitempty"`
@@ -756,8 +775,8 @@ type deviceNodeSummary struct {
 }
 
 // summaryOf is e as GET /nodes lists it; the label is the key when the
-// host names none.
-func summaryOf(e nodeEntry) deviceNodeSummary {
+// host names none. admin is whether the request has admin rights.
+func summaryOf(e nodeEntry, admin bool) deviceNodeSummary {
 	label := e.label
 	if label == "" {
 		label = e.key
@@ -766,7 +785,10 @@ func summaryOf(e nodeEntry) deviceNodeSummary {
 	var pending NodePending
 	out.State, pending = runStateOf(e.port)
 	if out.State == runStatePending {
-		out.PendingReason, out.PendingSince = pending.Reason, pendingSince(pending)
+		out.PendingSince = pendingSince(pending)
+		if admin {
+			out.PendingReason = pending.Reason
+		}
 	}
 	return out
 }
@@ -778,7 +800,8 @@ type deviceNodeList struct {
 // listNodes serves GET /nodes: the configured nodes in the options' order,
 // the default first, then the registry's; empty when the host serves
 // none.
-func (h *handler) listNodes(w http.ResponseWriter, _ *http.Request) {
+func (h *handler) listNodes(w http.ResponseWriter, r *http.Request) {
+	admin := h.requestAdmin(r)
 	reg := h.registryEntries()
 	out := deviceNodeList{Nodes: make([]deviceNodeSummary, 0, len(h.served)+len(reg))}
 	for i := range h.served {
@@ -787,10 +810,10 @@ func (h *handler) listNodes(w http.ResponseWriter, _ *http.Request) {
 			// The default node serves Options.Exposure (h.exposure).
 			e.exposure = h.exposure
 		}
-		out.Nodes = append(out.Nodes, summaryOf(e))
+		out.Nodes = append(out.Nodes, summaryOf(e, admin))
 	}
 	for i := range reg {
-		out.Nodes = append(out.Nodes, summaryOf(entryOf(&reg[i], true)))
+		out.Nodes = append(out.Nodes, summaryOf(entryOf(&reg[i], true), admin))
 	}
 	writeJSON(w, out)
 }

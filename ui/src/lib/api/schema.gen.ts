@@ -532,7 +532,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Remove every fabric. The body must name the action. */
+        /**
+         * Remove every fabric. The body must name the action.
+         * @description An open commissioning window other than the node's own, one an
+         *     administrator or the pairing page opened, is closed with the
+         *     fabrics (0.30.0): its code no longer pairs the node. A fabric that
+         *     joins meanwhile is removed too. 500 when one stays.
+         */
         post: operations["factoryReset"];
         delete?: never;
         options?: never;
@@ -624,6 +630,9 @@ export interface paths {
          *     reconnects and reads the status again. While pending it carries
          *     `diagnostic_report` from the host's report source when the host
          *     set one (0.26.0).
+         *     The stream of a client that falls 64 events behind ends too
+         *     (0.30.0), so no event is lost unnoticed: the client reconnects and
+         *     reads again what it shows.
          */
         get: operations["stream"];
         put?: never;
@@ -1379,8 +1388,9 @@ export interface paths {
          * Server-sent log records (0.5.0).
          * @description `event:` is log_record; `data:` is the `LogRecord`, one per record
          *     the ring takes from the moment the stream opens. A page reads
-         *     `GET /operation/log` first and appends from here; a client that
-         *     falls behind loses the oldest records, as on the other streams. A
+         *     `GET /operation/log` first and appends from here; the stream of a
+         *     client that falls 64 records behind ends, as the other streams do
+         *     (0.30.0), and `seq` says which records to read. A
          *     comment line arrives every 15 s.
          */
         get: operations["logStream"];
@@ -1908,6 +1918,9 @@ export interface paths {
          * @description The whole list is written in one write of the AccessControl `ACL`
          *     attribute. A list without an Administer entry for this controller
          *     locks it out of the node; the page warns before it sends one.
+         *     With `data_version` (0.30.0) the node writes only while its
+         *     AccessControl cluster still has that version, else 409 `conflict`
+         *     and the list stands as it is: read it again.
          */
         put: operations["setNodeAcl"];
         post?: never;
@@ -1929,7 +1942,12 @@ export interface paths {
         };
         /** The binding targets of every endpoint with a Binding cluster. */
         get: operations["getNodeBindings"];
-        /** Replace our fabric's binding targets on one endpoint. */
+        /**
+         * Replace our fabric's binding targets on one endpoint.
+         * @description With `data_version` (0.30.0) the node writes only while the
+         *     endpoint's Binding cluster still has that version, else 409
+         *     `conflict` and the list stands as it is: read it again.
+         */
         put: operations["setNodeBindings"];
         post?: never;
         delete?: never;
@@ -2602,7 +2620,9 @@ export interface paths {
          *     trace `GET /controller/events` serves (go-fabric
          *     `Controller.OnDiagnosticEvent`), absent when the source serves no
          *     diagnostics. A comment line arrives every 15 s. No payload carries a
-         *     passcode or a credential.
+         *     passcode or a credential. The stream of a client that falls 64
+         *     events behind ends (0.30.0): it reconnects and reads again what it
+         *     shows.
          */
         get: operations["controllerStream"];
         put?: never;
@@ -2658,14 +2678,14 @@ export interface components {
             /** @description Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running. */
             enabled: boolean;
             state: components["schemas"]["NodeState"];
-            /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason. */
+            /** @description Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, when the host names no reason, and for a request without admin rights (0.30.0). */
             pending_reason?: string;
             /**
              * Format: date-time
              * @description Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending.
              */
             pending_since?: string;
-            /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one. */
+            /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one, and for a request without admin rights, which the report routes refuse (0.30.0). */
             pending_report?: string;
             listening: boolean;
             listen_addr?: string;
@@ -3089,7 +3109,7 @@ export interface components {
             /** @description Whether the node family is served for the node, as the node's `Status.enabled`. */
             enabled: boolean;
             state: components["schemas"]["NodeState"];
-            /** @description As the node's `Status.pending_reason` (0.23.0). */
+            /** @description As the node's `Status.pending_reason` (0.23.0), and absent as there for a request without admin rights (0.30.0). */
             pending_reason?: string;
             /**
              * Format: date-time
@@ -4132,6 +4152,11 @@ export interface components {
         };
         AclEntryList: {
             entries: components["schemas"]["AclEntry"][];
+            /**
+             * Format: int64
+             * @description The AccessControl cluster's DataVersion the entries were read at (0.30.0), for a conditional write; absent when the node reported none.
+             */
+            data_version?: number;
         };
         /** @description One entry of `PUT /controller/nodes/{id}/acl` (0.10.0); `AclEntry` without `unknown`. */
         AclEntryWrite: {
@@ -4149,6 +4174,8 @@ export interface components {
         /** @description The body of `PUT /controller/nodes/{id}/acl` (0.10.0). */
         AclWriteRequest: {
             entries: components["schemas"]["AclEntryWrite"][];
+            /** @description The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally. */
+            data_version?: number;
         };
         BindingTarget: {
             /** @description A unicast target's node; with `endpoint`. */
@@ -4164,6 +4191,11 @@ export interface components {
         EndpointBindings: {
             endpoint: number;
             bindings: components["schemas"]["BindingTarget"][];
+            /**
+             * Format: int64
+             * @description The endpoint's Binding cluster's DataVersion the bindings were read at (0.30.0), for a conditional write; absent when the node reported none.
+             */
+            data_version?: number;
             /** @description The node's status for this endpoint's read (0.10.0), as `AttributeValue.status`; absent on success, `bindings` then `[]`. */
             status?: number;
         };
@@ -4171,6 +4203,8 @@ export interface components {
         EndpointBindingsWrite: {
             endpoint: number;
             bindings: components["schemas"]["BindingTarget"][];
+            /** @description The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally. */
+            data_version?: number;
         };
         BindingList: {
             endpoints: components["schemas"]["EndpointBindings"][];
@@ -4993,7 +5027,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, with `Retry-After`; else the problem the operation names. */
+        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`; else the problem the operation names. */
         StreamUnavailable: {
             headers: {
                 /** @description Seconds after which to try again; present with `too_many_streams`. */

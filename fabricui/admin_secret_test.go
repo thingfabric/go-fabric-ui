@@ -10,7 +10,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -237,6 +240,7 @@ func (l *attemptLimiter) forget() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	clear(l.sources)
+	l.order.Init()
 }
 
 // The secret opens the host secrets and the onboarding codes, as host mode's
@@ -344,33 +348,94 @@ func TestAdminSecret_Throttle(t *testing.T) {
 	}
 }
 
-// The table is bounded: sources beyond attemptSources share one overflow
-// entry, which throttles them together; expired entries are swept.
+// The right secret from an address that sent no wrong one passes, however many
+// other addresses sent wrong ones.
+func TestAdminSecret_OtherSourcesDoNotLockOut(t *testing.T) {
+	_, mux := newTestHandler(t, secretOptions(nil))
+	wrong := map[string]string{TokenHeader: "wrong"}
+	for i := range attemptSources + 2*attemptLimit {
+		fromSource(mux, "/node/fabrics", fmt.Sprintf("[2001:db8::%x]:40000", i+1), wrong)
+	}
+	if rec := fromSource(mux, "/node/fabrics", "192.0.2.1:40000", map[string]string{TokenHeader: sampleAdminSecret}); rec.Code != http.StatusOK {
+		t.Fatalf("the right secret from an address of its own: %d %s", rec.Code, rec.Header().Get("X-Problem-Code"))
+	}
+}
+
+// Requests sent at once are compared no more often than requests sent one
+// after another: attemptLimit times, whatever the number in flight.
+func TestAdminSecret_ParallelAttemptsAreCounted(t *testing.T) {
+	clk := &fakeClock{t: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}
+	l := newAttemptLimiter(clk.now)
+	var compared, refused atomic.Int32
+	var wg sync.WaitGroup
+	for range 20 * attemptLimit {
+		wg.Go(func() {
+			if l.attempt("192.0.2.1", func() bool {
+				compared.Add(1)
+				// The others run while this comparison is under way.
+				for range 100 {
+					runtime.Gosched()
+				}
+				return false
+			}) > 0 {
+				refused.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if compared.Load() != attemptLimit || refused.Load() != 19*attemptLimit {
+		t.Fatalf("%d compared and %d refused, want %d and %d", compared.Load(), refused.Load(), attemptLimit, 19*attemptLimit)
+	}
+}
+
+// The right secret sent many times at once, as a page's first reads do, is
+// never refused, and counts nothing.
+func TestAdminSecret_ParallelRightSecretsPass(t *testing.T) {
+	h, mux := newTestHandler(t, secretOptions(nil))
+	var wg sync.WaitGroup
+	for range 10 * attemptLimit {
+		wg.Go(func() {
+			if rec := fromSource(mux, "/node/fabrics", "192.0.2.1:40000", map[string]string{TokenHeader: sampleAdminSecret}); rec.Code != http.StatusOK {
+				t.Errorf("the right secret: %d", rec.Code)
+			}
+		})
+	}
+	wg.Wait()
+	if n := h.attempts.size(); n != 0 {
+		t.Fatalf("%d entries after right secrets only", n)
+	}
+}
+
+// The table is bounded: in a full one the oldest entry gives way to a new
+// source, and expired entries go.
 func TestAdminSecret_ThrottleTableBounded(t *testing.T) {
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)}
 	l := newAttemptLimiter(clk.now)
 	src := func(i int) string { return fmt.Sprintf("10.%d.%d.%d", i>>16&255, i>>8&255, i&255) }
+	wrong := func() bool { return false }
 	for i := range attemptSources {
-		l.fail(src(i))
+		for range attemptLimit {
+			l.attempt(src(i), wrong)
+		}
+		clk.t = clk.t.Add(time.Millisecond)
 	}
 	if l.size() != attemptSources {
 		t.Fatalf("size %d, want %d", l.size(), attemptSources)
 	}
-	for i := range attemptLimit {
-		l.fail(src(attemptSources + i))
+	l.attempt(src(attemptSources), wrong)
+	if l.size() != attemptSources || l.order.Len() != attemptSources {
+		t.Fatalf("size %d, order %d beyond the bound", l.size(), l.order.Len())
 	}
-	if l.size() > attemptSources+1 {
-		t.Fatalf("size %d beyond the bound", l.size())
+	right := func() bool { return true }
+	if l.attempt(src(1), right) == 0 || l.attempt(src(attemptSources-1), right) == 0 {
+		t.Fatal("a source at its limit no longer waits because another one came")
 	}
-	if l.blocked(src(attemptSources+100)) == 0 {
-		t.Fatal("a new source while the overflow entry is at the limit is not throttled")
-	}
-	if l.blocked(src(0)) != 0 {
-		t.Fatal("a source with one failure is throttled")
+	if l.attempt(src(0), right) != 0 {
+		t.Fatal("the oldest source did not give way")
 	}
 	clk.t = clk.t.Add(attemptWindow)
-	l.fail("192.0.2.9")
-	if l.size() != 1 || l.blocked(src(attemptSources+100)) != 0 {
-		t.Fatalf("after the window: size %d", l.size())
+	l.attempt("192.0.2.9", wrong)
+	if l.size() != 1 || l.order.Len() != 1 {
+		t.Fatalf("after the window: size %d, order %d", l.size(), l.order.Len())
 	}
 }

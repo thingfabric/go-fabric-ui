@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"thingfabric.dev/go-fabric/contract"
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/diagreport"
 )
@@ -1267,6 +1268,25 @@ func (n *memoryNode) cluster(ep datatype.EndpointNumber, c NodeCluster, values b
 	return d
 }
 
+// version is the data version of the cluster of p, 1 until it changes unless
+// the inventory names one; the caller holds mu.
+func (n *memoryNode) version(p AttributePath) datatype.DataVersion {
+	return max(n.spec.inventory[memoryClusterKey{p.Endpoint, p.Cluster}].dataVersion, 1)
+}
+
+// set stores a value and moves its cluster's data version on; the caller
+// holds mu.
+func (n *memoryNode) set(p AttributePath, raw json.RawMessage) {
+	n.spec.values[p] = raw
+	if n.spec.inventory == nil {
+		n.spec.inventory = map[memoryClusterKey]memoryCluster{}
+	}
+	key := memoryClusterKey{p.Endpoint, p.Cluster}
+	c := n.spec.inventory[key]
+	c.dataVersion = n.version(p) + 1
+	n.spec.inventory[key] = c
+}
+
 // statusUnsupportedAttribute and statusUnsupportedCommand are the
 // Interaction Model statuses the in-memory node answers for a path it
 // does not have.
@@ -1284,7 +1304,7 @@ func (n *memoryNode) Read(_ context.Context, paths []AttributePath, _ bool) ([]A
 	out := make([]AttributeValue, 0, len(paths))
 	for _, p := range paths {
 		if v, ok := n.spec.values[p]; ok {
-			out = append(out, AttributeValue{Path: p, Value: slices.Clone(v)})
+			out = append(out, AttributeValue{Path: p, Value: slices.Clone(v), DataVersion: ptr(n.version(p))})
 		} else {
 			out = append(out, AttributeValue{Path: p, Status: statusUnsupportedAttribute})
 		}
@@ -1292,7 +1312,7 @@ func (n *memoryNode) Read(_ context.Context, paths []AttributePath, _ bool) ([]A
 	return out, nil
 }
 
-func (n *memoryNode) Write(ctx context.Context, p AttributePath, value any, _ time.Duration) (WriteStatus, error) {
+func (n *memoryNode) Write(ctx context.Context, p AttributePath, value any, opts WriteOptions) (WriteStatus, error) {
 	var raw json.RawMessage
 	switch v := value.(type) {
 	case json.RawMessage:
@@ -1306,12 +1326,16 @@ func (n *memoryNode) Write(ctx context.Context, p AttributePath, value any, _ ti
 	}
 	n.mu.Lock()
 	_, ok := n.spec.values[p]
-	if ok {
-		n.spec.values[p] = raw
+	stale := ok && opts.DataVersion != nil && *opts.DataVersion != n.version(p)
+	if ok && !stale {
+		n.set(p, raw)
 	}
 	n.mu.Unlock()
-	if !ok {
+	switch {
+	case !ok:
 		return WriteStatus{Status: statusUnsupportedAttribute}, nil
+	case stale:
+		return WriteStatus{Status: uint8(contract.StatusDataVersionMismatch)}, nil
 	}
 	n.m.publish(ctx, ControllerEvent{Type: EventNodeUpdated, Node: n.id})
 	return WriteStatus{}, nil
@@ -1389,7 +1413,7 @@ func (n *memoryNode) Invoke(_ context.Context, p CommandPath, payload json.RawMe
 			}
 			kept = append(kept, f)
 		}
-		n.spec.values[path] = mustJSON(kept)
+		n.set(path, mustJSON(kept))
 		n.mu.Unlock()
 		return InvokeResult{HasResponse: true, Command: 0x08, Response: mustJSON(map[string]any{"statusCode": status, "fabricIndex": req.FabricIndex})}, nil
 	case p.Endpoint == 1 && p.Cluster == memoryIdentify && p.Command == 0x00:
@@ -1403,7 +1427,7 @@ func (n *memoryNode) Invoke(_ context.Context, p CommandPath, payload json.RawMe
 		path := AttributePath{1, memoryIdentify, 0x0000}
 		_, ok := n.spec.values[path]
 		if ok {
-			n.spec.values[path] = mustJSON(*req.IdentifyTime)
+			n.set(path, mustJSON(*req.IdentifyTime))
 		}
 		n.mu.Unlock()
 		if !ok {
@@ -1416,7 +1440,7 @@ func (n *memoryNode) Invoke(_ context.Context, p CommandPath, payload json.RawMe
 		v, ok := n.spec.values[path]
 		if ok {
 			// Off is 0, On 1; Toggle turns the value over.
-			n.spec.values[path] = mustJSON(p.Command == 0x01 || (p.Command == 0x02 && string(v) != "true"))
+			n.set(path, mustJSON(p.Command == 0x01 || (p.Command == 0x02 && string(v) != "true")))
 		}
 		n.mu.Unlock()
 		if !ok {

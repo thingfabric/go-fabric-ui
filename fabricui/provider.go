@@ -25,7 +25,8 @@ type ExposureProvider interface {
 	// items are grouped.
 	Schema(ctx context.Context) (Schema, error)
 	// List returns every item the host could expose, in the order the page
-	// shows them.
+	// shows them. The status counts the enabled ones: however many requests
+	// read it, one list runs at a time and its count serves for a second.
 	List(ctx context.Context) ([]Item, error)
 	// Preview is a dry run: the items the updates touch, as they would be
 	// after Apply — the verdict each would carry and whether it would be
@@ -33,7 +34,10 @@ type ExposureProvider interface {
 	Preview(ctx context.Context, updates []Update) ([]Item, error)
 	// Apply writes the updates and returns how many it applied. Whether a
 	// batch is applied atomically is the provider's decision; the handler
-	// reports the count it returns.
+	// reports the count it returns. An error with a count above zero says a
+	// part is stored: the handler then rebuilds the endpoints and publishes
+	// exposure_changed as for a whole batch, and answers the error. ctx does
+	// not end with the request.
 	Apply(ctx context.Context, updates []Update) (applied int, err error)
 }
 

@@ -6,7 +6,7 @@
 // loses it; a reload keeps its id in the session storage and asks the server
 // where it stands.
 import type { FabricClient, LinkChange, LinkEnd, LinkPlan, LinkTarget } from "../../../api/client";
-import type { ControllerStore } from "../../../controller-store.svelte";
+import { linkRunKey, type ControllerStore } from "../../../controller-store.svelte";
 import { createOperation, newOperation, WAIT_SECONDS } from "./link-operation.svelte";
 
 /** A record of the session storage older than this says nothing any more. */
@@ -25,7 +25,7 @@ interface RunRecord {
 }
 
 function createLinkRun(client: FabricClient, controller: ControllerStore) {
-  const key = `fabric-ui.link-operation:${client.baseUrl}`;
+  const key = linkRunKey(client.baseUrl);
   let record = $state<RunRecord | null>(null);
   const op = createOperation(client, controller, () => store(null));
 
@@ -36,6 +36,16 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
     } catch {
       // Without a session storage a reload forgets the operation; the links tab still shows what stands.
     }
+  }
+
+  // What is shown names nodes and what is written to them: it goes with the
+  // admin right. An operation the server runs goes on there.
+  controller.onRightGone(clear);
+
+  function clear() {
+    store(null);
+    record = null;
+    op.clear();
   }
 
   function start(kind: RunRecord["kind"], source: LinkEnd, targets: LinkTarget[], plan?: LinkPlan): string {
@@ -91,11 +101,7 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
     confirmStands: op.confirm,
 
     /** Drops what is shown; an operation that still runs on the server does so. */
-    clear() {
-      store(null);
-      record = null;
-      op.clear();
-    },
+    clear,
   };
 }
 

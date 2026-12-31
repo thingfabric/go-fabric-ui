@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -195,11 +196,17 @@ func (s *linkSite) quickList() api.LinkList {
 	return out
 }
 
+// dataVersionMember is a list's data_version in a body.
+var dataVersionMember = regexp.MustCompile(`"data_version":\d+,?`)
+
+// lists are the light's ACL and the switch's bindings as the routes answer
+// them, without their data versions: those move on with every write, a list
+// that is as it was before included.
 func (s *linkSite) lists() (acl, bindings string) {
 	s.t.Helper()
 	_, a := s.call(http.MethodGet, "/controller/nodes/"+s.light+"/acl", "")
 	_, b := s.call(http.MethodGet, "/controller/nodes/"+s.sw+"/bindings", "")
-	return string(a), string(b)
+	return dataVersionMember.ReplaceAllString(string(a), ""), dataVersionMember.ReplaceAllString(string(b), "")
 }
 
 // Links on two real nodes: what the pages offer, a link made, seen, shared
@@ -716,7 +723,7 @@ func TestEndToEnd_LinkRefusalsAndFailure(t *testing.T) {
 	if !ok || fail.Outcome.Stage != fabricui.LinkStageBinding || fail.Outcome.Node != s.swID || len(fail.Outcome.Grants) != 1 || fail.Outcome.Grants[0].State != fabricui.LinkGrantGone {
 		t.Fatalf("%v %+v", failed, fail)
 	}
-	if _, now := s.call(http.MethodGet, "/controller/nodes/"+s.light+"/acl", ""); string(now) != acl {
+	if now, _ := s.lists(); now != acl {
 		t.Errorf("the grant was not taken back: %s", now)
 	}
 }

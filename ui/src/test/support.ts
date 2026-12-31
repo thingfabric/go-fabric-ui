@@ -9,6 +9,7 @@ import { vi } from "vitest";
 import { createClient, type FabricClient } from "../lib/api/client";
 import { createFabricUI, type FabricUI, type Confirm } from "../lib/context";
 import type { Translate } from "../lib/i18n";
+import { bodyFaults } from "./contract";
 
 // Tests run from ui/; under happy-dom import.meta.url is not a file URL.
 export const FIXTURE_DIR = path.resolve(process.cwd(), "../contract/fixtures") + path.sep;
@@ -31,6 +32,10 @@ export function body<T>(name: string): T {
 
 export type Sent = { method: string; path: string; headers: Record<string, string>; body?: unknown };
 
+/** What the server would have refused in the bodies sent since the last look; test-setup.ts fails a test on any. */
+const refused: string[] = [];
+export const takeRefused = () => refused.splice(0);
+
 /**
  * A fetch answering from fixtures: a request is matched by method and path
  * against the fixtures named, later names winning. `sent` records every
@@ -46,7 +51,9 @@ export function fixtureFetch(names: string[], base = "/api/v1") {
   const fetchImpl = vi.fn(async (input: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const headers = (init?.headers ?? {}) as Record<string, string>;
-    sent.push({ method, path: input, headers, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
+    sent.push({ method, path: input, headers, body });
+    if (body !== undefined) refused.push(...bodyFaults(method, input.replace(base, ""), body).map((f) => `${method} ${input}: ${f}`));
     const f = routes.get(`${method} ${input}`);
     if (!f) return new Response(JSON.stringify({ code: "not_found", title: "no fixture", status: 404, type: "x" }), { status: 404 });
     const text = f.response.body === undefined ? null : JSON.stringify(f.response.body);

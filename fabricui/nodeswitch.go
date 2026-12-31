@@ -85,7 +85,9 @@ type switchState struct {
 // the host's language, and the time.
 type NodePending struct {
 	// Reason is what the node waits for ("waiting for the first device
-	// list"); empty says nothing, and the page names the state alone.
+	// list"); empty says nothing, and the page names the state alone. It
+	// goes to requests with admin rights only, as ReportID does; the others
+	// learn the state and Since.
 	Reason string
 	// Since is when the node became pending, as the host counts it; a
 	// zero Since is the time of the call that set it.

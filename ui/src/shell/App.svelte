@@ -25,8 +25,9 @@
      adds the host's admin secret: while a status says admin_secret and the
      page holds no accepted secret, a login form takes the place of the
      pages and no stream opens; the secret is kept in the tab's
-     sessionStorage and sent on every request, and a refusal drops it and
-     shows the form again. -->
+     sessionStorage (secret.ts) and sent on every request, and a refusal
+     drops it and shows the form again. "Sign out" in the header drops it
+     too, with everything the pages read. -->
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { ApiError, createClient, deniedCode } from "../lib/api/client";
@@ -62,7 +63,8 @@
   import ControllerUpdates from "../lib/pages/controller/Updates.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import NodeCreateDialog from "./NodeCreateDialog.svelte";
-  import AdminLogin from "./AdminLogin.svelte";
+  import AdminLogin, { type LoginResult } from "./AdminLogin.svelte";
+  import { keepSecret, storedSecret } from "./secret";
   import type { AdminSecretNeed } from "../lib/api/client";
   import Toaster from "./Toaster.svelte";
   import { createConfirm } from "./confirm.svelte";
@@ -77,25 +79,6 @@
   const node = ui.node;
   const controller = ui.controller;
 
-  // The host's admin secret (0.18.0), kept for the tab's life only. The
-  // storage may be refused (a sandboxed frame): the page then asks once
-  // per load.
-  const SECRET_KEY = "fabric-ui.admin-secret";
-  function storedSecret(): string | null {
-    try {
-      return sessionStorage.getItem(SECRET_KEY);
-    } catch {
-      return null;
-    }
-  }
-  function keepSecret(secret: string | null) {
-    try {
-      if (secret) sessionStorage.setItem(SECRET_KEY, secret);
-      else sessionStorage.removeItem(SECRET_KEY);
-    } catch {
-      // not kept: asked again on the next load
-    }
-  }
   // Why the login form shows; null while it does not. A refusal stays one
   // until the user's next entry, also when a poll without the secret
   // reports it required.
@@ -109,23 +92,42 @@
     ui.client.onAdminSecret?.((need) => {
       refusals++;
       keepSecret(null);
+      // The pages were shown with the secret: what they read goes with it.
+      // While the families are still probed, the status itself says so.
+      if (probed && secretNeed === null) ui.reset();
       // The stronger reason stays: throttled over rejected over required.
       if (NEED_RANK[need] >= NEED_RANK[secretNeed ?? "required"]) secretNeed = need;
     }) ?? (() => {});
   // Sends the entry: the statuses of the families the host serves answer
   // whether it is the secret (a refusal reaches the listener above). The
   // form stays until they granted the rights, so the pages and streams
-  // start with them.
-  async function login(secret: string): Promise<boolean> {
+  // start with them. Only a status that says so accepts the entry: one no
+  // server answered is neither kept nor sent any further.
+  async function login(secret: string): Promise<LoginResult> {
     const before = refusals;
     // The entry's own check decides the notice anew.
     secretNeed = "required";
     ui.client.setToken(secret);
     await Promise.all([nodeServed ? node.loadStatus() : undefined, controller.present ? controller.loadStatus() : undefined]);
-    if (refusals !== before) return false;
-    keepSecret(secret);
+    if (refusals !== before) return "refused";
+    if (!(nodeServed && node.isAdmin) && !controller.isAdmin) {
+      ui.client.setToken(undefined);
+      return "unanswered";
+    }
+    // A host that takes no secret any more needs none kept.
+    if (takesSecret) keepSecret(secret);
     secretNeed = null;
-    return true;
+    void ui.nodes.load();
+    return "accepted";
+  }
+  const takesSecret = $derived(node.status?.admin_secret === true || controller.status?.admin_secret === true);
+  const signedIn = $derived(secretNeed === null && takesSecret && (node.isAdmin || controller.isAdmin));
+  function signOut() {
+    keepSecret(null);
+    secretNeed = "required";
+    creating = false;
+    confirm.answer(false);
+    ui.reset();
   }
 
   const nodePages = { status: NodeStatus, pair: NodePair, fabrics: NodeFabrics, selection: NodeSelection, endpoints: NodeEndpoints, surface: NodeSurface, diagnostics: NodeDiagnostics, topology: NodeTopology };
@@ -390,6 +392,9 @@
           { value: "de", label: "Deutsch" },
         ]}
       />
+      {#if signedIn}
+        <Button variant="outline" onclick={signOut}>{t("shell.sign_out")}</Button>
+      {/if}
     {/snippet}
   </PageHeader>
   {#if !probed && family === null && probeError}

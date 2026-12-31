@@ -294,8 +294,9 @@ type Options struct {
 	// proxy's): after 5 within a minute every request of that source that
 	// carries the header answers 429 too_many_attempts with Retry-After
 	// until the minute ends, the right secret included. The table of
-	// sources is bounded (1024; beyond, one shared entry) and expires per
-	// minute. The secret is in no log, no answer and no error text. A
+	// sources is bounded (1024; in a full one the oldest gives way) and
+	// expires per minute. The sum over all sources has no bound, so the
+	// secret is one drawn at random. The secret is in no log, no answer and no error text. A
 	// request with the secret also gets HostSecrets and the onboarding
 	// codes, as an admin of host mode does.
 	AdminSecret string
@@ -413,8 +414,10 @@ type Options struct {
 	// (docs/embedding.md, Behind an Ingress). Nil admits by name only.
 	AllowHost func(r *http.Request) bool
 	// MaxStreams caps the event streams this handler serves at once, every
-	// kind and node together; one more answers 503 with Retry-After. Zero
-	// is [DefaultMaxStreams]; a negative value is an error.
+	// kind and node together; one more answers 503 with Retry-After.
+	// Requests without admin rights get at most half of them (at least
+	// one), so an administrator's streams open beside theirs. Zero is
+	// [DefaultMaxStreams]; a negative value is an error.
 	MaxStreams int
 	// Done, when closed, ends every open stream and removes its
 	// observers; a host closes it from its server's shutdown hook. It also

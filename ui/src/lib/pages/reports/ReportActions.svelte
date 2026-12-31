@@ -90,11 +90,19 @@
   // outside the user's activation and on a page served over plain HTTP.
   function copyIssue() {
     if (body === null || attachment === null) return;
-    navigator.clipboard.writeText(body).then(
-      () => toast.success(t("report.copied")),
-      () => toast.error(t("report.copy_failed")),
-    );
+    void copy(body);
     saveAttachment(attachment);
+  }
+
+  // A page over plain HTTP has no clipboard at all: that is a failed copy,
+  // and the file is saved all the same.
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(t("report.copied"));
+    } catch {
+      toast.error(t("report.copy_failed"));
+    }
   }
 
   // Opens the tab in the click; a text too long for a URL opens none.

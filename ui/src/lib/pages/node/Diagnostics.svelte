@@ -46,7 +46,7 @@
   // A pending node (0.23.0) has nothing to read but the host's reports
   // (0.26.0).
   const pending = $derived(node.status?.state === "pending");
-  const isAdmin = $derived(!!node.status?.csrf_token || node.status?.admin === true);
+  const isAdmin = $derived(node.isAdmin);
 
   // The on-demand diagnosis: its kind and what that kind needs — a fabric
   // for reachability, an endpoint for the commands; a host's own kind
@@ -212,7 +212,7 @@
 </script>
 
 <!-- Without admin rights the routes of this page are refused (0.10.0): a notice, not an error. -->
-{#if node.status !== null && !node.isAdmin}
+{#if node.adminDenied}
   <DeniedState />
 {:else}
 {#snippet sessionCell(s: Session, col: DataColumn<Session>)}
