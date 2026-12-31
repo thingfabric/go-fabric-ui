@@ -1430,7 +1430,9 @@ type ACLEntryPrivilege string
 
 // ACLEntryList defines model for AclEntryList.
 type ACLEntryList struct {
-	Entries []ACLEntry `json:"entries"`
+	// DataVersion The AccessControl cluster's DataVersion the entries were read at (0.30.0), for a conditional write; absent when the node reported none.
+	DataVersion *int64     `json:"data_version,omitempty"`
+	Entries     []ACLEntry `json:"entries"`
 }
 
 // ACLEntryWrite One entry of `PUT /controller/nodes/{id}/acl` (0.10.0); `AclEntry` without `unknown`.
@@ -1468,7 +1470,9 @@ type ACLTarget struct {
 
 // ACLWriteRequest The body of `PUT /controller/nodes/{id}/acl` (0.10.0).
 type ACLWriteRequest struct {
-	Entries []ACLEntryWrite `json:"entries"`
+	// DataVersion The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally.
+	DataVersion *int64          `json:"data_version,omitempty"`
+	Entries     []ACLEntryWrite `json:"entries"`
 }
 
 // AttributePath defines model for AttributePath.
@@ -2074,7 +2078,10 @@ type DiscoveredRef struct {
 // EndpointBindings defines model for EndpointBindings.
 type EndpointBindings struct {
 	Bindings []BindingTarget `json:"bindings"`
-	Endpoint int             `json:"endpoint"`
+
+	// DataVersion The endpoint's Binding cluster's DataVersion the bindings were read at (0.30.0), for a conditional write; absent when the node reported none.
+	DataVersion *int64 `json:"data_version,omitempty"`
+	Endpoint    int    `json:"endpoint"`
 
 	// Status The node's status for this endpoint's read (0.10.0), as `AttributeValue.status`; absent on success, `bindings` then `[]`.
 	Status *int `json:"status,omitempty"`
@@ -2083,7 +2090,10 @@ type EndpointBindings struct {
 // EndpointBindingsWrite The body of `PUT /controller/nodes/{id}/bindings` (0.10.0).
 type EndpointBindingsWrite struct {
 	Bindings []BindingTarget `json:"bindings"`
-	Endpoint int             `json:"endpoint"`
+
+	// DataVersion The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally.
+	DataVersion *int64 `json:"data_version,omitempty"`
+	Endpoint    int    `json:"endpoint"`
 }
 
 // EndpointDetail One endpoint with its inventory (contract 0.4.0), one shape for both

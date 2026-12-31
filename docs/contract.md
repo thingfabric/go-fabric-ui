@@ -1077,6 +1077,17 @@ members `node_id_hex`, `needed`, `limit` and `link_outcome`;
 `PUT /controller/credentials` as stored notices nothing; one that compares
 with 204 has to take 200 too. See [Links](#links-v0280).
 
+Contract 0.30.0 is additive over 0.29.0, which `contract/previous/` holds as
+release 0.36.0 shipped it: the optional `data_version` of `AclEntryList` and
+`EndpointBindings`, and of the write bodies `AclWriteRequest` and
+`EndpointBindingsWrite`, which makes the write conditional. No route and no
+problem code is new. Four answers change for some requests: a request body
+without a required member is 400 ([Requests](#requests-0100)); a pending
+node's `pending_reason` and `pending_report` go to requests with admin rights
+only ([Admin rights](#admin-rights)); the stream of a client that falls behind
+ends ([Identifiers, secrets, events](#identifiers-secrets-events)); and the
+factory reset also closes a window that is not the node's own.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
