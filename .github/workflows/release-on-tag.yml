@@ -21,7 +21,8 @@ name: "Release: Create from Tag"
 #            no dependency's code: the package has no lifecycle script and
 #            is packed from its sources.
 # No checkout keeps the job token in .git/config (persist-credentials:
-# false), and npm installs run with --ignore-scripts.
+# false), npm installs run with --ignore-scripts, and no job reads a cache:
+# a cache entry is the one input a run on another ref could have written.
 # yamllint disable-line rule:truthy
 on:
   push:
@@ -36,8 +37,11 @@ concurrency:
 
 env:
   NODE_VERSION: "22.22.1"
-  # Exact, not npm@11: trusted publishing needs npm 11.5.1 or newer.
+  # Exact, not npm@11: trusted publishing needs npm 11.5.1 or newer. The
+  # SHA-256 is of the registry's tarball (npm-<version>.tgz), which carries
+  # npm's own dependencies; a bump of the version bumps it too.
   NPM_VERSION: "11.21.2"
+  NPM_SHA256: "8ad8563b81e71b90ef405b140bccf3ba9b5e7884ab210bd49ee4e2f4bc6f61f5"
 
 jobs:
   verify:
@@ -75,6 +79,7 @@ jobs:
             contract
             codeql (go)
             codeql (javascript-typescript)
+            workflow lint
         run: |
           for attempt in $(seq 1 90); do
             runs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
@@ -100,8 +105,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: ui/package-lock.json
+          package-manager-cache: false
       - name: The tag matches internal/version, ui/package.json and changelog.md
         run: |
           want=$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/version/version.go)
@@ -125,14 +129,11 @@ jobs:
       - name: Release notes from the changelog
         run: script/extract-release-notes.sh "${GITHUB_REF_NAME#v}" > RELEASE_NOTES.md
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          body_path: RELEASE_NOTES.md
-          draft: false
-          prerelease: false
-          token: ${{ secrets.GITHUB_TOKEN }}
+        # gh is preinstalled on the runner, so the job that may write runs no
+        # third-party action. --verify-tag refuses to invent a tag.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md --verify-tag
 
   publish:
     name: publish (${{ github.ref_name }})
@@ -151,9 +152,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - name: npm ${{ env.NPM_VERSION }}
-        run: npm install -g --ignore-scripts "npm@${NPM_VERSION}"
+      - name: npm (pinned tarball, checksum verified)
+        run: | # zizmor: ignore[adhoc-packages] the file checked one line above, no lookup
+          f="$RUNNER_TEMP/npm-${NPM_VERSION}.tgz"
+          curl -fsSLo "$f" "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz"
+          echo "${NPM_SHA256}  $f" | sha256sum -c -
+          npm install -g --ignore-scripts --offline "$f"
+          test "$(npm --version)" = "$NPM_VERSION"
       - name: Publish @thingfabric/fabric-ui to npm
         # No NODE_AUTH_TOKEN: the registry exchanges the job's OIDC token for
         # a publish credential (Trusted Publisher configured on npmjs).

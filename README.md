@@ -135,6 +135,7 @@ make web         # rebuild fabricui/dist (committed; dist-check fails on any byt
 
 `make ci` is not the whole pipeline: CI also runs `make race`,
 `make cover-check`, `make vuln licenses secrets pins-check`,
+`make workflow-lint` (needs `zizmor` and `shellcheck` on `PATH`),
 `GOARCH=386 make build`, and after `make web-install` `make npm-audit`,
 `make notices-check`, `make version-check`, `make contract-check` and
 `make e2e-web`; CodeQL runs for Go and TypeScript. The nightly workflow
