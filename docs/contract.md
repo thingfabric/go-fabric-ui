@@ -184,7 +184,7 @@ It never carries the passcode — that stays with the admin route `GET
 | `/operation/log/level` | GET | – | 200, 403, 503 | `Operations.LogLevel`: `{level, levels[]}` |
 | `/operation/log/level` | PUT | yes | 200, 400, 403, 413, 415, 500, 503 | `Operations.SetLogLevel` with `{level}` |
 | `/operation/log` | GET | yes | 200, 400, 403, 503 | `Operations.Log(since, limit)`: `{records: [{seq, time, level, msg, attrs}]}`, oldest first; `limit` 1..2000, default 200 |
-| `/operation/log/stream` | GET | yes | 200 (`text/event-stream`), 403, 503 | `Operations.ObserveLog`: `event: log_record` with a `LogRecord`, a comment line every 15 s, the oldest dropped for a client 64 records behind |
+| `/operation/log/stream` | GET | yes | 200 (`text/event-stream`), 403, 503 | `Operations.ObserveLog`: `event: log_record` with a `LogRecord`, a comment line every 15 s, ended for a client 64 records behind (0.30.0), which reads `/operation/log` for what it missed |
 
 The levels are slog's four, lower-case: `debug`, `info`, `warn`, `error`;
 a level between two names reads as the lower one. Every route answers 503
@@ -298,8 +298,10 @@ Details the fixtures pin:
   whose attributes a controller's write, a command or the host changed,
   `{endpoint, cluster_hex, attributes[]}` with the attribute ids in hex
   and never a value — a page refetches what it shows. A burst of changes
-  is a burst of events; a stream that falls 64 events behind drops the
-  oldest. `health_sample` (0.5.0) is every verdict of the node's health
+  is a burst of events. A stream that falls 64 events behind (0.30.0, every
+  stream of both families and the log's) ends once the buffered events are
+  written: what arrived has no hole, and the client reconnects and reads
+  again what it shows. `health_sample` (0.5.0) is every verdict of the node's health
   probe (`Node.OnHealthSample`): `{healthy, note, sampled_at}`, the time
   the handler received it on the node's clock — the status page reloads on
   a burst of them. `diagnostic_event` (0.5.0) is every entry the node adds

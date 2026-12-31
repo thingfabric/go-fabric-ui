@@ -10,14 +10,15 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 )
 
-// streamBuffer is how many events a slow stream client may fall behind;
-// once the buffer is full, every further event is dropped until the
-// client catches up (the buffered, older ones are kept). A page reloads
-// what an event names, so a dropped event costs a stale view until the
-// next one.
+// streamBuffer is how many events a slow stream client may fall behind. An
+// event that finds the buffer full ends the stream once the buffered ones
+// are written: the client reconnects and reads again what it shows. Dropping
+// events instead, the oldest or the newest, would leave a client with a stale
+// view and no sign of it.
 const streamBuffer = 64
 
 // streamRetryAfter is the Retry-After, in seconds, of a stream refused at
@@ -96,10 +97,20 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 	defer h.streams.release(admin)
 	rc := http.NewResponseController(w)
 	ch := make(chan Event, streamBuffer)
+	// behind is closed by the first event that finds the buffer full; no
+	// event is taken after it, so what the client gets has no hole.
+	behind := make(chan struct{})
+	fallBehind := sync.OnceFunc(func() { close(behind) })
 	push := func(_ context.Context, ev Event) {
+		select {
+		case <-behind:
+			return
+		default:
+		}
 		select {
 		case ch <- ev:
 		default:
+			fallBehind()
 		}
 	}
 	// The node's observers are registered for this stream while it is
@@ -129,7 +140,8 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 
 	tick := time.NewTicker(h.heartbeat)
 	defer tick.Stop()
-	for {
+	overflow, ending := (<-chan struct{})(behind), false
+	for !ending || len(ch) > 0 {
 		select {
 		case <-ctx.Done():
 			return
@@ -142,6 +154,9 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 		case <-swapped:
 			// The host set a new node: the page reconnects and observes it.
 			return
+		case <-overflow:
+			ending, overflow = true, nil
+			continue
 		case <-tick.C:
 			writable()
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
@@ -170,6 +185,7 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 			return
 		}
 	}
+	h.log.DebugContext(ctx, "fabricui.stream.behind", "buffer", streamBuffer)
 }
 
 // validEventType reports whether t is a non-empty [a-z_]+.

@@ -234,3 +234,43 @@ func TestStream_DataStaysOnOneLine(t *testing.T) {
 		t.Errorf("event lines %v, want %v", types, want)
 	}
 }
+
+// A client that falls behind the buffer gets the events buffered so far, in
+// order and without a hole, and then the end of the stream: it reconnects and
+// reads again, so an event it did not get is not lost unnoticed. A client that
+// keeps up stays connected.
+func TestStream_EndsWhenTheClientFallsBehind(t *testing.T) {
+	h, _ := newTestHandler(t, testOptions{})
+	h.heartbeat = time.Hour
+	serve := func(ctx context.Context, events int) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.serveSSE(ctx, rec, true, nil, func(fn func(context.Context, Event)) func() {
+			for i := range events {
+				fn(ctx, Event{Type: EventAttributeChanged, Data: i})
+			}
+			return func() {}
+		})
+		return rec
+	}
+	for _, events := range []int{streamBuffer + 1, 3 * streamBuffer} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		body := serve(ctx, events).Body.String()
+		if ctx.Err() != nil {
+			t.Fatalf("%d events: the stream did not end", events)
+		}
+		cancel()
+		var want strings.Builder
+		want.WriteString(": connected\n\n")
+		for i := range streamBuffer {
+			fmt.Fprintf(&want, "event: attribute_changed\ndata: %d\n\n", i)
+		}
+		if body != want.String() {
+			t.Errorf("%d events: %q", events, body)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if body := serve(ctx, streamBuffer).Body.String(); ctx.Err() == nil || strings.Count(body, "event: ") != streamBuffer {
+		t.Errorf("a client that keeps up: ended early (%v) after %d events", ctx.Err() == nil, strings.Count(body, "event: "))
+	}
+}
