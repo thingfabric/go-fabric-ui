@@ -163,6 +163,7 @@
       const res = await wake.run("send", (c, wait) => c.setNodeAcl(nodeId, list, version, wait));
       if (res.status === 0) {
         toast.success(t("controller.acl.saved"));
+        edit.value = { read: { ...read, entries }, entries };
         await load();
         return;
       }

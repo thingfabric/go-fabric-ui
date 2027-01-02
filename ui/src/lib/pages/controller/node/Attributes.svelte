@@ -16,7 +16,7 @@
   import AsleepNotice from "../AsleepNotice.svelte";
   import { problemText } from "../../problem";
   import { ApiError, isConflict, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
-  import { jsonText, parseJson, stringifyJson } from "../../../api/json";
+  import { JsonText, jsonText, parseJson, stringifyJson } from "../../../api/json";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
   import ErrorState from "../../../kit/ErrorState.svelte";
@@ -242,6 +242,16 @@
     form.value.asJson = false;
   }
 
+  // What the device took is no input any more, whatever the read after it
+  // answers: a secret goes, and what was typed meanwhile counts against it.
+  function settle(sent: string, value: unknown) {
+    const typed = input(form.value) !== sent;
+    if (secret && !typed) Object.assign(form.value, { fields: known && form.value.fields ? newDraft(known.value, structs) : null, edit: "" });
+    form.value.from = typed ? sent : input(form.value);
+    const taken = value instanceof JsonText ? parseJson(value.rawJSON, true) : value;
+    form.value.base = stringifyJson(known ? redact(known.value, taken, structs) : taken, 2);
+  }
+
   async function write() {
     const p = path();
     if (!p) return;
@@ -270,6 +280,7 @@
     refused = null;
     conflict = false;
     const sent = input(form.value);
+    const at = JSON.stringify(p);
     const req = { ...p, value, ...(!attr && form.value.timed ? { timed_ms: TIMED_MS } : {}) };
     try {
       let again = true;
@@ -280,9 +291,10 @@
           if (res.status === 0) toast.success(t("controller.attributes.written"));
           else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
           // The path may have changed while the write was on its way.
-          if (mine !== readSeq) return;
-          if (res.status !== 0) refused = res.status;
-          await read(() => res.status !== 0 || input(form.value) !== sent);
+          if (mine !== readSeq || JSON.stringify(path()) !== at) return;
+          if (res.status === 0) settle(sent, value);
+          else refused = res.status;
+          await read(() => res.status !== 0 || form.changed);
           return;
         } catch (err) {
           if (!isConflict(err) || version === null || mine !== readSeq) throw err;

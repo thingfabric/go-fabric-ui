@@ -156,13 +156,14 @@ describe("a value being written", () => {
 
 describe("a list being written", () => {
   /** An attribute of one node: the value, its version, and the writes it took or refused. */
-  async function list(change: { value: unknown; version: number } | null, start: unknown = [1]) {
+  async function list(change: { value: unknown; version: number } | null, start: unknown = [1], slow?: Promise<void>) {
     const now = { value: start, version: 7 };
     const writes: { value: unknown; data_version?: number }[] = [];
     const client = createClient("/api/v1", async (_url, init) => {
       if ((init?.method ?? "GET") === "GET") return NOT_FOUND();
       const body = JSON.parse(String(init?.body)) as { value: unknown; data_version?: number };
       if (init?.method === "PUT") {
+        if (writes.length === 0) await slow;
         writes.push({ value: body.value, ...(body.data_version === undefined ? {} : { data_version: body.data_version }) });
         if (body.data_version !== undefined && body.data_version !== now.version)
           return new Response(JSON.stringify({ code: "conflict", title: "changed", status: 409, type: "x" }), { status: 409 });
@@ -202,6 +203,18 @@ describe("a list being written", () => {
     const { ui, writes } = await list({ value: [1], version: 8 });
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.attributes.written"));
     expect(writes.map((w) => w.data_version)).toEqual([7, 8]);
+    expect(screen.queryByTestId("attribute-conflict")).toBeNull();
+  });
+
+  it("does not take the own write for somebody else's when more is typed while it runs", async () => {
+    let go = () => {};
+    const { ui, field, write, now } = await list(null, [1], new Promise((r) => (go = r)));
+    await fireEvent.input(field, { target: { value: "[1,2,3]" } });
+    go();
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+    await write();
+    await waitFor(() => expect(now.value).toEqual([1, 2, 3]));
     expect(screen.queryByTestId("attribute-conflict")).toBeNull();
   });
 
@@ -253,5 +266,31 @@ describe("the form of a cluster the model describes", () => {
     await fireEvent.click(screen.getByText("controller.attributes.write"));
     await waitFor(() => expect(h.puts).toHaveLength(1));
     expect([h.puts[0].attribute_hex, h.puts[0].value]).toEqual(["0x0001", 77]);
+  });
+
+  it("holds no secret the device took, also where the read after the write fails", async () => {
+    const { h, client } = lock();
+    const ui = renderAttributes(client);
+    await open("0x0002");
+    await fireEvent.change(screen.getByLabelText(`controller.form.encoding_of:{"field":"Key"}`), { target: { value: "hex" } });
+    await fireEvent.input(screen.getByLabelText("Key"), { target: { value: "31323334" } });
+    h.read = () => json({ code: "node_asleep", title: "asleep", status: 502, type: "x", node_id_hex: L }, 502);
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.attributes.written"));
+    await waitFor(() => expect(screen.getByLabelText("Key")).toHaveValue(""));
+    expect(ui.unsaved.any()).toBe(false);
+  });
+
+  it("is no unsaved input once the device took it, also where the read after the write fails", async () => {
+    const { h, client } = lock();
+    const ui = renderAttributes(client);
+    await open("0x0001");
+    await fireEvent.input(screen.getByLabelText("Level"), { target: { value: "77" } });
+    expect(ui.unsaved.any()).toBe(true);
+    h.read = () => json({ code: "internal", title: "x", status: 500, type: "x" }, 500);
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.attributes.written"));
+    await waitFor(() => expect(ui.unsaved.any()).toBe(false));
+    expect(screen.getByLabelText("Level")).toHaveValue("77");
   });
 });

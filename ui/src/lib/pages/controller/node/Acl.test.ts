@@ -53,6 +53,16 @@ describe("an access list the node refuses", () => {
     expect(screen.queryByText("controller.list.unsaved")).toBeNull();
   });
 
+  it("is no unsaved edit once the node took it, also where the read after it fails", async () => {
+    const ui = await show([ADMIN], { status: 200, body: { status: 0 } });
+    await add("A3");
+    expect(ui.unsaved.any()).toBe(true);
+    ui.answer(GET, { status: 500, body: { type: "x", title: "x", status: 500, code: "internal" } });
+    await save();
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.acl.saved"));
+    await waitFor(() => expect(ui.unsaved.any()).toBe(false));
+  });
+
   it("keeps an entry of the edit the node dropped with the refusal, and what somebody else added", async () => {
     const ui = await show([ADMIN, e("A1")], { status: 200, body: { status: 0x89 } });
     await add("A3");
