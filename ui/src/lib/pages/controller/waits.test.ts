@@ -188,7 +188,7 @@ describe("a form whose request ends after the tab was left", () => {
 
   it("follows a list somebody else changed, also where the notice reports the refusal", async () => {
     const { ui, fake, at } = await aclLeft();
-    at.held = { ...at.held, data_version: 77, entries: at.held.entries.slice(0, 1) };
+    at.held = { ...at.held, data_version: 77, entries: at.held.entries.map((e) => ({ ...e, privilege: "view" as const })) };
     fake.wake.told = () => true;
     at.end(new ApiError(409, "changed", { code: "conflict", title: "changed", status: 409, type: "x" } as Problem));
     expect(await screen.findByTestId("acl-conflict")).toBeInTheDocument();
@@ -506,5 +506,128 @@ describe("a request that waited", () => {
     expect((await run(page, go, key, status, { status: 1 }, true)).error).not.toHaveBeenCalled();
     cleanup();
     expect((await run(page, go, key, status, { status: 1 }, false)).error).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a request that ended in success without an answer", () => {
+  /** Sends each request; only ends tells of its success. */
+  function unanswered(ui: TestUI) {
+    const ends: (() => void)[] = [];
+    fakeWake(ui).wake.run = (_, request, settle) => {
+      void request(ui.client, "op-1").catch(() => {});
+      ends.push(() => settle?.());
+      return new Promise<never>(() => {});
+    };
+    return ends;
+  }
+  const field = (label: string, value: string) => fireEvent.input(screen.getAllByLabelText(label)[0], { target: { value } });
+  const forms: [string, Component<any>, Record<string, unknown>, (value: string) => Promise<unknown>, () => Promise<unknown>][] = [
+    ["name", RenameNode, { node: detail().node, onDone: () => {}, onCancel: () => {} }, (v) => fireEvent.input(screen.getByTestId("rename-label"), { target: { value: v } }), () => click("common.save")],
+    ["binding", Bindings, { nodeId: ID, detail: detail() }, async (v) => (await settled(), await screen.findAllByText("controller.bindings.add"), await field("controller.bindings.target", v), field("controller.bindings.endpoint", "1")), async () => fireEvent.click(screen.getAllByText("controller.bindings.add")[0])],
+  ];
+  it.each(forms)("is no unsaved input any more, also after the tab was left; what was typed since is: %s", async (_, page, pageProps, type, send) => {
+    for (const left of [false, true]) {
+      for (const since of [false, true]) {
+        const ui = testUI({ fixtures: FIXTURES });
+        const ends = unanswered(ui);
+        render(Harness, { ui, page, pageProps });
+        await type("A1");
+        await send();
+        await waitFor(() => expect(ends).toHaveLength(1));
+        expect(ui.unsaved.any()).toBe(true);
+        if (left) {
+          cleanup();
+          if (since) render(Harness, { ui, page, pageProps });
+        }
+        if (since) await type("B2");
+        ends[0]();
+        await settled();
+        expect(ui.unsaved.any(), `left ${left}, since ${since}`).toBe(since);
+        cleanup();
+      }
+    }
+  });
+
+  async function acl() {
+    const ui = testUI();
+    const at = { held: { ...body<AclEntryList>("controller-node-acl.200"), data_version: 7 } };
+    ui.client.nodeAcl = async () => structuredClone(at.held);
+    ui.client.setNodeAcl = async (_id, list, version) => {
+      if (version !== at.held.data_version) throw new ApiError(409, "changed", { code: "conflict", title: "changed", status: 409, type: "x" } as Problem);
+      at.held = { ...at.held, data_version: version + 1, entries: JSON.parse(JSON.stringify(list)) as AclEntry[] };
+      return { status: 0 } as never;
+    };
+    const ends = unanswered(ui);
+    const open = () => render(Harness, { ui, page: Acl, pageProps: { nodeId: ID, detail: detail() } });
+    const add = async (id: string) => {
+      await fireEvent.input(await screen.findByLabelText("controller.acl.subjects"), { target: { value: id } });
+      await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+    };
+    open();
+    await add("A1");
+    await click("common.save");
+    await waitFor(() => expect(ends).toHaveLength(1));
+    const { wake } = ui;
+    // From now on requests are answered.
+    const answered = () => void (wake.run = fakeWake(ui).wake.run);
+    return { ui, at, ends, open, add, answered };
+  }
+
+  it.each([false, true])("leaves an access list that can be changed again, and blames nobody: left %s", async (left) => {
+    const { ui, at, ends, open, add, answered } = await acl();
+    cleanup();
+    if (left) {
+      ends[0]();
+      expect(ui.unsaved.any()).toBe(false);
+      open();
+    } else {
+      open();
+      await settled();
+      ends[0]();
+      await settled();
+      expect(ui.unsaved.any()).toBe(false);
+    }
+    await add("C3");
+    answered();
+    await click("common.save");
+    await waitFor(() => expect(ui.unsaved.any()).toBe(false));
+    const subjects = at.held.entries.flatMap((e) => e.subjects_hex ?? []);
+    expect(subjects).toEqual(expect.arrayContaining(["00000000000000A1", "00000000000000C3"]));
+    expect(screen.queryByTestId("acl-conflict")).toBeNull();
+  });
+
+  it("still says so where somebody did change the access list", async () => {
+    const { ui, at, ends, open, add, answered } = await acl();
+    cleanup();
+    open();
+    await settled();
+    ends[0]();
+    await add("C3");
+    at.held = { ...at.held, data_version: 500, entries: at.held.entries.slice(1) };
+    answered();
+    await click("common.save");
+    expect(await screen.findByTestId("acl-conflict")).toBeInTheDocument();
+    expect(ui.unsaved.any()).toBe(true);
+  });
+
+  it("closes the window here as well, and an earlier window's codes go with a new one", async () => {
+    const ui = testUI();
+    const ends = unanswered(ui);
+    ui.client.closeNodeWindow = async () => undefined;
+    const codes = windowCodesOf(ui.controller);
+    codes.opening(ID)(WINDOW);
+    render(Harness, { ui, page: Window, pageProps: { nodeId: ID } });
+    await fireEvent.click(screen.getAllByText("controller.window.close")[0]);
+    await waitFor(() => expect(ends).toHaveLength(1));
+    expect(screen.getByText(WINDOW.manual_code)).toBeInTheDocument();
+    ends[0]();
+    await waitFor(() => expect(screen.queryByText(WINDOW.manual_code)).toBeNull());
+    cleanup();
+    render(Harness, { ui, page: Window, pageProps: { nodeId: ID } });
+    await click("controller.window.open");
+    codes.opening(ID)(WINDOW);
+    ends[1]();
+    await settled();
+    expect(screen.queryByTestId("node-window")).toBeNull();
   });
 });

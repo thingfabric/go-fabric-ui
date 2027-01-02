@@ -82,24 +82,22 @@
   // What a write's closed schema names; the node sets fabric_index.
   const writable = ({ node_id_hex, group, endpoint, cluster_hex }: BindingTarget): BindingTarget => ({ node_id_hex, group, endpoint, cluster_hex });
 
-  /** Writes the endpoint's list; true once the node took it. */
-  async function write(eb: EndpointBindings, bindings: BindingTarget[]): Promise<boolean> {
-    if (busy) return false;
+  /** Writes the endpoint's list; settle as for Wake.run. */
+  async function write(eb: EndpointBindings, bindings: BindingTarget[], settle?: () => void): Promise<void> {
+    if (busy) return;
     busy = true;
     conflict = null;
     try {
-      const { answer: res, waited } = await sendAwake(wake, wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op));
+      const { answer: res, waited } = await sendAwake(wake, wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op), settle);
       if (!waited) {
         if (res.status === 0) toast.success(t("controller.bindings.saved"));
         else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
       }
       await load();
-      return res.status === 0;
     } catch (err) {
       if (!isConflict(err) || eb.data_version === undefined || !(await follow(eb.endpoint, eb.data_version))) {
         if (!wake.told(err)) toast.error(problemText(t, err));
       }
-      return false;
     } finally {
       busy = false;
     }
@@ -145,7 +143,9 @@
       b.cluster_hex = hexId(c);
     }
     // The fields keep what was typed until the node has it.
-    if ((await write(eb, [...eb.bindings, b])) && typed.value[eb.endpoint] === d) delete typed.value[eb.endpoint];
+    await write(eb, [...eb.bindings, b], () => {
+      if (typed.value[eb.endpoint] === d) delete typed.value[eb.endpoint];
+    });
   }
 
   function type(ep: number, key: keyof Fields, value: string) {

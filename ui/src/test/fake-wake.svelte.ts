@@ -17,9 +17,11 @@ export function fakeWake(ui: TestUI) {
       return entries;
     },
     offers: true,
-    run(subject, request) {
+    async run(subject, request, settle) {
       subjects.push(subject);
-      return request(ui.client, "op-1");
+      const answer = await request(ui.client, "op-1");
+      if (!(answer as { status?: number } | undefined)?.status) settle?.();
+      return answer;
     },
     told: () => false,
     released: () => false,

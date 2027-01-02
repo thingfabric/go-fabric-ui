@@ -19,12 +19,16 @@ export function wakeSubject(
   return typeof node === "string" ? { kind, node, what } : { kind, node: node.node_id_hex, nodeName: nodeName(node), what };
 }
 
-/** Sends request through wake. waited: the notice reports how it ended, and the page does not. */
-export async function sendAwake<T>(wake: Wake, subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<{ answer: T; waited: boolean }> {
+/**
+ * Sends request through wake (Wake.run, also for settle). waited: the notice
+ * reports how it ended, and the page does not.
+ */
+export async function sendAwake<T>(wake: Wake, subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>, settle?: () => void): Promise<{ answer: T; waited: boolean }> {
   let waited = false;
-  const answer = await wake.run(subject, (client, op) => {
+  const send = (client: FabricClient, op?: string) => {
     waited = op !== undefined;
     return request(client, op);
-  });
+  };
+  const answer = await wake.run(subject, send, settle);
   return { answer, waited };
 }

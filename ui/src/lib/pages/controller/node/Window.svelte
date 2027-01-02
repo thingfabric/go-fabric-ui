@@ -45,8 +45,9 @@
   async function open() {
     busy = true;
     const keep = codes.opening(nodeId);
+    // Codes of an earlier window go, also where the new ones do not come.
     try {
-      const { answer } = await sendAwake(wake, wakeSubject(t, "window_open", nodeId), (c, op) => c.openNodeWindow(nodeId, Number(timeout), op));
+      const { answer } = await sendAwake(wake, wakeSubject(t, "window_open", nodeId), (c, op) => c.openNodeWindow(nodeId, Number(timeout), op), () => codes.close(nodeId));
       keep(answer);
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
@@ -58,8 +59,7 @@
   async function close() {
     busy = true;
     try {
-      const { waited } = await sendAwake(wake, wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op));
-      codes.close(nodeId);
+      const { waited } = await sendAwake(wake, wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op), () => codes.close(nodeId));
       if (!waited) toast.success(t("controller.window.closed"));
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));

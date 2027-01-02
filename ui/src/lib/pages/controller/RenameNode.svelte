@@ -62,9 +62,11 @@
     const id = node.node_id_hex;
     try {
       const label = typed.value.label;
-      const { answer: written, waited } = await sendAwake(wake, { ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, id, label, op));
-      // Another visit to the page may have typed another name since.
-      if (typed.value.label === label) typed.clear();
+      // Another name may have been typed since.
+      const settle = () => {
+        if (typed.value.label === label) typed.clear();
+      };
+      const { answer: written, waited } = await sendAwake(wake, { ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, id, label, op), settle);
       if (!waited) toast.success(t("controller.rename.saved"));
       onDone(written, id);
     } catch (err) {

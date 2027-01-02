@@ -26,7 +26,7 @@
   import ValueInput from "./ValueInput.svelte";
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
   import { CommandRun, commandRunsOf, type Outcome } from "./command-run.svelte";
-  import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft } from "./model";
+  import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft, type Structs } from "./model";
 
   let { nodeId: shown, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   // What this tab asks for goes to its own node, also once the page shows another.
@@ -37,6 +37,7 @@
   // The path and the command's fields. from is the form as the page filled it, or as it was sent.
   type Form = { endpoint: string; cluster: string; command: string; otherId: string; drafts: Record<string, Draft>; asJson: boolean; json: string; timed: boolean; from: string };
   const input = (v: Form) => JSON.stringify([v.json, v.drafts]);
+  const choice = (v: Form) => JSON.stringify([v.endpoint, v.cluster, v.command, v.otherId]);
   const form = draft<Form>(unsaved, {
     scope: controllerNodeScope(nodeId),
     key: "command",
@@ -186,11 +187,11 @@
   }
 
   // Takes the secrets that were sent out of the form or the JSON text.
-  function dropSecrets(fields: readonly ModelField[], sent: { drafts: Record<string, Draft>; json: string }) {
-    form.value.drafts = forgetSecrets(fields, $state.snapshot(form.value.drafts), sent.drafts, structs);
+  function dropSecrets(fields: readonly ModelField[], m: Structs, sent: { drafts: Record<string, Draft>; json: string }) {
+    form.value.drafts = forgetSecrets(fields, $state.snapshot(form.value.drafts), sent.drafts, m);
     const { json } = form.value;
     if (json.trim() === "" || json !== sent.json) return;
-    form.value.json = stringifyJson(withoutSecrets(fields, parseJson(json, true), structs));
+    form.value.json = stringifyJson(withoutSecrets(fields, parseJson(json, true), m));
   }
 
   /** The form no longer stands for run: its end is shown beside the form. */
@@ -214,6 +215,8 @@
     const hidden = secret;
     const sent = { drafts: $state.snapshot(form.value.drafts), json: form.value.json };
     const sentAs = input(form.value);
+    const chosen = choice(form.value);
+    const m = structs;
     const req = {
       endpoint: Number(form.value.endpoint),
       cluster_hex: form.value.cluster,
@@ -233,10 +236,17 @@
     busy = true;
     outcome = null;
     const subject = wakeSubject(t, "invoke", detail.node, { endpoint: form.value.endpoint, cluster: loaded.name ?? form.value.cluster, member: cmd?.name ?? req.command_hex });
+    // What the device took is no input any more.
+    const settle = () => {
+      if (choice(form.value) !== chosen) return;
+      const as = input(form.value) === sentAs;
+      if (cmd && hidden) dropSecrets(cmd.fields, m, sent);
+      if (as) form.value.from = input(form.value);
+    };
     const run = (own = new CommandRun(cmd?.name ?? req.command_hex));
     runs.set(nodeId, run);
     try {
-      const res = await wake.run(subject, (c, op) => c.invokeCommand(nodeId, req, op));
+      const res = await wake.run(subject, (c, op) => c.invokeCommand(nodeId, req, op), settle);
       const answer = res.response_command_hex === undefined ? undefined : commandOf(at?.generated, parseHexId(res.response_command_hex) ?? -1);
       const got: Outcome = {
         status: res.status,
@@ -247,10 +257,8 @@
       };
       if (gone || mine !== seq) leave(run, { outcome: got });
       if (mine !== seq) return;
-      const as = input(form.value) === sentAs;
-      if (cmd && hidden) dropSecrets(cmd.fields, sent);
-      // What the device took is no input any more.
-      if (as && res.status === 0) form.value.from = input(form.value);
+      // Refused, it knows the secret as well.
+      if (cmd && hidden && res.status !== 0) dropSecrets(cmd.fields, m, sent);
       outcome = got;
     } catch (err) {
       // A refused payload is quoted in the server's text.
