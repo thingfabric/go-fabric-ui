@@ -24,6 +24,8 @@ const KEEP_MS = 900_000;
 const LIST_MS = [15_000];
 /** How often a cancel is sent that got no answer. */
 const CANCEL_TRIES = 3;
+/** How long the request of an operation that has ended may still bring its answer. */
+const ANSWER_MS = 5_000;
 /** The reason of the abort that keeps a connection free. */
 const RELEASED = new Error("released");
 
@@ -46,6 +48,7 @@ export interface WakeSubject {
 export type WakeCancel = "nothing_sent" | "already_sent" | "unknown";
 
 export interface WakeOutcome {
+  /** The device did it; text says what is missing all the same, such as a window's codes. */
   ok: boolean;
   /** Whether the device was asked; null when that is not known. */
   sent: boolean | null;
@@ -84,8 +87,14 @@ export interface Wake {
    * the promise stays open while the user is asked and the request waits;
    * request is then called once more, with the id for the client's method.
    * It uses the client it is given: the caller's own may end with its page.
+   *
+   * settle is called once, when the device has done it (its status is 0),
+   * also where it was awake: before the promise resolves, and also where the answer never comes and
+   * the operation tells the end, whichever page is open then. It acts on what
+   * outlives the page, such as a draft. It is not called after a failure, an
+   * unknown end, a reset or a reload.
    */
-  run<T>(subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<T>;
+  run<T>(subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>, settle?: () => void): Promise<T>;
   /** Whether the notice reports what err is about, so the page has nothing to show. */
   told(err: unknown): boolean;
   /**
@@ -121,20 +130,31 @@ interface Waiting {
   place?: Place;
   /** The server showed the operation. */
   seen?: boolean;
-  /** Why it failed, from its last event; the operation itself does not say it. */
-  detail?: string;
+  /** Told once that the device did it. */
+  settle?: () => void;
+  /** The title of the problem its request answered. */
+  reason?: string;
+  /** The number of its last event that is known here. */
+  seq?: number;
 }
 
 const runs = (w: Waiting) => w.state === "waiting" || w.state === "sent";
+/** What is said of a success whose answer did not come, where more than the page's view is lost with it. */
+const ANSWER_LOST: Partial<Record<WakeKind, string>> = { invoke: "wake.succeeded_no_answer", window_open: "wake.window_codes_lost" };
 /** Whether the list has to be read for it: no request here tells its end, or the server has not shown it yet. */
 const asks = (w: Waiting) => runs(w) && (!w.held || !w.seen);
 /** Nothing more is to learn about it. */
-const settled = (w: Waiting) => w.state === "ended" && w.outcome?.sent !== null;
+const known = (w: Waiting) => w.state === "ended" && w.outcome?.sent !== null;
+/** Whether word of it was overtaken: a later event is known, or it was sent since, which nothing takes back. */
+const late = (w: Waiting, word: { seq?: number; phase?: string; sent?: boolean }) =>
+  (word.seq ?? Infinity) < (w.seq ?? 0) || (w.state === "sent" && word.phase === "started" && !word.sent);
 const sameNode = (a: string, b: string) => a.toLowerCase().padStart(16, "0") === b.toLowerCase().padStart(16, "0");
 
-/** The problems that only a request answers that was not sent, each in its own words. */
+/** The codes that only a request ends with that was not sent, each in its own words. */
 const UNSENT: Partial<Record<string, string>> = {
   wake_cancelled: "wake.nothing_sent",
+  wake_unattended: "wake.unattended",
+  wake_node_gone: "wake.node_gone",
   wake_node_busy: "wake.busy",
   wake_too_many_operations: "wake.too_many",
 };
@@ -144,7 +164,11 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   let now = $state(performance.now());
   let mounted = $state(0);
   const offers = $derived(mounted > 0 && controller.status?.capabilities.wake_operations === true && controller.isAdmin);
+  // Another version of the server came back: it knows none of them.
+  const lacking = $derived(controller.isAdmin && controller.status?.capabilities.wake_operations !== true);
 
+  // What a user asked for ends with the session: everything run() does hangs on it.
+  let session = new AbortController();
   const places = controller.held;
   const told = new WeakSet<object>();
   const released = new WeakSet<object>();
@@ -176,23 +200,47 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     set(all.filter((w) => w.id !== id));
   }
 
+  /** A caller's settle that throws is its own matter. */
+  function tell(settle?: () => void) {
+    try {
+      settle?.();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   /** Shows how id ended; what is known already stays. */
   function end(id: string, outcome: WakeOutcome, keep = KEEP_MS) {
     const w = find(id);
-    if (!w || settled(w)) return;
+    if (!w || known(w)) return;
     change(id, { state: "ended", outcome, until: null, choose: undefined });
+    if (outcome.ok) tell(w.settle);
     clearTimeout(ends.get(id));
     ends.set(id, setTimeout(() => drop(id), keep));
+    const { held } = w;
+    if (!held) return;
+    setTimeout(() => {
+      const at = find(id);
+      // Still open: what it was to bring is lost.
+      if (at?.held === held && at.outcome?.ok) change(id, { outcome: done(ANSWER_LOST[at.subject.kind]) });
+      held.abort();
+    }, ANSWER_MS);
   }
 
   const say = (ok: boolean, sent: boolean | null, key: string, vars?: Record<string, string>): WakeOutcome => ({ ok, sent, text: t(key, vars) });
-  const answered = (status = 0, answer = true) => (status === 0 ? say(true, true, answer ? "wake.succeeded" : "wake.succeeded_no_answer") : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
-  function failed(sent: boolean | null, code: string | undefined, reason: string, detail?: string): WakeOutcome {
+  const done = (key = "wake.succeeded") => say(true, true, key);
+  const answered = (status = 0, key?: string) => (status === 0 ? done(key) : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
+  function failed(sent: boolean | null, code: string | undefined, reason: string): WakeOutcome {
     // The device may be asleep again when it is asked: then it was sent.
-    const unsent = detail === "unattended" ? "wake.unattended" : code === "node_asleep" ? "wake.expired" : undefined;
-    const own = sent ? undefined : (UNSENT[code ?? ""] ?? (sent === false ? unsent : undefined));
+    const own = sent ? undefined : (UNSENT[code ?? ""] ?? (sent === false && code === "node_asleep" ? "wake.expired" : undefined));
     if (own) return say(false, false, own);
     return say(false, sent, sent === false ? "wake.failed_unsent" : "wake.failed", { reason });
+  }
+
+  /** The server does not know the operation: whether it was sent is not known. */
+  function unknown(id: string): WakeOutcome {
+    const reason = find(id)?.reason;
+    return reason === undefined ? say(false, null, "wake.unknown") : failed(null, undefined, reason);
   }
 
   const reads = inOrder();
@@ -234,17 +282,18 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     for (const op of [...ops].sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
       if (!dropped.has(op.wake_operation)) apply(op);
     }
-    for (const id of unheld) if (!listed.has(id)) end(id, say(false, null, "wake.unknown"));
+    for (const id of unheld) if (!listed.has(id)) end(id, unknown(id));
   }
 
   function apply(op: WakeOperation) {
     const id = op.wake_operation;
     const before = find(id);
-    if (before && settled(before)) return;
+    if (before && (known(before) || late(before, op))) return;
     if (!before) {
       const vars = { endpoint: op.endpoint ?? "", cluster: op.cluster_hex ?? "", member: op.member_hex ?? "" };
       add({ id, subject: { kind: op.kind, node: op.node_id_hex, what: t(`wake.kind.${op.kind}`, vars) }, own: false, state: "waiting", until: null });
     }
+    change(id, { seq: op.seq });
     if (op.phase === "started") {
       clearTimeout(ends.get(id));
       change(id, { state: op.sent ? "sent" : "waiting", outcome: undefined, until: op.left_seconds === undefined ? null : performance.now() + op.left_seconds * 1000 });
@@ -254,17 +303,33 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     // An age by the server's clock, where that and ours agree.
     const age = Date.now() - Date.parse(op.ended_at ?? "");
     const keep = age > 0 && age < KEEP_MS ? KEEP_MS - age : KEEP_MS;
-    end(id, op.phase === "succeeded" ? answered(op.im_status, !before?.own || before.held !== undefined || op.kind !== "invoke") : failed(op.sent, op.problem?.code, op.problem?.title ?? "", before?.detail), keep);
+    end(id, op.phase === "succeeded" ? answered(op.im_status, before?.own && !before.held ? ANSWER_LOST[op.kind] : undefined) : failed(op.sent, op.problem?.code, op.problem?.title ?? ""), keep);
+  }
+
+  /** Reads the operation of id, which has ended: it says how, the event and the request's answer do not. */
+  async function read(id: string) {
+    const { signal } = session;
+    try {
+      const op = await client.withSignal(signal).getWakeOperation(id);
+      if (signal.aborted) return;
+      if (find(id)) apply(op);
+      if (all.some(asks)) list.later();
+    } catch {
+      // The list is read for it, until it answers.
+      change(id, { seen: false });
+      if (!signal.aborted) void look();
+    }
   }
 
   /** The request that waits; its answer is the page's, its end the notice's. */
-  async function held<T>(subject: WakeSubject, id: string, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<T> {
+  async function held<T>(subject: WakeSubject, id: string, request: (client: FabricClient, wakeOperation?: string) => Promise<T>, signal: AbortSignal): Promise<T> {
     const stop = new AbortController();
     const place = places.take();
     change(id, { held: stop, place });
     list.later();
     try {
-      const answer = await request(client.withSignal(stop.signal), id);
+      const answer = await request(client.withSignal(signal).withSignal(stop.signal), id);
+      change(id, { held: undefined });
       end(id, answered(statusOf(subject.kind, answer)));
       return answer;
     } catch (err) {
@@ -273,12 +338,16 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
         told.add(err);
         if (stop.signal.reason === RELEASED) released.add(err);
       }
-      const code = err instanceof ApiError ? err.problem?.code : undefined;
       // Without a problem it is a lost connection or a proxy's page; a
       // conflict says that the server knows the id already.
-      if (code && code !== "conflict") end(id, failed(find(id)?.state === "sent" ? true : null, code, problemText(t, err)));
+      const problem = err instanceof ApiError && err.problem?.code !== "conflict" ? err.problem : undefined;
+      if (problem && problem.code in UNSENT) end(id, failed(false, problem.code, problem.title));
       const w = find(id);
-      if (w && !settled(w)) void look();
+      if (w && !known(w)) {
+        // Whether it was sent, only the operation says.
+        if (problem) change(id, { reason: problem.title });
+        void (problem ? read(id) : look());
+      }
       throw err;
     } finally {
       place.done();
@@ -321,12 +390,12 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     const id = ev.wake_operation;
     if (!id || !offers || dropped.has(id)) return;
     const w = find(id);
-    if (w && settled(w)) return;
-    if (w && ev.detail) change(id, { detail: ev.detail });
+    if (w && (known(w) || late(w, ev))) return;
+    if (w) change(id, { seq: ev.seq ?? w.seq });
     if (w && runs(w) && ev.phase === "started") {
       change(id, { state: ev.sent ? "sent" : "waiting", until: ev.sent ? null : ev.left_seconds === undefined ? w.until : performance.now() + ev.left_seconds * 1000 });
       seen(id);
-    } else if (!w?.held) void look();
+    } else void (w ? read(id) : look());
   });
   controller.onResync(() => void look());
   controller.onReset(() => {
@@ -334,14 +403,24 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     reads.drop();
     for (const timer of ends.values()) clearTimeout(timer);
     ends.clear();
-    const before = all;
     dropped = new Set();
     set([]);
-    for (const w of before) {
-      w.choose?.(false);
-      w.held?.abort();
-    }
+    session.abort();
+    session = new AbortController();
   });
+
+  /** Ends what runs as not known, and turns the offers down. */
+  function giveUp() {
+    for (const w of all) {
+      if (runs(w)) {
+        end(w.id, say(false, null, "wake.unknown"));
+        w.held?.abort();
+      } else if (w.state === "offered") {
+        w.choose?.(false);
+        drop(w.id);
+      }
+    }
+  }
 
   /** Ends the entry id, new or offered, as one that does not get to wait. */
   function refuse(id: string, key: string, subject: WakeSubject, err: object): never {
@@ -383,30 +462,40 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     get offers() {
       return offers;
     },
-    async run(subject, request) {
+    async run(subject, request, settle) {
+      const { signal } = session;
       try {
-        return await request(client);
+        const answer = await request(client.withSignal(signal));
+        if (!statusOf(subject.kind, answer)) tell(settle);
+        return answer;
       } catch (err) {
+        // The notice has had its say, or its user is gone.
+        const over = (): never => {
+          if (typeof err === "object" && err !== null) told.add(err);
+          throw err;
+        };
+        if (signal.aborted) over();
         if (!offers || !isAsleep(err)) throw err;
         const of = (w: Waiting) => sameNode(w.subject.node, subject.node);
         if (all.some((w) => of(w) && runs(w))) refuse(`busy-${subject.node}`, "wake.busy", subject, err);
         if (!places.room) await look();
+        if (signal.aborted) over();
         if (!places.room) refuse(`room-${subject.node}`, "wake.no_room", subject, err);
         for (const w of all.filter((w) => of(w) && w.state === "offered")) {
           w.choose?.(false);
           drop(w.id);
         }
         const id = newOperationId();
-        const yes = await new Promise<boolean>((choose) => add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose }));
+        const yes = await new Promise<boolean>((choose) => {
+          signal.addEventListener("abort", () => choose(false), { once: true });
+          add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose, settle });
+        });
         change(id, { choose: undefined });
         if (yes && !places.room) await look();
-        if (!yes || !find(id)) {
-          told.add(err);
-          throw err;
-        }
+        if (signal.aborted || !yes || !find(id)) over();
         if (!places.room) refuse(id, "wake.no_room", subject, err);
         change(id, { state: "waiting", refusal: undefined, until: performance.now() + WAIT_S * 1000 });
-        return held(subject, id, request);
+        return held(subject, id, request, signal);
       }
     },
     told: (err) => typeof err === "object" && err !== null && told.has(err),
@@ -418,6 +507,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
       const stop = $effect.root(() => {
         $effect(() => {
           if (offers) untrack(() => void look());
+          if (lacking) untrack(giveUp);
         });
       });
       let over = false;

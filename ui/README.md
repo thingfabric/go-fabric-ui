@@ -271,7 +271,7 @@ again, and never repeat it unasked.
 | `long_write`, `commission`, `link_operation` | 150 s |
 | `interview` | 300 s |
 | `discovery` | 15 s |
-| `wake`, a request that waits for a sleeping device | 1050 s |
+| `wake`, a request that waits for a sleeping device | 1050 s, an interview 1230 s |
 
 A wait the request asks of the server comes on top: a link's `wait_seconds`, the
 search's `timeout`, and a commissioning's search and steps (780 s where the
@@ -335,6 +335,10 @@ try {
   if (!ui.wake.told(err)) show(err); // told: the notice reports it
 }
 ```
+
+A third argument, `settle`, is called once the device has done it, also when the
+page was left or the answer was lost: what was typed for the request is dropped
+there, not after the `await`.
 
 `what` is shown as it is and names the request, never a value or a secret. An
 end that the server does not know any more is reported as not known, not as

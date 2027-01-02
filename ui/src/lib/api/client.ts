@@ -359,7 +359,7 @@ const LIMITS: Record<RequestKind, number> = {
   diagnosis: 30_000,
   ping: 15_000,
   update_check: 30_000,
-  // The device's check-in, and what the request takes then.
+  // 900 s for the device's check-in, 120 s for the request then, and the way.
   wake: 1_050_000,
 };
 
@@ -382,6 +382,8 @@ const WRITES: readonly RequestKind[] = ["short_write", "device_write", "long_wri
 const DISCOVERY_SECONDS = 60;
 const COMMISSION_SECONDS = 780;
 const LINK_WAIT_SECONDS = 120;
+/** What an interview takes beyond any other request once its device is awake: 300 s in place of 120 s (docs/contract.md). */
+const WAKE_INTERVIEW_SECONDS = 180;
 
 export interface ClientOptions {
   /**
@@ -1071,7 +1073,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       forgetNode: (id, opts) =>
         call("POST", node(id) + "/forget", { body: opts?.withoutDevice ? ({ confirm: FORGET_CONFIRMATION } satisfies S["ForgetRequest"]) : undefined, kind: "long_write" }),
       keepNode: (id) => call("POST", node(id) + "/keep", { kind: "long_write" }),
-      interviewNode: (id, op) => call("POST", node(id) + "/interview" + wakeQuery(op), { kind: op ? "wake" : "interview" }),
+      interviewNode: (id, op) => call("POST", node(id) + "/interview" + wakeQuery(op), op ? { kind: "wake", extra: WAKE_INTERVIEW_SECONDS } : { kind: "interview" }),
       pingNode: (id) => call("POST", node(id) + "/ping", { kind: "ping" }),
       enableNode: (id) => call("POST", node(id) + "/enable"),
       disableNode: (id) => call("POST", node(id) + "/disable"),

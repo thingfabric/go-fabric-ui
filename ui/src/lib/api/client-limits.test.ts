@@ -44,6 +44,7 @@ describe("a request that is never answered", () => {
     ["long_write", 150, true, (c) => c.deleteNode("second")],
     ["long_write", 150, true, (c) => c.decommissionNode(N)],
     ["wake", 1050, true, (c) => c.decommissionNode(N, "w-1")],
+    ["wake", 1230, true, (c) => c.interviewNode(N, "w-1")],
     ["status", 15, false, (c) => c.cancelWakeOperation("w-1")],
     ["discovery", 25, false, (c) => c.discover({ timeout: 10 })],
     ["discovery", 75, false, (c) => c.discover()],

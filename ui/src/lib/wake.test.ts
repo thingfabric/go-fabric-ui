@@ -43,12 +43,21 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   const status = body<ControllerStatus>("controller-status.200");
   const h = {
     admin: true,
+    capability: opts.capability !== false,
     plain: 0,
+    refusal: () => ASLEEP() as Response | Promise<Response>,
+    firsts: [] as (AbortSignal | null | undefined)[],
     held: [] as Held[],
     ops: [] as WakeOperation[],
     lists: 0,
     links: 0,
     list: () => json(200, { operations: h.ops }) as Response | Promise<Response>,
+    reads: [] as string[],
+    /** GET of one operation. */
+    read: (id: string): Response | Promise<Response> => {
+      const op = h.ops.find((o) => o.wake_operation === id);
+      return op ? json(200, op) : recorded("controller-wake-cancel.404");
+    },
     cancels: [] as string[],
     cancel: () => recorded("controller-wake-cancel.204") as Response | Promise<Response>,
   };
@@ -57,15 +66,16 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   const client = createClient("/api/v1", async (input, init) => {
     const url = new URL(String(input), "http://x");
     const path = url.pathname.replace("/api/v1", "");
-    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: opts.operations !== false, wake_operations: opts.capability !== false } });
+    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: opts.operations !== false, wake_operations: h.capability } });
     if (path === "/controller/nodes") return json(200, { nodes: [{ node_id_hex: NODE, node_label: "Porch" }] });
     if (path === "/controller/wake/operations") return h.lists++, h.list();
     if (path.startsWith("/controller/wake/operations/") && init?.method === "DELETE") return h.cancels.push(path.split("/").at(-1)!), h.cancel();
     if (path.startsWith("/controller/links/operations/")) return h.links++, json(200, { progress: { operation: path.split("/").at(-1), phase: "started", seq: 1 } });
     const sent = init?.body ? (JSON.parse(String(init.body)) as { commissioning_id?: string; operation?: string }) : {};
     const long = ["/controller/commission", "/controller/links", "/controller/links/remove", "/controller/links/check", "/controller/updates/check"].includes(path);
+    if (path.startsWith("/controller/wake/operations/")) return h.reads.push(path.split("/").at(-1)!), h.read(path.split("/").at(-1)!);
     const id = long ? (sent.commissioning_id ?? sent.operation ?? path) : url.searchParams.get("wake_operation");
-    if (id === null) return h.plain++, ASLEEP();
+    if (id === null) return h.plain++, h.firsts.push(init?.signal), h.refusal();
     return new Promise<Response>((answer, refuse) => {
       const held: Held = { id, signal: init?.signal, answer: (r) => ((held.over = true), answer(r)), lose: () => refuse(new TypeError("network")) };
       h.held.push(held);
@@ -90,14 +100,14 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   });
   const event = (data: ControllerEvent) => publish({ type: "wake_progress", data } as ControllerStreamEvent);
   /** Runs request; its end as a value, so nothing stays unhandled. */
-  const run = (request: (c: FabricClient, op?: string) => Promise<unknown> = invoke, subject = SUBJECT) => {
+  const run = (request: (c: FabricClient, op?: string) => Promise<unknown> = invoke, subject = SUBJECT, settle?: () => void) => {
     const r = { value: undefined as unknown, err: undefined as unknown, over: false };
-    void ui.wake.run(subject, request).then((v) => ((r.value = v), (r.over = true)), (e: unknown) => ((r.err = e), (r.over = true)));
+    void ui.wake.run(subject, request, settle).then((v) => ((r.value = v), (r.over = true)), (e: unknown) => ((r.err = e), (r.over = true)));
     return r;
   };
   /** One that waits. */
-  const waiting = async () => {
-    const r = run();
+  const waiting = async (settle?: () => void) => {
+    const r = run(invoke, SUBJECT, settle);
     await wait();
     ui.wake.entries.at(-1)!.wait();
     await wait();
@@ -199,6 +209,7 @@ describe("a request to a sleeping device", () => {
 
   it.each([
     ["wake_cancelled", recorded("controller-node.409-wake-cancelled"), "wake.nothing_sent"],
+    ["wake_node_gone", recorded("controller-node.409-wake-node-gone"), "wake.node_gone"],
     ["wake_node_busy", recorded("controller-node.409-wake-busy"), "wake.busy"],
     ["wake_too_many_operations", problem(409, "wake_too_many_operations"), "wake.too_many"],
   ])("ends with %s in the notice's words, unsent", async (_, answer, text) => {
@@ -210,36 +221,47 @@ describe("a request to a sleeping device", () => {
     expect(wake.told(r.err)).toBe(true);
   });
 
-  it("the 15 minutes over, ends unsent, which the server has to confirm", async () => {
-    const { wake, h, waiting, entry } = await host();
-    const { r, id } = await waiting();
-    h.list = () => lost();
+  it("asleep again when it was asked, is not said to be unsent", async () => {
+    const { h, waiting, entry } = await host();
+    const { id } = await waiting();
+    // No event told that it was sent.
+    h.read = h.list = () => lost();
     h.held[0].answer(ASLEEP());
+    await wait(1_000);
+    expect(entry()).toMatchObject({ state: "waiting" });
+    expect(entry().outcome).toBeUndefined();
+    const op = { ...LIST.find((o) => o.problem?.code === "node_asleep")!, wake_operation: id };
+    h.ops = [{ ...op, sent: true }];
+    h.list = () => json(200, { operations: h.ops });
+    await wait(16_000);
+    expect(entry().outcome).toEqual({ ok: false, sent: true, text: 'wake.failed {"reason":"The device is asleep"}' });
+
+    const next = await waiting();
+    h.ops = [{ ...op, wake_operation: next.id }];
+    h.read = (id) => json(200, h.ops.find((o) => o.wake_operation === id));
+    h.held[1].answer(ASLEEP());
     await wait();
-    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null } });
-    h.list = () => json(200, { operations: [{ ...LIST.find((o) => o.problem?.code === "node_asleep")!, wake_operation: id }] });
-    await wait(31_000);
     expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.expired" });
-    expect(wake.told(r.err)).toBe(true);
   });
 
-  it("another failure says that it was sent only when the server says so", async () => {
-    const { h, op, event, ended, waiting, entry } = await host();
-    let { id } = await waiting();
-    event({ ...op(id), sent: true } as ControllerEvent);
-    expect(entry()).toMatchObject({ state: "sent", left: null });
-    h.held[0].answer(problem(502, "node_error"));
+  it("another failure says of the operation whether it was sent, and only the title where that is not known", async () => {
+    const { h, op, ended, event, waiting, entry } = await host();
+    const failed = (id: string, sent: boolean) => ended(id, { phase: "failed", sent, problem: { type: "x", title: "stopping", status: 503, code: "service_unready" } });
+    const detailed = () => json(503, { type: "x", title: "stopping", status: 503, code: "service_unready", detail: "nothing was sent" });
+    for (const [sent, text] of [[true, "wake.failed"], [false, "wake.failed_unsent"]] as const) {
+      const { id } = await waiting();
+      if (sent) event({ ...op(id), seq: 2, sent: true } as ControllerEvent);
+      h.ops = [failed(id, sent)];
+      h.held.at(-1)!.answer(detailed());
+      await wait();
+      expect(entry().outcome).toEqual({ ok: false, sent, text: `${text} {"reason":"stopping"}` });
+    }
+    // The server has no such operation: it refused the request before.
+    await waiting();
+    h.ops = [];
+    h.held.at(-1)!.answer(detailed());
     await wait();
-    expect(entry().outcome).toEqual({ ok: false, sent: true, text: 'wake.failed {"reason":"node_error"}' });
-
-    ({ id } = await waiting());
-    h.list = () => lost();
-    h.held[1].answer(problem(503, "service_unready"));
-    await wait();
-    expect(entry().outcome).toMatchObject({ ok: false, sent: null });
-    h.list = () => json(200, { operations: [ended(id, { phase: "failed", sent: false, problem: { type: "x", title: "stopping", status: 503, code: "service_unready" } })] });
-    await wait(31_000);
-    expect(entry().outcome).toEqual({ ok: false, sent: false, text: 'wake.failed_unsent {"reason":"stopping"}' });
+    expect(entry().outcome).toEqual({ ok: false, sent: null, text: 'wake.failed {"reason":"stopping"}' });
   });
 });
 
@@ -362,6 +384,151 @@ describe("a waiting request", () => {
   });
 });
 
+describe("the end the server tells while the request is open", () => {
+  const kinds = [
+    ["invoke", 0, { ok: true, sent: true, text: "wake.succeeded" }, "wake.succeeded_no_answer"],
+    ["invoke", 0x7e, { ok: false, sent: true, text: 'wake.rejected {"status":"0x7E"}' }, 'wake.rejected {"status":"0x7E"}'],
+    ["window_open", undefined, { ok: true, sent: true, text: "wake.succeeded" }, "wake.window_codes_lost"],
+  ] as const;
+
+  it.each(kinds)("ends the entry of %s (status %s), and a request that stays silent after it", async (kind, im_status, outcome, text) => {
+    const { ui, h, op, ended, event, run, entry } = await host();
+    const r = run(kind === "invoke" ? invoke : (c, op) => c.openNodeWindow(NODE, 180, op), { ...SUBJECT, kind });
+    await wait();
+    const { id } = entry();
+    entry().wait();
+    await wait();
+    event({ ...op(id, { kind }), seq: 2, sent: true } as ControllerEvent);
+    h.ops = [ended(id, { kind, im_status })];
+    event(h.ops[0] as ControllerEvent);
+    await wait();
+    expect(h.reads).toEqual([id]);
+    expect(entry()).toMatchObject({ state: "ended", outcome });
+    expect([r.over, ui.controller.held.room]).toEqual([false, true]);
+    await wait(6_000);
+    expect(h.held[0].signal?.aborted).toBe(true);
+    expect(r.over).toBe(true);
+    expect(entry().outcome?.text).toBe(text);
+  });
+
+  it("leaves the answer a few seconds to come", async () => {
+    const { h, ended, event, waiting, entry } = await host();
+    const { r, id } = await waiting();
+    h.ops = [ended(id)];
+    event(h.ops[0] as ControllerEvent);
+    await wait(2_000);
+    h.held[0].answer(json(200, { status: 0, response: { a: 1 } }));
+    await wait(10_000);
+    expect(r.value).toMatchObject({ response: { a: 1 } });
+    expect(entry().outcome).toEqual({ ok: true, sent: true, text: "wake.succeeded" });
+  });
+
+  it("is read until the server says it", async () => {
+    const { h, ended, event, waiting, entry } = await host();
+    const { id } = await waiting();
+    h.read = h.list = () => lost();
+    event(ended(id) as ControllerEvent);
+    await wait(20_000);
+    expect(entry().state).not.toBe("ended");
+    h.ops = [ended(id)];
+    h.list = () => json(200, { operations: h.ops });
+    await wait(16_000);
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: true } });
+  });
+
+  it("learnt from the list, leaves room for others", async () => {
+    const { ui, h, ended, resync, run, entry } = await host();
+    const nodes = ["A1", "A2", "A3"].map((n) => `00000000000000${n}`);
+    for (const node of nodes.slice(0, 2)) {
+      run((c, op) => c.openNodeWindow(node, 180, op), { ...SUBJECT, kind: "window_open", node });
+      await wait();
+      h.ops.push(ended(entry().id, { kind: "window_open", node_id_hex: node, im_status: undefined }));
+      entry().wait();
+      await wait();
+    }
+    expect(ui.controller.held.room).toBe(false);
+    resync();
+    await wait(6_000);
+    expect(ui.controller.held.room).toBe(true);
+    run(invoke, { ...SUBJECT, node: nodes[2] });
+    await wait();
+    expect(entry().state).toBe("offered");
+  });
+});
+
+describe("what a request settles", () => {
+  const SENT = { ok: json(200, { status: 0 }), refused: json(200, { status: 0x7e }) };
+
+  it("is settled before the answer, also of a device that was awake", async () => {
+    const { h, run, waiting } = await host();
+    const order: string[] = [];
+    h.refusal = () => SENT.ok.clone();
+    const r = run((c, op) => invoke(c, op), SUBJECT, () => order.push(`settled ${r.over}`));
+    await wait();
+    h.refusal = () => SENT.refused.clone();
+    run(invoke, SUBJECT, () => order.push("refused"));
+    await wait();
+    h.refusal = ASLEEP;
+    const w = await waiting(() => order.push(`settled ${w.r.over}`));
+    expect(order).toEqual(["settled false"]);
+    h.held[0].answer(SENT.ok.clone());
+    await wait();
+    await wait(20_000);
+    expect(order).toEqual(["settled false", "settled false"]);
+  });
+
+  it("is settled once where only the operation tells the end", async () => {
+    const { h, op, ended, event, resync, waiting } = await host();
+    const settle = vi.fn();
+    const { id } = await waiting(settle);
+    h.held[0].lose();
+    await wait();
+    // Not known for a while.
+    expect(settle).not.toHaveBeenCalled();
+    h.ops = [op(id)];
+    resync();
+    await wait();
+    h.ops = [ended(id)];
+    event(h.ops[0] as ControllerEvent);
+    resync();
+    await wait(60_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays as it is after a failure, a cancel and a sign-out", async () => {
+    const { ui, h, ended, event, waiting, entry } = await host();
+    const settle = vi.fn();
+    let { id } = await waiting(settle);
+    h.ops = [ended(id, { im_status: 0x7e })];
+    event(h.ops[0] as ControllerEvent);
+    await wait(6_000);
+    await waiting(settle);
+    await entry().cancel();
+    ({ id } = await waiting(settle));
+    ui.reset();
+    await ui.controller.loadStatus();
+    h.ops = [ended(id)];
+    event(h.ops[0] as ControllerEvent);
+    await wait(6_000);
+    expect(entry()).toMatchObject({ id, own: false, state: "ended" });
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it("that fails does not take the answer along", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { h, waiting, entry } = await host();
+    const { r } = await waiting(() => {
+      throw new Error("draft");
+    });
+    h.held[0].answer(SENT.ok.clone());
+    await wait();
+    expect(r.value).toEqual({ status: 0 });
+    expect(entry().outcome?.ok).toBe(true);
+    expect(said).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+  });
+});
+
 describe("the server's list", () => {
   it("is shown as the server recorded it", async () => {
     const { wake, h, resync } = await host();
@@ -414,13 +581,38 @@ describe("the server's list", () => {
     expect(entry().state).toBe("waiting");
   });
 
-  it("says that the window's page had left", async () => {
-    const { h, op, ended, event, resync, entry } = await host();
-    h.ops = [op("w", { kind: "window_open" })];
+  it.each(["event", "cancel"])("read before the send does not take back what the %s told since", async (by) => {
+    const { h, op, event, resync, waiting, entry } = await host();
+    const { id } = await waiting();
+    let answer: (r: Response) => void = () => {};
+    h.list = () => new Promise<Response>((r) => (answer = r));
     resync();
     await wait();
-    h.ops = [ended("w", { kind: "window_open", phase: "failed", sent: false, problem: { type: "x", title: "left", status: 409, code: "conflict" } })];
-    event({ ...h.ops[0], detail: "unattended" } as ControllerEvent);
+    if (by === "event") {
+      event({ ...op(id), seq: 2, sent: true, cancellable: false } as ControllerEvent);
+    } else {
+      h.cancel = () => recorded("controller-wake-cancel.409");
+      await entry().cancel();
+    }
+    answer(json(200, { operations: [op(id)] }));
+    await wait();
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+  });
+
+  it("is not taken back by an event that comes late", async () => {
+    const { h, op, event, resync, entry } = await host();
+    h.ops = [op("x", { seq: 2, sent: true, cancellable: false, left_seconds: undefined })];
+    resync();
+    await wait();
+    event(op("x") as ControllerEvent);
+    await wait();
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+  });
+
+  it("says that the window's page had left, also to one that heard no event", async () => {
+    const { h, resync, entry } = await host();
+    h.ops = [body<WakeOperation>("controller-wake-operation.200-unattended")];
+    resync();
     await wait();
     expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.unattended" });
   });
@@ -628,6 +820,34 @@ describe("the connections the browser has", () => {
   });
 });
 
+describe("a server that no longer has such operations", () => {
+  it("leaves no entry without an end: whether it was sent is not known", async () => {
+    const { ui, wake, h, op, waiting, run, resync } = await host();
+    const { r, id } = await waiting();
+    const offered = run(invoke, { ...SUBJECT, node: "0000000000000012" });
+    h.ops = [op(id), op("other")];
+    resync();
+    await wait();
+    // Missing for a moment only, the right says nothing of the server.
+    h.capability = h.admin = false;
+    await ui.controller.loadStatus();
+    await wait();
+    h.admin = true;
+    h.capability = true;
+    await ui.controller.loadStatus();
+    await wait();
+    expect(wake.entries.map((e) => e.state)).toEqual(["waiting", "offered", "waiting"]);
+
+    h.capability = false;
+    await ui.controller.loadStatus();
+    await wait();
+    expect(wake.entries.map((e) => [e.id, e.state, e.outcome])).toEqual([id, "other"].map((x) => [x, "ended", { ok: false, sent: null, text: "wake.unknown" }]));
+    expect([h.held[0].signal?.aborted, wake.told(r.err), wake.told(offered.err), h.cancels.length]).toEqual([true, true, true, 0]);
+    wake.entries[0].dismiss();
+    expect(wake.entries.map((e) => e.id)).toEqual(["other"]);
+  });
+});
+
 describe("the end of a session", () => {
   it("hides the entries and keeps them for the same user's return", async () => {
     const { ui, wake, h, op, waiting, entry } = await host();
@@ -656,6 +876,40 @@ describe("the end of a session", () => {
     await ui.controller.loadStatus();
     await wait();
     expect(wake.entries.map((e) => [e.id, e.own])).toEqual([["seen", false]]);
+  });
+
+  it("leaves no offer of the former user to the next one", async () => {
+    const { ui, wake, h, run, entry } = await host();
+    const nodes = ["A1", "A2", "A3", "A4"].map((n) => `00000000000000${n}`);
+    for (const node of nodes.slice(0, 2)) {
+      run((c, op) => c.openNodeWindow(node, 180, op), { ...SUBJECT, kind: "window_open", node });
+      await wait();
+      entry().wait();
+      await wait();
+    }
+    // Refused already, and the list is being read for a free place.
+    let late: (r: Response) => void = () => {};
+    h.list = () => new Promise<Response>((r) => (late = r));
+    const a = run(invoke, { ...SUBJECT, node: nodes[2] });
+    await wait();
+    // Not refused yet.
+    let refuse: (r: Response) => void = () => {};
+    h.refusal = () => new Promise<Response>((r) => (refuse = r));
+    const b = run(invoke, { ...SUBJECT, node: nodes[3] });
+    await wait();
+    const answer = late;
+    h.held[0].answer(json(200, {}));
+    await wait();
+    ui.reset();
+    h.list = () => json(200, { operations: [] });
+    await ui.controller.loadStatus();
+    await wait();
+    answer(json(200, { operations: [] }));
+    refuse(ASLEEP());
+    await wait();
+    expect(wake.entries).toEqual([]);
+    expect([a, b].map((r) => [r.over, wake.told(r.err)])).toEqual([[true, true], [true, true]]);
+    expect(h.firsts.at(-1)?.aborted).toBe(true);
   });
 
   it("without the admin right shows nothing and asks nothing", async () => {
