@@ -36,7 +36,7 @@ func TestInterruptedDecommission(t *testing.T) {
 			}
 		},
 		"forget": func(r *interruptedRig) {
-			r.run(func(ctx context.Context) error { return r.src.Forget(ctx, r.node.ID()) })
+			r.run(func(ctx context.Context) error { return r.src.Forget(ctx, r.node.ID(), fabricui.ForgetOptions{}) })
 			r.gone()
 			if fabrics, err := r.dev.Node().FabricInfos(r.t.Context()); err != nil || len(fabrics) != 1 {
 				r.t.Errorf("the device was reached: %+v %v", fabrics, err)
@@ -52,7 +52,7 @@ func TestInterruptedDecommission(t *testing.T) {
 				if err := r.node.KeepCommissioned(ctx); !errors.Is(err, fabricui.ErrConflict) {
 					r.t.Errorf("a second keep: %v, want a conflict", err)
 				}
-				if err := r.src.Forget(ctx, r.node.ID()); !errors.Is(err, fabricui.ErrConflict) {
+				if err := r.src.Forget(ctx, r.node.ID(), fabricui.ForgetOptions{}); !errors.Is(err, fabricui.ErrConflict) {
 					r.t.Errorf("forgetting an ordinary node: %v, want a conflict", err)
 				}
 				return nil
@@ -63,6 +63,28 @@ func TestInterruptedDecommission(t *testing.T) {
 			t.Parallel()
 			settle(newInterruptedRig(t))
 		})
+	}
+}
+
+// A device that is broken or gone cannot be told to leave; its node goes from
+// the list once the user confirmed that the device is not told.
+func TestForget_WithoutTheDevice(t *testing.T) {
+	t.Parallel()
+	r := newPairRig(t)
+	n, err := r.pair(r.code(), fabricui.PairOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.dev.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run(2*time.Minute, func(ctx context.Context) error { return r.src.Decommission(ctx, n.ID()) }); !errors.Is(err, fabricui.ErrNodeFailed) {
+		t.Errorf("decommission: %v, want the node's failure", err)
+	}
+	if err := r.run(time.Minute, func(ctx context.Context) error {
+		return r.src.Forget(ctx, n.ID(), fabricui.ForgetOptions{WithoutDevice: true})
+	}); err != nil || len(r.src.Nodes()) != 0 {
+		t.Errorf("forget: %v, %d nodes left", err, len(r.src.Nodes()))
 	}
 }
 

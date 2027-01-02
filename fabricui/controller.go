@@ -52,12 +52,12 @@ type ControllerSource interface {
 	// Decommission removes our fabric from the node and forgets it. The
 	// handler runs it detached from the request, bounded by two minutes.
 	Decommission(ctx context.Context, id datatype.NodeID) error
-	// Forget drops a node whose decommissioning was interrupted
-	// ([ControllerNode].DecommissionUnfinished) without reaching its
-	// device; [ErrConflict] (409) for any other node. [ErrNodeNotFound] is
-	// 404; any other kind is 500 with the cause in the log. The handler
-	// runs it as Decommission (contract 0.27.0).
-	Forget(ctx context.Context, id datatype.NodeID) error
+	// Forget drops a node here without reaching its device: one whose
+	// decommissioning was interrupted ([ControllerNode].DecommissionUnfinished),
+	// and with [ForgetOptions].WithoutDevice any; [ErrConflict] (409) for
+	// another. [ErrNodeNotFound] is 404; any other kind is 500 with the cause in
+	// the log. The handler runs it as Decommission.
+	Forget(ctx context.Context, id datatype.NodeID, opts ForgetOptions) error
 	// SetFabricLabel sets the fabric label; the nodes get it in the
 	// background. An error wrapping [ErrConflict] says the host refuses
 	// the change, a label it pins: 409 conflict (contract 0.15.0).
@@ -936,6 +936,15 @@ type BindingTarget struct {
 	Endpoint    *datatype.EndpointNumber
 	Cluster     *datatype.ClusterID
 	FabricIndex datatype.FabricIndex
+}
+
+// ForgetOptions are what a [ControllerSource].Forget was asked for.
+type ForgetOptions struct {
+	// WithoutDevice: the user confirmed that a node the device of which is not
+	// told goes, whatever its state (contract 0.31.0). The device keeps the
+	// fabric: one that comes back needs a factory reset before it can be
+	// commissioned again.
+	WithoutDevice bool
 }
 
 // PairOptions are the network and bounds of one commissioning.

@@ -449,6 +449,8 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		Links:             ptr(s.src.Links() != nil),
 		// A commissioning is an operation of its own (0.31.0).
 		CommissionOperations: ptr(true),
+		// forgetNode takes confirm (0.31.0).
+		LocalRemoval: ptr(true),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
@@ -823,12 +825,23 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	return api.DecommissionNode204Response{}, nil
 }
 
+// forgetConfirmation is the word that drops a node the device of which is not
+// told: it names the action, as factoryResetConfirmation does.
+const forgetConfirmation = "forget-without-device"
+
 func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeRequestObject) (api.ForgetNodeResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
 		return nil, err
 	}
-	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Forget(ctx, n.ID()) }); err != nil {
+	var o ForgetOptions
+	if req.Body != nil && req.Body.Confirm != nil {
+		if *req.Body.Confirm != forgetConfirmation {
+			return nil, badRequest("confirm: not %s", forgetConfirmation)
+		}
+		o.WithoutDevice = true
+	}
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Forget(ctx, n.ID(), o) }); err != nil {
 		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.ForgetNode204Response{}, nil

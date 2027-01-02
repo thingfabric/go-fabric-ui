@@ -137,6 +137,14 @@ func TestControllerFixtures_DecommissionUnfinished(t *testing.T) {
 	if _, ok := m.Node(0x12); ok {
 		t.Error("the forgotten node is still there")
 	}
+	// Any other node goes once the user confirmed that its device is not told.
+	if rec := do(t, mux, http.MethodPost, "/controller/nodes/0000000000000011/forget", `{"confirm":"yes"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("another word: %d %s", rec.Code, rec.Body)
+	}
+	runFixture(t, mux, "controller-forget.204-confirmed")
+	if _, ok := m.Node(0x11); ok {
+		t.Error("the node is still there after the confirmed removal")
+	}
 }
 
 // A device that requires terms and conditions refuses a commissioning

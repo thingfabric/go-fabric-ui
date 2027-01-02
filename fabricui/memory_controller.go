@@ -562,12 +562,12 @@ func (m *MemoryController) Decommission(ctx context.Context, id datatype.NodeID)
 }
 
 // Forget implements [ControllerSource].
-func (m *MemoryController) Forget(ctx context.Context, id datatype.NodeID) error {
+func (m *MemoryController) Forget(ctx context.Context, id datatype.NodeID, o ForgetOptions) error {
 	n, ok := m.Node(id)
 	if !ok {
 		return ErrNodeNotFound
 	}
-	if !n.DecommissionUnfinished() {
+	if !o.WithoutDevice && !n.DecommissionUnfinished() {
 		return ErrConflict
 	}
 	return m.Decommission(ctx, id)

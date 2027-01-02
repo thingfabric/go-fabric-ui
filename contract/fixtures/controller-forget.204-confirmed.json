@@ -1,0 +1,16 @@
+{
+  "route": "POST /controller/nodes/{id}/forget",
+  "request": {
+    "method": "POST",
+    "path": "/controller/nodes/0000000000000011/forget",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "confirm": "forget-without-device"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}

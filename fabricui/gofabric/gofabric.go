@@ -727,15 +727,15 @@ func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	return decommissionError(reg.Decommission(ctx, n.n))
 }
 
-// Forget drops a node whose decommissioning was interrupted —
-// client.Registry.Forget, which does not reach the device. go-fabric forgets
-// any node; the port keeps it to those Decommission may never finish.
-func (s *source) Forget(ctx context.Context, id datatype.NodeID) error {
+// Forget drops a node here — client.Registry.Forget, which does not reach the
+// device. go-fabric forgets any node; the port keeps it to those whose
+// decommissioning was interrupted and to what the user confirmed.
+func (s *source) Forget(ctx context.Context, id datatype.NodeID, o fabricui.ForgetOptions) error {
 	n, ok := s.lookup(id)
 	if !ok {
 		return fabricui.ErrNodeNotFound
 	}
-	if !n.n.DecommissionUnfinished() {
+	if !o.WithoutDevice && !n.n.DecommissionUnfinished() {
 		return fmt.Errorf("%w: the node's decommissioning was not interrupted", fabricui.ErrConflict)
 	}
 	reg := s.ctrl.Registry()
