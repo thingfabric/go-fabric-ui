@@ -709,6 +709,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       // no event falls between the reload and the subscription.
       unsub = subscribeControllerStream(client.controllerStreamUrl(), applyEvent, client.openStream, {
         onResync: resync,
+        onCheck: (id) => void client.streamAlive(id),
         resyncOnFirstOpen: connectedBefore,
         onDenied: onStreamDenied,
         onState,

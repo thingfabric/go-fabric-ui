@@ -166,7 +166,9 @@ import { subscribeStream } from "@thingfabric/fabric-ui/client";
 
 createFabricUI({ client, subscribe: (onEvent) => hub.on("fabric-ui", onEvent) });
 // or bridge the stream into the hub:
-const close = subscribeStream(client.streamUrl(), (ev) => hub.publish(ev.type, ev.data), client.openStream);
+const close = subscribeStream(client.streamUrl(), (ev) => hub.publish(ev.type, ev.data), client.openStream, {
+  onCheck: (id) => void client.streamAlive(id),
+});
 ```
 
 `ui.controller.connect()` opens `GET /controller/stream` the same way;
@@ -190,6 +192,15 @@ and 10 seconds, every 30 seconds for some minutes and every 5 minutes after
 that, and at once when the page is shown or the network is back. They open
 the stream again once the right, or the node, is back; where the server
 takes an admin secret the user is asked instead.
+
+When the server runs out of places for streams it asks the open ones who is
+still there, with the event `stream_check` (contract 0.31.0), and ends the
+oldest that do not answer within 4 seconds. The stores and the default
+`subscribeLog` answer. A host that reads a stream itself answers too:
+
+```ts
+subscribeStream(url, onEvent, client.openStream, { onCheck: (id) => void client.streamAlive(id) });
+```
 
 ### Connection state
 
@@ -262,7 +273,7 @@ again, and never repeat it unasked.
 | `discovery` | 15 s |
 
 A wait the request asks of the server comes on top: `wait_seconds`, the
-search's `timeout`, and a commissioning's search and steps (660 s where the
+search's `timeout`, and a commissioning's search and steps (780 s where the
 request names none). An `update_check` at its limit is no failure: the page
 stops waiting, the request stays open so that the check runs on, and
 `ui.controller.checking` stays true until it has ended.

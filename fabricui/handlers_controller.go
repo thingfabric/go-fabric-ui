@@ -84,6 +84,9 @@ var controllerAdmin = map[string]bool{
 	"GET /controller/commission/operations":                            true,
 	"GET /controller/commission/operations/{operation}":                true,
 	"DELETE /controller/commission/operations/{operation}":             true,
+	"GET /controller/wake/operations":                                  true,
+	"GET /controller/wake/operations/{operation}":                      true,
+	"DELETE /controller/wake/operations/{operation}":                   true,
 	"GET /controller/links/operations":                                 true,
 	"POST /controller/updates/consent/withdraw":                        true,
 	"GET /controller/discovery":                                        true,
@@ -824,7 +827,7 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	// A client that leaves between the node's RemoveFabric and its deletion
@@ -915,7 +918,7 @@ func (s *controllerServer) InterviewNode(ctx context.Context, req api.InterviewN
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	if err := n.Interview(ctx); err != nil {
@@ -975,11 +978,7 @@ func (s *controllerServer) OpenNodeWindow(ctx context.Context, req api.OpenNodeW
 		}
 		timeout = time.Duration(t) * time.Second
 	}
-	var wait *int
-	if req.Body != nil {
-		wait = req.Body.WaitSeconds
-	}
-	if err := s.awake(ctx, n, wait, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	w, err := n.OpenCommissioningWindow(ctx, timeout)
@@ -999,7 +998,7 @@ func (s *controllerServer) CloseNodeWindow(ctx context.Context, req api.CloseNod
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	if err := n.RevokeCommissioningWindow(ctx); err != nil {
@@ -1045,7 +1044,7 @@ func (s *controllerServer) ReadNodeAttributes(ctx context.Context, req api.ReadN
 		}
 		paths = append(paths, ap)
 	}
-	if err := s.awake(ctx, n, req.Body.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	filtered := req.Body.FabricFiltered == nil || *req.Body.FabricFiltered
@@ -1091,7 +1090,7 @@ func (s *controllerServer) WriteNodeAttribute(ctx context.Context, req api.Write
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	st, err := writeAt(ctx, n, path, b.Value, WriteOptions{Timed: timed}, b.DataVersion)
@@ -1130,7 +1129,7 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 	if b.Payload != nil {
 		payload = *b.Payload
 	}
-	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	res, err := n.Invoke(ctx, CommandPath{Endpoint: ep, Cluster: c, Command: cmd}, payload, timed)
@@ -1255,7 +1254,7 @@ func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLReq
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	acl, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, true)
@@ -1367,7 +1366,7 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		}
 		entries = append(entries, entry)
 	}
-	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	st, err := writeList(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, req.Body.DataVersion)
@@ -1407,7 +1406,7 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 	if len(paths) == 0 {
 		return out, nil
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	// The read is chunked at maxReadPaths, as a targeted read is bounded.
@@ -1503,7 +1502,7 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 		}
 		targets = append(targets, t)
 	}
-	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	st, err := writeList(ctx, n, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, req.Body.DataVersion)
@@ -1568,11 +1567,7 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 	force := req.Body != nil && req.Body.Force != nil && *req.Body.Force
 	if !force {
 		// Forgetting the registration here does not reach the node.
-		var wait *int
-		if req.Body != nil {
-			wait = req.Body.WaitSeconds
-		}
-		if err := s.awake(ctx, n, wait, 0); err != nil {
+		if err := s.awake(ctx, n, 0); err != nil {
 			return nil, err
 		}
 	}
@@ -1614,7 +1609,7 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	v, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeFabrics}, false)
@@ -1648,7 +1643,7 @@ func (s *controllerServer) RemoveNodeFabric(ctx context.Context, req api.RemoveN
 	if req.Index < 1 || req.Index > 254 {
 		return nil, badRequest("index: %d is not a fabric index (1 to 254)", req.Index)
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+	if err := s.awake(ctx, n, 0); err != nil {
 		return nil, err
 	}
 	own, err := s.ownIndex(ctx, n)

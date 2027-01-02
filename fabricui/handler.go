@@ -53,6 +53,8 @@ type handler struct {
 	linkOps operations[linkRun]
 	// commissionings are the commissionings (contract 0.31.0).
 	commissionings operations[commissioning]
+	// wakes are the requests that wait for a sleeping device (contract 0.31.0).
+	wakes operations[wakeState]
 	// updateLog and updateChecks are beside the source's update queue
 	// (contract 0.31.0).
 	updateLog    updateLog
@@ -342,6 +344,7 @@ func newHandler(o Options) (*handler, error) {
 		ctrlHub:        NewEvents(),
 		linkOps:        operations[linkRun]{limit: maxLinkOperations, full: errLinkOperationsFull},
 		commissionings: operations[commissioning]{limit: maxCommissionings, full: errCommissioningsFull},
+		wakes:          operations[wakeState]{limit: wakesRunning, full: errWakesFull},
 		admin:          o.Admin,
 		warnings:       o.Warnings,
 		counters:       o.Counters,

@@ -13,4 +13,5 @@ export { catalogs, createTranslator, defaultT, detectLocale, format, catalogKeys
 export * from "./theme";
 export { renderQrSvg } from "./qr";
 export type { Unsaved } from "./unsaved.svelte";
+export type { Wake, WakeCancel, WakeEntry, WakeKind, WakeOutcome, WakeSubject } from "./wake.svelte";
 export { UI_VERSION, type VersionRelation, type VersionState } from "./version.svelte";

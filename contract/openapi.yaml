@@ -57,10 +57,12 @@ info:
     without its request (`/controller/commission/operations`, `seq`,
     `cancellable` and `warnings` of its progress, five problem codes); the
     list of link operations; `forgetNode` with `confirm`; `data_version` of
-    a targeted read and write; `node_asleep`, `asleep` and `wait_seconds`
-    for a device that sleeps between check-ins; `withdrawUpdateConsent`,
+    a targeted read and write; `node_asleep` and `asleep` for a device
+    that sleeps between check-ins, and `wake_operation` with
+    `/controller/wake/operations` for a request that waits for it; `withdrawUpdateConsent`,
     `queued_at`, `failures` and the update kind `status`; the streams'
-    event names as `x-events`. Request bodies are strict, so a client sends
+    event names as `x-events`; the event `stream_check` and its answer,
+    `answerStreamCheck`. Request bodies are strict, so a client sends
     a request member of 0.31.0 only to a server that showed it knows it: by
     a capability, by the member's twin in the answer just read
     (`conditional`, `data_version`), or by the code `node_asleep`.
@@ -130,9 +132,12 @@ tags:
       A device that sleeps between its check-ins (a long idle time ICD
       this controller is registered with) takes a request only while it is
       awake. 502 `node_asleep` (0.31.0), with `node_id_hex` and
-      `next_check_in`, says that it sleeps and did not wake within the
-      request's `wait_seconds`: nothing was sent. A read waits 15 s by
-      itself, a request that changes the device not at all.
+      `next_check_in`, says that it sleeps and nothing was sent. A read
+      waits 15 s for it. A request that changes the device waits only as an
+      operation, with `wake_operation`: for 900 s, visible to every
+      administrator in `/controller/wake/operations`, and cancelled there
+      until the device is asked. One such operation runs per node
+      (`wake_node_busy`), 16 in all (`wake_too_many_operations`).
   - name: operation
     description: |
       The daemon's operation, beside both page families: its log level,
@@ -738,8 +743,8 @@ paths:
       tags: [node]
       operationId: stream
       summary: Server-sent events.
-      x-events: [fabric_added, fabric_removed, fabric_updated, commissioning_complete, window_opened, window_closed, endpoints_changed, exposure_changed, surface_changed, session_opened, session_closed, subscriptions_changed, attribute_changed, cluster_event, health_sample, diagnostic_event, nodes_changed, diagnostic_report]
-      x-non-admin-events: [nodes_changed, window_opened, window_closed]
+      x-events: [fabric_added, fabric_removed, fabric_updated, commissioning_complete, window_opened, window_closed, endpoints_changed, exposure_changed, surface_changed, session_opened, session_closed, subscriptions_changed, attribute_changed, cluster_event, health_sample, diagnostic_event, nodes_changed, diagnostic_report, stream_check]
+      x-non-admin-events: [nodes_changed, window_opened, window_closed, stream_check]
       description: |
         `event:` is one of fabric_added, fabric_removed, fabric_updated,
         commissioning_complete, window_opened, window_closed,
@@ -780,7 +785,8 @@ paths:
         session_opened reported.
         A comment line arrives every 15 s. No payload carries a passcode.
         A request without admin rights receives `nodes_changed`,
-        `window_opened` and `window_closed` only (`x-non-admin-events`, 0.10.0);
+        `window_opened` and `window_closed` (`x-non-admin-events`, 0.10.0) and
+        `stream_check` only;
         a host's own events reach admin requests only.
         The stream is served while the node is pending (0.23.0) and ends
         when the node's state moves (pending to running, running to
@@ -790,9 +796,11 @@ paths:
         set one (0.26.0).
         The stream of a client that falls 1024 events behind ends too
         (0.30.0), so no event is lost unnoticed: the client reconnects and
-        reads again what it shows. At the limit of open streams the oldest
-        one of the same class that is open for more than two minutes ends
-        in favour of a new one (0.31.0).
+        reads again what it shows. `stream_check` (0.31.0, `StreamCheck`)
+        comes only while every place of the request's class is taken and
+        another stream wants one: the client answers it once, with
+        `POST /stream/alive`, and keeps its place. Of the clients that do
+        not answer within 4 s the oldest give theirs away: their streams end.
         A 404 `not_found` of `/nodes/{node}/stream` is final: the node is
         gone, and the page reads `GET /nodes`. `nodes_changed` also follows
         a creation or deletion that failed after the host wrote (0.31.0).
@@ -1466,8 +1474,8 @@ paths:
       tags: [node]
       operationId: streamForNode
       summary: Server-sent events.
-      x-events: [fabric_added, fabric_removed, fabric_updated, commissioning_complete, window_opened, window_closed, endpoints_changed, exposure_changed, surface_changed, session_opened, session_closed, subscriptions_changed, attribute_changed, cluster_event, health_sample, diagnostic_event, nodes_changed, diagnostic_report]
-      x-non-admin-events: [nodes_changed, window_opened, window_closed]
+      x-events: [fabric_added, fabric_removed, fabric_updated, commissioning_complete, window_opened, window_closed, endpoints_changed, exposure_changed, surface_changed, session_opened, session_closed, subscriptions_changed, attribute_changed, cluster_event, health_sample, diagnostic_event, nodes_changed, diagnostic_report, stream_check]
+      x-non-admin-events: [nodes_changed, window_opened, window_closed, stream_check]
       description: "As `GET /node/stream` (`stream`), for the node `{node}`; 404 for a key `GET /nodes` does not list (0.5.0)."
       responses:
         "200":
@@ -1556,14 +1564,15 @@ paths:
       operationId: logStream
       summary: Server-sent log records (0.5.0).
       x-admin: true
-      x-events: [log_record]
+      x-events: [log_record, stream_check]
       description: |
         `event:` is log_record; `data:` is the `LogRecord`, one per record
         the ring takes from the moment the stream opens. A page reads
         `GET /operation/log` first and appends from here; the stream of a
         client that falls 64 records behind ends, as the other streams do
         (0.30.0), and `seq` says which records to read. A
-        comment line arrives every 15 s.
+        comment line arrives every 15 s. `stream_check` (0.31.0) is as on
+        `GET /node/stream`.
       responses:
         "200":
           description: The record stream.
@@ -1572,6 +1581,29 @@ paths:
               schema: { type: string }
         "403": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/StreamUnavailable" }
+  /stream/alive:
+    post:
+      tags: [operation]
+      operationId: answerStreamCheck
+      summary: A client's answer to `stream_check` (0.31.0).
+      description: |
+        At `Options.MaxStreams` the server asks the open streams of the
+        newcomer's class with a `stream_check` event, each with an id of its
+        own. A stream whose client answers within 4 s keeps its place; of the
+        others the oldest give theirs to newcomers. Open: every reader has a
+        stream. Always 204, whether or not the id was known. The body is at
+        most 64 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StreamCheck" }
+      responses:
+        "204": { description: Taken. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
   /controller/status:
     get:
       tags: [controller]
@@ -1652,7 +1684,7 @@ paths:
       x-admin: true
       summary: Decommission the node — remove our fabric from it and forget it.
       parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
+        - $ref: "#/components/parameters/WakeOperation"
       responses:
         "204": { description: The node is decommissioned. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -1895,7 +1927,7 @@ paths:
       x-admin: true
       summary: Read the whole node again, without data version filters.
       parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
+        - $ref: "#/components/parameters/WakeOperation"
       responses:
         "204": { description: The node was read. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -1904,6 +1936,7 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/ping:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2005,6 +2038,8 @@ paths:
       x-admin: true
       summary: Open an enhanced commissioning window on the node for another administrator.
       description: The answer carries the window's passcode and codes; no event and no log line does.
+      parameters:
+        - $ref: "#/components/parameters/WakeOperation"
       requestBody:
         content:
           application/json:
@@ -2023,6 +2058,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/window/close:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2032,7 +2068,7 @@ paths:
       x-admin: true
       summary: Revoke the node's commissioning window.
       parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
+        - $ref: "#/components/parameters/WakeOperation"
       responses:
         "204": { description: No window is open any more. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -2041,6 +2077,7 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/attributes:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2079,6 +2116,8 @@ paths:
       operationId: writeNodeAttribute
       x-admin: true
       summary: Write one attribute.
+      parameters:
+        - $ref: "#/components/parameters/WakeOperation"
       requestBody:
         required: true
         content:
@@ -2098,6 +2137,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/commands:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2106,6 +2146,8 @@ paths:
       operationId: invokeNodeCommand
       x-admin: true
       summary: Invoke one command.
+      parameters:
+        - $ref: "#/components/parameters/WakeOperation"
       requestBody:
         required: true
         content:
@@ -2125,6 +2167,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/acl:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2133,8 +2176,6 @@ paths:
       operationId: getNodeAcl
       summary: The node's access control entries of our fabric.
       x-admin: true
-      parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "200":
           description: The entries.
@@ -2159,6 +2200,8 @@ paths:
         With `data_version` (0.30.0) the node writes only while its
         AccessControl cluster still has that version, else 409 `conflict`
         and the list stands as it is: read it again.
+      parameters:
+        - $ref: "#/components/parameters/WakeOperation"
       requestBody:
         required: true
         content:
@@ -2178,6 +2221,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/bindings:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2186,8 +2230,6 @@ paths:
       operationId: getNodeBindings
       summary: The binding targets of every endpoint with a Binding cluster.
       x-admin: true
-      parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "200":
           description: The bindings by endpoint.
@@ -2209,6 +2251,8 @@ paths:
         With `data_version` (0.30.0) the node writes only while the
         endpoint's Binding cluster still has that version, else 409
         `conflict` and the list stands as it is: read it again.
+      parameters:
+        - $ref: "#/components/parameters/WakeOperation"
       requestBody:
         required: true
         content:
@@ -2228,6 +2272,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/icd:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2284,6 +2329,8 @@ paths:
       operationId: unregisterNodeIcd
       x-admin: true
       summary: Unregister this controller; with force, forget the registration without the node.
+      parameters:
+        - $ref: "#/components/parameters/WakeOperation"
       requestBody:
         content:
           application/json:
@@ -2302,6 +2349,7 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/fabrics:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2310,8 +2358,6 @@ paths:
       operationId: listNodeFabrics
       summary: Every fabric on the node, ours marked.
       x-admin: true
-      parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "200":
           description: The fabrics.
@@ -2338,7 +2384,7 @@ paths:
       summary: Remove another administrator's fabric from the node (RemoveFabric).
       description: Our own fabric is removed with `DELETE /controller/nodes/{id}`; naming it here is 400. An index the node does not hold is 404 `not_found` (0.11.0), like an unknown node.
       parameters:
-        - $ref: "#/components/parameters/WaitSeconds"
+        - $ref: "#/components/parameters/WakeOperation"
       responses:
         "204": { description: The fabric is removed. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -2347,6 +2393,7 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/commission:
     post:
       tags: [controller]
@@ -2556,6 +2603,60 @@ paths:
         "501": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /controller/wake/operations:
+    get:
+      tags: [controller]
+      operationId: listWakeOperations
+      x-admin: true
+      summary: The requests that wait for a sleeping device, and the last ones that ended (0.31.0).
+      responses:
+        "200":
+          description: Running ones first, then ended ones, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WakeOperationList" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+  /controller/wake/operations/{operation}:
+    parameters:
+      - { name: operation, in: path, required: true, description: "The request's `wake_operation`.", schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" } }
+    get:
+      tags: [controller]
+      operationId: getWakeOperation
+      x-admin: true
+      summary: Where a waiting request stands, or how it ended (0.31.0).
+      description: |
+        Kept as link operations are: the last 32 that ended, 15 minutes each,
+        not across a restart. 404: it never reached the server, or its end is
+        not known any more; whether it was sent is then not known.
+      responses:
+        "200":
+          description: The operation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WakeOperation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [controller]
+      operationId: cancelWakeOperation
+      x-admin: true
+      summary: Cancel a waiting request (0.31.0).
+      description: |
+        204: nothing was sent and nothing will be. The cancel came before the
+        device was asked, and the request answers `wake_cancelled`, or the
+        operation had ended unsent. 409 `conflict`: it was sent already; the
+        operation's end tells the result. The answer is the same however often
+        it is asked while the operation is kept. 404: not known.
+      responses:
+        "204": { description: Nothing was sent. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
   /controller/links/endpoints:
     get:
       tags: [controller]
@@ -3148,13 +3249,16 @@ paths:
       operationId: controllerStream
       summary: Server-sent events of the controller.
       x-admin: true
-      x-events: [node_added, node_updated, node_removed, connection, subscription, commissioning_progress, update, topology_changed, controller_diagnostic_event, diagnostic_report, link_progress]
+      x-events: [node_added, node_updated, node_removed, connection, subscription, commissioning_progress, update, topology_changed, controller_diagnostic_event, diagnostic_report, link_progress, wake_progress, stream_check]
       description: |
         `event:` is one of node_added, node_updated, node_removed,
         connection, subscription, commissioning_progress, update,
         topology_changed, controller_diagnostic_event, diagnostic_report,
-        link_progress; link_progress (0.28.0) carries a `LinkProgress`: the
+        link_progress, wake_progress, stream_check; link_progress (0.28.0) carries a `LinkProgress`: the
         start, the steps and the end of every createLinks and removeLinks;
+        wake_progress (0.31.0) is a request that waits for a sleeping device:
+        its start, the moment the device is asked, absent when it ends
+        before, and its end;
         diagnostic_report (0.24.0) carries a `DiagnosticReportSummary`:
         every report the controller keeps from now on (go-fabric
         `Controller.OnDiagnosticReport`), absent when the source keeps no
@@ -3238,11 +3342,12 @@ components:
       required: true
       description: The endpoint number; 65535 is no endpoint (0.10.0).
       schema: { type: integer, minimum: 0, maximum: 65534 }
-    WaitSeconds:
-      name: wait_seconds
+    WakeOperation:
+      x-go-name: WakeOperationParameter
+      name: wake_operation
       in: query
-      description: How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-      schema: { type: integer, minimum: 0, maximum: 900 }
+      description: "0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent."
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
     EventSince:
       name: since
       in: query
@@ -3285,7 +3390,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     StreamUnavailable:
-      description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), and none of them is open for more than two minutes (0.31.0), with `Retry-After`; else the problem the operation names."
+      description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`. The server then asks those streams whether their clients still answer (`stream_check`, 0.31.0), at most once in 30 s, and a later try takes the place of one that does not; else the problem the operation names."
       headers:
         Retry-After:
           description: Seconds after which to try again; present with `too_many_streams`.
@@ -3305,7 +3410,7 @@ components:
         instance: { type: string }
         code:
           type: string
-          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending, link_plan_changed, link_acl_full, link_limits_unknown, link_not_bindable, link_not_read, link_grant_needed, link_binding_full, link_cancelled, link_node_asleep, link_failed, link_too_many_operations, commissioning_unconfirmed, commissioning_cancelled, commissioning_too_many_operations, already_commissioned, already_on_fabric, node_asleep]
+          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending, link_plan_changed, link_acl_full, link_limits_unknown, link_not_bindable, link_not_read, link_grant_needed, link_binding_full, link_cancelled, link_node_asleep, link_failed, link_too_many_operations, commissioning_unconfirmed, commissioning_cancelled, commissioning_too_many_operations, already_commissioned, already_on_fabric, node_asleep, wake_cancelled, wake_node_busy, wake_too_many_operations]
         version:
           type: integer
           minimum: 0
@@ -3343,6 +3448,7 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/Item" }, description: "409 `conflict` of applyExposure and previewExposure (0.31.0): the present state of the outdated entries. Nothing of the batch was written." }
         applied: { type: integer, minimum: 0, description: "500 of applyExposure (0.31.0): how many updates the host stored before it failed; absent when none." }
         reassembled: { type: boolean, description: "With `applied` (0.31.0): false, the stored part is not in effect; true, it is." }
+        wake_operation: { type: string, description: "wake_node_busy (0.31.0): the operation that waits for the node." }
         next_check_in: { type: string, format: date-time, description: "node_asleep (0.31.0): when the device is expected to report awake, as `IcdState.next_check_in`; absent when nothing tells." }
     Status:
       type: object
@@ -4202,6 +4308,7 @@ components:
         ble: { type: boolean, description: "The host has a Bluetooth LE central. A commissioning searches over it when the code allows BLE, `network_only` is off and the request names a credential; the `commissioning_progress` event's `ble` says what was decided (0.7.1)." }
         commission_operations: { type: boolean, description: "The commissioning runs on without its request and the `/controller/commission/operations` routes answer (0.31.0)." }
         local_removal: { type: boolean, description: "`forgetNode` takes `confirm` (0.31.0)." }
+        wake_operations: { type: boolean, description: "`wake_operation` is taken and the `/controller/wake/operations` routes answer (0.31.0)." }
         update_withdrawal: { type: boolean, description: "`withdrawUpdateConsent` answers (0.31.0)." }
     ConnectionState:
       type: string
@@ -4709,7 +4816,6 @@ components:
       additionalProperties: false
       properties:
         timeout_seconds: { type: integer, minimum: 0, maximum: 65535, description: "How long the window stays open; 0 or absent is the node's default (900 s)." }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     NodeWindow:
       type: object
       required: [manual_code, qr_code, passcode, discriminator, vendor_id, product_id, timeout_seconds]
@@ -4738,7 +4844,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AttributePath" }
         fabric_filtered: { type: boolean, description: Read fabric-scoped lists filtered to our fabric; absent is true. }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 15. A request that ends while it waits sends nothing." }
     AttributeValue:
       type: object
       required: [endpoint, cluster_hex, attribute_hex]
@@ -4767,7 +4872,6 @@ components:
         value: { description: "The value as JSON, in the shape a read answers.", x-go-type: json.RawMessage }
         timed_ms: { type: integer, minimum: 0, maximum: 65535, description: A timed write with this timeout; absent writes untimed unless the attribute needs it. }
         data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the value was read at (0.31.0): 409 `conflict` when the cluster changed since, and nothing is written. Absent writes unconditionally." }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     WriteResult:
       type: object
       required: [status]
@@ -4784,7 +4888,6 @@ components:
         command_hex: { type: string }
         payload: { description: The command's fields by name; absent or null is the empty payload., x-go-type: json.RawMessage }
         timed_ms: { type: integer, minimum: 0, maximum: 65535 }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     InvokeResult:
       type: object
       required: [status]
@@ -4849,7 +4952,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AclEntryWrite" }
         data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally." }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     BindingTarget:
       type: object
       properties:
@@ -4879,7 +4981,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/BindingTarget" }
         data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally." }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     BindingList:
       type: object
       required: [endpoints]
@@ -4909,7 +5010,6 @@ components:
       additionalProperties: false
       properties:
         force: { type: boolean, description: Forget the registration without asking the node. }
-        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     NodeFabric:
       type: object
       required: [fabric_index, fabric_id_hex, node_id_hex, vendor_id, vendor_name, label, own]
@@ -4954,6 +5054,37 @@ components:
 
         terms_and_conditions: { $ref: "#/components/schemas/TermsAcknowledgement" }
         commissioning_id: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "The client's id for this commissioning, echoed as `commissioning_id` on its `commissioning_progress` events (0.10.0); absent: the server draws one." }
+    WakeOperation:
+      type: object
+      required: [wake_operation, seq, kind, node_id_hex, started_at, phase, cancellable, sent]
+      description: "A request that waits for a sleeping device, or ended (0.31.0). Never the request's payload (a command's fields, a written value, entries), never the answer's body (a response, a window's codes), never a problem's `detail`."
+      properties:
+        wake_operation: { type: string }
+        seq: { type: integer, minimum: 1, description: "The number of its last wake_progress event." }
+        kind: { type: string, enum: [invoke, write, acl, bindings, decommission, interview, window_open, window_close, fabric_remove, icd_unregister] }
+        node_id_hex: { type: string }
+        endpoint: { type: integer, minimum: 0, maximum: 65534, description: "invoke, write, bindings." }
+        cluster_hex: { type: string, description: "invoke, write." }
+        member_hex: { type: string, description: "invoke: the command; write: the attribute." }
+        started_at: { type: string, format: date-time }
+        left_seconds: { type: integer, minimum: 0, description: "While it waits: the seconds until it gives up, at the time of this answer. Absent once sent or ended." }
+        ended_at: { type: string, format: date-time, description: Absent while it runs. }
+        phase: { type: string, enum: [started, succeeded, failed] }
+        cancellable: { type: boolean, description: "True while it waits; false from the moment the device is asked, and after the end." }
+        sent: { type: boolean, description: "False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest." }
+        status: { type: integer, description: "Ended: the HTTP status its request answered, or would have." }
+        im_status: { type: integer, description: "Ended, invoke and write: the interaction status of the answer." }
+        cluster_status: { type: integer, description: "Ended, invoke: as the answer's." }
+        problem:
+          description: "failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered."
+          allOf: [{ $ref: "#/components/schemas/Problem" }]
+    WakeOperationList:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items: { $ref: "#/components/schemas/WakeOperation" }
     CommissioningOperation:
       type: object
       required: [commissioning_id, seq, started_at, phase, cancellable, steps]
@@ -4985,6 +5116,13 @@ components:
         operations:
           type: array
           items: { $ref: "#/components/schemas/CommissioningOperation" }
+    StreamCheck:
+      type: object
+      additionalProperties: false
+      description: "The payload of the event `stream_check` and its answer (0.31.0)."
+      required: [id]
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]{22}$", description: "Drawn for one stream and one check." }
     TermsAcknowledgement:
       type: object
       additionalProperties: false
@@ -5579,8 +5717,8 @@ components:
         node_id_hex: { type: string, description: The node the event is about; absent for a controller-wide one. }
         connection: { $ref: "#/components/schemas/ConnectionState" }
         active: { type: boolean, description: "subscription: whether the default subscription is up." }
-        phase: { type: string, enum: [started, succeeded, failed], description: "commissioning_progress: the commissioning's phase." }
-        detail: { type: string, description: "commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping." }
+        phase: { type: string, enum: [started, succeeded, failed], description: "commissioning_progress: the commissioning's phase; wake_progress: the operation's." }
+        detail: { type: string, description: "commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. wake_progress failed (0.31.0): cancelled, asleep, unattended (the client that asked for the window's codes had left), stopping, conflict, timeout, node_failed or failed." }
         step: { $ref: "#/components/schemas/PairingStep" }
         ble: { $ref: "#/components/schemas/BLEDecision" }
         commissioning_id: { type: string, description: "commissioning_progress (0.10.0): the commissioning's id, the request's `commissioning_id` or one the server drew; on every such event." }
@@ -5593,8 +5731,12 @@ components:
         update_error: { type: string, description: "update: the error of check_finished and failed (no secret)." }
         update_transferred: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the bytes the node has transferred, as the queue entry's transferred; a retry counts from 0 again." }
         update_length: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown." }
-        seq: { type: integer, minimum: 1, description: "commissioning_progress (0.31.0): the event's number within the commissioning, from 1 without a gap." }
-        cancellable: { type: boolean, description: "commissioning_progress (0.31.0): whether the commissioning can still be cancelled. A started event with false tells that CommissioningComplete begins; every later one carries false too." }
+        seq: { type: integer, minimum: 1, description: "commissioning_progress (0.31.0): and wake_progress: the event's number within the operation, from 1 without a gap." }
+        cancellable: { type: boolean, description: "commissioning_progress (0.31.0): whether the commissioning can still be cancelled. A started event with false tells that CommissioningComplete begins; every later one carries false too. wake_progress: as `WakeOperation.cancellable`." }
+        wake_operation: { type: string, description: "wake_progress (0.31.0): the operation's id." }
+        kind: { type: string, description: "wake_progress: as `WakeOperation.kind`." }
+        sent: { type: boolean, description: "wake_progress: as `WakeOperation.sent`." }
+        left_seconds: { type: integer, minimum: 0, description: "wake_progress, the first event: as `WakeOperation.left_seconds`." }
         warnings:
           type: array
           description: "commissioning_progress succeeded (0.31.0): as `CommissioningOperation.warnings`."
