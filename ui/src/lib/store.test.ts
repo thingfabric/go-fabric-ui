@@ -102,12 +102,12 @@ describe("node store", () => {
     ui.node.applyEvent({ type: "session_closed", data: s });
     ui.node.applyEvent({ type: "endpoints_changed", data: {} });
     ui.node.applyEvent({ type: "fabric_removed", data: { fabric_index: 1 } });
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(ui.node.graphEpoch).toBe(2);
     ui.node.applyEvent({ type: "exposure_changed", data: { keys: [] } });
     ui.node.applyEvent({ type: "session_opened", data: s });
     ui.node.close();
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(ui.node.graphEpoch).toBe(2);
   });
 
@@ -195,7 +195,7 @@ describe("controller store", () => {
     expect(ui.sent).toEqual([]);
   });
 
-  it("reports an update's end with a toast and reloads the queue on every kind (0.7.0)", async () => {
+  it("reports an update's end with a toast and reloads the queue once for a burst of any kind (0.7.0)", async () => {
     const ui = testUI({ fixtures: ["controller-updates.200"] });
     ui.controller.applyEvent({ type: "update", data: { node_id_hex: "0000000000000011", update_kind: "queued", update_version: 2 } });
     expect(ui.toastSpy.success).not.toHaveBeenCalled();
@@ -204,7 +204,7 @@ describe("controller store", () => {
     expect(ui.toastSpy.success).toHaveBeenCalledWith('controller.updates.event_done:{"version":2}');
     expect(ui.toastSpy.error).toHaveBeenCalledWith('controller.updates.event_failed:{"error":"cancelled"}');
     await vi.runOnlyPendingTimersAsync();
-    expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(3);
+    expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(1);
   });
 
   it("keeps the found updates server-side: a check reloads them, withdrawn reloads them, the check's errors stay until the node's next event (0.21.0)", async () => {
@@ -229,7 +229,7 @@ describe("controller store", () => {
     await vi.waitFor(() => expect(ui.controller.foundFor(S)).toBeUndefined());
     expect(ui.controller.checkErrorFor(S)).toBeUndefined();
     expect(ui.controller.checkErrorFor("0000000000000013")).toBeUndefined();
-    expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(4);
+    expect(ui.sent.filter((s) => s.path === "/api/v1/controller/updates")).toHaveLength(3);
   });
 
   it("starts a new step list with each commissioning", () => {

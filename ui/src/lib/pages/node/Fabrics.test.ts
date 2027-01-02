@@ -81,7 +81,7 @@ describe("Fabrics — removing one", () => {
     await fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(ui.sent.some((s) => s.method === "DELETE")).toBe(true));
     expect(ui.confirmSpy).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
-    expect(ui.toastSpy.success).toHaveBeenCalledWith("node.fabric.unpaired");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("node.fabric.unpaired"));
   });
 });
 

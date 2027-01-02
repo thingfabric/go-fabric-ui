@@ -7,11 +7,15 @@
 // standalone shell provides its own.
 import { getContext, hasContext, onDestroy, setContext } from "svelte";
 import { ENDPOINT_MAX, NODE_ID_PATTERN, type FabricClient, type LogRecord, type TopologyRef } from "./api/client";
-import { subscribeLogStream } from "./api/stream";
+import { subscribeLogStream, type StreamState } from "./api/stream";
 import { defaultT, type Translate } from "./i18n";
 import { createNodeStore, type NodeStore, type NodeStoreDeps, type Toast } from "./store.svelte";
 import { createControllerStore, type ControllerStore, type ControllerStoreDeps } from "./controller-store.svelte";
+import { ASK_AGAIN_MS, pageHidden } from "./live.svelte";
+import { mayPass, repeat } from "./reads";
 import { createNodesStore, type NodesStore } from "./nodes-store.svelte";
+import { createUnsaved, type Unsaved } from "./unsaved.svelte";
+import { createVersion, type VersionState } from "./version.svelte";
 
 export type { Toast } from "./store.svelte";
 
@@ -20,6 +24,7 @@ export interface ConfirmOptions {
   body?: string;
   destructive?: boolean;
   confirmLabel?: string;
+  cancelLabel?: string;
   /**
    * Aborted when the page that asks is gone — the user went to another
    * node. A dialog that listens closes; one that does not is answered into
@@ -176,14 +181,35 @@ export interface FabricUI {
   routes: Routes;
   /**
    * Subscribes to the log stream (GET /operation/log/stream); returns the
-   * close function. onDenied is called with the 403 problem code when the
-   * stream is refused, which ends it.
+   * close function. onDenied is called with the 403 problem code each time
+   * the stream is refused; the default opens it again after a while, a
+   * host's own may end there. onState is called with every change of the
+   * connection, and onRing with the ring's records after a gap, as one list:
+   * up to 2000, of which the page may have some. Without it they come one by
+   * one.
    */
-  subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void) => () => void;
+  subscribeLog: (
+    onRecord: (rec: LogRecord) => void,
+    onDenied?: (code: string) => void,
+    onState?: (s: StreamState) => void,
+    onRing?: (records: LogRecord[]) => void,
+  ) => () => void;
+  /** The input no request has sent yet. A host with a router of its own asks here before it leaves the pages; they own no beforeunload. */
+  unsaved: Unsaved;
+  /** The page's version against the server's, from every status; reactive. */
+  version: VersionState;
+  /** Loads the page anew (FabricUIOptions.reload); asks once before unsaved input is lost. */
+  reload: () => Promise<void>;
+  /**
+   * The session ended, not by the user's will: forgets what was read and the
+   * token, and closes the streams, but keeps the unsaved input and the ids of
+   * running operations for the same user's return. For another user call reset.
+   */
+  suspend: () => void;
   /**
    * The user signed out: forgets everything the stores read, the client's
-   * token or secret and what the link pages keep for a reload, and closes
-   * the streams. A host that keeps one context across users calls it at
+   * token or secret, the unsaved input and the ids of running operations,
+   * and closes the streams. A host that keeps one context across users calls it at
    * every sign-out. Pages still shown turn to their notice; the next
    * loadStatus() or connect() starts for whoever is there then.
    */
@@ -200,6 +226,8 @@ export interface FabricUIOptions {
   subscribeController?: ControllerStoreDeps["subscribe"];
   /** Subscribes to the log stream; the default opens an EventSource on the client's log stream URL. */
   subscribeLog?: FabricUI["subscribeLog"];
+  /** Loads the host's page anew; location.reload() by default. */
+  reload?: () => void;
 }
 
 const KEY = Symbol.for("@thingfabric/fabric-ui");
@@ -214,25 +242,53 @@ const consoleToast: Toast = {
 export function createFabricUI(opts: FabricUIOptions): FabricUI {
   const t = opts.t ?? defaultT;
   const toast = opts.toast ?? consoleToast;
+  const unsaved = createUnsaved();
   const nodes = createNodesStore(opts.client);
-  const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, onNodesChanged: () => void nodes.load() });
+  const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, unsaved, onNodesChanged: () => void nodes.load() });
   const controller = createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController });
+  const confirm: Confirm = opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title));
+  const version = createVersion();
+  opts.client.onServerVersion?.(version.seen);
+  function suspend() {
+    opts.client.setToken(undefined);
+    node.suspend();
+    controller.suspend();
+    nodes.reset();
+  }
+  function reset() {
+    suspend();
+    node.reset();
+    controller.reset();
+    unsaved.discard();
+  }
   return {
     client: opts.client,
     t,
     toast,
-    confirm: opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title)),
+    confirm,
     node,
     nodes,
     controller,
     routes: { ...defaultRoutes, ...opts.routes },
-    subscribeLog: opts.subscribeLog ?? ((fn, onDenied) => logSubscription(opts.client, fn, onDenied)),
-    reset() {
-      opts.client.setToken(undefined);
-      node.reset();
-      controller.reset();
-      nodes.reset();
+    subscribeLog: opts.subscribeLog ?? ((...to) => logSubscription(opts.client, ...to)),
+    unsaved,
+    version,
+    async reload() {
+      if (unsaved.any()) {
+        const go = await confirm({
+          title: t("unsaved.title"),
+          body: t("unsaved.reload_body", { names: unsaved.names().join(", ") }),
+          confirmLabel: t("unsaved.discard"),
+          cancelLabel: t("unsaved.stay"),
+          destructive: true,
+        });
+        if (!go) return;
+        unsaved.discard();
+      }
+      (opts.reload ?? (() => location.reload()))();
     },
+    suspend,
+    reset,
   };
 }
 
@@ -241,24 +297,55 @@ const LOG_RESYNC_LIMIT = 2000;
 
 /**
  * The default log subscription: the stream, and after a gap in it (a
- * reconnect, a hidden tab shown again) the newest page of the ring. Not "since the last streamed
- * record": a gap before any streamed record, or a daemon restart that numbers from 1 again, would
- * read nothing. The page merges by seq.
+ * reconnect, a hidden tab shown again) the newest page of the ring, asked for
+ * until it answers. Not "since the last streamed record": a gap before any
+ * streamed record, or a daemon restart that numbers from 1 again, would read
+ * nothing. The page merges by seq. A refused stream (403) is said, and opened
+ * again after growing pauses: the right may be missing for a moment.
  */
-function logSubscription(client: FabricClient, onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void): () => void {
-  // Read through fetch with the client's request headers (0.10.0); a
-  // refused stream (403) ends without a retry and says so.
-  return subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
-    onDenied: (code) => onDenied?.(code ?? "forbidden"),
-    onResync: () => {
-      client
-        .logRecords({ limit: LOG_RESYNC_LIMIT })
-        .then((list) => list.records.forEach(onRecord))
-        .catch(() => {
-          // the ring is unavailable; the stream goes on
-        });
-    },
+function logSubscription(...[client, onRecord, onDenied, onState, onRing]: [FabricClient, ...Parameters<FabricUI["subscribeLog"]>]): () => void {
+  let unsub = () => {};
+  let closed = false;
+  let opened = false;
+  const ring = repeat(async () => {
+    try {
+      const { records } = await client.logRecords({ limit: LOG_RESYNC_LIMIT });
+      if (closed) return true;
+      if (onRing) onRing(records);
+      else records.forEach(onRecord);
+      return true;
+    } catch (err) {
+      return !mayPass(err);
+    }
   });
+  const openAgain = repeat(() => {
+    if (pageHidden()) return Promise.resolve(false);
+    open();
+    return Promise.resolve(true);
+  }, ASK_AGAIN_MS);
+  function open() {
+    unsub();
+    unsub = subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
+      resyncOnFirstOpen: opened,
+      onResync: () => void ring.now(),
+      onDenied: (code) => {
+        onDenied?.(code ?? "forbidden");
+        openAgain.later();
+      },
+      onState: (s) => {
+        if (s.state !== "open") ring.stop();
+        onState?.(s);
+      },
+    });
+    opened = true;
+  }
+  open();
+  return () => {
+    closed = true;
+    ring.stop();
+    openAgain.stop();
+    unsub();
+  };
 }
 
 /** Puts ui into the component context; call it in the component above the pages. */

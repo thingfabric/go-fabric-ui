@@ -11,6 +11,7 @@
 import {
   ApiError,
   deniedCode,
+  isConflict,
   type EventRecord,
   type FabricClient,
   type FabricList,
@@ -20,9 +21,15 @@ import {
   type Update,
   type Window,
 } from "./api/client";
-import { subscribeStream, type StreamEvent } from "./api/stream";
-import { secondsUntil } from "./countdown";
+import { subscribeStream, type StreamEvent, type StreamState } from "./api/stream";
+import { secondsUntil, windowSecondsLeft } from "./countdown";
+import { ASK_AGAIN_MS, createLive, createReader, pageHidden, type LiveState } from "./live.svelte";
+import { pace } from "./pace";
+import { inOrder, mayPass, repeat } from "./reads";
+import { createUnsaved, draft, nodeScope, type Unsaved } from "./unsaved.svelte";
 import type { Translate } from "./i18n";
+
+export type { LiveState } from "./live.svelte";
 
 export interface Toast {
   info(message: string): void;
@@ -51,11 +58,29 @@ export interface NodeStoreDeps {
   /**
    * Subscribes to the event stream; the default opens an EventSource on
    * the client's stream URL. A subscription that may have missed events
-   * (a reconnect) calls onResync, and the store reloads.
+   * (a reconnect) calls onResync, and the store reloads. One that knows its
+   * connection calls onState with every change of it; without that the
+   * store's live stays "unknown".
    */
-  subscribe?: (onEvent: (ev: StreamEvent) => void, onResync?: () => void) => () => void;
-  /** Called on the stream's nodes_changed (0.6.0) with the keys it names; the context reloads its node list. */
+  subscribe?: (onEvent: (ev: StreamEvent) => void, onResync?: () => void, onState?: (s: StreamState) => void) => () => void;
+  /**
+   * Called on the stream's nodes_changed (0.6.0) with the keys it names, and
+   * with the store's own when the server no longer knows it; the context
+   * reloads its node list.
+   */
   onNodesChanged?: (keys: string[]) => void;
+  /** Holds the pending selection (FabricUI.unsaved); without it the store keeps it itself. */
+  unsaved?: Unsaved;
+}
+
+/** A pending change that cannot be saved as the host's list stands. */
+export interface StrandedChange {
+  key: string;
+  /** The item's name when it was changed first. */
+  name: string;
+  update: Update;
+  /** gone: the host lists the item no more; preview and save leave it out. unmappable: it can no longer be exposed, and the host may refuse the whole save for it. */
+  reason: "gone" | "unmappable";
 }
 
 /** The stream events that change the node's graph (GET /node/topology). */
@@ -69,11 +94,12 @@ const GRAPH_EVENTS = new Set<StreamEvent["type"]>([
   "fabric_updated",
 ]);
 
-/** How long a burst of attribute_changed is coalesced before an endpoint's epoch moves. */
-const ATTRIBUTE_DELAY = 250;
+/** How often events may make the store read a list again, and a page that follows an epoch. */
+const RELOAD_MS = 1000;
 
-/** How long a burst of health_sample or diagnostic_event is coalesced before the reload. */
-const LIVE_DELAY = 300;
+/** Bridged Device Basic Information and its Reachable attribute, as attribute_changed names them. */
+const BRIDGED_INFO = "0x0039";
+const REACHABLE = "0x0011";
 
 const IDLE: Commissioning = { phase: "idle", window: null, remaining: null, addedFabricLabel: null, foreignWindow: false };
 
@@ -90,6 +116,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     status = s;
     statusAt = Date.now();
   }
+  const live = createLive();
+  const reader = createReader(client);
   let statusLoading = $state(false);
   let statusError = $state<string | null>(null);
   // The 403 problem code of the last status read, or null (0.10.0).
@@ -108,7 +136,27 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   let items = $state<Item[]>([]);
   let exposureLoading = $state(false);
   let exposureError = $state<string | null>(null);
-  let pending = $state<Map<string, Update>>(new Map());
+  // Whether the server compares Update.seen (ItemList.conditional, 0.31.0).
+  let conditional = false;
+  // items is an answer of the host: what it does not hold is gone.
+  let itemsRead = $state(false);
+  // The selection's page asked for it: a gap reads it again, also when the first read failed.
+  let exposureAsked = false;
+  // The pending changes by item key, each with what the item was when it was
+  // changed first (Update.seen). They are the user's: they outlive the admin
+  // right, the page and this store.
+  const pendingDraft = draft<Map<string, Update>>(deps.unsaved ?? createUnsaved(), {
+    scope: nodeScope(client.nodeKey),
+    key: "selection",
+    initial: () => new Map(),
+    changed: (m) => m.size > 0,
+    name: (m) => deps.t("unsaved.name.selection", { count: m.size }),
+  });
+  const NONE: ReadonlyMap<string, Update> = new Map();
+  const pending = (): ReadonlyMap<string, Update> => (adminDenied() ? NONE : pendingDraft.value);
+  // The items the last save or preview found changed by somebody else.
+  let conflicts = $state<string[]>([]);
+  let saving = $state(false);
   let commissioning = $state<Commissioning>({ ...IDLE });
   // topologyEpoch counts the stream's endpoints_changed and
   // surface_changed; a page that shows endpoints or their surface
@@ -118,6 +166,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // node's graph (GET /node/topology): the sessions, the fabrics and the
   // endpoints.
   let graphEpoch = $state(0);
+  // gapEpoch moves when events may have been missed.
+  let gapEpoch = $state(0);
   // attributeEpochs moves an endpoint's counter once per burst of its
   // attribute_changed: the endpoint page refetches when its counter moves.
   let attributeEpochs = $state<Record<number, number>>({});
@@ -133,18 +183,28 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   let clusterEvent = $state<EventRecord | null>(null);
 
   let unsub: (() => void) | null = null;
+  // The server ended the stream for good (403, 404): unsub closes nothing.
+  let streamOver = false;
+  // The server no longer knows this node (its stream answers 404).
+  let gone = $state(false);
+  // The server takes the host's admin secret: the user is asked, not the server again.
+  let adminSecret = false;
   // Whether the stream was connected before: connecting again resyncs.
   let connectedBefore = false;
   // The token the status had when this store opened its stream: the
   // stream's admin test runs once, at its open.
   let streamToken: string | undefined;
   let countdown: ReturnType<typeof setInterval> | null = null;
-  let exposureReload: ReturnType<typeof setTimeout> | null = null;
   let closedTimer: ReturnType<typeof setTimeout> | null = null;
-  let graphTimer: ReturnType<typeof setTimeout> | null = null;
-  let attributeTimer: ReturnType<typeof setTimeout> | null = null;
-  let healthTimer: ReturnType<typeof setTimeout> | null = null;
-  let diagnosticTimer: ReturnType<typeof setTimeout> | null = null;
+  const exposureReload = pace(RELOAD_MS, () => loadExposure());
+  const healthReload = pace(RELOAD_MS, () => loadStatus());
+  const graphPace = pace(RELOAD_MS, () => graphEpoch++);
+  const topologyPace = pace(RELOAD_MS, () => topologyEpoch++);
+  const diagnosticPace = pace(RELOAD_MS, () => diagnosticEpoch++);
+  const attributePace = pace(RELOAD_MS, () => {
+    for (const ep of attributePending) attributeEpochs[ep] = (attributeEpochs[ep] ?? 0) + 1;
+    attributePending.clear();
+  });
 
   // Whether the last answer about it says there is no admin right. A status
   // that could not be read says nothing: what is held stays.
@@ -152,38 +212,37 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // An admin status stood since the stream was opened: the stream's admin
   // test runs once, at its open, so it goes with the right.
   let heldRight = false;
+  // The right went since the stream was subscribed: what it showed has to be read again.
+  let rightMissed = false;
 
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-  // Each loader counts its calls: an answer a newer call overtook is
-  // dropped, as the node list's (nodes-store) is.
-  let statusGen = 0;
-  let fabricsGen = 0;
-  let exposureGen = 0;
+  const statusOrder = inOrder();
+  const fabricsReads = inOrder();
+  const exposureReads = inOrder();
   // Moves when the admin right ends: a write's answer from before says
   // nothing to whoever is there now.
   let adminGen = 0;
 
   // The status has three readers (loadStatus, hydrateCommissioning,
-  // openWindow). They share one count: the answer of the newest read
+  // openWindow). They share one order: the answer of the newest read
   // stands, an older one arriving after it is dropped; statusLoading is
   // true while any read is in flight, so a dropped answer cannot leave it
   // set; and every answer that stands reopens the stream on a new token.
-  let statusApplied = 0;
   let statusReads = 0;
 
-  // Reads the status. ownsError: a failure is the store's to show (null
-  // status, the message, the 403 code); the other readers throw it to
-  // their caller and leave the status as it was.
+  // Reads the status. ownsError: a failure is the store's to show
+  // (statusError); the other readers throw it to their caller. A refusal is
+  // the store's whoever asked.
   async function readStatus(ownsError: boolean): Promise<Status> {
-    const mine = ++statusGen;
+    const turn = statusOrder.next();
     statusReads++;
     statusLoading = true;
     try {
-      const s = await client.status();
-      if (mine > statusApplied) {
-        statusApplied = mine;
+      const s = await reader.read((c) => c.status());
+      if (turn.take()) {
         const wasAdmin = isAdminStatus(status);
+        adminSecret = s.admin_secret === true;
         setStatus(s);
         statusError = null;
         statusDenied = null;
@@ -191,20 +250,24 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         if (isAdminStatus(s)) {
           heldRight = true;
           reopenOnNewToken(s);
-          reopenOnRightBack(wasAdmin, s);
+          reopenOnRightBack(wasAdmin);
+          // A server before 0.31.0 does not say; there the notice is the last apply's.
+          if (s.ui_version !== undefined) exposureNotInEffect = s.reassemble_failed === true;
         } else rightGone();
       }
       return s;
     } catch (err) {
       // A refusal (403) is an answer about the right, whoever asked.
       const denied = deniedCode(err) ?? null;
-      if ((ownsError || denied !== null) && mine > statusApplied) {
-        statusApplied = mine;
-        status = null;
+      if ((ownsError || denied !== null) && turn.take()) {
         statusError = message(err);
-        statusDenied = denied;
-        signedOut = false;
-        if (denied !== null) rightGone();
+        // Any other failure says nothing about the node: what was read stays.
+        if (denied !== null) {
+          status = null;
+          statusDenied = denied;
+          signedOut = false;
+          rightGone();
+        }
       }
       throw err;
     } finally {
@@ -214,22 +277,23 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   // Drops what only an administrator's requests put here: the pairing
-  // codes, the fabrics, the selection with its pending changes and the
-  // cluster events. An answer still on its way is dropped too.
+  // codes, the fabrics, the selection and the cluster events; the pending
+  // changes are the user's and stay, unseen. An answer still on its way is
+  // dropped too.
   function dropAdminData() {
-    fabricsGen++;
-    exposureGen++;
+    fabricsReads.drop();
+    exposureReads.drop();
     adminGen++;
     fabricsLoading = exposureLoading = false;
     fabricsError = exposureError = null;
     if (fabrics.length > 0) fabrics = [];
     if (items.length > 0) items = [];
     schema = null;
-    if (pending.size > 0) pending = new Map();
+    itemsRead = false;
+    conflicts = [];
     exposureNotInEffect = false;
     clusterEvent = null;
-    if (exposureReload) clearTimeout(exposureReload);
-    exposureReload = null;
+    exposureReload.stop();
     resetCommissioning();
   }
 
@@ -237,130 +301,221 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // replaced by one the server filters for a request without it.
   function rightGone() {
     dropAdminData();
-    if (heldRight && unsub && !deps.subscribe && streamDenied === null) {
-      disconnect();
-      connect();
+    rightMissed = true;
+    if (heldRight && unsub && !deps.subscribe && !streamOver) {
+      closeStream();
+      openStream();
     }
     heldRight = false;
+    askAgain.later();
   }
 
+  // A refusal need not last: a host that just started may not know its
+  // administrators yet, and a proxy answers for one that is away. The node
+  // that is gone may come back under its key. So the status is asked again,
+  // and a stream that was refused is opened again, until both stand.
+  const askAgain = repeat(async () => {
+    if (!unsub || adminSecret || signedOut) return true;
+    if (pageHidden()) return false;
+    await fetchStatus();
+    if (statusError !== null || !(isAdminStatus(status) || gone)) return false;
+    if (!streamOver) return true;
+    closeStream();
+    openStream();
+    // The stream's open ends it.
+    return false;
+  }, ASK_AGAIN_MS);
+
   /**
-   * Forgets everything read and closes the stream: the user signed out, and
-   * the next one starts from nothing. Until a status answers, adminDenied is
-   * true. connect() and loadStatus() start again.
+   * The session ended: forgets everything read and closes the stream, and
+   * keeps the pending changes, unseen until the right is back. Until a status
+   * answers, adminDenied is true. connect() and loadStatus() start again.
    */
-  function reset() {
+  function suspend() {
     disconnect();
     clearTimers();
     dropAdminData();
-    statusApplied = statusGen;
+    statusOrder.drop();
     status = null;
     statusError = statusDenied = streamDenied = null;
     signedOut = true;
-    heldRight = false;
+    heldRight = rightMissed = gone = false;
     attributeEpochs = {};
   }
 
-  async function loadStatus() {
-    statusError = null;
-    await readStatus(true).catch(() => undefined);
+  /** The user signed out: suspend, and the pending changes go too. */
+  function reset() {
+    suspend();
+    exposureAsked = false;
+    pendingDraft.clear();
   }
 
-  async function loadFabrics() {
-    const mine = ++fabricsGen;
+  async function loadStatus() {
+    await fetchStatus();
+  }
+
+  // The loaders answer whether the server did: false is worth another try.
+  async function fetchStatus(): Promise<boolean> {
+    statusError = null;
+    try {
+      await readStatus(true);
+      return true;
+    } catch (err) {
+      return !mayPass(err);
+    }
+  }
+
+  const loadFabrics = async () => void (await fetchFabrics());
+  async function fetchFabrics(): Promise<boolean> {
+    const turn = fabricsReads.next();
     fabricsLoading = true;
     fabricsError = null;
     try {
-      const list = (await client.fabrics()).fabrics;
-      if (mine === fabricsGen) fabrics = list;
+      const list = (await reader.read((c) => c.fabrics())).fabrics;
+      if (turn.take()) fabrics = list;
+      return true;
     } catch (err) {
-      if (mine === fabricsGen) fabricsError = message(err);
+      if (turn.newest) fabricsError = message(err);
+      return !mayPass(err);
     } finally {
-      if (mine === fabricsGen) fabricsLoading = false;
+      if (turn.newest) fabricsLoading = false;
     }
   }
 
-  async function loadExposure() {
-    const mine = ++exposureGen;
+  const loadExposure = async () => void (await fetchExposure());
+  async function fetchExposure(): Promise<boolean> {
+    exposureAsked = true;
+    const turn = exposureReads.next();
     exposureLoading = true;
     exposureError = null;
     try {
-      const [s, list] = await Promise.all([client.exposureSchema(), client.exposure()]);
-      if (mine !== exposureGen) return;
+      const [s, list] = await reader.read((c) => Promise.all([c.exposureSchema(), c.exposure()]));
+      if (!turn.take()) return true;
       schema = s;
+      conditional = list.conditional === true;
       items = list.items;
+      itemsRead = true;
+      rebase();
+      return true;
     } catch (err) {
-      if (mine === exposureGen) exposureError = message(err);
+      if (turn.newest) exposureError = message(err);
+      return !mayPass(err);
     } finally {
-      if (mine === exposureGen) exposureLoading = false;
+      if (turn.newest) exposureLoading = false;
     }
   }
 
-  // One exposure_changed may follow a burst of others (a host applying
-  // hundreds of rows); collapse them into one reload.
-  function scheduleExposureReload() {
-    if (exposureReload) clearTimeout(exposureReload);
-    exposureReload = setTimeout(() => {
-      exposureReload = null;
-      void loadExposure();
-    }, 300);
-  }
-
-  // A commissioning opens a session, adds a fabric and its subscriptions
-  // in one breath; collapse them into one move of the graph epoch.
-  function scheduleGraphReload() {
-    if (graphTimer) clearTimeout(graphTimer);
-    graphTimer = setTimeout(() => {
-      graphTimer = null;
-      graphEpoch++;
-    }, 300);
-  }
-
-  function scheduleAttributeReload(endpoint: number) {
-    attributePending.add(endpoint);
-    if (attributeTimer) return;
-    attributeTimer = setTimeout(() => {
-      attributeTimer = null;
-      for (const ep of attributePending) attributeEpochs[ep] = (attributeEpochs[ep] ?? 0) + 1;
-      attributePending.clear();
-    }, ATTRIBUTE_DELAY);
-  }
-
-  // A health verdict changes the status; a burst of them is one reload.
-  function scheduleHealthReload() {
-    if (healthTimer) return;
-    healthTimer = setTimeout(() => {
-      healthTimer = null;
-      void loadStatus();
-    }, LIVE_DELAY);
-  }
-
-  function scheduleDiagnosticReload() {
-    if (diagnosticTimer) return;
-    diagnosticTimer = setTimeout(() => {
-      diagnosticTimer = null;
-      diagnosticEpoch++;
-    }, LIVE_DELAY);
-  }
+  // What the save under way sent, by item key.
+  let inFlight: ReadonlyMap<string, Update> = new Map();
 
   function markDirty(item: Item, patch: { enabled?: boolean; name?: string }) {
-    const base: Update = pending.get(item.key) ?? { key: item.key, enabled: item.enabled };
-    const next: Update = { ...base, ...patch };
-    if (next.name !== undefined && next.name === item.name) delete next.name;
-    const map = new Map(pending);
-    if (next.enabled === item.enabled && next.name === undefined) map.delete(item.key);
-    else map.set(item.key, next);
-    pending = map;
+    const sent = inFlight.get(item.key);
+    // While a save runs the item is what was sent: taking the change back
+    // then is a change of its own.
+    const at = sent ? { ...item, enabled: sent.enabled, name: sent.name ?? item.name } : item;
+    const held = pendingDraft.value.get(item.key);
+    const base: Update = held && held !== sent ? held : { key: item.key, enabled: at.enabled, seen: { enabled: at.enabled, name: at.name } };
+    setPending(item.key, asPending({ ...base, ...patch }, at) ?? sent ?? null);
+  }
+
+  // The save failed: what was changed meanwhile is a change of the item as
+  // it was before, together with what was sent.
+  function unsent(sent: Update[]) {
+    for (const s of sent) {
+      const u = pendingDraft.value.get(s.key);
+      if (u && u !== s) setPending(s.key, { ...u, name: u.name ?? s.name, seen: s.seen });
+    }
+  }
+
+  // The change as it is pending over the item: what the user did not touch
+  // follows the item. Null when nothing is left to change.
+  function asPending(u: Update, item: Item): Update | null {
+    const seen = u.seen ?? { enabled: item.enabled, name: item.name };
+    const next: Update = { key: u.key, enabled: u.enabled, seen: { ...seen } };
+    if (u.enabled === seen.enabled) next.enabled = next.seen!.enabled = item.enabled;
+    if (u.name === undefined || u.name === seen.name || u.name === item.name) next.seen!.name = item.name;
+    else next.name = u.name;
+    return next.enabled === item.enabled && next.name === undefined ? null : next;
+  }
+
+  function setPending(key: string, u: Update | null) {
+    const map = new Map(pendingDraft.value);
+    if (u) map.set(key, u);
+    else map.delete(key);
+    pendingDraft.value = map;
+  }
+
+  const same = (a: Update, b: Update | null) => b !== null && a.enabled === b.enabled && a.name === b.name && a.seen?.enabled === b.seen?.enabled && a.seen?.name === b.seen?.name;
+
+  // Puts the pending changes on the items just read.
+  function rebase() {
+    for (const item of items) {
+      const u = pendingDraft.value.get(item.key);
+      if (!u) continue;
+      const next = asPending(u, item);
+      if (!same(u, next)) setPending(item.key, next);
+    }
+    conflicts = conflicts.filter((k) => pendingDraft.value.has(k));
+  }
+
+  /** Takes one pending change back. */
+  function discardChange(key: string) {
+    setPending(key, null);
+    conflicts = conflicts.filter((k) => k !== key);
   }
 
   function discardDirty() {
-    pending = new Map();
+    pendingDraft.clear();
+    conflicts = [];
+  }
+
+  function stranded(): StrandedChange[] {
+    if (!itemsRead) return [];
+    const out: StrandedChange[] = [];
+    for (const [key, update] of pending()) {
+      const item = items.find((i) => i.key === key);
+      if (item && item.verdict?.state !== "unmappable") continue;
+      out.push({ key, update, name: item?.name ?? update.seen?.name ?? key, reason: item ? "unmappable" : "gone" });
+    }
+    return out;
+  }
+
+  // The pending changes a request can carry: without the items the host no
+  // longer lists, for which it refuses them all.
+  function sendable(): Update[] {
+    const missing = new Set(stranded().filter((s) => s.reason === "gone").map((s) => s.key));
+    return [...pending().values()].filter((u) => !missing.has(u.key));
+  }
+  // seen goes only to a server that knows it (its body is strict).
+  const wire = (updates: Update[]): Update[] => (conditional ? updates : updates.map(({ seen: _, ...u }) => u));
+
+  // A refusal because somebody else changed the items brings their present
+  // state: it is shown from now on, so a second save is meant for it.
+  async function conditionally<T>(request: Promise<T>): Promise<T> {
+    conflicts = [];
+    const mine = adminGen;
+    try {
+      return await request;
+    } catch (err) {
+      const now = isConflict(err) && err instanceof ApiError ? err.problem?.items : undefined;
+      if (now && mine === adminGen) {
+        const byKey = new Map(now.map((i) => [i.key, i]));
+        items = items.map((i) => byKey.get(i.key) ?? i);
+        for (const i of now) {
+          const u = pendingDraft.value.get(i.key);
+          const next = u ? asPending(u, i) : null;
+          if (u) setPending(i.key, next && { ...next, seen: { enabled: i.enabled, name: i.name } });
+        }
+        conflicts = now.map((i) => i.key).filter((k) => pendingDraft.value.has(k));
+      }
+      throw err;
+    }
   }
 
   async function preview(): Promise<Item[]> {
-    const updates = Array.from(pending.values());
+    const updates = sendable();
     if (updates.length === 0) return [];
-    return (await client.previewExposure(updates)).items;
+    return (await conditionally(client.previewExposure(wire(updates)))).items;
   }
 
   // Rebuilds the node from the stored selection: a success puts a stored
@@ -370,16 +525,50 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     exposureNotInEffect = false;
   }
 
-  async function saveBulk(): Promise<number> {
-    const updates = Array.from(pending.values());
+  // One save at a time, also over a page that was left and opened again: the
+  // next one sends what is pending once the one before it has ended.
+  let lastSave: Promise<unknown> = Promise.resolve();
+  function saveBulk(): Promise<number> {
+    const run = lastSave.then(save);
+    lastSave = run.catch(() => undefined);
+    return run;
+  }
+
+  async function save(): Promise<number> {
+    const updates = sendable();
     if (updates.length === 0) return 0;
     const mine = adminGen;
-    const res = await client.applyExposureResult(updates);
-    if (mine !== adminGen) return res.applied;
-    pending = new Map();
-    exposureNotInEffect = res.reassembled === false;
-    await loadExposure();
-    return res.applied;
+    saving = true;
+    inFlight = new Map(updates.map((u) => [u.key, u]));
+    try {
+      const res = await conditionally(
+        client.applyExposureResult(wire(updates)).catch((err: unknown) => {
+          unsent(updates);
+          throw err;
+        }),
+      );
+      // What was changed while the save ran is another object and stays.
+      const left = new Map(pendingDraft.value);
+      for (const u of updates) if (left.get(u.key) === u) left.delete(u.key);
+      pendingDraft.value = left;
+      inFlight = new Map();
+      if (mine !== adminGen) return res.applied;
+      exposureNotInEffect = res.reassembled === false;
+      await loadExposure();
+      return res.applied;
+    } catch (err) {
+      inFlight = new Map();
+      if (mine === adminGen && !(isConflict(err) && (err as ApiError).problem?.items)) {
+        // Part of it may stand: the host's 500 says so (Problem.applied), a
+        // lost answer cannot. The list read again drops what does.
+        const p = err instanceof ApiError ? err.problem : undefined;
+        if (p?.applied) exposureNotInEffect = p.reassembled === false;
+        await loadExposure();
+      }
+      throw err;
+    } finally {
+      saving = false;
+    }
   }
 
   function stopCountdown() {
@@ -389,12 +578,15 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     }
   }
 
+  // Counts to the end on the clock: a device that slept counted no seconds.
   function startCountdown(seconds: number) {
     stopCountdown();
+    const until = Date.now() + seconds * 1000;
     let remaining = seconds;
     commissioning = { ...commissioning, remaining };
     countdown = setInterval(() => {
-      remaining -= 1;
+      // Never more than before: the clock may have been set back.
+      remaining = Math.min(remaining, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
       commissioning = { ...commissioning, remaining };
       if (remaining <= 0) {
         stopCountdown();
@@ -510,7 +702,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   function applyEvent(ev: StreamEvent) {
-    if (GRAPH_EVENTS.has(ev.type)) scheduleGraphReload();
+    if (GRAPH_EVENTS.has(ev.type)) graphPace.moved();
     switch (ev.type) {
       case "fabric_added":
         if (closedTimer) {
@@ -595,16 +787,23 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         }
         break;
       case "exposure_changed":
-        scheduleExposureReload();
+        exposureReload.moved();
         break;
       case "attribute_changed":
-        scheduleAttributeReload(ev.data.endpoint);
+        attributePending.add(ev.data.endpoint);
+        attributePace.moved();
+        // A bridged device went or returned: no endpoint changes with it,
+        // but the endpoint list and the graph show it.
+        if (ev.data.cluster_hex === BRIDGED_INFO && ev.data.attributes?.includes(REACHABLE)) {
+          topologyPace.moved();
+          graphPace.moved();
+        }
         break;
       case "health_sample":
-        scheduleHealthReload();
+        healthReload.moved();
         break;
       case "diagnostic_event":
-        scheduleDiagnosticReload();
+        diagnosticPace.moved();
         break;
       case "diagnostic_report":
         reportEpoch++;
@@ -616,30 +815,57 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   // After a gap in the stream the state may be stale: reload what the
-  // events would have moved.
+  // events would have moved, until the server answers.
   function resync() {
-    const read = loadStatus();
-    void read.then(syncCommissioning);
-    // The fabrics are an admin's (0.10.0): a request without admin rights is
-    // refused. A node that was pending (0.23.0) has none to read; the
-    // fabrics follow the fresh status, which names a node started since.
-    if (status?.state === "pending") {
-      void read.then(() => {
-        if (status !== null && status.state !== "pending" && isAdminStatus(status)) void loadFabrics();
-      });
-    } else if (!adminDenied()) void loadFabrics();
-    if (schema !== null) scheduleExposureReload();
+    missed();
+    void catchUp.now();
+  }
+
+  // The pages read again what they show.
+  function missed() {
+    gapEpoch++;
     topologyEpoch++;
     graphEpoch++;
     diagnosticEpoch++;
     reportEpoch++;
-    deps.onNodesChanged?.([]);
   }
 
-  // An open flow whose window the reloaded status no longer shows open
+  let caughtUp = true;
+  const catchUp = repeat(async () => {
+    const done = live.missed();
+    const again = !caughtUp;
+    caughtUp = false;
+    const read = fetchStatus().then((ok) => {
+      syncCommissioning();
+      return ok;
+    });
+    // The fabrics are an admin's (0.10.0): a request without admin rights is
+    // refused. A node that was pending (0.23.0) has none to read; the
+    // fabrics follow the fresh status, which names a node started since.
+    const wanted = () => status?.state !== "pending" && !adminDenied();
+    const first = wanted();
+    deps.onNodesChanged?.([]);
+    const reads = await Promise.all([
+      read,
+      first ? fetchFabrics() : read.then((ok) => (ok && status !== null && wanted() ? fetchFabrics() : ok)),
+      exposureAsked && !adminDenied() ? fetchExposure() : true,
+    ]);
+    const ok = reads.every(Boolean);
+    done(ok);
+    if (!ok) return false;
+    caughtUp = true;
+    // What failed here failed in the pages, too.
+    if (again) missed();
+    return true;
+  });
+
+  // A success of a node that holds no fabric any more is the former one's,
+  // erased meanwhile. An open flow whose window the reloaded status no longer shows open
   // closed while the stream was away.
   function syncCommissioning() {
-    if (commissioning.phase === "open" && status !== null && !status.commissioning_window_open) {
+    if (commissioning.phase === "success" && status !== null && status.fabric_count === 0) {
+      resetCommissioning();
+    } else if (commissioning.phase === "open" && status !== null && !status.commissioning_window_open) {
       flowGen++;
       stopCountdown();
       commissioning = { ...IDLE };
@@ -650,6 +876,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       stopCountdown();
       commissioning = { ...IDLE };
       void hydrateCommissioning().catch(() => undefined);
+    } else if (commissioning.phase === "open" && status !== null && !shown.adopt) {
+      const left = windowSecondsLeft(status, statusAt);
+      if (left !== null && left > 0) startCountdown(left);
     } else if (commissioning.phase === "idle" && status?.commissioning_window_open) {
       void hydrateCommissioning().catch(() => undefined);
     }
@@ -662,33 +891,54 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // resyncs.
   function reopenOnNewToken(s: Status) {
     if (!unsub || deps.subscribe || !s.csrf_token || s.csrf_token === streamToken) return;
-    disconnect();
-    connect();
+    closeStream();
+    openStream();
   }
 
-  // A stream refused 403 ends for good; the refusal reloads the status,
-  // which turns a page that lost its rights to its notice. A later status
-  // that grants them again opens the stream again.
+  // A stream refused 403 ends; the refusal reloads the status, which turns a
+  // page that lost its rights to its notice.
   function onStreamDenied(code: string | undefined) {
+    streamOver = true;
     streamDenied = code ?? "forbidden";
     void loadStatus();
+    askAgain.later();
   }
-  function reopenOnRightBack(wasAdmin: boolean, s: Status) {
-    if (!unsub || deps.subscribe || streamDenied === null || wasAdmin || !isAdminStatus(s)) return;
-    disconnect();
-    connect();
+  // The server does not list the node any more: whoever shows it learns it
+  // from the list.
+  function onStreamGone() {
+    streamOver = gone = true;
+    deps.onNodesChanged?.(client.nodeKey === undefined ? [] : [client.nodeKey]);
+    askAgain.later();
+  }
+  // The right is back: what went with it is read again, by the new stream's
+  // resync, or here where the channel is the host's or went on.
+  function reopenOnRightBack(wasAdmin: boolean) {
+    if (!unsub || wasAdmin || !(rightMissed || streamOver)) return;
+    rightMissed = false;
+    if (deps.subscribe) return resync();
+    closeStream();
+    openStream();
   }
 
-  function connect() {
-    if (unsub) return;
+  function onState(s: StreamState) {
+    live.channel(s, !deps.subscribe);
+    if (s.state === "open") {
+      streamDenied = null;
+      gone = false;
+      if (isAdminStatus(status) || status === null) askAgain.stop();
+    } else catchUp.stop();
+    if (s.state === "lost") reader.renew();
+  }
+
+  function openStream() {
+    streamOver = false;
     if (deps.subscribe) {
       // A host's own subscription: reload now when connecting again.
-      unsub = deps.subscribe(applyEvent, resync);
+      unsub = deps.subscribe(applyEvent, resync, onState);
       if (connectedBefore) resync();
     } else {
       // Connecting again, the reload waits for the new stream's open, so
       // no event falls between the reload and the subscription.
-      streamDenied = null;
       // The token the stream opens with is the one the shared client
       // sends now, not this store's last status: a scoped store connects
       // before its first status, with the token the shell's probe set.
@@ -697,21 +947,39 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         onResync: resync,
         resyncOnFirstOpen: connectedBefore,
         onDenied: onStreamDenied,
+        // Only a further node can be gone; without the default node's route
+        // the host serves no node family.
+        onGone: client.nodeKey === undefined ? undefined : onStreamGone,
+        onState,
       });
     }
     connectedBefore = true;
   }
 
-  /** Closes the stream only; connect() opens it again and reloads (the shell, while another family is shown). */
-  function disconnect() {
+  function closeStream() {
     unsub?.();
     unsub = null;
   }
 
+  function connect() {
+    if (unsub) return;
+    openStream();
+    if (adminDenied()) askAgain.later();
+  }
+
+  /** Closes the stream only; connect() opens it again and reloads (the shell, while another family is shown). */
+  function disconnect() {
+    closeStream();
+    catchUp.stop();
+    askAgain.stop();
+    live.closed();
+  }
+
   function clearTimers() {
     stopCountdown();
-    for (const timer of [exposureReload, closedTimer, graphTimer, attributeTimer, healthTimer, diagnosticTimer]) if (timer) clearTimeout(timer);
-    exposureReload = closedTimer = graphTimer = attributeTimer = healthTimer = diagnosticTimer = null;
+    for (const p of [exposureReload, healthReload, graphPace, topologyPace, diagnosticPace, attributePace]) p.stop();
+    if (closedTimer) clearTimeout(closedTimer);
+    closedTimer = null;
     attributePending.clear();
   }
 
@@ -725,15 +993,19 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   return {
     get status() { return status; },
+    /** Whether what the store holds is live, or as of when. */
+    get live(): LiveState { return live.state; },
     get statusLoading() { return statusLoading; },
     get statusError() { return statusError; },
     /** When the status was read (ms since the epoch); Status.window_remaining_seconds counts from then. */
     get statusAt() { return statusAt; },
     /** The 403 problem code of the last status read (forbidden, host_not_allowed, origin_not_allowed), or null (0.10.0). */
     get statusDenied() { return statusDenied; },
-    /** The 403 problem code the stream was refused with, or null; the stream is reopened by a later status that grants admin rights again. */
+    /** The 403 problem code the stream was refused with, or null; the store opens it again by itself. */
     get streamDenied() { return streamDenied; },
-    /** True after an apply whose selection was stored but not rebuilt (Applied.reassembled false, 0.10.0). */
+    /** Whether the server no longer knows this node: it was deleted; what is shown is its last state. */
+    get gone() { return gone; },
+    /** Whether the stored selection is not in effect: its rebuild failed, here or elsewhere (Status.reassemble_failed, 0.31.0; before, the own applies only). */
     get exposureNotInEffect() { return exposureNotInEffect; },
     get fabrics() { return fabrics; },
     get fabricsLoading() { return fabricsLoading; },
@@ -742,8 +1014,14 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     get items() { return items; },
     get exposureLoading() { return exposureLoading; },
     get exposureError() { return exposureError; },
-    get pending() { return pending; },
-    get hasDirty() { return pending.size > 0; },
+    get pending(): ReadonlyMap<string, Update> { return pending(); },
+    get hasDirty() { return pending().size > 0; },
+    /** A save is on its way, whichever page began it. */
+    get saving() { return saving; },
+    /** The pending changes that cannot be saved as the host's list stands; discardChange takes one out. */
+    get stranded(): StrandedChange[] { return stranded(); },
+    /** The keys the last save or preview found changed by somebody else (409, 0.31.0): items holds their present state, and the next save is meant for it. */
+    get conflicts() { return conflicts; },
     get commissioning() { return commissioning; },
     /** Whether the status grants admin rights (the token of token mode, or the host's verdict). */
     get isAdmin() { return isAdminStatus(status); },
@@ -755,6 +1033,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     get adminDenied() { return adminDenied(); },
     get topologyEpoch() { return topologyEpoch; },
     get graphEpoch() { return graphEpoch; },
+    /** Moves when events may have been missed; a list read in parts (the event log) is read from its start then. */
+    get gapEpoch() { return gapEpoch; },
     /** Moves once per burst of diagnostic_event; the diagnostics page refetches when it does. */
     get diagnosticEpoch() { return diagnosticEpoch; },
     /** Moves on every diagnostic_report (0.24.0); the reports card reloads its list when it does. */
@@ -768,6 +1048,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     loadExposure,
     markDirty,
     discardDirty,
+    discardChange,
     preview,
     saveBulk,
     reassemble,
@@ -779,6 +1060,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     connect,
     disconnect,
     resync,
+    suspend,
     reset,
     close,
   };

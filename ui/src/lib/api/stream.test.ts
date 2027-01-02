@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
+import fs from "node:fs";
+import path from "node:path";
+import { load } from "js-yaml";
 import { describe, expect, it, vi } from "vitest";
 import { STREAM_EVENTS, subscribeStream, type EventSourceLike, type StreamEvent } from "./stream";
 
@@ -84,5 +87,18 @@ describe("subscribeLogStream", () => {
     expect(got).toEqual([{ seq: 5, level: "warn", msg: "m", attrs: {}, time: "2026-10-25T12:00:00Z" }]);
     close();
     expect(src.closed).toBe(true);
+  });
+});
+
+describe("the events of the contract (x-events)", () => {
+  it("are the ones the subscriptions listen for, and the other way round", async () => {
+    const { CONTROLLER_STREAM_EVENTS } = await import("./stream");
+    const spec = load(fs.readFileSync(path.resolve(process.cwd(), "../contract/openapi.yaml"), "utf8")) as {
+      paths: Record<string, { get?: { "x-events"?: string[] } }>;
+    };
+    const named = Object.entries(spec.paths).flatMap(([p, ops]) => (ops.get?.["x-events"] ? [[p, [...ops.get["x-events"]].sort()] as const] : []));
+    const known = (p: string) => (p.startsWith("/operation/") ? ["log_record"] : p.startsWith("/controller/") ? [...CONTROLLER_STREAM_EVENTS] : [...STREAM_EVENTS]);
+    expect(named.length).toBeGreaterThan(3);
+    for (const [p, events] of named) expect(known(p).sort(), p).toEqual(events);
   });
 });

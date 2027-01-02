@@ -9,6 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 import { body } from "../test/support";
 import { createClient, type ExposureSchema, type Item, type Pairing, type Status, type Window } from "./api/client";
 import { createFabricUI } from "./context";
+import { createNodeStore } from "./store.svelte";
+import { linkRemovalKey, linkRunKey } from "./controller-store.svelte";
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 const refused = () => json({ code: "forbidden", title: "Admin rights required", status: 403, type: "x" }, 403);
@@ -176,6 +178,41 @@ describe("closing the node store", () => {
   });
 });
 
+describe("the pending selection", () => {
+  const key = (ui: ReturnType<typeof host>["ui"]) => ui.node.items[0].key;
+
+  it("is not shown without the admin right, and there again with it", async () => {
+    const { ui, session } = host({ hub: true });
+    await fill(ui);
+    const changed = key(ui);
+    session.admin = "refused";
+    await ui.node.loadStatus();
+    expect([ui.node.hasDirty, ui.node.pending.size, ui.node.stranded.length]).toEqual([false, 0, 0]);
+    expect(ui.unsaved.any("node:")).toBe(true);
+    session.admin = true;
+    await ui.node.loadStatus();
+    await ui.node.loadExposure();
+    expect(ui.node.pending.get(changed)).toMatchObject({ name: "changed" });
+    ui.node.close();
+  });
+
+  it("outlives the store and a suspended session, and goes with the user", async () => {
+    const { ui, client } = host({ hub: true });
+    client.setToken("secret");
+    await fill(ui);
+    const changed = key(ui);
+    ui.suspend();
+    expect(nodeHeld(ui)).toEqual(EMPTY);
+    expect(controllerHeld(ui)).toEqual(CONTROLLER_EMPTY);
+    expect([ui.node.adminDenied, ui.controller.adminDenied, client.currentToken?.()]).toEqual([true, true, undefined]);
+    const next = createNodeStore(client, { t: (k) => k, toast: ui.toast, subscribe: () => () => {}, unsaved: ui.unsaved });
+    await next.loadStatus();
+    expect(next.pending.get(changed)).toMatchObject({ name: "changed" });
+    ui.reset();
+    expect([next.hasDirty, ui.unsaved.any()]).toEqual([false, false]);
+  });
+});
+
 describe("ui.reset()", () => {
   it("empties every store, forgets the token and closes the streams; the next status fills them again", async () => {
     const { ui, client, streams } = host();
@@ -184,8 +221,8 @@ describe("ui.reset()", () => {
     ui.node.connect();
     ui.controller.connect();
     await flush();
-    sessionStorage.setItem("fabric-ui.link-removal:/api/v1", "{}");
-    sessionStorage.setItem("fabric-ui.link-operation:/api/v1", "{}");
+    sessionStorage.setItem(linkRemovalKey("/api/v1"), "{}");
+    sessionStorage.setItem(linkRunKey("/api/v1"), "{}");
     ui.reset();
     expect(nodeHeld(ui)).toEqual(EMPTY);
     expect(controllerHeld(ui)).toEqual(CONTROLLER_EMPTY);
@@ -193,7 +230,7 @@ describe("ui.reset()", () => {
     expect([ui.node.adminDenied, ui.controller.adminDenied]).toEqual([true, true]);
     expect(client.currentToken?.()).toBeUndefined();
     expect(streams.every((s) => s.signal?.aborted)).toBe(true);
-    expect([sessionStorage.getItem("fabric-ui.link-removal:/api/v1"), sessionStorage.getItem("fabric-ui.link-operation:/api/v1")]).toEqual([null, null]);
+    expect([sessionStorage.getItem(linkRemovalKey("/api/v1")), sessionStorage.getItem(linkRunKey("/api/v1"))]).toEqual([null, null]);
     // The host serves a controller whoever is signed in.
     expect(ui.controller.present).toBe(true);
     await Promise.all([ui.node.loadStatus(), ui.controller.loadStatus()]);

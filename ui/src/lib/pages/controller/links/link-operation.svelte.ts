@@ -182,6 +182,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
   async function ask(certain = false): Promise<void> {
     const mine = operation;
     if (mine === null || ended()) return;
+    // Without the admin right nobody is told; the right's return asks again.
+    if (controller.adminDenied) return schedule();
     asking = true;
     try {
       const op = await client.linkOperation(mine);
