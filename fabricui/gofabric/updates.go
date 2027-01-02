@@ -227,7 +227,16 @@ func (u *updates) Withdraw(_ context.Context, nodeID datatype.NodeID, version ui
 	if !ok {
 		return fabricui.ErrNodeNotFound
 	}
-	addr, _ := n.n.PeerAddress()
+	return u.withdraw(n, version)
+}
+
+// withdraw is Withdraw for a node looked up: one that has gone since has no
+// address, and RemoveConsent of none would be a success.
+func (u *updates) withdraw(n *node, version uint32) error {
+	addr, ok := n.n.PeerAddress()
+	if !ok {
+		return fabricui.ErrNodeNotFound
+	}
 	return u.m.RemoveConsent(addr, version)
 }
 
