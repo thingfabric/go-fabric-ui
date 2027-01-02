@@ -161,7 +161,7 @@ func (w *node) AwaitAwake(ctx context.Context, wait time.Duration) error {
 	if wait <= 0 {
 		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: d.CheckIn}
 	}
-	return w.error(w.n.AwaitAwake(client.WithICDAwaitTimeout(ctx, wait)))
+	return w.error(ctx, w.n.AwaitAwake(client.WithICDAwaitTimeout(ctx, wait)))
 }
 
 // dozeWait is what is left of a request's wait once AwaitAwake returned: a
@@ -175,9 +175,9 @@ const dozeWait = time.Second
 func unheld(ctx context.Context) context.Context { return client.WithICDAwaitTimeout(ctx, dozeWait) }
 
 // error is [nodeError], a node that slept on with its next check-in.
-func (w *node) error(err error) error {
+func (w *node) error(ctx context.Context, err error) error {
 	if _, ok := errors.AsType[*client.ICDPeerAsleepError](err); ok {
-		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: w.n.Delivery(context.Background()).CheckIn}
+		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: w.n.Delivery(ctx).CheckIn}
 	}
 	return nodeError(err)
 }
@@ -506,7 +506,7 @@ func (w *node) Read(ctx context.Context, paths []fabricui.AttributePath, fabricF
 	req.NoFabricFilter = !fabricFiltered
 	rep, err := w.n.Read(unheld(ctx), req)
 	if err != nil {
-		return nil, w.error(err)
+		return nil, w.error(ctx, err)
 	}
 	version := w.n.Version()
 	got := map[fabricui.AttributePath]fabricui.AttributeValue{}
@@ -613,7 +613,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 	case json.RawMessage:
 		e, err := client.EncodeJSON(client.AttributeField(w.n.Version(), p.Cluster, p.Attribute), v)
 		if err != nil {
-			return fabricui.WriteStatus{}, w.error(err)
+			return fabricui.WriteStatus{}, w.error(ctx, err)
 		}
 		enc = e
 	case []fabricui.ACLEntry:
@@ -655,7 +655,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 		return fabricui.WriteStatus{Status: uint8(se.Status), ClusterStatus: se.ClusterStatus}, nil
 	}
 	if err != nil {
-		return fabricui.WriteStatus{}, w.error(err)
+		return fabricui.WriteStatus{}, w.error(ctx, err)
 	}
 	return fabricui.WriteStatus{}, fmt.Errorf("%w: the node answered the write with no status", fabricui.ErrNodeFailed)
 }
@@ -686,7 +686,7 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 	if t := bytes.TrimSpace(payload); field.Typed() || (len(t) > 0 && string(t) != "null") {
 		e, err := client.EncodeJSON(field, payload)
 		if err != nil {
-			return fabricui.InvokeResult{}, w.error(err)
+			return fabricui.InvokeResult{}, w.error(ctx, err)
 		}
 		fields = e
 	}
@@ -697,7 +697,7 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 		return fabricui.InvokeResult{Status: uint8(se.Status), ClusterStatus: se.ClusterStatus}, nil
 	}
 	if err != nil {
-		return fabricui.InvokeResult{}, w.error(err)
+		return fabricui.InvokeResult{}, w.error(ctx, err)
 	}
 	out := fabricui.InvokeResult{Status: uint8(res.Status), ClusterStatus: res.ClusterStatus}
 	if res.HasFields {
@@ -715,7 +715,7 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 func (w *node) OpenCommissioningWindow(ctx context.Context, timeout time.Duration) (fabricui.WindowInfo, error) {
 	cw, err := w.n.OpenCommissioningWindow(unheld(ctx), timeout, client.WindowOptions{})
 	if err != nil {
-		return fabricui.WindowInfo{}, w.error(err)
+		return fabricui.WindowInfo{}, w.error(ctx, err)
 	}
 	return fabricui.WindowInfo{
 		ManualCode: cw.ManualCode, QRCode: cw.QRCode, Passcode: cw.Passcode, Discriminator: cw.Discriminator,
@@ -725,7 +725,7 @@ func (w *node) OpenCommissioningWindow(ctx context.Context, timeout time.Duratio
 
 func (w *node) RevokeCommissioningWindow(ctx context.Context) error {
 	_, err := w.n.RevokeCommissioningWindow(unheld(ctx))
-	return w.error(err)
+	return w.error(ctx, err)
 }
 
 // Interview reads the whole node again without data version filters —
@@ -734,7 +734,7 @@ func (w *node) Interview(ctx context.Context) error {
 	req := client.ReadRequest{IncludeKnownVersions: true}
 	req.Attributes = []client.AttributePath{{}}
 	if _, err := w.n.Read(unheld(ctx), req); err != nil {
-		return w.error(err)
+		return w.error(ctx, err)
 	}
 	w.s.publish(context.WithoutCancel(ctx), fabricui.ControllerEvent{Type: fabricui.EventNodeUpdated, Node: w.id})
 	return nil
@@ -853,8 +853,8 @@ func (w *node) pingSession(ctx context.Context) (fabricui.PingResult, error) {
 	return res, nil
 }
 
-func (w *node) Enable(ctx context.Context) error  { return w.error(w.n.Enable(ctx)) }
-func (w *node) Disable(ctx context.Context) error { return w.error(w.n.Disable(ctx)) }
+func (w *node) Enable(ctx context.Context) error  { return w.error(ctx, w.n.Enable(ctx)) }
+func (w *node) Disable(ctx context.Context) error { return w.error(ctx, w.n.Disable(ctx)) }
 
 // KeepCommissioned is client.Registry.KeepCommissioned and the start the
 // registry left out. A start that fails is logged: the decommissioning is
@@ -880,7 +880,7 @@ func (w *node) KeepCommissioned(ctx context.Context) error {
 }
 
 func (w *node) SetAutoSubscribe(ctx context.Context, on bool) error {
-	return w.error(w.n.SetAutoSubscribe(ctx, on))
+	return w.error(ctx, w.n.SetAutoSubscribe(ctx, on))
 }
 
 // AutoSubscribe is the node's auto-subscribe setting (client.Node.
@@ -924,7 +924,7 @@ func (w *node) RegisterICD(ctx context.Context, allowMultiAdmin bool) error {
 	if c == nil {
 		return fmt.Errorf("%w: the node has no ICD client", fabricui.ErrInvalidArgument)
 	}
-	return w.error(c.Register(ctx, client.ICDRegisterOptions{AllowMultiAdmin: allowMultiAdmin}))
+	return w.error(ctx, c.Register(ctx, client.ICDRegisterOptions{AllowMultiAdmin: allowMultiAdmin}))
 }
 
 // UnregisterICD unregisters us, or with force forgets the registration
@@ -936,9 +936,9 @@ func (w *node) UnregisterICD(ctx context.Context, force bool) error {
 		return fmt.Errorf("%w: the node has no ICD client", fabricui.ErrInvalidArgument)
 	}
 	if force {
-		return w.error(c.Forget(ctx))
+		return w.error(ctx, c.Forget(ctx))
 	}
-	return w.error(c.Unregister(ctx))
+	return w.error(ctx, c.Unregister(ctx))
 }
 
 // epochMS is an event's epoch timestamp as the port carries it; nil without

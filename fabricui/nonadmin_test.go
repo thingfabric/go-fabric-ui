@@ -46,6 +46,7 @@ func contractNonAdminEvents(t *testing.T) []string {
 
 // nodeEventConstants are every type the node stream carries.
 func nodeEventConstants(t *testing.T) []string {
+	t.Helper()
 	return eventConstants(t, "events.go", "registry.go")
 }
 
@@ -266,7 +267,7 @@ func TestContract_EventsOfTheStreams(t *testing.T) {
 	node := nodeEventConstants(t)
 	controller := append(eventConstants(t, "controller.go", "handlers_links.go"), EventDiagnosticReport)
 	want := [][]string{node, node, {"log_record"}, controller}
-	ms := regexp.MustCompile(`(?m)^      x-events: \[([^\]]*)\]`).FindAllStringSubmatch(string(b), -1)
+	ms := regexp.MustCompile(`(?m)^ {6}x-events: \[([^\]]*)\]`).FindAllStringSubmatch(string(b), -1)
 	if len(ms) != len(want) {
 		t.Fatalf("x-events %d times, want %d", len(ms), len(want))
 	}

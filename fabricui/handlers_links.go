@@ -674,7 +674,7 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 		return nil, err
 	}
 	defer w.end()
-	ctx = w.ctx
+	ctx = w.ctx //nolint:contextcheck // the operation outlives the request by design
 	if err := s.h.linkOps.begin(operation, w.cancel, state); err != nil {
 		return nil, err
 	}
