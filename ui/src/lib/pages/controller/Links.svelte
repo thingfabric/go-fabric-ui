@@ -20,6 +20,7 @@
     type LinkEndpoint,
     type LinkGrant,
     type LinkList,
+    type LinkOperation,
     type LinkState,
     type LinkTarget,
   } from "../../api/client";
@@ -34,8 +35,10 @@
   import { durationText, focusLost, functionLabel, linkEndName, linkNodeName, linkRefusal } from "./link-words";
   import { nothingChanged } from "./links/link-operation.svelte";
   import { linkRemovalOf, type Removal } from "./links/link-removal.svelte";
+  import { linkRunOf } from "./links/link-run.svelte";
   import { named } from "../../i18n";
   import { inOrder } from "../../reads";
+  import { pace } from "../../pace";
   import { followEpoch } from "../follow.svelte";
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
@@ -54,10 +57,11 @@
   async function load() {
     const turn = reads.next();
     try {
-      const [l, e] = await Promise.all([client.links(), client.linkEndpoints()]);
+      const [l, e, o] = await Promise.all([client.links(), client.linkEndpoints(), loadOperations()]);
       if (!turn.take()) return;
       list = l;
       endpoints = e.endpoints;
+      operations = o;
       error = null;
       const keys = new Set([...l.links.map(linkKey), ...l.grants.map(grantKey)]);
       for (const k of [...picked]) if (!keys.has(k)) picked.delete(k);
@@ -76,6 +80,47 @@
   // back, and the devices' reports follow the answer.
   let later: ReturnType<typeof setTimeout> | null = null;
   const removal = linkRemovalOf(client, controller);
+  // The set-up page's operation: how it ends is said here, too.
+  const setup = linkRunOf(client, controller);
+  onMount(() => void setup.resume());
+  const setupShown = $derived(setup.record !== null && setup.phase !== "succeeded" ? setup.record : null);
+  const setupText = $derived.by(() => {
+    if (!setupShown) return "";
+    const undo = setupShown.kind === "undo";
+    const names = { source: endName(setupShown.source), targets: endNames(setupShown.targets) };
+    if (setup.phase === "running") return t(undo ? "controller.links.run.title_undo" : "controller.links.run.title_running", names);
+    if (setup.phase === "unknown") return t(undo ? "controller.links.progress.unknown_undo" : "controller.links.progress.unknown");
+    return t(undo ? "controller.links.run.title_failed_undo" : "controller.links.run.title_failed", names);
+  });
+
+  // What runs on the server (0.31.0), whoever began it.
+  let operations = $state<LinkOperation[]>([]);
+  const running = $derived(operations.filter((o) => !o.ended_at));
+  const others = $derived(running.filter((o) => o.progress.operation !== setup.record?.operation && !(removal.running && o.kind === "remove")));
+  async function loadOperations(): Promise<LinkOperation[]> {
+    try {
+      return (await client.linkOperations()).operations;
+    } catch {
+      // A server before 0.31.0 has no such list, and the links stand without it.
+      return [];
+    }
+  }
+  // A step of one that is listed moves it; one that is not is asked for. The
+  // end moves linkEpoch.
+  const asking = pace(1000, async () => void (operations = await loadOperations()));
+  onMount(() =>
+    controller.onLinkProgress((p) => {
+      if (operations.some((o) => o.progress.operation === p.operation)) operations = operations.map((o) => (o.progress.operation === p.operation && p.seq > o.progress.seq ? { ...o, progress: p, wait: undefined } : o));
+      else asking.moved();
+    }),
+  );
+  function otherText(o: LinkOperation): string {
+    if (!o.source || !o.targets) return t("controller.links.run.other_grants");
+    return t(o.kind === "create" ? "controller.links.run.other_create" : "controller.links.run.other_remove", { source: endName(o.source), targets: endNames(o.targets) });
+  }
+  // A set-up writes the grant before the link: until it ended, the grant is no leftover.
+  const inUse = (g: LinkGrant) =>
+    running.some((o) => o.kind === "create" && o.source?.node_id_hex === g.subject_hex && o.targets?.some((x) => x.node_id_hex === g.target.node_id_hex && x.endpoint === g.target.endpoint));
   let ends = removal.ends;
   followEpoch(() => `${controller.revision}/${controller.linkEpoch}/${controller.gapEpoch}/${removal.ends}`, load);
   $effect(() => {
@@ -91,6 +136,7 @@
   const linkKey = (l: Link) => `l:${endKey(l.source)}:${endKey(l.target)}`;
   const grantKey = (g: LinkGrant) => `g:${g.subject_hex}:${endKey(g.target)}`;
   const endName = (e: End) => linkEndName(t, nodes, endpoints, e);
+  const endNames = (ends: readonly End[]) => [...new Set(ends.map(endName))].join(", ");
   const nodeOf = (id: string) => linkNodeName(t, nodes, id);
   const linkText = (l: Link) => t("controller.links.controls", { source: endName(l.source), target: endName(l.target) });
   const grantText = (g: LinkGrant) => t("controller.links.grant", { source: nodeOf(g.subject_hex), target: endName(g.target) });
@@ -105,6 +151,7 @@
     return t("controller.links.state.target_unknown_hint");
   }
   function grantHint(g: LinkGrant): string {
+    if (inUse(g)) return t("controller.links.grant_state.in_use_hint");
     if (g.state === "subject_unread") return t("controller.links.grant_state.subject_unread_hint", { source: nodeOf(g.subject_hex) });
     return g.state === "orphan" ? t("controller.links.grant_state.orphan_hint") : t("controller.links.grant_state.subject_unknown_hint");
   }
@@ -161,6 +208,7 @@
   onDestroy(() => {
     clearInterval(clock);
     if (later) clearTimeout(later);
+    asking.stop();
     // A failure the user has seen is not shown again; one that comes later is.
     if (removal.phase === "failed") removal.close();
   });
@@ -224,7 +272,7 @@
 
   async function removePicked() {
     const links = (list?.links ?? []).filter((l) => picked.has(linkKey(l)));
-    const grants = (list?.grants ?? []).filter((g) => picked.has(grantKey(g)));
+    const grants = (list?.grants ?? []).filter((g) => picked.has(grantKey(g)) && !inUse(g));
     const count = links.length + grants.length;
     if (count < 2) return links[0] ? removeLink(links[0]) : grants[0] ? removeGrant(grants[0]) : undefined;
     const unknown = links.some((l) => l.state === "target_unknown") || grants.some((g) => g.state === "subject_unknown");
@@ -325,6 +373,30 @@
     </div>
   {/if}
 
+  {#if setupShown}
+    <Card class="p-4" data-testid="link-setup">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="min-w-0 flex-1 basis-56 text-sm" role={setup.phase === "failed" ? "alert" : "status"}>
+          <p class={setup.phase === "failed" ? "font-medium text-[var(--fui-error-text)]" : "text-[var(--ha-primary-text-color)]"}>{setupText}</p>
+          {#if setup.phase === "failed" && setup.failure}<p class="text-[var(--ha-secondary-text-color)]">{linkRefusal(t, nodes, setup.failure)}</p>{/if}
+          {#if setup.phase === "running" && setup.lost}<p class="text-[var(--ha-secondary-text-color)]">{t("controller.links.progress.lost")}</p>{/if}
+        </div>
+        <a href={linkWizardHref(routes)} class={OUTLINE}>{t("controller.links.run.show")}</a>
+        {#if setup.phase !== "running"}<Button size="lg" variant="ghost" class="text-sm" onclick={() => setup.clear()}>{t("common.close")}</Button>{/if}
+      </div>
+    </Card>
+  {/if}
+  {#if others.length > 0}
+    <section aria-labelledby="fui-links-running" data-testid="links-running">
+      <h3 id="fui-links-running" class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.links.run.others")}</h3>
+      <ul class="mt-1 space-y-1 text-sm text-[var(--ha-secondary-text-color)]">
+        {#each others as o, i (i)}
+          {const step = $derived((o.wait ?? o.progress).step)}
+          <li>{otherText(o)}{step ? ` · ${named(t, `controller.links.progress.${step}`, step, { node: nodeOf((o.wait ?? o.progress).node_id_hex ?? "") })}` : ""}</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
   {#if error}
     <ErrorState message={error} onRetry={() => void load()} />
   {/if}
@@ -383,15 +455,15 @@
             <li>
               <Card class="p-4 pb-1" data-testid="link-grant">
                 <div class="flex items-start gap-1">
-                  {@render picker(grantKey(g), text)}
+                  {#if !inUse(g)}{@render picker(grantKey(g), text)}{/if}
                   <div class="min-w-0 flex-1 pt-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <h4 class="min-w-0 break-words text-sm font-medium text-[var(--ha-primary-text-color)]">{text}</h4>
-                      <Badge variant={grantVariant[g.state]}>{named(t, `controller.links.grant_state.${g.state}`, g.state)}</Badge>
+                      <Badge variant={inUse(g) ? "muted" : grantVariant[g.state]}>{inUse(g) ? t("controller.links.grant_state.in_use") : named(t, `controller.links.grant_state.${g.state}`, g.state)}</Badge>
                     </div>
                     {@render chips(g.clusters)}
                     <p class="mt-2 text-sm text-[var(--ha-secondary-text-color)]">{grantHint(g)}</p>
-                    <div class="mt-2">{@render removeButton(text, () => void removeGrant(g), true)}</div>
+                    {#if !inUse(g)}<div class="mt-2">{@render removeButton(text, () => void removeGrant(g), true)}</div>{/if}
                     {@render details(`0x${g.subject_hex}`, g.target, g.clusters)}
                   </div>
                 </div>
