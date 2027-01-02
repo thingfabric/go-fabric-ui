@@ -1199,6 +1199,11 @@ type SoftwareUpdateSource interface {
 	// answered as such; any other kind is 500 with the cause in the log
 	// (contract 0.16.0).
 	Consent(ctx context.Context, node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) error
+	// Withdraw takes the consent to node's update to version back and cancels
+	// the update unless the node applies it already; nil also when no consent
+	// stood. [ErrNodeNotFound] is 404, any other error 500 with the cause in
+	// the log (contract 0.31.0).
+	Withdraw(ctx context.Context, node datatype.NodeID, version uint32) error
 }
 
 // UpdateImageSource is the optional port of a [SoftwareUpdateSource]
@@ -1339,11 +1344,13 @@ type ControllerEvent struct {
 	// most one a second per update): UpdateTransferred and UpdateLength
 	// are the transfer's bytes so far and its length, nil while unknown,
 	// the values a PendingUpdate's Transferred and Length carry; a retry
-	// counts from 0 again. go-fabric's status kind is no contract kind and
-	// the gofabric adapter does not forward it.
+	// counts from 0 again. status (contract 0.31.0) is a change of the node's
+	// attempt the queue tells. UpdateCancelled: the failed update was
+	// withdrawn, which is no failure to show.
 	UpdateKind        string
 	UpdateVersion     *uint32
 	UpdateErr         string
+	UpdateCancelled   bool
 	UpdateTransferred *uint64
 	UpdateLength      *uint64
 }

@@ -52,7 +52,11 @@ type handler struct {
 	linkOps operations[linkRun]
 	// commissionings are the commissionings (contract 0.31.0).
 	commissionings operations[commissioning]
-	admin          func(*http.Request) bool
+	// updateLog and updateChecks are beside the source's update queue
+	// (contract 0.31.0).
+	updateLog    updateLog
+	updateChecks updateChecks
+	admin        func(*http.Request) bool
 	// token is the admin token of token mode; empty when Options.Admin is
 	// set. With Options.AdminSecret it is that secret.
 	token string
@@ -382,6 +386,12 @@ func newHandler(o Options) (*handler, error) {
 		selecting:      make(chan struct{}, 1),
 		allowedHosts:   allowed,
 		allowHost:      o.AllowHost,
+	}
+	if h.ctrl != nil {
+		unobserve := h.ctrl.Observe(h.updateLog.note)
+		if h.hostDone != nil && unobserve != nil {
+			go func() { <-h.hostDone; unobserve() }()
+		}
 	}
 	h.hooks.Store(&nodeHooks{reassemble: o.Reassemble, erase: o.Erase, reports: o.NodeReports})
 	if h.log == nil {

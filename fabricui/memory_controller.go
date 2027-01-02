@@ -855,6 +855,15 @@ func (u *memoryUpdates) Consent(ctx context.Context, node datatype.NodeID, vendo
 	return nil
 }
 
+// Withdraw drops the queued update to version.
+func (u *memoryUpdates) Withdraw(ctx context.Context, node datatype.NodeID, version uint32) error {
+	u.m.mu.Lock()
+	u.queue = slices.DeleteFunc(u.queue, func(p PendingUpdate) bool { return p.NodeID == node && p.TargetSoftwareVersion == version })
+	u.m.mu.Unlock()
+	u.m.publish(ctx, ControllerEvent{Type: EventUpdate, Node: node, UpdateKind: "consent_changed", UpdateVersion: &version})
+	return nil
+}
+
 func (u *memoryUpdates) consent(node datatype.NodeID, vendorID datatype.VendorID, productID uint16, version uint32) {
 	u.m.mu.Lock()
 	defer u.m.mu.Unlock()

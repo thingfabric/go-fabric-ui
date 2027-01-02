@@ -95,6 +95,7 @@ func TestControllerFixtures(t *testing.T) {
 		"controller-fabric-label.400",
 		"controller-updates.200",
 		"controller-updates-consent.204",
+		"controller-update-withdraw.204",
 		"controller-updates-check.200",
 		"controller-diagnostics.200",
 		"controller-mdns.200",
