@@ -678,25 +678,19 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 	if err := s.h.linkOps.begin(operation, w.cancel, state); err != nil {
 		return nil, err
 	}
-	ends, queued := time.Now().Add(bound+linkWork), false
 	w.limit(bound+linkWork, errWorkBound)
-	publish := func(ctx context.Context, p api.LinkProgress) {
-		p, waits, ok := recordLink(&s.h.linkOps, operation, p)
-		if !ok {
-			return
+	// Once its time is over it takes back what it wrote.
+	w.overrun = linkWork
+	// publish is the wait the operation is in, and whether it still runs.
+	publish := func(ctx context.Context, p api.LinkProgress) (waits *api.LinkProgress, ok bool) {
+		p, waits, ok = recordLink(&s.h.linkOps, operation, p)
+		if ok {
+			s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventLinkProgress, Data: p})
 		}
-		cause := errWorkBound
-		switch {
-		case waits == nil:
-		case *waits.Step == api.LinkProgressStepQueued:
-			cause = errLinkQueue
-		case *waits.Step == api.LinkProgressStepAwaitWake:
-			cause = errLinkAsleep
-		}
-		w.limit(time.Until(ends), cause)
-		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventLinkProgress, Data: p})
+		return waits, ok
 	}
-	// The source tells its steps one after another.
+	// The source tells its steps one after another; it may go on after the stop.
+	ends, queued := time.Now().Add(bound+linkWork), false
 	step := func(ctx context.Context, st LinkStep) {
 		now := time.Now()
 		switch {
@@ -709,7 +703,19 @@ func (s *controllerServer) operateLinks(ctx context.Context, operation string, w
 		if isLinkWait(api.LinkProgressStep(st.Kind)) && (st.Deadline.IsZero() || ends.Before(st.Deadline)) {
 			st.Deadline = ends
 		}
-		publish(ctx, linkStep(st, now))
+		waits, ok := publish(ctx, linkStep(st, now))
+		if !ok {
+			return
+		}
+		cause := errWorkBound
+		switch {
+		case waits == nil:
+		case *waits.Step == api.LinkProgressStepQueued:
+			cause = errLinkQueue
+		case *waits.Step == api.LinkProgressStepAwaitWake:
+			cause = errLinkAsleep
+		}
+		w.limit(time.Until(ends), cause)
 	}
 	publish(ctx, api.LinkProgress{Phase: api.LinkProgressPhaseStarted})
 	// A source that panics leaves no operation that runs for ever.
