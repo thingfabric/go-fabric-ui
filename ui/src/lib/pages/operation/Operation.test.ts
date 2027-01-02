@@ -254,7 +254,9 @@ describe("Operation — the stream after a gap", () => {
       on[2]!({ state: "lost", lastAlive: 1 });
       on[2]!({ state: "open", lastAlive: 2 });
       on[0](at(4, "fourth anew", 103));
-      on[3]!(ring);
+      // A page that takes no ring gets its records one by one.
+      if (on[3]) on[3](ring);
+      else ring.forEach(on[0]);
       await waitFor(() => expect(screen.getByTestId("paused")).toHaveTextContent('"count":4'));
       expect(texts()).toHaveLength(5);
       await fireEvent.click(screen.getByText("operation.resume"));

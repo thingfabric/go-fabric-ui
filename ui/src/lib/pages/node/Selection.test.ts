@@ -347,6 +347,24 @@ describe("Selection — Apply writes what a preview showed", () => {
     release();
     await waitFor(() => expect(ui.node.hasDirty).toBe(false));
   });
+
+  it("takes none on a page opened again while it still writes either", async () => {
+    const ui = testUI({ fixtures: ["node-exposure-schema.200", "node-exposure.200", "node-status.200"] });
+    const first = render(Harness, { ui, page: Selection });
+    await screen.findByText("Kitchen lamp");
+    let answer: (r: { applied: number }) => void = () => {};
+    ui.client.applyExposureResult = (() => new Promise((r) => (answer = r as typeof answer))) as never;
+    ui.node.markDirty(ui.node.items[0], { name: "one" });
+    const saving = ui.node.saveBulk();
+    first.unmount();
+    render(Harness, { ui, page: Selection });
+    const row = () => screen.getByRole("button", { name: /^(Kitchen lamp|one)/ });
+    await screen.findByText("Hall sensor");
+    await waitFor(() => expect(row()).toBeDisabled());
+    answer({ applied: 1 });
+    await saving;
+    await waitFor(() => expect(row()).toBeEnabled());
+  });
 });
 
 describe("Selection — changes that cannot be applied as they are", () => {
@@ -400,8 +418,8 @@ describe("Selection — changes that cannot be applied as they are", () => {
     ui.node.markDirty(ui.node.items[0], { enabled: true });
     await fireEvent.click(await screen.findByText("node.selection.preview"));
     await fireEvent.click(await screen.findByText("node.selection.apply"));
-    expect(await screen.findByTestId("selection-conflict")).toHaveTextContent("Renamed elsewhere");
     await waitFor(() => expect(screen.queryByTestId("preview")).toBeNull());
+    expect(screen.getByTestId("selection-conflict")).toHaveTextContent("Renamed elsewhere");
     expect(ui.node.hasDirty).toBe(true);
   });
 });

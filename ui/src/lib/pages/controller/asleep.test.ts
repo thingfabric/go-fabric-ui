@@ -49,6 +49,8 @@ describe("a request to a sleeping device", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const { ui, requests } = asleep(Window, { nodeId: ID });
     await fireEvent.click(screen.getByText("controller.window.open"));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].wait).toBeUndefined();
     const notice = await screen.findByTestId("asleep");
     expect(notice).toHaveTextContent("controller.asleep.refused_until");
     expect(ui.toastSpy.error).not.toHaveBeenCalled();
@@ -186,4 +188,78 @@ describe("removing a node whose device never answers again", () => {
       expect(screen.queryByText("controller.nodes.forget_local")).toBeNull();
     });
   }
+});
+
+describe("a device that was away", () => {
+  const away = (is: string) => {
+    const d = detail();
+    Object.assign(d.node, { connection: is });
+    return { status: 200, body: d };
+  };
+  const moved = (ui: ReturnType<typeof testUI>) => ui.controller.applyEvent({ type: "node_updated", data: { node_id_hex: ID } });
+
+  for (const tab of ["acl", "bindings", "icd", "fabrics"]) {
+    it(`is asked again for what the ${tab} tab shows once it is back, and not for every report`, async () => {
+      const ui = testUI({ fixtures: ["controller-status.200", `controller-node-${tab}.200`], answers: { [`GET /controller/nodes/${ID}`]: away("connected") } });
+      render(NodeHarness, { ui, nodeId: ID, tab });
+      const reads = (end: string) => ui.sent.filter((s) => s.method === "GET" && s.path.split("?")[0].endsWith(end)).length;
+      const data = () => ui.sent.filter((s) => s.method === "GET" && s.path.includes(tab)).length;
+      await waitFor(() => expect(data()).toBeGreaterThan(0));
+      const first = data();
+
+      let node = reads(ID);
+      moved(ui);
+      await waitFor(() => expect(reads(ID)).toBeGreaterThan(node));
+      ui.answer(`GET /controller/nodes/${ID}`, away("disconnected"));
+      moved(ui);
+      expect(await screen.findByTestId("node-away")).toHaveTextContent("controller.node.away_since");
+      expect(data()).toBe(first);
+
+      node = reads(ID);
+      ui.answer(`GET /controller/nodes/${ID}`, away("connected"));
+      moved(ui);
+      await waitFor(() => expect(screen.queryByTestId("node-away")).toBeNull());
+      await waitFor(() => expect(data()).toBe(2 * first));
+    });
+  }
+
+  it("stays on the page with what was typed when one read of it fails, and goes when the server has it no more", async () => {
+    const ui = testUI({ fixtures: ["controller-status.200"], answers: { [`GET /controller/nodes/${ID}`]: away("connected") } });
+    render(NodeHarness, { ui, nodeId: ID, tab: "attributes" });
+    await fireEvent.change(await screen.findByLabelText("controller.attributes.cluster"), { target: { value: "0x0028" } });
+    const field = await screen.findByLabelText<HTMLInputElement>("controller.attributes.attribute");
+    await fireEvent.input(field, { target: { value: "0x1234" } });
+    const reads = () => ui.sent.filter((s) => s.path.endsWith(`/nodes/${ID}`)).length;
+    const before = reads();
+    ui.answer(`GET /controller/nodes/${ID}`, { status: 502, body: { code: "node_error", title: "no answer", status: 502, type: "x" } });
+    moved(ui);
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByLabelText("controller.attributes.attribute")).toBe(field);
+    expect(field.value).toBe("0x1234");
+    ui.answer(`GET /controller/nodes/${ID}`, { status: 404, body: { code: "not_found", title: "no such node", status: 404, type: "x" } });
+    moved(ui);
+    await waitFor(() => expect(screen.queryByLabelText("controller.attributes.attribute")).toBeNull());
+  });
+});
+
+describe("a ping of a sleeping device", () => {
+  const PING = { reachable: false, method: "matter-read", per_address: true, error: "timeout", addresses: [{ ip: "[fd00::11]:5540", reachable: false, error: "timeout" }] };
+  const ping = async (answer: object) => {
+    const ui = testUI({ fixtures: ["controller-status.200", "controller-node.200"], answers: { [`POST /controller/nodes/${ID}/ping`]: { status: 200, body: answer } } });
+    render(NodeHarness, { ui, nodeId: ID, tab: "overview" });
+    await fireEvent.click(await screen.findByText("controller.ping.button"));
+    return screen.findByTestId("ping-result");
+  };
+
+  it("finds it asleep, not unreachable", async () => {
+    const result = await ping({ ...PING, asleep: true });
+    expect(result).not.toHaveTextContent("controller.ping.unreachable");
+    expect(result).not.toHaveTextContent("timeout");
+    expect(result).toHaveTextContent("controller.asleep.badge");
+  });
+
+  it("finds one that is awake unreachable", async () => {
+    expect(await ping(PING)).toHaveTextContent("controller.ping.unreachable");
+  });
 });

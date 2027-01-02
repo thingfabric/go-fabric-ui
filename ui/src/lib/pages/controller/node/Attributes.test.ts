@@ -185,6 +185,8 @@ describe("a list being written", () => {
 
   it("does not replace what somebody else changed: it shows that, keeps the input, and writes on the next click", async () => {
     const { writes, field, write, now } = await list({ value: [1, 9], version: 8 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(now.value).toEqual([1, 9]);
     expect(await screen.findByTestId("attribute-conflict")).toBeInTheDocument();
     expect(screen.getByTestId("attribute-value")).toHaveTextContent("9");
     expect(field.value).toBe("[1,2]");

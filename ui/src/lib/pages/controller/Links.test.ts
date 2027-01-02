@@ -445,9 +445,11 @@ describe("what runs beside the tab", () => {
   it("lists a set-up begun elsewhere, and its grant is no leftover until it ended", async () => {
     const ui = open({ answers: { [LINKS]: { status: 200, body: { operations: [setUp()] } } } });
     expect(await screen.findByTestId("links-running")).toHaveTextContent(/Set-up: .+ is to control .+/);
-    const inUse = (await screen.findAllByTestId("link-grant")).find((g) => g.textContent?.includes("Being set up"))!;
+    // The orphan of the fixture, which is the set-up's.
+    const inUse = (await screen.findAllByTestId("link-grant"))[0];
     expect(within(inUse).queryByRole("button", { name: /^Remove/ })).toBeNull();
     expect(within(inUse).queryByRole("checkbox")).toBeNull();
+    expect(inUse).toHaveTextContent("Being set up");
     ui.answer(LINKS, { status: 200, body: { operations: [setUp({ ended_at: "2030-01-01T00:05:00Z" })] } });
     ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq: 4, phase: "failed", code: "link_node_asleep" } });
     await waitFor(() => expect(screen.queryByTestId("links-running")).toBeNull(), { timeout: 3000 });

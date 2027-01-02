@@ -509,7 +509,9 @@ describe("the host's admin secret (0.18.0)", () => {
     const code = () => screen.findByLabelText<HTMLInputElement>("Pairing code");
     await fireEvent.input(await code(), { target: { value: "34970112332" } });
     await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    await fireEvent.click(await screen.findByRole("button", { name: "Stay" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("admin-login")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect((await code()).value).toBe("34970112332");
 
     const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
@@ -583,9 +585,9 @@ describe("unsaved input", () => {
     const field = await typeLabel();
     await waitFor(() => expect(unload()).toBe(true));
     go("#/controller/commission");
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Not saved yet: a name.");
+    await new Promise((r) => setTimeout(r, 20));
     expect(field.isConnected).toBe(true);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Not saved yet: a name.");
     await fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect(screen.getByLabelText("Fabric label")).toHaveValue("Attic");
     go("#/controller/settings");
@@ -603,8 +605,9 @@ describe("a keyed route before the node list is read", () => {
     location.hash = "#/node/second/status";
     serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? new Response("<html>502</html>", { status: 502 }) : undefined));
     render(App);
-    expect(await screen.findByText(/^Error/)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId("node-status")).toBeNull();
+    expect(screen.getByText(/^Error/)).toBeInTheDocument();
     expect(location.hash).toBe("#/node/second/status");
   });
 });
@@ -620,5 +623,75 @@ describe("the node selector", () => {
     await fireEvent.focusIn(select);
     await waitFor(() => expect(reads()).toBe(before + 1));
     expect(screen.getByLabelText("Node", { selector: "select" })).toBe(select);
+  });
+});
+
+describe("a node route when the node list is read again", () => {
+  const second = async () => {
+    let nodes: (() => Response) | null = null;
+    const fetchImpl = serve(["node-status.200", "nodes.200", "node-exposure.200", "node-exposure-schema.200"], (url) => {
+      if (url.endsWith("/nodes")) return nodes?.();
+      // The fixtures are the default node's; the second one answers alike.
+      return undefined;
+    });
+    const inner = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => streamAnswer(url, init) ?? inner(url.replace("/nodes/second/", "/node/"), init));
+    location.hash = "#/node/second/selection";
+    render(App);
+    await fireEvent.click(await screen.findByText("Hall sensor"));
+    const field = await screen.findByLabelText<HTMLInputElement>("Name");
+    await fireEvent.input(field, { target: { value: "Cellar" } });
+    const again = async (answer: () => Response) => {
+      nodes = answer;
+      const reads = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/nodes")).length;
+      const before = reads();
+      await fireEvent.focusIn(screen.getByLabelText("Node", { selector: "select" }));
+      await waitFor(() => expect(reads()).toBe(before + 1));
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    return { field, again };
+  };
+
+  it("stays with what was typed when that fails", async () => {
+    const { field, again } = await second();
+    await again(() => new Response("<html>502</html>", { status: 502 }));
+    expect(location.hash).toBe("#/node/second/selection");
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe("Cellar");
+  });
+
+  it("goes to the default node when the list holds it no more, and says what was lost", async () => {
+    const { again } = await second();
+    const list = fixtureBody<{ nodes: { key: string }[] }>("nodes.200");
+    await again(() => new Response(JSON.stringify({ ...list, nodes: list.nodes.slice(0, 1) })));
+    await waitFor(() => expect(location.hash).not.toContain("second"));
+    expect(await screen.findByText(/gone|no longer/i)).toBeInTheDocument();
+  });
+});
+
+describe("what the shell says of its connection", () => {
+  it("says that what it shows may be old while the stream is lost, and no longer once it is back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let end = () => {};
+    let down = false;
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    const inner = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (down) throw new TypeError("Failed to fetch");
+      if (!url.endsWith("/stream")) return inner(url, init);
+      return new Response(new ReadableStream({ start: (c) => void (end = () => c.close()) }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    render(App);
+    await screen.findByTestId("node-status");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(screen.queryByTestId("connection-lost")).toBeNull();
+    down = true;
+    end();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(screen.getByTestId("connection-lost")).toBeInTheDocument();
+    down = false;
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(screen.queryByTestId("connection-lost")).toBeNull();
+    vi.useRealTimers();
   });
 });

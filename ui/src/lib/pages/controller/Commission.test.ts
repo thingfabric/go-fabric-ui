@@ -357,8 +357,9 @@ describe("Commission — apart from its request", () => {
     const { ui, cut, operation } = await begin();
     operation({ phase: "succeeded", cancellable: false, ended_at: "2030-01-01T00:01:00Z", node_id_hex: "0000000000000011", warnings: ["not_saved"] });
     cut();
-    expect(await screen.findByText("controller.commission.succeeded")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText("controller.commission.failed")).toBeNull();
+    expect(screen.getByText("controller.commission.succeeded")).toBeInTheDocument();
     expect(screen.getByTestId("commission-warning")).toHaveTextContent("controller.commission.warning.not_saved");
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith('controller.commission.done:{"name":"Kitchen"}'));
     expect(code().value).toBe("");
@@ -367,7 +368,9 @@ describe("Commission — apart from its request", () => {
   it("an end nobody knows is said as such, and the code stays", async () => {
     const { cut } = await begin();
     cut();
-    expect(await screen.findByTestId("commission-unknown")).toHaveTextContent("controller.commission.unknown");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("controller.commission.failed")).toBeNull();
+    expect(screen.getByTestId("commission-unknown")).toHaveTextContent("controller.commission.unknown");
     expect(code().value).toBe("34970112332");
   });
 
@@ -407,6 +410,31 @@ describe("Commission — apart from its request", () => {
     answer(502, { code: "commissioning_unconfirmed", title: "x", status: 502, type: "x" });
     await screen.findByText("controller.commission.failed");
     expect(screen.getByTestId("commission-progress")).toHaveTextContent("controller.commission.reason.unconfirmed");
+  });
+
+  it("says so where the device is in the list already, and where it may be lost at a restart", async () => {
+    const { answer, view } = await begin();
+    answer(409, { code: "already_commissioned", title: "x", status: 409, type: "x" });
+    await screen.findByText("controller.commission.failed");
+    expect(screen.getByTestId("commission-progress")).toHaveTextContent("controller.commission.reason.already_commissioned");
+    view.unmount();
+    sessionStorage.clear();
+    const next = await begin();
+    event(next.ui, { commissioning_id: next.id, seq: 2, phase: "succeeded", node_id_hex: "0000000000000011", warnings: ["not_saved"] });
+    expect(await screen.findByTestId("commission-warning")).toHaveTextContent("controller.commission.warning.not_saved");
+  });
+
+  it("is not mixed with one that runs elsewhere at the same time", async () => {
+    const { ui, id } = await begin();
+    const step = (name: string) => ({ step: { number: 2, sub: 2, name, phase: "started" } });
+    event(ui, { commissioning_id: id, seq: 1, phase: "started", ...step("PASE of mine") });
+    await screen.findByText("PASE of mine");
+    event(ui, { commissioning_id: "other", seq: 1, phase: "started", ...step("PASE of the other") });
+    event(ui, { commissioning_id: "other", seq: 2, phase: "failed", detail: "timeout" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("controller.commission.failed")).toBeNull();
+    expect(screen.queryByText("PASE of the other")).toBeNull();
+    expect(screen.getByText("PASE of mine")).toBeInTheDocument();
   });
 
   it("names one started elsewhere as such", async () => {

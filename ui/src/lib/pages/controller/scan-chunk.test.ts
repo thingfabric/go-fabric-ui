@@ -31,8 +31,9 @@ describe("a scan whose code the server no longer has", () => {
     ui.reload = vi.fn(async () => {});
     render(Harness, { ui, page: Commission });
     await fireEvent.click(screen.getByText("controller.commission.scan"));
-    expect(await screen.findByTestId("scan-outdated")).toHaveTextContent("controller.commission.scan_outdated");
-    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(ui.toastSpy.error.mock.calls).toEqual([]);
+    expect(screen.getByTestId("scan-outdated")).toHaveTextContent("controller.commission.scan_outdated");
     await fireEvent.click(screen.getByText("version.reload"));
     expect(ui.reload).toHaveBeenCalledTimes(1);
   });
@@ -44,7 +45,8 @@ describe("a scan whose code the server no longer has", () => {
     const input = screen.getByTestId("attach-photo");
     Object.defineProperty(input, "files", { value: [new File(["x"], "code.png", { type: "image/png" })] });
     await fireEvent.change(input);
-    expect(await screen.findByTestId("scan-outdated")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId("photo-none")).toBeNull();
+    expect(screen.getByTestId("scan-outdated")).toBeInTheDocument();
   });
 });
