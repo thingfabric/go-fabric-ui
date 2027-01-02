@@ -20,6 +20,7 @@ import type {
   WindowEvent,
 } from "./client";
 import { parseJson } from "./json";
+import { pauseBefore } from "./pause";
 
 /** The event types of the stream, as the contract names them. */
 export const STREAM_EVENTS = [
@@ -114,7 +115,7 @@ export interface FetchEventSourceInit {
 /**
  * An EventSourceFactory over fetch (0.10.0): the stream is a GET with the
  * headers of init (credentials "same-origin"). It fires "open" on a 200
- * text/event-stream answer and "error" with readyState 2 on any other
+ * text/event-stream answer, "alive" for every piece read and "error" with readyState 2 on any other
  * answer, a read error or the end of the stream; status, retryAfter and
  * problemCode then say what the server answered. close() aborts the
  * request. Comments and multi-line data are parsed as EventSource does;
@@ -125,6 +126,7 @@ export function fetchEventSource(init: FetchEventSourceInit = {}): EventSourceFa
 }
 
 class FetchEventSource implements EventSourceLike {
+  readonly heartbeats = true;
   readyState = 0;
   status?: number;
   retryAfter?: number;
@@ -208,6 +210,7 @@ class FetchEventSource implements EventSourceLike {
         const { value, done } = await reader.read();
         if (this.closed) return;
         if (done) break;
+        this.emit("alive");
         buf += dec.decode(value, { stream: true });
         // A CR at the end may be the first half of a CRLF: kept for the next chunk.
         const hold = buf.endsWith("\r") ? "\r" : "";
@@ -272,8 +275,10 @@ export interface StreamOptions {
 /** onResync runs at most once per this many ms; opens within it share one trailing call. */
 export const RESYNC_MIN_MS = 5000;
 
-/** The waits before reopening a stream that failed for good, the last repeated. */
-const BACKOFF_MS = [1000, 2000, 5000, 10000, 30000];
+/** How long a connection may be silent, and how long an open may take: two of the server's heartbeats. */
+const SILENCE_MS = 30000;
+/** How often the silence is looked at. */
+const WATCH_MS = 5000;
 const CLOSED = 2;
 
 // Same-origin cookies only, as the client's fetch sends them
@@ -282,11 +287,11 @@ const defaultOpen: EventSourceFactory = (u) => new EventSource(u);
 
 /**
  * Opens the stream at url and hands each event of types with its parsed
- * data to deliver. It reopens a stream that failed for good with a
- * backoff, closes it while the page is hidden and reopens it when shown,
- * and calls onResync on every open but the first (the first too when
- * the page was hidden), at most once per RESYNC_MIN_MS. Returns the
- * close function.
+ * data to deliver. It reopens a stream that failed for good or went silent,
+ * after growing pauses and at once when the network is back; closes it while
+ * the page is hidden and reopens it when shown; and calls onResync on every
+ * open but the first (the first too when the page was hidden), at most once
+ * per RESYNC_MIN_MS. Returns the close function.
  */
 function openStream(
   url: string,
@@ -296,7 +301,11 @@ function openStream(
   opts: StreamOptions,
 ): () => void {
   const doc = opts.pauseWhenHidden !== false && typeof document !== "undefined" ? document : null;
+  const win = typeof window !== "undefined" ? window : null;
+  const silence = opts.silenceMs ?? SILENCE_MS;
   let es: EventSourceLike | null = null;
+  // Whether es is open.
+  let isOpen = false;
   // Whether an open has been seen or a gap made one due: the next open
   // resyncs. A page loaded hidden opens its first stream late, after its
   // loads, so that open resyncs too.
@@ -316,67 +325,144 @@ function openStream(
       lastResync = Date.now();
       opts.onResync?.();
     };
-    const wait = lastResync + RESYNC_MIN_MS - Date.now();
+    // Never longer than the whole: the clock may have been set back.
+    const wait = Math.min(lastResync + RESYNC_MIN_MS - Date.now(), RESYNC_MIN_MS);
     if (wait <= 0) run();
     else resyncTimer = setTimeout(run, wait);
+  };
+
+  let state: StreamState["state"] | null = null;
+  let lastAlive: number | null = null;
+  const say = (to: StreamState["state"]) => {
+    if (state === to) return;
+    state = to;
+    opts.onState?.({ state, lastAlive });
+  };
+
+  // Since when the present source owes a sign of life: its opening, then
+  // whatever it read last. On the clock, not a timer: a machine that slept
+  // ran none.
+  let quietSince = 0;
+  const alive = () => (lastAlive = quietSince = Date.now());
+  const look = () => {
+    if (!es || silence <= 0 || (isOpen && !es.heartbeats)) return;
+    const now = Date.now();
+    // The clock was set back: the span starts over.
+    if (now < quietSince) quietSince = now;
+    if (now - quietSince < silence) return;
+    if (isOpen) {
+      say("lost");
+      stop();
+      start();
+    } else {
+      failed();
+    }
   };
 
   const stop = () => {
     es?.close();
     es = null;
+    isOpen = false;
   };
   const start = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (state !== "lost") say("connecting");
     const src = open(url);
     es = src;
-    for (const type of types) src.addEventListener(type, (msg) => es === src && deliver(type, msg));
+    quietSince = Date.now();
+    for (const type of types) {
+      src.addEventListener(type, (msg) => {
+        if (es !== src) return;
+        alive();
+        deliver(type, msg);
+      });
+    }
+    if (src.heartbeats) src.addEventListener("alive", () => es === src && alive());
     src.addEventListener("open", () => {
       if (es !== src) return;
       attempt = 0;
+      isOpen = true;
+      alive();
+      say("open");
       if (resyncDue) resync();
       resyncDue = true;
     });
     src.addEventListener("error", () => {
-      if (es !== src || src.readyState !== CLOSED) return; // the browser retries by itself
-      stop();
-      resyncDue = true;
+      if (es !== src) return;
+      if (src.readyState !== CLOSED) {
+        // The browser opens it again by itself.
+        isOpen = false;
+        quietSince = Date.now();
+        if (state === "open") say("connecting");
+        return;
+      }
       if (src.status === 403) {
         // Refused for good: no retry loop; the caller shows why.
         end();
         opts.onDenied?.(src.problemCode);
         return;
       }
-      let wait = BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)];
+      if (opts.onGone && src.status === 404 && src.problemCode === "not_found") {
+        end();
+        opts.onGone();
+        return;
+      }
       // The server's limit of open streams: not before its Retry-After.
-      if (src.status === 503 && src.retryAfter !== undefined) wait = Math.max(wait, src.retryAfter * 1000);
-      timer = setTimeout(() => {
-        timer = null;
-        if (!done && !doc?.hidden) start();
-      }, wait);
+      failed(src.status === 503 && src.retryAfter !== undefined ? src.retryAfter * 1000 : 0);
     });
+  };
+  // The source ended, or its open did not come: the next one after a pause.
+  const failed = (atLeast = 0) => {
+    const wasOpen = isOpen;
+    stop();
+    // The end of an open stream is ordinary (a restart, a switched node);
+    // lost is the connection that does not come back at the first try.
+    if (!wasOpen && resyncDue) say("lost");
+    else if (state !== "lost") say("connecting");
+    resyncDue = true;
+    timer = setTimeout(() => {
+      timer = null;
+      if (!done && !doc?.hidden) start();
+    }, Math.max(atLeast, pauseBefore(attempt++)));
   };
   const onVisibility = () => {
     if (done || !doc) return;
     if (doc.hidden) {
       if (timer) clearTimeout(timer);
       timer = null;
-      if (es) {
-        stop();
-        resyncDue = true;
-      }
+      if (es) resyncDue = true;
+      stop();
+      if (state !== null) say("connecting");
     } else if (!es && !timer) {
       start();
     }
   };
+  // The network is back, or the page is: no use in waiting out a pause.
+  const onReturn = () => {
+    if (done || doc?.hidden) return;
+    if (es) look();
+    else {
+      attempt = 0;
+      start();
+    }
+  };
 
+  const watch = setInterval(look, WATCH_MS);
   function end() {
     done = true;
+    clearInterval(watch);
     if (timer) clearTimeout(timer);
     if (resyncTimer) clearTimeout(resyncTimer);
     doc?.removeEventListener("visibilitychange", onVisibility);
+    win?.removeEventListener("online", onReturn);
+    win?.removeEventListener("pageshow", onReturn);
     stop();
   }
 
   doc?.addEventListener("visibilitychange", onVisibility);
+  win?.addEventListener("online", onReturn);
+  win?.addEventListener("pageshow", onReturn);
   if (!doc?.hidden) start();
   return end;
 }
