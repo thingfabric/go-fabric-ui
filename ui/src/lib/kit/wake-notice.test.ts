@@ -3,7 +3,7 @@
 
 // @vitest-environment happy-dom
 // The notice of the requests that wait for a sleeping device.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../test/Harness.svelte";
 import { fakeWake, wakeEntry } from "../../test/fake-wake.svelte";
@@ -22,7 +22,7 @@ async function show(...entries: WakeEntry[]) {
   const view = render(Harness, { ui, page: WakeNotice });
   fake.show(...entries);
   if (entries.length > 0) await screen.findAllByTestId("wake-entry");
-  return { ...fake, view };
+  return { ...fake, ui, view };
 }
 
 describe("WakeNotice", () => {
@@ -165,6 +165,43 @@ describe("WakeNotice", () => {
     button("Do not send").focus();
     await fireEvent.click(button("Do not send"));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-notice")));
+  });
+
+  describe("with many that ended", () => {
+    const ended = (id: string, own = false) => wakeEntry({ id, own, subject: { kind: "invoke", node: "0000000000000011", nodeName: "Door", what: id }, state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } });
+    const names = () => screen.getAllByTestId("wake-entry").map((e) => e.textContent?.match(/\S+(?=, Door)/)?.[0]);
+    beforeEach(() => sessionStorage.clear());
+
+    it("shows the newest three, and the others on request; one that waits is never folded", async () => {
+      await show(wakeEntry({ id: "w", subject: { kind: "invoke", node: "1", nodeName: "Door", what: "w" } }), ended("a"), ended("b"), ended("c"), ended("d"), ended("e"));
+      expect(names()).toEqual(["w", "c", "d", "e"]);
+      const more = button("Show 2 more that have ended");
+      expect(more).toHaveAttribute("aria-expanded", "false");
+      await fireEvent.click(more);
+      expect(names()).toEqual(["w", "c", "d", "e", "a", "b"]);
+      expect(more).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("does not bring back after a reload what was closed, until the next sign-in", async () => {
+      const mine = ended("a", true);
+      const first = await show(mine, ended("b"));
+      await fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+      expect(mine.dismiss).toHaveBeenCalledTimes(1);
+      expect(Object.values({ ...sessionStorage }).join()).not.toMatch(/Door|0000000000000011/);
+      first.view.unmount();
+      await show(ended("a"), ended("b"));
+      expect(names()).toEqual(["b"]);
+      cleanup();
+      // The list still has one of them: only what it lost is forgotten.
+      await show(ended("a", true));
+      expect(names()).toEqual(["a"]);
+      cleanup();
+      const { ui } = await show(ended("b"));
+      ui.reset();
+      cleanup();
+      await show(ended("a"));
+      expect(names()).toEqual(["a"]);
+    });
   });
 });
 

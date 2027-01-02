@@ -1397,6 +1397,7 @@
   "wake.kind.window_open": "Share the device",
   "wake.kind.write": "Write attribute {cluster} {member}",
   "wake.left": "{time} left",
+  "wake.more": "Show {n} more that have ended",
   "wake.no_room": "The device is asleep. Nothing was sent, and it cannot wait now: two other long requests are open. Try again once one has ended.",
   "wake.nothing_sent": "Cancelled. Nothing was sent.",
   "wake.offer": "Send it when the device wakes? It then waits 15 minutes at most, also when you leave this page, and can be cancelled until it is sent.",

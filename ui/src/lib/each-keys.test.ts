@@ -29,7 +29,8 @@ const UNIQUE: Record<string, string> = {
   'lib/pages/controller/Settings.svelte :: #each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links", "commission_operations", "local_removal", "wake_operations", "update_withdrawal"] as const).filter((k) => s.capabilities[k]) as k (k)':
     "a constant list of the page",
   "lib/pages/controller/node/Overview.svelte :: #each flags as f (f)": "a constant list of the page, filtered",
-  "lib/kit/WakeNotice.svelte :: #each wake.entries as entry (entry.id)": "an entry takes the place of one with its id (wake.svelte.ts add)",
+  "lib/kit/WakeNotice.svelte :: #each shown.filter((e) => !older.has(e.id)) as entry (entry.id)": "an entry takes the place of one with its id (wake.svelte.ts add)",
+  "lib/kit/WakeNotice.svelte :: #each shown.filter((e) => older.has(e.id)) as entry (entry.id)": "as above",
   "lib/pages/controller/Links.svelte :: #each list.links as l (linkKey(l))": "the server lists one entry per source and target (fabricui linkRows)",
   "lib/pages/controller/Links.svelte :: #each list.grants as g (grantKey(g))": "the server lists one entry per subject and target (fabricui grantRows)",
   "lib/pages/controller/Links.svelte :: #each unreadNodes as id (id)": "the values of a Set",
