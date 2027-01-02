@@ -976,7 +976,9 @@ const (
 	ProblemCodeUnsupportedMediaType           ProblemCode = "unsupported_media_type"
 	ProblemCodeWakeCancelled                  ProblemCode = "wake_cancelled"
 	ProblemCodeWakeNodeBusy                   ProblemCode = "wake_node_busy"
+	ProblemCodeWakeNodeGone                   ProblemCode = "wake_node_gone"
 	ProblemCodeWakeTooManyOperations          ProblemCode = "wake_too_many_operations"
+	ProblemCodeWakeUnattended                 ProblemCode = "wake_unattended"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -1064,7 +1066,11 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeWakeNodeBusy:
 		return true
+	case ProblemCodeWakeNodeGone:
+		return true
 	case ProblemCodeWakeTooManyOperations:
+		return true
+	case ProblemCodeWakeUnattended:
 		return true
 	default:
 		return false
