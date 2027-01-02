@@ -12,6 +12,7 @@ import NodeHarness from "../../../test/NodeHarness.svelte";
 import { fakeWake, wakeEntry } from "../../../test/fake-wake.svelte";
 import { body, fixtureFetch, testUI, type TestUI } from "../../../test/support";
 import { ApiError, createClient, type AclEntry, type AclEntryList, type ControllerNodeDetail, type ControllerNodeList, type ControllerStatus, type IcdState, type NodeWindow, type Problem } from "../../api/client";
+import { nameToType } from "./format";
 import { WakeNotice } from "../../kit";
 import Nodes from "./Nodes.svelte";
 import RenameNode from "./RenameNode.svelte";
@@ -441,5 +442,19 @@ describe("a removal without the device, confirmed after the device came back", (
     yes("Kitchen");
     await waitFor(() => expect(ui.toastSpy.info).toHaveBeenCalledWith(expect.stringContaining("controller.nodes.forget_local_back")));
     expect(ui.sent.filter((s) => s.method !== "GET")).toEqual([]);
+  });
+});
+
+describe("the text that confirms a removal", () => {
+  const node = (id: string, node_label: string, product_name = "") => ({ node_id_hex: id, node_label, product_name });
+  it("is the name where it says which device, else the id", () => {
+    const lamp = node("11", "Lamp");
+    expect(nameToType(lamp, [lamp, node("12", "Lamp 2")])).toBe("Lamp");
+    expect(nameToType(lamp, [lamp, node("12", " Lamp")])).toBe("0x11");
+    expect(nameToType(lamp, [lamp, node("12", "", "Lamp")])).toBe("0x11");
+    expect(nameToType(node("11", "Ku\u0308che / B\u00fcro"), [])).toBe("Ku\u0308che / B\u00fcro");
+  });
+  it.each(["Lamp\u200b", "\u200b", "La\u00admp", "\u202eLamp", "Lamp\u2800", "L\u0007amp", "  "])("is the id for a name with what does not show: %j", (label) => {
+    expect(nameToType(node("11", label), [])).toBe("0x11");
   });
 });

@@ -28,7 +28,7 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
   import Tabs from "../../kit/Tabs.svelte";
-  import { connectionLabel, connectionVariant, isAway, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
+  import { connectionLabel, connectionVariant, isAway, nameToType, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
   import Links from "./Links.svelte";
   import Network from "./Network.svelte";
@@ -152,8 +152,7 @@
 
   async function forget(n: ControllerNodeSummary) {
     const withoutDevice = !n.decommission_unfinished;
-    // What the list shows; a name of blanks cannot be typed.
-    const name = nodeName(n).trim() || `0x${n.node_id_hex}`;
+    const name = nameToType(n, controller.nodes);
     const text = t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) });
     const ok = await confirm({
       title: t(withoutDevice ? "controller.nodes.forget_local_confirm" : "controller.nodes.forget_confirm"),
