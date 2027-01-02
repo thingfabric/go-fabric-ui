@@ -158,6 +158,8 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   // Another version of the server came back: it knows none of them.
   const lacking = $derived(controller.isAdmin && controller.status?.capabilities.wake_operations !== true);
 
+  // What a user asked for ends with the session: everything run() does hangs on it.
+  let session = new AbortController();
   const places = controller.held;
   const told = new WeakSet<object>();
   const released = new WeakSet<object>();
@@ -272,13 +274,13 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   }
 
   /** The request that waits; its answer is the page's, its end the notice's. */
-  async function held<T>(subject: WakeSubject, id: string, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<T> {
+  async function held<T>(subject: WakeSubject, id: string, request: (client: FabricClient, wakeOperation?: string) => Promise<T>, signal: AbortSignal): Promise<T> {
     const stop = new AbortController();
     const place = places.take();
     change(id, { held: stop, place });
     list.later();
     try {
-      const answer = await request(client.withSignal(stop.signal), id);
+      const answer = await request(client.withSignal(signal).withSignal(stop.signal), id);
       end(id, answered(statusOf(subject.kind, answer)));
       return answer;
     } catch (err) {
@@ -348,13 +350,10 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     reads.drop();
     for (const timer of ends.values()) clearTimeout(timer);
     ends.clear();
-    const before = all;
     dropped = new Set();
     set([]);
-    for (const w of before) {
-      w.choose?.(false);
-      w.held?.abort();
-    }
+    session.abort();
+    session = new AbortController();
   });
 
   /** Ends what runs as not known, and turns the offers down. */
@@ -411,29 +410,37 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
       return offers;
     },
     async run(subject, request) {
+      const { signal } = session;
       try {
-        return await request(client);
+        return await request(client.withSignal(signal));
       } catch (err) {
+        // The notice has had its say, or its user is gone.
+        const over = (): never => {
+          if (typeof err === "object" && err !== null) told.add(err);
+          throw err;
+        };
+        if (signal.aborted) over();
         if (!offers || !isAsleep(err)) throw err;
         const of = (w: Waiting) => sameNode(w.subject.node, subject.node);
         if (all.some((w) => of(w) && runs(w))) refuse(`busy-${subject.node}`, "wake.busy", subject, err);
         if (!places.room) await look();
+        if (signal.aborted) over();
         if (!places.room) refuse(`room-${subject.node}`, "wake.no_room", subject, err);
         for (const w of all.filter((w) => of(w) && w.state === "offered")) {
           w.choose?.(false);
           drop(w.id);
         }
         const id = newOperationId();
-        const yes = await new Promise<boolean>((choose) => add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose }));
+        const yes = await new Promise<boolean>((choose) => {
+          signal.addEventListener("abort", () => choose(false), { once: true });
+          add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose });
+        });
         change(id, { choose: undefined });
         if (yes && !places.room) await look();
-        if (!yes || !find(id)) {
-          told.add(err);
-          throw err;
-        }
+        if (signal.aborted || !yes || !find(id)) over();
         if (!places.room) refuse(id, "wake.no_room", subject, err);
         change(id, { state: "waiting", refusal: undefined, until: performance.now() + WAIT_S * 1000 });
-        return held(subject, id, request);
+        return held(subject, id, request, signal);
       }
     },
     told: (err) => typeof err === "object" && err !== null && told.has(err),

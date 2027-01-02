@@ -45,6 +45,8 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
     admin: true,
     capability: opts.capability !== false,
     plain: 0,
+    refusal: () => ASLEEP() as Response | Promise<Response>,
+    firsts: [] as (AbortSignal | null | undefined)[],
     held: [] as Held[],
     ops: [] as WakeOperation[],
     lists: 0,
@@ -66,7 +68,7 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
     const sent = init?.body ? (JSON.parse(String(init.body)) as { commissioning_id?: string; operation?: string }) : {};
     const long = ["/controller/commission", "/controller/links", "/controller/links/remove", "/controller/links/check", "/controller/updates/check"].includes(path);
     const id = long ? (sent.commissioning_id ?? sent.operation ?? path) : url.searchParams.get("wake_operation");
-    if (id === null) return h.plain++, ASLEEP();
+    if (id === null) return h.plain++, h.firsts.push(init?.signal), h.refusal();
     return new Promise<Response>((answer, refuse) => {
       const held: Held = { id, signal: init?.signal, answer: (r) => ((held.over = true), answer(r)), lose: () => refuse(new TypeError("network")) };
       h.held.push(held);
@@ -713,6 +715,40 @@ describe("the end of a session", () => {
     await ui.controller.loadStatus();
     await wait();
     expect(wake.entries.map((e) => [e.id, e.own])).toEqual([["seen", false]]);
+  });
+
+  it("leaves no offer of the former user to the next one", async () => {
+    const { ui, wake, h, run, entry } = await host();
+    const nodes = ["A1", "A2", "A3", "A4"].map((n) => `00000000000000${n}`);
+    for (const node of nodes.slice(0, 2)) {
+      run((c, op) => c.openNodeWindow(node, 180, op), { ...SUBJECT, kind: "window_open", node });
+      await wait();
+      entry().wait();
+      await wait();
+    }
+    // Refused already, and the list is being read for a free place.
+    let late: (r: Response) => void = () => {};
+    h.list = () => new Promise<Response>((r) => (late = r));
+    const a = run(invoke, { ...SUBJECT, node: nodes[2] });
+    await wait();
+    // Not refused yet.
+    let refuse: (r: Response) => void = () => {};
+    h.refusal = () => new Promise<Response>((r) => (refuse = r));
+    const b = run(invoke, { ...SUBJECT, node: nodes[3] });
+    await wait();
+    const answer = late;
+    h.held[0].answer(json(200, {}));
+    await wait();
+    ui.reset();
+    h.list = () => json(200, { operations: [] });
+    await ui.controller.loadStatus();
+    await wait();
+    answer(json(200, { operations: [] }));
+    refuse(ASLEEP());
+    await wait();
+    expect(wake.entries).toEqual([]);
+    expect([a, b].map((r) => [r.over, wake.told(r.err)])).toEqual([[true, true], [true, true]]);
+    expect(h.firsts.at(-1)?.aborted).toBe(true);
   });
 
   it("without the admin right shows nothing and asks nothing", async () => {
