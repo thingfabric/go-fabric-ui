@@ -242,8 +242,18 @@ Details the fixtures pin:
   `fabricui.ErrInvalidUpdate` is 400 with its text; any other is 500.
   After `Apply` the handler runs `Options.Reassemble`; a failed reassembly
   is logged, and the change stays. An `Apply` that fails after it stored a
-  part (0.30.0) is followed by the rebuild and the events too, and the
-  answer is the error; a client reads the selection again.
+  part (0.30.0) is followed by the rebuild and the events too. From 0.31.0
+  the 500 then says how many updates are stored (`applied`) and whether they
+  are in effect (`reassembled`). A failed rebuild stays in
+  `Status.reassemble_failed`, which administrators alone get, until a
+  rebuild through the routes succeeds.
+- **Selection writes that compare** (0.31.0): an update's `seen` is the state
+  the page showed (`enabled`, `name`). When an item has neither that state nor
+  the one the update asks for, the whole batch is 409 `conflict`, `items`
+  carries the present state of each such item, and nothing is written. An
+  update without `seen` is unconditional. A list with `conditional: true`
+  tells that the server compares; an older one answers 400 to `seen`. One
+  change of a node's selection runs at a time, its rebuild included.
 
 ## Identifiers, secrets, events
 
@@ -324,8 +334,11 @@ Details the fixtures pin:
   and `window_closed` only, and no event of `Options.Events`
   ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`,
   or beyond half of it for a request without admin rights (0.30.0),
-  answers 503 `too_many_streams` with `Retry-After: 5`; closing
-  `Options.Done` ends every open stream.
+  takes the place of the oldest stream with the same rights that is two
+  minutes old (0.31.0): that one ends, and a living client connects again.
+  Without such a one the answer is 503 `too_many_streams` with
+  `Retry-After: 5`. Closing `Options.Done` ends every open stream.
+  `x-events` in the contract names the event types of each stream (0.31.0).
 
 ## The endpoint detail and the event log (0.4.1)
 
@@ -626,7 +639,7 @@ without `Content-Type` (415, 0.10.0).
 ### problem-too_many_streams
 The handler serves `Options.MaxStreams` event streams already, or half of
 them to requests without admin rights and this request is one (503,
-0.10.0); `Retry-After: 5`.
+0.10.0), and none of them is two minutes old (0.31.0); `Retry-After: 5`.
 
 ### problem-too_many_attempts
 With the host's admin secret (0.18.0): the request carries
@@ -640,7 +653,9 @@ before any route, not listed per operation.
 A commissioning window is already open, or commissioning is blocked; on
 a route under `/controller/nodes/{id}` (0.10.0), the controller's client
 refuses the call itself — an ICD operation it does not allow, the node
-disabled, or a fabric operation in progress.
+disabled, or a fabric operation in progress. Also a value someone else
+changed since it was read: a write with `data_version` (0.30.0), or a
+selection update with `seen` (0.31.0), whose `items` carry the present state.
 
 ### problem-icd_multi_admin
 `POST /controller/nodes/{id}/icd/register`: other administrators of the
@@ -725,6 +740,30 @@ A node does not report a list the operation rests on, asked for it too (409,
 ### problem-link_binding_full
 The source has no room for the Bindings (409, 0.28.0). A device does not
 report the room, so this is known only from the write.
+
+### problem-node_asleep
+The device sleeps between its check-ins and did not wake within
+`wait_seconds` (502, 0.31.0). Nothing was sent to it. `node_id_hex` names it,
+`next_check_in` says when it should report awake, when that is known. See
+[A device that sleeps](#a-device-that-sleeps-v0310).
+
+### problem-commissioning_unconfirmed
+The device took the last step of its commissioning and its answer did not
+arrive (502, 0.31.0): it may be on this controller's fabric without a node
+here. Commission it again; a device that refuses has to be reset.
+
+### problem-commissioning_cancelled
+`cancelCommissioning` ended the commissioning (409, 0.31.0).
+
+### problem-commissioning_too_many_operations
+4 commissionings run already (409, 0.31.0); nothing was started.
+
+### problem-already_commissioned
+The device is a node of this controller already (409, 0.31.0).
+
+### problem-already_on_fabric
+The device is on this controller's fabric, but no node of it (409, 0.31.0). It
+needs a factory reset before it can be commissioned.
 
 ### problem-link_cancelled
 `cancelLinkOperation` ended the operation (409, 0.28.0).
@@ -1116,6 +1155,32 @@ only ([Admin rights](#admin-rights)); the stream of a client that falls behind
 ends ([Identifiers, secrets, events](#identifiers-secrets-events)); and the
 factory reset also closes a window that is not the node's own.
 
+Contract 0.31.0 is additive over 0.30.0, which `contract/previous/` holds as
+release 0.37.0 shipped it. New are `ui_version` on both statuses;
+`Update.seen`, `ItemList.conditional` and the 409 of the selection routes;
+`applied`, `reassembled` and `Status.reassemble_failed`; the routes
+`/controller/commission/operations…`, `GET /controller/links/operations` and
+`POST /controller/updates/consent/withdraw`; `confirm` of `forgetNode`;
+`data_version` of a targeted read and write; `wait_seconds`, `asleep` and
+`next_check_in`; `queued_at` and `failures` of the update queue, and the update
+kind `status`; six problem codes; and `x-events`. `ui_version` is the version
+of this module, not the host's, and comes without admin rights too: a page that
+stayed open through an update finds by it that it is old.
+
+Request bodies are strict, so a client sends a member of 0.31.0 only to a
+server that showed it knows it. These answers change without a new member in
+the request:
+
+- A change for a device that sleeps is refused at once with 502 `node_asleep`,
+  and a read after 15 s. Both waited for the next check-in before
+  ([A device that sleeps](#a-device-that-sleeps-v0310)).
+- A commissioning and an update check run on when their request ends.
+- The server's stop answers 503 `service_unready` on every write that did not
+  end within four seconds.
+- A second deletion, or a rename of a node that is gone, is 404 on the node
+  registry instead of 500.
+- At the limit of event streams an old one gives way.
+
 ## Controller routes (v0.2.0)
 
 Served only when the host passes `Options.Controller`; without it every
@@ -1135,8 +1200,8 @@ hand-written.
 | `/controller/nodes/{id}/endpoints/{ep}/clusters/{cluster_hex}` | GET | yes | 200, 400, 403, 404, 500, 503 — served from 0.4.0 |
 | `/controller/model/clusters/{cluster_hex}` | GET | yes | 200, 400, 403, 404, 500 — served from 0.29.0 |
 | `/controller/nodes/{id}/events` | GET | yes | 200, 400, 403, 404, 500 — served from 0.4.1 |
-| `/controller/nodes/{id}` | DELETE | yes | 204, 400, 403, 404, 409, 500, 502 |
-| `/controller/nodes/{id}/forget`, `/keep` | POST | yes | 204, 400, 403, 404, 409, 500 — served from 0.27.0 |
+| `/controller/nodes/{id}` | DELETE | yes | 204, 400, 403, 404, 409, 500, 502, 503 (0.31.0) |
+| `/controller/nodes/{id}/forget`, `/keep` | POST | yes | 204, 400, 403, 404, 409, 413 and 415 (`forget`, 0.31.0), 500, 503 (0.31.0) — served from 0.27.0 |
 | `/controller/nodes/{id}/interview` | POST | yes | 204, 400, 403, 404, 409, 500, 502 |
 | `/controller/nodes/{id}/ping` | POST | yes | 200, 400, 403, 404, 409 (0.16.0), 500, 502 (0.16.0) — served from 0.5.0 |
 | `/controller/nodes/{id}/enable`, `/disable` | POST | yes | 204, 400, 403, 404, 409, 500, 502 |
@@ -1153,6 +1218,8 @@ hand-written.
 | `/controller/nodes/{id}/fabrics` | GET | yes | 200, 400, 403, 404, 409, 500, 502 |
 | `/controller/nodes/{id}/fabrics/{index}` | DELETE | yes | 204, 400, 403, 404, 409, 500, 502 |
 | `/controller/commission` | POST | yes | 200, 400, 403, 404, 409 (0.8.0), 413, 415, 500, 502, 503 |
+| `/controller/commission/operations` | GET | yes | 200, 403, 500 — served from 0.31.0 |
+| `/controller/commission/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 409 (DELETE), 500 — served from 0.31.0 |
 | `/controller/discovery` | GET | yes | 200, 400, 403, 500, 502 |
 | `/controller/credentials` | GET | yes | 200, 403, 500, 503 |
 | `/controller/credentials` | PUT / DELETE | yes | 200 (PUT of a Thread dataset, 0.28.0), 204, 400, 403, 404 (DELETE), 413 and 415 (PUT), 500, 503 |
@@ -1160,11 +1227,13 @@ hand-written.
 | `/controller/links` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502, 503 |
 | `/controller/links/endpoints` | GET | yes | 200, 403, 500, 501 |
 | `/controller/links/plan`, `/remove` | POST | yes | 200, 400, 403, 404, 409, 413, 415, 500, 501, 502, 503 |
+| `/controller/links/operations` | GET | yes | 200, 403, 500, 501 — served from 0.31.0 |
 | `/controller/links/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 500, 501 |
 | `/controller/links/check` | POST | yes | 200, 400, 403, 404, 413, 415, 500, 501, 503 |
-| `/controller/fabric/label` | PUT | yes | 204, 400, 403, 409 (0.15.0), 413, 415, 500 |
+| `/controller/fabric/label` | PUT | yes | 204, 400, 403, 409 (0.15.0), 413, 415, 500, 503 (0.31.0) |
 | `/controller/updates` | GET | yes | 200, 403, 500 |
 | `/controller/updates/consent`, `/check` | POST | yes | 200/204, 400, 403, 404, 413 and 415 (`consent`), 500, 503; `check` answers 200 with `errors` for the nodes whose check failed (0.11.0) |
+| `/controller/updates/consent/withdraw` | POST | yes | 204, 400, 403, 404, 413, 415, 500, 503 — served from 0.31.0 |
 | `/controller/updates/images` | GET | yes | 200, 403, 500, 501 — served from 0.19.0; 501 `not_implemented` while `capabilities.update_images` is false |
 | `/controller/topology` | GET | yes | 200, 400, 403, 500, 501, 502 — served from 0.3.1; 501 `not_implemented` from a host without a topology service |
 | `/controller/diagnostics` | GET | yes | 200, 403, 500, 501 — served from 0.9.0 |
@@ -1272,6 +1341,8 @@ Details the fixtures pin:
   The pages send the version of their own read. On a conflict they read the
   list again and say so: the ACL page puts the edit onto the new list,
   marked as not saved; the bindings page keeps what was typed.
+  From 0.31.0 the targeted read (`POST …/attributes`) carries `data_version` on
+  each value, and the targeted write (`PUT …/attributes`) takes it the same way.
 - **Our fabric** is removed with `DELETE /controller/nodes/{id}`;
   `DELETE …/fabrics/{index}` with our index is 400, and with an index the
   node does not hold (NOCResponse InvalidFabricIndex) 404 (0.11.0).
@@ -1288,6 +1359,15 @@ Details the fixtures pin:
   product and asks no node again (0.12.0), so the check ends with one
   `check_finished` event. In 0.11.0 the adapter asked one node per product
   again, each such check with its own `check_finished`.
+  From 0.31.0 a check runs to its end whoever leaves, 15 minutes at most, and
+  one at a time: a second request while it runs answers with its outcome.
+  `POST …/consent/withdraw` takes the consent to one version back and cancels
+  the update, unless the node applies it already; 204 also when no consent
+  stood. In `GET /controller/updates` a queued update carries `queued_at`, and
+  `failures` lists the last failure of each node. Both are what this process
+  saw: a restart forgets them. A withdrawn update is no failure. A later
+  consent, a success or the node's removal drops the entry. The update kind
+  `status` says only that the queue has something new.
 - **Commissioning**: `{code}` or `{discovered, passcode}`, not both; a
   passcode the specification excludes is 400 (0.10.0). The optional
   `commissioning_id` (0.10.0) is echoed on every
@@ -1306,6 +1386,14 @@ Details the fixtures pin:
   there each exchange's response timeout bounds it
   (`controller/commissioner/commissioner.go:339-347`,
   `controller/controller.go:1143-1146` at v0.30.0).
+  From 0.31.0 a commissioning is an operation that its request does not end.
+  `GET …/commission/operations` lists those that run and the last ends (32,
+  each for 15 minutes, not across a restart), and `/{commissioning_id}` one of
+  them, each with its last event; `seq` tells an older answer from a newer
+  event. `DELETE` cancels one while `cancellable` says so: once
+  CommissioningComplete is started the device is or is not on the fabric, and
+  the cancel is 409. At most 4 run at once. A node that was commissioned but
+  not stored here, for one, is answered 200 with `warnings`.
   `terms_and_conditions` `{version, acknowledgements}` (0.7.0, each
   0–65535, else 400) is the Terms and Conditions acknowledgement the
   commissioning sends with SetTCAcknowledgements, chip-tool's
@@ -1340,6 +1428,22 @@ Details the fixtures pin:
   dataset that is not well formed could hold bytes of its key. `PUT` of a
   dataset answers 200 with an optional `warning`, the host's doubt about
   what it stored; a Wi-Fi credential stays 204.
+
+## A device that sleeps (v0.31.0)
+
+A device with a long idle time that this controller is registered with reports
+awake every so often, up to an hour apart, and hears nothing in between.
+go-fabric holds a request for it until then
+(`controller/client/icd.go:303-314` at v0.52.0), which would run a command
+such as unlock long after the click. So a change is refused at once with 502
+`node_asleep`, and a read after 15 s. `wait_seconds` (0 to 900) sets another
+wait: in the body of a route that takes one, as a query parameter of the
+others. Nothing is sent before the device reports awake, and a request that
+ends while it waits sends nothing. A server that stops ends the wait with
+`node_asleep`. `asleep` on a node's summary, on a ping and on its node of the
+topology (`state` `idle`) says that such a device sleeps and missed no
+check-in, so that it does not answer is no failure. The link operations keep
+their own `wait_seconds` and code.
 
 ## Controller diagnostics (v0.9.0)
 
@@ -1521,10 +1625,10 @@ anyone can commission the device. The port is
   may have left the fabric. Three calls settle it: `DELETE
   /controller/nodes/{id}` decommissions it again and answers 502 when the
   device does not answer; `POST …/forget` drops it here without reaching the
-  device, and a device that was only switched off then still holds the fabric
+  device (from 0.31.0 any node, with `{"confirm":"forget-without-device"}`), and a device that was only switched off then still holds the fabric
   and needs a factory reset; `POST …/keep` takes the decommissioning back and
   connects to the node. The last two answer 409 `conflict` for any other
-  node. go-fabric-server's `remove_node` is the first two in one: it forgets
+  node, `forget` only without `confirm`. go-fabric-server's `remove_node` is the first two in one: it forgets
   such a node itself when the device is not reached.
 - **`ControllerNodeSummary.has_onboarding_code`**: whether a code is
   stored, existence only; absent while the inventory is not served.
@@ -1603,7 +1707,8 @@ operation, go-fabric's `controller/link`; the raw routes
   last event, and the wait it is in — or how it ended; the server keeps the last
   32 ends, each for 15 minutes, not across a restart. 404 says that the end is
   not known. Ask after a lost answer, after a gap in the stream and after a 404
-  on the cancel; `seq` numbers the events, so an older answer is told from a
+  on the cancel; `GET /controller/links/operations` (0.31.0) lists all of them
+  for a page that lost the id. `seq` numbers the events, so an older answer is told from a
   newer event. An id is used once: 409 `conflict` for one that is known.
 - **Waiting for a node.** The order is: the wait (`await_wake` or
   `sleepy_node`), at once the step it announces on the same node, and only then

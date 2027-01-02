@@ -65,7 +65,7 @@ device type and every field.
 
 ## Preview and apply
 
-The page collects changes (`Update{Key, Enabled, Name}`; a nil `Name`
+The page collects changes (`Update{Key, Enabled, Name, Seen}`; a nil `Name`
 leaves the name) and shows them before anything is written:
 
 - `Preview` is a dry run. It returns the touched items as they would be
@@ -73,18 +73,31 @@ leaves the name) and shows them before anything is written:
   and changes nothing. The page marks an item whose verdict moves. A host
   whose verdicts depend on each other (one item suppressing another)
   returns every item the change affects, not only the named ones.
+- `List` shows what `Apply` stored as soon as `Apply` returns. The handler
+  compares `Update.Seen` with it, so a list that lags behind refuses the next
+  change of the same item.
 - `List` also gives the status its `enabled_count`. The status route is
   open, so its requests share one list: one runs at a time, on a context
   that does not end with a request (two minutes at most), and its count
-  serves for one second or until an `Apply`. A change the host makes
+  serves for one second or until an `Apply`. A status waits one second for a
+  list that runs and then answers without the count. A change the host makes
   elsewhere shows there up to a second later.
 - `Apply` writes the updates and returns how many it applied. Whether a
   batch is atomic is the provider's decision; the in-memory example checks
   every update before it writes any. A provider that fails half-way returns
   the count it stored beside the error: the handler then rebuilds the
   endpoints and publishes the change as after a whole batch, and answers
-  the error. The context `Apply` gets lives on when the client leaves, two
-  minutes at most.
+  the error with the count. The context `Apply` gets lives on when the client leaves, two
+  minutes at most, four seconds once the host stops.
+- One `Apply` of a node runs at a time, its rebuild included.
+
+An `Update` carries the whole entry, so a page that renames an item would also
+switch it back on after someone else switched it off. `Update.Seen` (0.31.0) is
+what the page showed of the item. The handler compares it with `List` before
+`Apply` and answers 409 with the present state; a provider may ignore it. One
+whose items also change elsewhere can compare under its own lock: it writes
+nothing and returns `*fabricui.ItemsChangedError` with the keys, which answers
+the same.
 
 Wrap `fabricui.ErrUnknownItem` for a key the provider does not know and
 `fabricui.ErrInvalidUpdate` for an update it refuses (enabling an

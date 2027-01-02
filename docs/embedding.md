@@ -59,8 +59,8 @@ valid prefix and serves no page.
 | `Warnings` | The host's findings about its own configuration, shown on the status and selection pages. |
 | `AllowedHosts` | The DNS names besides loopback names and IP addresses under which the handler answers (0.10.0); host names only, no scheme, port, path, wildcard or white space. Any other `Host` is 403 `host_not_allowed`. The check sees the `Host` the proxy sends: a proxy that replaces it makes the check constant (stated from 0.11.0). See [Behind an Ingress](#behind-an-ingress). |
 | `AllowHost` | Admits a request whose `Host` the names do not (0.10.0), asked once per request; nil admits by name only. It answers from what only the host's proxy produces, never from `Host` or anything else the browser chooses. Every name it admits passes, reads and writes: the Host check is then the proxy's (its authentication, its server names); see [Behind an Ingress](#behind-an-ingress). |
-| `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more answers 503 `too_many_streams` with `Retry-After: 5`. Requests without admin rights hold at most half of them, rounded down and at least one, so an administrator's node, controller and log streams open however many readers there are; with a limit of 1 there is no such share. In token mode with a drawn token every reader can take the token, and the share separates nobody. |
-| `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. It also ends the link operations that run (0.28.0); see [the order of a stop](#the-order-of-a-stop). |
+| `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more takes the place of the oldest stream with the same rights that is two minutes old (0.31.0), else it answers 503 `too_many_streams` with `Retry-After: 5`. Requests without admin rights hold at most half of them, rounded down and at least one, so an administrator's node, controller and log streams open however many readers there are; with a limit of 1 there is no such share. In token mode with a drawn token every reader can take the token, and the share separates nobody. |
+| `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. It also ends the work that runs without its request: link operations (0.28.0), commissionings, writes and an update check (0.31.0); see [the order of a stop](#the-order-of-a-stop). |
 | `Counters` | The host's own counters (0.8.0), shown on the status page and served to a scraper on `GET /node/status`. |
 | `HostSecrets` | Values of the host an administrator needs and nobody else may read (0.17.0, #100), such as an API token the host created. See [Host secrets](#host-secrets). |
 | `IssueURL` | The host's issue template (0.24.0), an `http` or `https` URL with `{title}` and `{body}` as placeholders, e.g. `https://github.com/<owner>/<repo>/issues/new?title={title}&body={body}`. Both statuses carry it as `issue_url`; the pages offer "Open issue" on a diagnostic report only when it is set, and fill it with the public variant's Markdown; opening or copying the issue also saves the public variant's JSON, which the issue text names and asks the user to attach (an issue URL cannot carry a file; go-fabric's issue rule wants the report as public JSON). The title tells reports apart: `Diagnostic report: <kind> (<code, else outcome>) · <role> · <failed step> · <start date> · <id>`, from fields the public variant carries unchanged, never the error text. A host that wants its product or version in the title writes it around the placeholder, URL-encoded, e.g. `…/issues/new?title=loom%200.121.0%3A%20{title}&body={body}`. A tracker guarded by an issue guard that closes issues composed outside its issue form (SukramJ/.github's issue guard) needs the template to open the form, with the text in the form's report field: `…/issues/new?template=bug_report.yml&title={title}&report={body}`, the form carrying a `textarea` with `id: report`; the guard then recognises the generated report by the schema in the text's head (`go-fabric.diagreport/v1`) and takes it as the raw data, while the reporter still ticks the form's checklist and describes what they observed. A host's own reports follow the same issue schema through `@thingfabric/fabric-ui/issue` (`issueTitleOf`, `issueTextOf`, `attachLine`, `issueUrl`). Empty offers no issue; the module names no tracker of its own. |
@@ -267,20 +267,26 @@ srv := &http.Server{Handler: mux, BaseContext: func(net.Listener) context.Contex
 srv.RegisterOnShutdown(stopStreams)
 ```
 
-That second pattern ends the streams only: a link operation does not end with
-its request, so a host with a controller closes `Done`.
+That second pattern ends the streams only: a write, a commissioning and a link
+operation do not end with their request, so a host closes `Done`.
 
 #### The order of a stop
 
 A set-up or a removal of links (0.28.0) runs on without its client and may wait
 minutes for a sleeping switch. `Options.Done` cancels it as the page's Cancel
 does: go-fabric takes back what a set-up wrote, on the devices, through the
-controller. So the pages stop first and the controller after them:
+controller. From 0.31.0 every write runs on without its client and hears
+`Done`. So the pages stop first, and the node and the controller after them:
 
-1. Close `Options.Done`. The streams end, running link operations are cancelled,
-   a new one is refused with 503.
-2. `http.Server.Shutdown` with five seconds or more. An operation has four
-   seconds to take back what it wrote; its request then answers either way.
+1. Close `Options.Done`. The streams end, also one whose client does not read.
+   Running link operations, commissionings that can still be cancelled and an
+   update check are cancelled. Any other write (a fabric's removal, a factory
+   reset, a selection) has four seconds to end by itself and is cancelled then.
+   Nothing new begins: 503.
+2. `http.Server.Shutdown` with five seconds or more, and `Close` when it does
+   not return in time: Shutdown gives up waiting, it does not end a request. An
+   operation has four seconds to take back what it wrote; its request then
+   answers either way.
 3. `gofabric.Hooks.Close` (or `Source.Close`), then `controller.Close`. A
    take-back that was not through in time runs on until here.
 
@@ -289,13 +295,40 @@ srv.RegisterOnShutdown(func() { close(done) })
 // … on shutdown:
 sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 defer cancel()
-_ = srv.Shutdown(sctx) // the pages first
+if srv.Shutdown(sctx) != nil { // the pages first
+	_ = srv.Close()
+}
 hooks.Close()
 _ = ctrl.Close(cctx)
 ```
 
 What a device did not confirm in that time shows after the next start: a grant
 without a link under "Clean up".
+
+#### A browser that vanishes
+
+A phone that leaves the network closes no connection, and the kernel takes the
+stream's heartbeats for it until it gives up: on Linux after about a quarter of
+an hour. The handler gives the place of such a stream to a new one only at
+`MaxStreams`. A host ends the connection earlier, and frees its own limits with
+it, with a user timeout on its listener:
+
+```go
+lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+	var err error
+	if cerr := c.Control(func(fd uintptr) {
+		err = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_USER_TIMEOUT, 30_000) // ms, Linux only
+	}); cerr != nil {
+		return cerr
+	}
+	return err
+}}
+ln, err := lc.Listen(ctx, "tcp", addr)
+```
+
+Measured on Linux with Go's default listener: three streams held their places
+for 950 s after the cut, and for 41 s with this option. Behind a reverse proxy
+the connection is the proxy's, and its own timeout counts.
 
 Everything the handlers read is on the node facade: the window from
 `Node.Window` (its kind, discriminator and deadline on the node's clock),
