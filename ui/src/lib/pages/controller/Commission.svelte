@@ -247,13 +247,14 @@
     invalid_argument: "bad_request",
   };
   // Codes that say little: the request's own answer explains them in its
-  // detail, the operation read back has none.
+  // detail; the operation read back has none, and the event's word, where one
+  // came, is closer.
   const BROAD: Record<string, string> = { not_found: "not_found", node_error: "node_error", internal: "internal", bad_request: "bad_request", service_unready: "stopping" };
   const failure = $derived.by(() => {
     const p = run.problem;
     if (p?.code === "terms_required") return t("controller.commission.terms_required", { version: p.version ?? 0 });
     if (p?.detail && p.code in BROAD) return p.detail;
-    const said = p ? p.code : progress.detail;
+    const said = p && !(p.code in BROAD && progress.detail) ? p.code : progress.detail;
     if (!said) return "";
     const word = WORDS[said] ?? BROAD[said] ?? said;
     return named(t, `controller.commission.reason.${word}`, p ? p.detail || p.title : "");

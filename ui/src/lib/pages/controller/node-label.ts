@@ -58,15 +58,10 @@ export function nodeLabelTooLong(label: string): boolean {
  * written. A refused request throws the client's error; a write the
  * device refused throws NodeLabelWriteError with its status.
  */
-export async function writeNodeLabel(client: Pick<FabricClient, "writeAttribute">, nodeIdHex: string, label: string, waitSeconds?: number): Promise<string> {
+export async function writeNodeLabel(client: Pick<FabricClient, "writeAttribute">, nodeIdHex: string, label: string, wakeOperation?: string): Promise<string> {
   const value = label.trim();
-  const res = await client.writeAttribute(nodeIdHex, {
-    endpoint: NODE_LABEL_ENDPOINT,
-    cluster_hex: NODE_LABEL_CLUSTER_HEX,
-    attribute_hex: NODE_LABEL_ATTRIBUTE_HEX,
-    value,
-    wait_seconds: waitSeconds,
-  });
+  const req = { endpoint: NODE_LABEL_ENDPOINT, cluster_hex: NODE_LABEL_CLUSTER_HEX, attribute_hex: NODE_LABEL_ATTRIBUTE_HEX, value };
+  const res = await client.writeAttribute(nodeIdHex, req, wakeOperation);
   if (res.status !== 0) throw new NodeLabelWriteError(res.status);
   return value;
 }

@@ -102,6 +102,51 @@ describe("the create dialog counts the label in characters", () => {
   });
 });
 
+describe("a question that wants a text typed", () => {
+  const typed = { text: "Kitchen", label: "Type Kitchen to confirm" };
+  async function ask() {
+    vi.useFakeTimers();
+    const answer = vi.fn();
+    const props = { answer, cancelLabel: "Cancel", confirmLabel: "OK" };
+    const v = render(ConfirmDialog, { ...props, current: { title: "Remove?", destructive: true, typed } });
+    await vi.advanceTimersByTimeAsync(GUARD_MS);
+    return { answer, field: () => screen.getByLabelText<HTMLInputElement>(typed.label), ok: () => screen.getByText("OK").closest("button")!, next: (title: string) => v.rerender({ ...props, current: { title, typed } }) };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("has its button only once the text is there, and answers with it", async () => {
+    const { answer, field, ok } = await ask();
+    expect(document.activeElement).toBe(field());
+    expect(ok()).toBeDisabled();
+    await fireEvent.input(field(), { target: { value: "Kitche" } });
+    expect(ok()).toBeDisabled();
+    await fireEvent.input(field(), { target: { value: " Kitchen " } });
+    expect(ok()).toBeEnabled();
+    await fireEvent.click(ok());
+    expect(answer.mock.calls).toEqual([[" Kitchen "]]);
+  });
+
+  it("is confirmed by Enter only when the text matches", async () => {
+    const { answer, field } = await ask();
+    await fireEvent.submit(field().form!);
+    await fireEvent.input(field(), { target: { value: "Kitche" } });
+    await fireEvent.submit(field().form!);
+    expect(answer).not.toHaveBeenCalled();
+    await fireEvent.input(field(), { target: { value: "Kitchen" } });
+    await fireEvent.submit(field().form!);
+    expect(answer.mock.calls).toEqual([["Kitchen"]]);
+  });
+
+  it("starts empty for the next question", async () => {
+    const { field, ok, next } = await ask();
+    await fireEvent.input(field(), { target: { value: "Kitchen" } });
+    await next("Another?");
+    await vi.advanceTimersByTimeAsync(GUARD_MS);
+    expect(field().value).toBe("");
+    expect(ok()).toBeDisabled();
+  });
+});
+
 describe("the confirm button is armed after the guard", () => {
   it("is disabled while the question is new", async () => {
     vi.useFakeTimers();

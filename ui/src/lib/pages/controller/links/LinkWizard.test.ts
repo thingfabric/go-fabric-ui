@@ -572,7 +572,10 @@ describe("the try-out", () => {
     const start = await screen.findByTestId("link-try-start");
     expect(screen.getByTestId("link-done")).toHaveAttribute("href", "#/controller/nodes?tab=links");
     expect(x.sent.some((s) => s.path.endsWith("/links/check"))).toBe(false);
+    // Through the store, which counts it among the long requests.
+    const counted = vi.spyOn(x.ui.controller, "checkLinks");
     await fireEvent.click(start);
+    expect(counted).toHaveBeenCalledTimes(1);
     return x;
   }
 

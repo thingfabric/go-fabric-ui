@@ -24,3 +24,8 @@ export function formatDate(t: Translate, value: string | number | Date, style: "
     return as(undefined);
   }
 }
+
+/** Seconds as "45 s", or "2:05" from a minute on. */
+export function durationText(t: Translate, seconds: number): string {
+  return seconds < 60 ? t("common.seconds_short", { n: seconds }) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}

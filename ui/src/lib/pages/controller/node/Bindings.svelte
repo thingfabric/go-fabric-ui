@@ -12,8 +12,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { isConflict, type BindingTarget, type ControllerNodeDetail, type EndpointBindings } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
@@ -29,9 +28,7 @@
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
-  const { t, toast, client, controller, unsaved } = useFabricUI();
-
-  const wake = createWake();
+  const { t, toast, client, controller, unsaved, wake } = useFabricUI();
 
   let lists = $state<EndpointBindings[] | null>(null);
   let error = $state<string | null>(null);
@@ -57,7 +54,7 @@
     if (!quiet) error = null;
     const turn = reads.next();
     try {
-      const { endpoints } = await (quiet ? client.nodeBindings(nodeId) : wake.run("read", (c, wait) => c.nodeBindings(nodeId, wait)));
+      const { endpoints } = await client.nodeBindings(nodeId);
       if (!turn.take()) return;
       lists = endpoints;
       error = null;
@@ -90,7 +87,7 @@
     busy = true;
     conflict = null;
     try {
-      const res = await wake.run("send", (c, wait) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, wait));
+      const res = await wake.run(wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op));
       if (res.status === 0) toast.success(t("controller.bindings.saved"));
       else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
       await load();
@@ -153,13 +150,12 @@
   }
 </script>
 
-<AsleepNotice {wake} />
 {#if !hasBinding}
   <EmptyState message={t("controller.bindings.none")} />
 {:else if error}
-  <ErrorState message={error} onRetry={() => void load()} />
+  <ErrorState message={error} retryLabel={t("controller.links.read_again")} onRetry={() => void load()} />
 {:else if !lists}
-  {#if wake.waiting.length === 0}<LoadingState message={t("common.loading")} />{/if}
+  <LoadingState message={t("common.loading")} />
 {:else}
   <div class="space-y-4">
     {#each lists as eb, n (n)}

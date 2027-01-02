@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
-// The commands whose tab was left before the device answered. Leaving the
-// tab ends no request: the next visit says what is on its way, sends nothing
-// beside it, and shows how it ended.
+// The commands whose form was left before the device answered, for another
+// tab or another command. That ends no request: the page says what is on its
+// way, sends nothing beside it, and shows how it ended.
 import { SvelteMap } from "svelte/reactivity";
 import type { ControllerStore } from "../../../controller-store.svelte";
 
@@ -17,8 +17,8 @@ export interface Outcome {
 }
 
 export class CommandRun {
-  /** The answer, or why there is none; null while it runs. */
-  end = $state.raw<{ outcome: Outcome } | { error: string } | null>(null);
+  /** The answer, or why there is none; note: no failure, but the answer will not come. Null while it runs. */
+  end = $state.raw<{ outcome: Outcome } | { error: string } | { note: string } | null>(null);
   /** The command's name, or its id. */
   readonly command: string;
   constructor(command: string) {

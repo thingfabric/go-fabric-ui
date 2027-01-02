@@ -6,8 +6,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import type { ControllerNodeDetail, NodeFabric } from "../../../api/client";
   import type { DataColumn } from "../../../kit/data-table";
@@ -23,9 +22,7 @@
   import { inOrder } from "../../../reads";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
-  const { t, toast, confirm, client, controller } = useFabricUI();
-
-  const wake = createWake();
+  const { t, toast, confirm, client, controller, wake } = useFabricUI();
 
   let fabrics = $state<NodeFabric[] | null>(null);
   let error = $state<string | null>(null);
@@ -39,7 +36,7 @@
     if (!quiet) error = null;
     const turn = reads.next();
     try {
-      const now = await (quiet ? client.nodeFabrics(nodeId) : wake.run("read", (c, wait) => c.nodeFabrics(nodeId, wait)));
+      const now = await client.nodeFabrics(nodeId);
       if (!turn.take()) return;
       fabrics = now.fabrics;
       error = null;
@@ -78,7 +75,7 @@
     });
     if (!ok) return;
     try {
-      await wake.run("send", (c, wait) => c.removeNodeFabric(nodeId, f.fabric_index, wait));
+      await wake.run(wakeSubject(t, "fabric_remove", detail.node), (c, op) => c.removeNodeFabric(nodeId, f.fabric_index, op));
       toast.success(t("controller.fabrics.removed"));
       await load();
     } catch (err) {
@@ -95,11 +92,10 @@
   ]);
 </script>
 
-<AsleepNotice {wake} />
 {#if error}
-  <ErrorState message={error} onRetry={() => void load()} />
+  <ErrorState message={error} retryLabel={t("controller.links.read_again")} onRetry={() => void load()} />
 {:else if !fabrics}
-  {#if wake.waiting.length === 0}<LoadingState message={t("common.loading")} />{/if}
+  <LoadingState message={t("common.loading")} />
 {:else}
   <Card class="p-4">
     <DataTable rows={fabrics} {columns} rowKey={(f) => String(f.fabric_index)} emptyMessage={t("node.fabrics.empty")} initialSort={{ key: "fabric", asc: true }}>

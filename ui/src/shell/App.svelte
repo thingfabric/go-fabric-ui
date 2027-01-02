@@ -75,6 +75,7 @@
   import { routeOf, scopeOf, type Route } from "./route";
   import { createLeave } from "./leave";
   import ConnectionNotice from "../lib/kit/ConnectionNotice.svelte";
+  import WakeNotice from "../lib/kit/WakeNotice.svelte";
   import VersionNotice from "../lib/kit/VersionNotice.svelte";
   import ErrorState from "../lib/kit/ErrorState.svelte";
 
@@ -154,14 +155,14 @@
   // --- unsaved input ---
 
   /** The one question before input is lost. It is the shell's own: no page's end answers it. */
-  const askDiscard = (body: string, scope?: string) =>
-    confirm.ask({
+  const askDiscard = async (body: string, scope?: string) =>
+    !!(await confirm.ask({
       title: t("unsaved.title"),
       body: t(body, { names: ui.unsaved.names(scope).join(", ") }),
       confirmLabel: t("unsaved.discard"),
       cancelLabel: t("unsaved.stay"),
       destructive: true,
-    });
+    }));
   const scopeAt = (hash: string) => scopeOf(routeOf(hash), ui.nodes.list[0]?.key);
   let shownHash = location.hash;
   const onHash = createLeave({
@@ -489,6 +490,7 @@
     {/snippet}
   </PageHeader>
   <VersionNotice version={ui.version} onReload={() => void ui.reload()} class="mb-3" />
+  <WakeNotice />
   {#if !probed && family === null && probeError}
     <EmptyState message={t("shell.probe_failed")} description={probeError}>
       {#snippet action()}

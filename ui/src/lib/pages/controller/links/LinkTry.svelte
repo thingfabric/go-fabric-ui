@@ -19,7 +19,7 @@
   import { fromTargets, keyOf } from "./wizard";
 
   let { source, targets, names }: { source: LinkEnd; targets: LinkTarget[]; names: Names } = $props();
-  const { t, client, routes } = useFabricUI();
+  const { t, controller, routes } = useFabricUI();
 
   /** How long one watch lasts without a reaction. */
   const WATCH_SECONDS = 30;
@@ -54,7 +54,7 @@
       while (!gone) {
         const open = targets.filter((x) => !reacted.includes(keyOf(x)));
         if (open.length === 0) break;
-        const res = await client.checkLinks({ targets: open, timeout_seconds: WATCH_SECONDS });
+        const res = await controller.checkLinks({ targets: open, timeout_seconds: WATCH_SECONDS });
         silent = (res.not_observable ?? []).map(keyOf);
         if (res.state !== "reacted") {
           end = res.state;

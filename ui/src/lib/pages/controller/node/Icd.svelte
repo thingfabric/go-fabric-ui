@@ -6,8 +6,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { ApiError, type ControllerNodeDetail, type IcdState } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
@@ -22,9 +21,7 @@
   import { named } from "../../../i18n";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
-  const { t, toast, confirm, client, controller } = useFabricUI();
-
-  const wake = createWake();
+  const { t, toast, confirm, client, controller, wake } = useFabricUI();
 
   let icd = $state<IcdState | null>(null);
   let error = $state<string | null>(null);
@@ -80,7 +77,7 @@
     }
     busy = true;
     try {
-      icd = await wake.run("send", (c, wait) => c.unregisterNodeIcd(nodeId, force, wait));
+      icd = await wake.run(wakeSubject(t, "icd_unregister", detail.node), (c, op) => c.unregisterNodeIcd(nodeId, force, op));
       toast.success(t("controller.icd.unregistered_done"));
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
@@ -90,7 +87,6 @@
   }
 </script>
 
-<AsleepNotice {wake} />
 {#if error}
   <ErrorState message={error} onRetry={() => void load()} />
 {:else if !icd}

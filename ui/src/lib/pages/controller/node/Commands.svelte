@@ -12,8 +12,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail, type ModelField } from "../../../api/client";
   import { jsonText, parseJson, stringifyJson } from "../../../api/json";
@@ -30,9 +29,7 @@
   import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft } from "./model";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
-  const wake = createWake();
-
+  const { t, toast, confirm, client, controller, unsaved, wake } = useFabricUI();
   const OTHER = "other";
 
   // The path and the command's fields. from is the form as the page filled it, or as it was sent.
@@ -51,14 +48,17 @@
   let loadError = $state<string | null>(null);
   let busy = $state(false);
   let outcome = $state<Outcome | null>(null);
-  // The command an earlier visit sent and left behind.
+  // The last command, and whether it is this form's: another tab or another
+  // command may have been chosen since it was sent.
   const runs = commandRunsOf(controller);
   let own = $state.raw<CommandRun | null>(null);
   const earlier = $derived.by(() => {
     const run = runs.get(nodeId);
     return run && run !== own ? run : null;
   });
-  const sending = $derived(busy || earlier?.end === null);
+  // While it waits, or is offered to, the notice tells of it.
+  const asleep = $derived(earlier?.end === null ? wake.entries.find((e) => e.own && e.state !== "ended" && e.subject.kind === "invoke" && e.subject.node === nodeId) : undefined);
+  const sending = $derived(busy || (earlier?.end === null && asleep?.state !== "offered"));
   let gone = false;
   onDestroy(() => {
     gone = true;
@@ -192,6 +192,12 @@
     form.value.json = stringifyJson(withoutSecrets(fields, parseJson(json, true), structs));
   }
 
+  /** The form no longer stands for run: its end is shown beside the form. */
+  function leave(run: CommandRun, end: CommandRun["end"]) {
+    run.end = end;
+    if (own === run) own = null;
+  }
+
   async function send() {
     if (id === null || !loaded || sending) return;
     let body: unknown;
@@ -226,10 +232,11 @@
     busy = true;
     outcome = null;
     const node = nodeId;
+    const subject = wakeSubject(t, "invoke", detail.node, { endpoint: form.value.endpoint, cluster: loaded.name ?? form.value.cluster, member: cmd?.name ?? req.command_hex });
     const run = (own = new CommandRun(cmd?.name ?? req.command_hex));
     runs.set(node, run);
     try {
-      const res = await wake.run("send", (c, wait) => c.invokeCommand(nodeId, { ...req, wait_seconds: wait }));
+      const res = await wake.run(subject, (c, op) => c.invokeCommand(nodeId, req, op));
       const answer = res.response_command_hex === undefined ? undefined : commandOf(at?.generated, parseHexId(res.response_command_hex) ?? -1);
       const got: Outcome = {
         status: res.status,
@@ -238,7 +245,7 @@
         responseName: answer?.name,
         response: res.response === undefined ? undefined : stringifyJson(answer ? redactFields(answer.fields, res.response, at ?? { structs: [] }) : res.response, 2),
       };
-      if (gone) run.end = { outcome: got };
+      if (gone || mine !== seq) leave(run, { outcome: got });
       if (mine !== seq) return;
       const as = input(form.value) === sentAs;
       if (cmd && hidden) dropSecrets(cmd.fields, sent);
@@ -247,10 +254,11 @@
       outcome = got;
     } catch (err) {
       // A refused payload is quoted in the server's text.
+      if (wake.released(err)) return leave(run, { note: t("wake.released") });
       if (wake.told(err)) return;
       const error = hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err);
-      if (gone) run.end = { error };
-      else if (mine === seq) toast.error(error);
+      if (gone || mine !== seq) leave(run, { error });
+      else toast.error(error);
     } finally {
       busy = false;
       if (run.end === null && runs.get(node) === run) runs.delete(node);
@@ -272,12 +280,13 @@
   {/if}
 {/snippet}
 
-<AsleepNotice {wake} />
-{#if earlier}
+{#if earlier && !asleep}
   <Card class="mb-4 space-y-2 p-4 text-sm" data-testid="command-earlier" aria-live="polite">
     <p class="text-[var(--ha-primary-text-color)]">{t(earlier.end ? "controller.commands.earlier" : "controller.commands.earlier_running", { command: earlier.command })}</p>
     {#if earlier.end && "outcome" in earlier.end}
       {@render answerOf(earlier.end.outcome)}
+    {:else if earlier.end && "note" in earlier.end}
+      <p>{earlier.end.note}</p>
     {:else if earlier.end}
       <p class="text-[var(--fui-error-text)]">{earlier.end.error}</p>
     {/if}
