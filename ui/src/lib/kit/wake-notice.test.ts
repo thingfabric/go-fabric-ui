@@ -138,6 +138,34 @@ describe("WakeNotice", () => {
     fake.show(entry);
     expect(await screen.findByTestId("wake-entry")).not.toHaveTextContent("Nothing has been sent");
   });
+
+  it("hands the focus on when an entry goes: to the next one, else to where it was", async () => {
+    const asked = document.body.appendChild(document.createElement("button"));
+    asked.focus();
+    const fake = await show();
+    const ended = (id: string) => wakeEntry({ id, state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } });
+    const offer = wakeEntry({ id: "b", state: "offered", left: null });
+    offer.dismiss = () => fake.show(ended("a"));
+    fake.show(ended("a"), offer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId("wake-entry")[1]));
+    await fireEvent.click(button("Do not send"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-entry")));
+    fake.show();
+    asked.focus();
+    offer.dismiss = () => fake.show();
+    fake.show(offer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-entry")));
+    button("Do not send").focus();
+    await fireEvent.click(button("Do not send"));
+    await waitFor(() => expect(document.activeElement).toBe(asked));
+    asked.focus();
+    fake.show(offer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-entry")));
+    asked.remove();
+    button("Do not send").focus();
+    await fireEvent.click(button("Do not send"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-notice")));
+  });
 });
 
 describe("the words of a wait", () => {

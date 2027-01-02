@@ -11,11 +11,24 @@
 
   const { wake } = useFabricUI();
   $effect(() => wake.mount());
+
+  let region = $state<HTMLElement | null>(null);
+
+  /** The card of id goes: the focus goes on to its neighbour, or back to what before was. */
+  async function dismissed(id: string, before: Element | null) {
+    const cards = [...(region?.querySelectorAll<HTMLElement>("[data-wake]") ?? [])];
+    const i = cards.findIndex((c) => c.dataset.wake === id);
+    // What was asked for is enabled again only after the page heard of it.
+    await new Promise((r) => setTimeout(r));
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const next = [cards[i + 1], cards[i - 1], before].find((e) => e instanceof HTMLElement && e !== document.body && e.isConnected && !e.matches(":disabled"));
+    ((next as HTMLElement | undefined) ?? region)?.focus();
+  }
 </script>
 
 <!-- There before its first entry, or that one is not read out. -->
-<div role="status" aria-atomic="false" data-testid="wake-notice">
+<div bind:this={region} role="status" aria-atomic="false" tabindex="-1" data-testid="wake-notice">
   {#each wake.entries as entry (entry.id)}
-    <WakeEntryCard {entry} />
+    <WakeEntryCard {entry} onDismissed={(before) => void dismissed(entry.id, before)} />
   {/each}
 </div>
