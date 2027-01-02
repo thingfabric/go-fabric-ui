@@ -13,6 +13,7 @@ import {
   type FoundUpdate,
   type UpdateCheckError,
   type BLEDecision,
+  type ControllerEvent,
   type ControllerNodeSummary,
   type CommissioningOperation,
   type ControllerStatus,
@@ -152,6 +153,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let linkEpoch = $state(0);
   // The pages that follow a link operation; each gets every event, in order.
   const linkListeners = new Set<(p: LinkProgress) => void>();
+  const wakeListeners = new Set<(ev: ControllerEvent) => void>();
   const resyncListeners = new Set<() => void>();
   const resetListeners = new Set<() => void>();
   const commissioningListeners = new Set<(id: string, gap: boolean) => void>();
@@ -531,6 +533,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // A report was kept: the reports card and the offline hint reload.
         reportEpoch++;
         break;
+      case "wake_progress":
+        for (const fn of [...wakeListeners]) fn(ev.data);
+        break;
       case "link_progress":
         for (const fn of [...linkListeners]) fn(ev.data);
         if (ev.data.phase === "succeeded" || ev.data.phase === "failed") linkEpoch++;
@@ -551,6 +556,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   function onLinkProgress(fn: (p: LinkProgress) => void): () => void {
     linkListeners.add(fn);
     return () => linkListeners.delete(fn);
+  }
+
+  /** Calls fn with every wake_progress (0.31.0), as onLinkProgress. */
+  function onWakeProgress(fn: (ev: ControllerEvent) => void): () => void {
+    wakeListeners.add(fn);
+    return () => wakeListeners.delete(fn);
   }
 
   /**
@@ -633,7 +644,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
    * Shows the commissioning begun here: with the id given, or a new one,
    * which the request carries as commissioning_id and its events echo.
    */
-  function beginCommissioning(id = newCommissioningId()): string {
+  function beginCommissioning(id = newOperationId()): string {
     runId = id;
     shownId = null;
     keepCommissionings((k) => k === id);
@@ -824,6 +835,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     /** Moves when a link operation ended, here or elsewhere (0.28.0); the link list reloads when it does. */
     get linkEpoch() { return linkEpoch; },
     onLinkProgress,
+    onWakeProgress,
     onResync,
     onReset,
     /** close() was called, and connect() not since. */
@@ -850,8 +862,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
 export type ControllerStore = ReturnType<typeof createControllerStore>;
 
-/** A commissioning id of the contract's pattern (^[A-Za-z0-9_-]{1,64}$). */
-function newCommissioningId(): string {
+/** An operation's id of the contract's pattern (^[A-Za-z0-9_-]{1,64}$). */
+export function newOperationId(): string {
   const c = globalThis.crypto;
   if (c?.randomUUID) return c.randomUUID();
   return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
