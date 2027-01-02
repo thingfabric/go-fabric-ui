@@ -23,7 +23,7 @@ import {
 } from "./api/client";
 import { subscribeStream, type StreamEvent, type StreamState } from "./api/stream";
 import { secondsUntil, windowSecondsLeft } from "./countdown";
-import { ASK_AGAIN_MS, createLive, createReader, pageHidden, type LiveState } from "./live.svelte";
+import { askingAgain, createLive, createReader, type LiveState } from "./live.svelte";
 import { pace } from "./pace";
 import { inOrder, mayPass, repeat } from "./reads";
 import { createUnsaved, draft, nodeScope, type Unsaved } from "./unsaved.svelte";
@@ -212,7 +212,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // An admin status stood since the stream was opened: the stream's admin
   // test runs once, at its open, so it goes with the right.
   let heldRight = false;
-  // The right went since the stream was subscribed: what it showed has to be read again.
+  // The stream was subscribed without the right, or has lost it: what the
+  // right shows has to be read when it is there.
   let rightMissed = false;
 
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -263,6 +264,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         statusError = message(err);
         // Any other failure says nothing about the node: what was read stays.
         if (denied !== null) {
+          // Another refusal is news: it is asked about as the first one was.
+          if (adminDenied() && statusDenied !== denied) askAgain.stop();
           status = null;
           statusDenied = denied;
           signedOut = false;
@@ -281,10 +284,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // changes are the user's and stay, unseen. An answer still on its way is
   // dropped too.
   function dropAdminData() {
-    fabricsReads.drop();
-    exposureReads.drop();
-    adminGen++;
-    fabricsLoading = exposureLoading = false;
+    dropReads();
     fabricsError = exposureError = null;
     if (fabrics.length > 0) fabrics = [];
     if (items.length > 0) items = [];
@@ -295,6 +295,14 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     clusterEvent = null;
     exposureReload.stop();
     resetCommissioning();
+  }
+
+  // What is on its way for an administrator's pages counts no more.
+  function dropReads() {
+    fabricsReads.drop();
+    exposureReads.drop();
+    adminGen++;
+    fabricsLoading = exposureLoading = false;
   }
 
   // The right ended: its data goes, and the stream opened with it is
@@ -314,17 +322,17 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // administrators yet, and a proxy answers for one that is away. The node
   // that is gone may come back under its key. So the status is asked again,
   // and a stream that was refused is opened again, until both stand.
-  const askAgain = repeat(async () => {
+  const askAgain = askingAgain(async () => {
     if (!unsub || adminSecret || signedOut) return true;
-    if (pageHidden()) return false;
     await fetchStatus();
+    if (!unsub) return true;
     if (statusError !== null || !(isAdminStatus(status) || gone)) return false;
     if (!streamOver) return true;
     closeStream();
     openStream();
     // The stream's open ends it.
     return false;
-  }, ASK_AGAIN_MS);
+  });
 
   /**
    * The session ended: forgets everything read and closes the stream, and
@@ -757,7 +765,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
           closedTimer = null;
         }
         if (commissioning.phase === "idle") void hydrateCommissioning().catch(() => undefined);
-        else void loadStatus().then(syncCommissioning);
+        else void thenSync(loadStatus());
         break;
       case "endpoints_changed":
         // A rebuild returned nil: the handler publishes this only after
@@ -819,7 +827,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         reportEpoch++;
         break;
       case "nodes_changed":
-        deps.onNodesChanged?.(ev.data.keys);
+        tellNodes(ev.data.keys);
         break;
     }
   }
@@ -840,21 +848,27 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     reportEpoch++;
   }
 
-  let caughtUp = true;
+  // Moves with every disconnect: what was under way then goes no further.
+  let halts = 0;
+  async function thenSync<T>(read: Promise<T>): Promise<T> {
+    const mine = halts;
+    const res = await read;
+    if (mine === halts) syncCommissioning();
+    return res;
+  }
+
+  // The last round of reads failed somewhere.
+  let failedOnce = false;
   const catchUp = repeat(async () => {
+    const mine = halts;
     const done = live.missed();
-    const again = !caughtUp;
-    caughtUp = false;
-    const read = fetchStatus().then((ok) => {
-      syncCommissioning();
-      return ok;
-    });
+    const read = thenSync(fetchStatus());
     // The fabrics are an admin's (0.10.0): a request without admin rights is
     // refused. A node that was pending (0.23.0) has none to read; the
     // fabrics follow the fresh status, which names a node started since.
-    const wanted = () => status?.state !== "pending" && !adminDenied();
+    const wanted = () => mine === halts && status?.state !== "pending" && !adminDenied();
     const first = wanted();
-    deps.onNodesChanged?.([]);
+    tellNodes([]);
     const reads = await Promise.all([
       read,
       first ? fetchFabrics() : read.then((ok) => (ok && status !== null && wanted() ? fetchFabrics() : ok)),
@@ -862,12 +876,21 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     ]);
     const ok = reads.every(Boolean);
     done(ok);
-    if (!ok) return false;
-    caughtUp = true;
+    if (mine !== halts) return true;
+    const again = failedOnce;
+    failedOnce = !ok;
     // What failed here failed in the pages, too.
-    if (again) missed();
-    return true;
+    if (ok && again) missed();
+    return ok;
   });
+
+  function tellNodes(keys: string[]) {
+    try {
+      deps.onNodesChanged?.(keys);
+    } catch (err) {
+      console.error(err);
+    }
+  }
 
   // A success of a node that holds no fabric any more is the former one's,
   // erased meanwhile. An open flow whose window the reloaded status no longer shows open
@@ -917,7 +940,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // from the list.
   function onStreamGone() {
     streamOver = gone = true;
-    deps.onNodesChanged?.(client.nodeKey === undefined ? [] : [client.nodeKey]);
+    tellNodes(client.nodeKey === undefined ? [] : [client.nodeKey]);
     askAgain.later();
   }
   // The right is back: what went with it is read again, by the new stream's
@@ -935,13 +958,15 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     if (s.state === "open") {
       streamDenied = null;
       gone = false;
-      if (isAdminStatus(status) || status === null) askAgain.stop();
+      askAgain.stop();
+      if (adminDenied()) askAgain.later();
     } else catchUp.stop();
     if (s.state === "lost") reader.renew();
   }
 
   function openStream() {
     streamOver = false;
+    rightMissed = adminDenied();
     if (deps.subscribe) {
       // A host's own subscription: reload now when connecting again.
       unsub = deps.subscribe(applyEvent, resync, onState);
@@ -980,6 +1005,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   /** Closes the stream only; connect() opens it again and reloads (the shell, while another family is shown). */
   function disconnect() {
     closeStream();
+    halts++;
     catchUp.stop();
     askAgain.stop();
     live.closed();
@@ -995,10 +1021,15 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   // The codes go with the countdown that would have ended them: a page
   // opened later reads the window afresh (hydrateCommissioning).
+  // Nothing is sent from here on: reads under way end, and their answers, as
+  // a write's, lead to no other.
   function close() {
     clearTimers();
     resetCommissioning();
     disconnect();
+    statusOrder.drop();
+    dropReads();
+    reader.stop();
   }
 
   return {
