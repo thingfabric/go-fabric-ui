@@ -30,6 +30,10 @@ export function trapFocus(node: HTMLElement, onEscape: () => void): () => void {
   node.addEventListener("keydown", onKey);
   return () => {
     node.removeEventListener("keydown", onKey);
-    if (before?.isConnected) before.focus();
+    // Not before the frame behind the dialog can take it, and not from a dialog that followed.
+    queueMicrotask(() => {
+      const at = document.activeElement;
+      if (before?.isConnected && (!at || at === document.body || !at.isConnected)) before.focus();
+    });
   };
 }

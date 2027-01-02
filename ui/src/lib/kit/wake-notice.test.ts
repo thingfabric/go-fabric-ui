@@ -48,6 +48,17 @@ describe("WakeNotice", () => {
     expect(offer.dismiss).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves the focus in a dialog that is open", async () => {
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("aria-modal", "true");
+    const no = dialog.appendChild(document.createElement("button"));
+    no.focus();
+    await show(wakeEntry({ state: "offered", left: null }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement).toBe(no);
+    dialog.remove();
+  });
+
   it("leaves the focus where somebody types", async () => {
     const field = document.body.appendChild(document.createElement("input"));
     field.focus();

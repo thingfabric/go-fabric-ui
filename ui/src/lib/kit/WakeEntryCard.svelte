@@ -35,7 +35,8 @@
     // The frame, not a button: an Enter still on its way sends nothing.
     if (entry.state !== "offered") return;
     before = document.activeElement;
-    if (!before?.matches(TYPING)) frame?.focus({ preventScroll: true });
+    // A dialog keeps the focus: it has the keys.
+    if (!before?.matches(TYPING) && !document.querySelector('[aria-modal="true"]')) frame?.focus({ preventScroll: true });
   });
 
   let shown = untrack(() => entry.state);

@@ -454,6 +454,8 @@
   const ControllerCurrent = $derived(controllerPages[controllerPage]);
 </script>
 
+<!-- Behind a dialog nothing takes the focus or a click. -->
+<div inert={confirm.current !== null || creating}>
 <PageShell>
   <PageHeader
     title={family === "controller" ? t("controller.title") : family === "operation" ? t("operation.title") : t("node.title")}
@@ -554,6 +556,7 @@
     {/if}
   {/if}
 </PageShell>
+</div>
 
 <Toaster entries={toasts.entries} dismiss={toasts.dismiss} closeLabel={t("common.close")} />
 {#if creating}
