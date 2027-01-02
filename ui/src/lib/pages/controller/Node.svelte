@@ -40,6 +40,8 @@
   import Fabrics from "./node/Fabrics.svelte";
   import Updates from "./node/Updates.svelte";
   import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   let { nodeId, tab = "overview", endpoint }: { nodeId: string; tab?: string; endpoint?: number } = $props();
 
@@ -82,19 +84,17 @@
     void controller.loadNodes();
   }
 
-  // A newer load wins: an older answer (a stream reload, a retry, the
-  // previous node's) that arrives last is dropped.
-  let seq = 0;
+  const reads = inOrder();
 
   async function load() {
-    const mine = ++seq;
-    const id = nodeId;
-    error = null;
+    const turn = reads.next();
     try {
-      const d = await client.controllerNode(id);
-      if (mine === seq) detail = d;
+      const d = await client.controllerNode(nodeId);
+      if (!turn.take()) return;
+      detail = d;
+      error = null;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (turn.newest) error = errorText(err);
     }
   }
 
@@ -107,6 +107,7 @@
     untrack(() => {
       if (id !== shown) {
         shown = id;
+        reads.drop();
         detail = null;
         error = null;
         focus = undefined;
@@ -116,11 +117,11 @@
     });
   });
 
-  // An event about this node reloads it.
-  $effect(() => {
-    void controller.revision;
-    if (untrack(() => controller.changed) === nodeId && untrack(() => detail) !== null) untrack(() => void load());
-  });
+  followEpoch(
+    () => controller.nodeEpoch(nodeId),
+    load,
+    () => nodeId,
+  );
 
   // The ends the link page opens with: the node, and its endpoint when only
   // one fits. Binding (0x001E) and a client cluster make a source.

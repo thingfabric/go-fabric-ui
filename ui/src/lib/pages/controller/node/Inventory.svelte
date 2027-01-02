@@ -3,12 +3,13 @@
 
 <!-- A node's inventory from the controller's image (contract 0.4.0): per
      endpoint its device types, tags, labels, reachability and conformance,
-     then its server clusters; a cluster loads its values when it is
-     expanded, one request each. Nothing is read from the node. The tab
-     reloads what it shows when the page's node detail is reloaded (the
-     stream's node_updated). -->
+     then its server clusters. A bridge has hundreds of endpoints, one
+     request each: an endpoint loads when its card comes into view, a
+     cluster when it is expanded. Nothing is read from the node. What is in
+     view is read again when the page's node detail is (the stream's
+     node_updated), the rest when it comes into view. -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
   import type { ClusterDetail, ControllerNodeDetail, EndpointDetail } from "../../../api/client";
@@ -21,6 +22,7 @@
   import TagChips from "../../../kit/TagChips.svelte";
   import BridgedIdentity from "../../../kit/BridgedIdentity.svelte";
   import { named } from "../../../i18n";
+  import { pace } from "../../../pace";
 
   let { nodeId, detail, focus }: { nodeId: string; detail: ControllerNodeDetail; focus?: number } = $props();
   const { t, client } = useFabricUI();
@@ -72,20 +74,65 @@
     void loadCluster(ep, hex);
   }
 
-  // Every endpoint on a new detail (the first, and each reload of the
-  // node), and the clusters that are open.
+  const inView = new Set<number>();
+  // The endpoints whose card holds an older image than the page's detail.
+  const old = new Set<number>();
+
+  // One round at a time: what is in view and older.
+  const rounds = pace(
+    1000,
+    () => {
+      const due = [...inView].filter((ep) => old.has(ep));
+      for (const ep of due) old.delete(ep);
+      return Promise.all(
+        due.flatMap((ep) => [
+          loadEndpoint(ep),
+          ...Object.keys(clusters)
+            .filter((key) => key.startsWith(`${ep}/`))
+            .map((key) => loadCluster(ep, key.slice(`${ep}/`.length))),
+        ]),
+      );
+    },
+    0,
+  );
+  onDestroy(rounds.stop);
+
+  function want(ep: number) {
+    if (!(ep in endpoints)) {
+      endpoints[ep] = {};
+      void loadEndpoint(ep);
+    } else if (old.has(ep)) rounds.moved();
+  }
+
+  /** Follows whether the card of ep is in view, with a margin so that scrolling meets a loaded one. */
+  const watch = (ep: number) => (card: HTMLElement) => {
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (!entries.at(-1)!.isIntersecting) return void inView.delete(ep);
+        inView.add(ep);
+        untrack(() => want(ep));
+      },
+      { rootMargin: "400px 0px" },
+    );
+    seen.observe(card);
+    return () => {
+      seen.disconnect();
+      inView.delete(ep);
+    };
+  };
+
   $effect(() => {
-    const eps = detail.endpoints.map((e) => e.endpoint);
+    void detail;
     untrack(() => {
-      for (const ep of eps) void loadEndpoint(ep);
-      for (const key of Object.keys(clusters)) {
-        const [ep, hex] = key.split("/");
-        void loadCluster(Number(ep), hex);
-      }
+      for (const ep of Object.keys(endpoints)) old.add(Number(ep));
+      if (old.size > 0) rounds.moved();
     });
   });
 
   // The endpoint the endpoints tab linked to scrolls into view.
+  $effect(() => {
+    if (focus !== undefined) untrack(() => want(focus));
+  });
   $effect(() => {
     if (focus === undefined || !endpoints[focus]?.value) return;
     untrack(() => document.querySelector(`[data-testid="inventory-endpoint-${focus}"]`)?.scrollIntoView?.({ block: "start" }));
@@ -102,7 +149,7 @@
   <div class="space-y-3">
     {#each detail.endpoints as ne, n (n)}
       {const loaded = $derived(endpoints[ne.endpoint])}
-      <Card class={["p-4", focus === ne.endpoint ? "ring-2 ring-[var(--ha-primary-color)]" : ""].join(" ")} data-testid={`inventory-endpoint-${ne.endpoint}`}>
+      <Card class={["p-4", focus === ne.endpoint ? "ring-2 ring-[var(--ha-primary-color)]" : ""].join(" ")} data-testid={`inventory-endpoint-${ne.endpoint}`} {@attach watch(ne.endpoint)}>
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.endpoints.endpoint", { number: ne.endpoint })}</span>
           {#if loaded?.value}
@@ -119,6 +166,8 @@
                 {named(t, `controller.inventory.conformance.${ep.conformance.status}`, ep.conformance.status)}
               </Badge>
             {/if}
+          {:else if ne.name}
+            <span class="text-sm text-[var(--ha-secondary-text-color)]">{ne.name}</span>
           {/if}
         </div>
         {#if loaded?.error}

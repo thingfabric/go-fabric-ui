@@ -12,7 +12,7 @@
      Node.Endpoints, contract 0.5.0). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import type { Endpoint, EndpointList, SurfaceReport } from "../../api/client";
@@ -22,6 +22,8 @@
   import EmptyState from "../../kit/EmptyState.svelte";
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   const { t, client, node, routes } = useFabricUI();
 
@@ -31,36 +33,38 @@
   let structuralList = $state<NonNullable<EndpointList["structural"]>>([]);
   let surface = $state<SurfaceReport | null>(null);
 
-  // A newer load wins: an older answer that arrives last is dropped.
-  let seq = 0;
+  const reads = inOrder();
+  let shown = false;
 
-  async function load() {
-    const mine = ++seq;
-    loading = true;
-    error = null;
+  // A quiet load keeps what is shown until the answer is there, and when it fails.
+  async function load(quiet = false) {
+    const turn = reads.next();
+    if (!quiet) loading = true;
     try {
       // The surface report only marks endpoints: its failure (an older
       // server, a report that does not encode) does not fail the page.
       const [eps, rep] = await Promise.all([client.endpoints(), client.surface().catch(() => null)]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
+      error = null;
+      shown = true;
       endpoints = eps.endpoints;
       structuralList = eps.structural ?? [];
       surface = rep;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (turn.newest && !(quiet && shown)) error = errorText(err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
-  onMount(load);
+  onMount(() => void load());
 
   // endpoints_changed and surface_changed from the stream move the
   // store's epoch; the page refetches on each move after it mounted.
-  const startEpoch = untrack(() => node.topologyEpoch);
-  $effect(() => {
-    if (node.topologyEpoch !== startEpoch) untrack(() => void load());
-  });
+  followEpoch(
+    () => node.topologyEpoch,
+    () => load(true),
+  );
 
   // A changed endpoint is named by its surface key, which go-fabric
   // renders from the endpoint's stable key (surfaceKeys, node/surface_stability.go:57-69, and

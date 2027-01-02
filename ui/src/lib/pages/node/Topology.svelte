@@ -9,7 +9,7 @@
      graph epoch, one move per burst). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { refHref, useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import type { TopologyGraph, TopologyNode } from "../../api/client";
@@ -19,6 +19,8 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import Graph from "../../kit/Graph.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
+  import { inOrder } from "../../reads";
+  import { followEpoch, unlessSame } from "../follow.svelte";
 
   type Props = { follow?: (href: string) => void };
   let { follow }: Props = $props();
@@ -27,36 +29,33 @@
 
   let loading = $state(true);
   let error = $state<string | null>(null);
-  let graph = $state<TopologyGraph | null>(null);
+  // Replaced as a whole, never changed in place.
+  let graph = $state.raw<TopologyGraph | null>(null);
 
-  // A newer load wins: an older answer that arrives last is dropped.
-  let seq = 0;
+  const reads = inOrder();
 
   async function load() {
-    const mine = ++seq;
+    const turn = reads.next();
     // A reload keeps the drawn graph until the new one arrives.
     if (!graph) loading = true;
     error = null;
     try {
       const g = await client.topology();
-      if (mine === seq) graph = g;
+      if (turn.take()) graph = unlessSame(graph, g);
     } catch (err) {
       // With a graph drawn, a failed reload keeps it: the failure is a
       // toast, as on the controller's network.
-      if (mine !== seq) return;
+      if (!turn.newest) return;
       if (graph) toast.error(errorText(err));
       else error = errorText(err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
   onMount(load);
 
-  const startEpoch = untrack(() => node.graphEpoch);
-  $effect(() => {
-    if (node.graphEpoch !== startEpoch) untrack(() => void load());
-  });
+  followEpoch(() => node.graphEpoch, load);
 
   // Nothing but the node and its Aggregator: no device, no controller.
   const empty = $derived(!!graph && !graph.nodes.some((n) => n.kind !== "node" && n.kind !== "aggregator"));

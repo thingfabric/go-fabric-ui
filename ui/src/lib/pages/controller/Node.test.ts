@@ -2,14 +2,19 @@
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import NodeHarness from "../../../test/NodeHarness.svelte";
 import { body, fixtureFetch, testUI } from "../../../test/support";
 import { createClient, type ControllerNodeDetail, type EndpointDetail } from "../../api/client";
 import { createTranslator } from "../../i18n";
+import { stubInView } from "../../../test/in-view";
 
-afterEach(cleanup);
+beforeEach(() => void stubInView());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const L = "0000000000000011";
 const S = "0000000000000012";
@@ -290,6 +295,52 @@ describe("Controller Node", () => {
     expect(ep1).not.toHaveTextContent("Older");
   });
 
+  it("asks for the endpoints in view only, and after a report for those again", async () => {
+    vi.useFakeTimers();
+    let shown = [1, 2, 3];
+    const view = stubInView((el) => shown.includes(Number(el.getAttribute("data-testid")!.slice("inventory-endpoint-".length))));
+    const node = body<ControllerNodeDetail>("controller-node.200");
+    node.endpoints = Array.from({ length: 100 }, (_, i) => ({ ...node.endpoints[0], endpoint: i, name: `Lamp ${i}` }));
+    const ep = body<EndpointDetail>("controller-node-endpoint.200");
+    const ui = testUI({ fixtures: [] });
+    ui.client.controllerNode = async () => structuredClone(node);
+    const asked: number[] = [];
+    let running = 0;
+    let most = 0;
+    ui.client.controllerEndpointDetail = async (_id, n) => {
+      asked.push(n);
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 3000));
+      running--;
+      return { ...ep, endpoint_id: n };
+    };
+    render(NodeHarness, { ui, nodeId: L, tab: "inventory" });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toEqual([1, 2, 3]);
+    // One that was not loaded has its name from the node's list.
+    expect(screen.getByTestId("inventory-endpoint-50")).toHaveTextContent("Lamp 50");
+    for (let i = 0; i < 10; i++) {
+      ui.controller.applyEvent({ type: "node_updated", data: { node_id_hex: L } });
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(most).toBe(3);
+    expect(new Set(asked)).toEqual(new Set([1, 2, 3]));
+    expect(asked.length).toBeLessThanOrEqual(12);
+    // Scrolled back to a card that was read before the last report: read again, once.
+    shown = [4];
+    view.look();
+    await vi.advanceTimersByTimeAsync(5000);
+    ui.controller.applyEvent({ type: "node_updated", data: { node_id_hex: L } });
+    await vi.advanceTimersByTimeAsync(5000);
+    asked.length = 0;
+    shown = [1];
+    view.look();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked).toEqual([1]);
+    vi.useRealTimers();
+  });
+
   it("shows Reachable on a bridged endpoint and opens the inventory at an endpoint", async () => {
     const node = body<ControllerNodeDetail>("controller-node.200");
     node.endpoints[1].reachable = false;
@@ -351,13 +402,10 @@ describe("Controller Node — a new nodeId and overlapping loads", () => {
     let release: (() => void) | undefined;
     ui.client.controllerNode = async () => {
       calls++;
-      if (calls === 1) return structuredClone(first);
-      if (calls === 2) return new Promise((resolve) => (release = () => resolve({ ...first, node: { ...first.node, node_label: "Old" } })));
+      if (calls === 1) return new Promise((resolve) => (release = () => resolve({ ...first, node: { ...first.node, node_label: "Old" } })));
       return { ...first, node: { ...first.node, node_label: "New" } };
     };
     render(NodeHarness, { ui, nodeId: L, tab: "overview" });
-    await screen.findByTestId("node-title");
-    ui.controller.applyEvent({ type: "node_updated", data: { node_id_hex: L } } as never);
     await waitFor(() => expect(release).toBeDefined());
     ui.controller.applyEvent({ type: "node_updated", data: { node_id_hex: L } } as never);
     await waitFor(() => expect(screen.getByTestId("node-title")).toHaveTextContent("New"));

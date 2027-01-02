@@ -9,7 +9,7 @@
      The page idioms are those of Endpoints.svelte and Diagnostics.svelte. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import type { Endpoint, SurfaceCluster, SurfaceDecision, SurfaceElementChange, SurfaceEndpoint, SurfaceReport } from "../../api/client";
@@ -25,6 +25,8 @@
   import { hexId, levelOrigin, noReason, reasonText, shortDigest, stateText } from "./surface";
   import { formatDate } from "../../kit/dates";
   import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   const { t, client, node } = useFabricUI();
 
@@ -33,13 +35,13 @@
   let report = $state<SurfaceReport | null>(null);
   let endpoints = $state<Endpoint[]>([]);
 
-  // A newer load wins: an older answer that arrives last is dropped.
-  let seq = 0;
+  const reads = inOrder();
+  let shown = false;
 
-  async function load() {
-    const mine = ++seq;
-    loading = true;
-    error = null;
+  // A quiet load keeps what is shown until the answer is there, and when it fails.
+  async function load(quiet = false) {
+    const turn = reads.next();
+    if (!quiet) loading = true;
     try {
       // The names are a convenience: a failed endpoints call leaves ids.
       const [r, eps] = await Promise.all([
@@ -49,23 +51,25 @@
           () => [] as Endpoint[],
         ),
       ]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
+      error = null;
+      shown = true;
       report = r;
       endpoints = eps;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (turn.newest && !(quiet && shown)) error = errorText(err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
-  onMount(load);
+  onMount(() => void load());
 
   // A reassembly or an announced surface change moves the store's epoch.
-  const startEpoch = untrack(() => node.topologyEpoch);
-  $effect(() => {
-    if (node.topologyEpoch !== startEpoch) untrack(() => void load());
-  });
+  followEpoch(
+    () => node.topologyEpoch,
+    () => load(true),
+  );
 
   // Names joined from the endpoints route by numeric id: the device type
   // names it carries and the cluster names of every endpoint.

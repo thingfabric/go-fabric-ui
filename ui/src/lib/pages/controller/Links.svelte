@@ -33,6 +33,8 @@
   import { nothingChanged } from "./links/link-operation.svelte";
   import { linkRemovalOf, type Removal } from "./links/link-removal.svelte";
   import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
 
@@ -44,20 +46,19 @@
   // The nodes that are being read again.
   const reading = new SvelteSet<string>();
 
-  // A newer load wins.
-  let seq = 0;
+  const reads = inOrder();
   async function load() {
-    const mine = ++seq;
+    const turn = reads.next();
     try {
       const [l, e] = await Promise.all([client.links(), client.linkEndpoints()]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
       list = l;
       endpoints = e.endpoints;
       error = null;
       const keys = new Set([...l.links.map(linkKey), ...l.grants.map(grantKey)]);
       for (const k of [...picked]) if (!keys.has(k)) picked.delete(k);
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (turn.newest) error = errorText(err);
     }
   }
 
@@ -66,29 +67,18 @@
     void controller.loadNodes();
   });
 
-  // The list follows the nodes' reports and the operations of other pages;
-  // several events are one reload.
+  // The list follows the nodes' reports and the operations of other pages.
   // The page's own removal reloads it too, twice: a proxy may hold the stream
   // back, and the devices' reports follow the answer.
-  let timer: ReturnType<typeof setTimeout> | null = null;
   let later: ReturnType<typeof setTimeout> | null = null;
   const removal = linkRemovalOf(client, controller);
   let ends = removal.ends;
-  let first = true;
+  followEpoch(() => `${controller.revision}/${controller.linkEpoch}/${controller.gapEpoch}/${removal.ends}`, load);
   $effect(() => {
-    void controller.revision;
-    void controller.linkEpoch;
-    if (removal.ends !== ends) {
-      ends = removal.ends;
-      if (later) clearTimeout(later);
-      later = setTimeout(() => void load(), 3000);
-    }
-    if (first) {
-      first = false;
-      return;
-    }
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => void load(), 300);
+    if (removal.ends === ends) return;
+    ends = removal.ends;
+    if (later) clearTimeout(later);
+    later = setTimeout(() => void load(), 3000);
   });
 
   type End = { node_id_hex: string; endpoint: number };
@@ -166,7 +156,7 @@
   const clock = setInterval(() => (now = Date.now()), 1000);
   onDestroy(() => {
     clearInterval(clock);
-    for (const x of [timer, later]) if (x) clearTimeout(x);
+    if (later) clearTimeout(later);
     // A failure the user has seen is not shown again; one that comes later is.
     if (removal.phase === "failed") removal.close();
   });

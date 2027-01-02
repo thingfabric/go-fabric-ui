@@ -35,6 +35,8 @@
   import ReportsCard from "../reports/ReportsCard.svelte";
   import { runChoices } from "../reports/report";
   import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { elapsed, followEpoch, minutes } from "../follow.svelte";
 
   const { t, client, controller, routes } = useFabricUI();
 
@@ -59,8 +61,10 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let notServed = $state(false);
-  let sessions = $state<Session[]>([]);
-  let peers = $state<ControllerPeer[]>([]);
+  let sessions = $state.raw<Session[]>([]);
+  // When the answer was read: its ages count on from there.
+  let readAt = $state(0);
+  let peers = $state.raw<ControllerPeer[]>([]);
   let occupancy = $state<Occupancy | null>(null);
   let mdns = $state<ControllerMdns | null>(null);
   let events = $state<DiagnosticEvent[]>([]);
@@ -68,22 +72,24 @@
   // The status says so before any route is asked.
   const served = $derived(controller.status?.capabilities.diagnostics !== false);
 
-  // seq guards against an older load landing after a newer one.
-  let seq = 0;
+  const reads = inOrder();
+  let shown = false;
 
-  // A quiet load keeps what the page shows until the answer is there: the
-  // stream's reloads must not blank the page.
+  // A quiet load keeps what the page shows until the answer is there, and
+  // also when it fails: the stream's reloads must not blank the page.
   async function load(quiet = false) {
-    const mine = ++seq;
+    const turn = reads.next();
     if (!served) {
       loading = false;
       return;
     }
     if (!quiet) loading = true;
-    error = null;
     try {
       const [d, m, ev] = await Promise.all([client.controllerDiagnostics(), client.controllerMdns(), client.controllerEvents()]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
+      error = null;
+      shown = true;
+      readAt = clock.now = Date.now();
       sessions = d.sessions;
       peers = d.peers;
       occupancy = d.occupancy;
@@ -91,11 +97,11 @@
       events = ev.events;
       notServed = false;
     } catch (err) {
-      if (mine !== seq) return;
+      if (!turn.newest) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
-      else error = errorText(err);
+      else if (!(quiet && shown)) error = errorText(err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
@@ -115,14 +121,12 @@
     new Set([...peers.filter((p) => p.registered).map((p) => p.node_id_hex), ...controller.nodes.map((n) => n.node_id_hex)]),
   );
 
-  // The trace moved: reload in place. The first run only records the epoch.
-  let seenEpoch = controller.diagnosticEpoch;
-  $effect(() => {
-    const epoch = controller.diagnosticEpoch;
-    if (epoch === seenEpoch) return;
-    seenEpoch = epoch;
-    void load(true);
-  });
+  followEpoch(
+    () => controller.diagnosticEpoch,
+    () => load(true),
+  );
+  const clock = minutes(() => load(true));
+  const ageOf = (s: Session) => s.peer_idle_seconds + elapsed(readAt, clock.now);
 
   function age(seconds: number): string {
     if (seconds < 60) return t("node.diag.age_seconds", { n: seconds });
@@ -188,7 +192,7 @@
   {:else if col.key === "created"}
     {time(s.created_at)}
   {:else if col.key === "peer_idle"}
-    {age(s.peer_idle_seconds)}
+    {age(ageOf(s))}
   {:else if col.key === "flags"}
     {#if s.resumed}<Badge variant="muted">{t("controller.diag.resumed")}</Badge>{/if}
     {#if s.peer_lost}<Badge variant="danger">{t("controller.diag.peer_lost")}</Badge>{/if}
@@ -216,7 +220,7 @@
     {#if p.operational_host}<div class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{p.operational_host}</div>{/if}
     {#if p.tcp_unsupported}<div class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.diag.tcp_unsupported")}</div>{/if}
   {:else if col.key === "offline"}
-    {p.time_offline_ms > 0 ? age(Math.floor(p.time_offline_ms / 1000)) : "—"}
+    {p.time_offline_ms > 0 ? age(Math.floor(p.time_offline_ms / 1000) + elapsed(readAt, clock.now)) : "—"}
   {:else if col.key === "check_in"}
     {#if p.last_check_in_at || p.next_expected_check_in}
       <div class="text-xs">{t("controller.diag.check_in_last", { at: time(p.last_check_in_at) })}</div>
