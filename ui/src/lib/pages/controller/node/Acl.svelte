@@ -12,7 +12,7 @@
      it, marked as not saved. A list the node refuses leaves the edit too, with
      the node's status beside it. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
@@ -33,10 +33,11 @@
   import { followEpoch } from "../../follow.svelte";
   import { inOrder } from "../../../reads";
 
-  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  let { nodeId: shown, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, confirm, client, controller, unsaved, wake } = useFabricUI();
 
-  // svelte-ignore state_referenced_locally
   const scope = controllerNodeScope(nodeId);
   // The list as it was read, and as the page shows it with the edit.
   type Edit = { read: AclEntryList | null; entries: AclEntry[] | null };

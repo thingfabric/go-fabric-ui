@@ -20,7 +20,9 @@
   import Card from "../../../kit/Card.svelte";
   import Select from "../../../kit/Select.svelte";
 
-  let { nodeId }: { nodeId: string } = $props();
+  let { nodeId: shown }: { nodeId: string } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, controller, wake } = useFabricUI();
 
   let win = $state<NodeWindow | null>(null);
@@ -60,18 +62,17 @@
 
   // What opened after an earlier visit.
   const codes = windowCodesOf(controller);
-  const late = untrack(() => codes.take(nodeId));
+  const late = codes.take(nodeId);
   if (late) {
     win = late.win;
     startTimer(late.until);
   }
 
   async function open() {
-    const node = nodeId;
     busy = true;
     try {
-      const opened = await wake.run(wakeSubject(t, "window_open", node), (c, op) => c.openNodeWindow(node, Number(timeout), op));
-      if (gone) return codes.keep(node, opened);
+      const opened = await wake.run(wakeSubject(t, "window_open", nodeId), (c, op) => c.openNodeWindow(nodeId, Number(timeout), op));
+      if (gone) return codes.keep(nodeId, opened);
       win = opened;
       expired = false;
       startTimer(Date.now() + opened.timeout_seconds * 1000);

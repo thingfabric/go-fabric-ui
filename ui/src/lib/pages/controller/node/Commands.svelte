@@ -10,7 +10,7 @@
      is typed hidden, left out of the response shown and dropped once the
      device answered; everything else stays until another command is chosen. -->
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
@@ -28,7 +28,9 @@
   import { CommandRun, commandRunsOf, type Outcome } from "./command-run.svelte";
   import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft } from "./model";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  let { nodeId: shown, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, confirm, client, controller, unsaved, wake } = useFabricUI();
   const OTHER = "other";
 
@@ -36,7 +38,6 @@
   type Form = { endpoint: string; cluster: string; command: string; otherId: string; drafts: Record<string, Draft>; asJson: boolean; json: string; timed: boolean; from: string };
   const input = (v: Form) => JSON.stringify([v.json, v.drafts]);
   const form = draft<Form>(unsaved, {
-    // svelte-ignore state_referenced_locally
     scope: controllerNodeScope(nodeId),
     key: "command",
     initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", command: "", otherId: "", drafts: {}, asJson: false, json: "", timed: false, from: "" }),
@@ -231,10 +232,9 @@
     }
     busy = true;
     outcome = null;
-    const node = nodeId;
     const subject = wakeSubject(t, "invoke", detail.node, { endpoint: form.value.endpoint, cluster: loaded.name ?? form.value.cluster, member: cmd?.name ?? req.command_hex });
     const run = (own = new CommandRun(cmd?.name ?? req.command_hex));
-    runs.set(node, run);
+    runs.set(nodeId, run);
     try {
       const res = await wake.run(subject, (c, op) => c.invokeCommand(nodeId, req, op));
       const answer = res.response_command_hex === undefined ? undefined : commandOf(at?.generated, parseHexId(res.response_command_hex) ?? -1);
@@ -261,7 +261,7 @@
       else toast.error(error);
     } finally {
       busy = false;
-      if (run.end === null && runs.get(node) === run) runs.delete(node);
+      if (run.end === null && runs.get(nodeId) === run) runs.delete(nodeId);
     }
   }
 </script>

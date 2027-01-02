@@ -10,7 +10,7 @@
      somebody else changed the list, nothing is written and the page reads
      it again. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
@@ -27,7 +27,9 @@
   import { inOrder } from "../../../reads";
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
-  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  let { nodeId: shown, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, client, controller, unsaved, wake } = useFabricUI();
 
   let lists = $state<EndpointBindings[] | null>(null);
@@ -35,7 +37,6 @@
   // The new target's fields, by endpoint.
   type Fields = { target: string; endpoint: string; cluster: string };
   const typed = draft(unsaved, {
-    // svelte-ignore state_referenced_locally
     scope: controllerNodeScope(nodeId),
     key: "bindings",
     initial: (): Record<number, Fields> => ({}),

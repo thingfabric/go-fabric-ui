@@ -58,9 +58,11 @@
     if (tooLong || saving) return;
     saving = true;
     refusal = null;
+    // The page may show another node by the time it is sent.
+    const id = node.node_id_hex;
     try {
       const label = typed.value.label;
-      const written = await wake.run({ ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, node.node_id_hex, label, op));
+      const written = await wake.run({ ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, id, label, op));
       // Another visit to the page may have typed another name since.
       if (typed.value.label === label) typed.clear();
       toast.success(t("controller.rename.saved"));

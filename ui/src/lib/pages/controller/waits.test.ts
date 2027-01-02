@@ -10,7 +10,7 @@ import type { Component } from "svelte";
 import Harness from "../../../test/Harness.svelte";
 import NodeHarness from "../../../test/NodeHarness.svelte";
 import { fakeWake, wakeEntry } from "../../../test/fake-wake.svelte";
-import { body, fixtureFetch, testUI } from "../../../test/support";
+import { body, fixtureFetch, testUI, type TestUI } from "../../../test/support";
 import { ApiError, createClient, type AclEntry, type AclEntryList, type ControllerNodeDetail, type ControllerStatus, type IcdState, type NodeWindow, type Problem } from "../../api/client";
 import { WakeNotice } from "../../kit";
 import Nodes from "./Nodes.svelte";
@@ -283,5 +283,52 @@ describe("with the context's own wake", () => {
     await waitFor(() => expect(notice()).toHaveTextContent("wake.already_sent"));
     held[0](new Response(null, { status: 204 }));
     await waitFor(() => expect(notice()).toHaveTextContent("wake.succeeded"));
+  });
+});
+
+describe("an offer taken up after the page shows another node", () => {
+  const OTHER = "0000000000000012";
+  /** Keeps each request until the user lets it wait. */
+  const offered = (ui: TestUI) => {
+    const { wake } = fakeWake(ui);
+    const sends: (() => void)[] = [];
+    wake.run = (_, request) => new Promise((done, fail) => sends.push(() => void request(ui.client, "op-1").then(done, fail)));
+    return sends;
+  };
+  it.each([
+    ["window", () => click("controller.window.open")],
+    ["fabrics", () => click("common.remove")],
+    ["icd", () => click("controller.icd.unregister")],
+    ["bindings", () => click("common.remove")],
+    ["acl", async () => (await click("common.remove"), click("common.save"))],
+  ] as [string, () => Promise<unknown>][])("goes to the node it was made for: %s", async (tab, go) => {
+    const ui = testUI({ fixtures: FIXTURES, answers: { [`GET /controller/nodes/${ID}`]: { status: 200, body: detail() }, [`GET /controller/nodes/${ID}/icd`]: { status: 200, body: body<IcdState>("controller-node-icd.200") } } });
+    const sends = offered(ui);
+    const view = render(NodeHarness, { ui, nodeId: ID, tab });
+    await screen.findByTestId("node-title");
+    await settled();
+    await go();
+    await waitFor(() => expect(sends).toHaveLength(1));
+    await view.rerender({ ui, nodeId: OTHER, tab });
+    await settled();
+    sends[0]();
+    await settled();
+    const sent = ui.sent.filter((s) => s.path.includes("wake_operation="));
+    expect(sent).toHaveLength(1);
+    expect(sent[0].path).toContain(`/nodes/${ID}/`);
+  });
+
+  it("a name goes to the node it was typed for", async () => {
+    const ui = testUI({ fixtures: FIXTURES });
+    const sends = offered(ui);
+    render(Harness, { ui, page: Nodes });
+    await inRow("controller.rename.action");
+    await fireEvent.input(screen.getByTestId("rename-label"), { target: { value: "Porch" } });
+    await click("common.save");
+    await waitFor(() => expect(sends).toHaveLength(1));
+    await fireEvent.click(within(screen.getByText("Contact Sensor").closest("tr")!).getByTestId("node-rename"));
+    sends[0]();
+    await settled();
+    expect(ui.sent.filter((s) => s.method === "PUT").map((s) => s.path)).toEqual([expect.stringContaining(`/nodes/${ID}/`)]);
   });
 });

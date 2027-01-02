@@ -10,7 +10,7 @@
      not describe. What was typed stays until the node took it; a secret read
      is not shown, and one written is not kept. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
@@ -27,7 +27,9 @@
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
   import { asksFirst, clusterModel, FormError, fromValue, holdsSecret, isOpaque, newDraft, redact, TIMED_MS, toValue, type Draft } from "./model";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  let { nodeId: shown, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, confirm, client, unsaved, wake } = useFabricUI();
 
   const OTHER = "other";
@@ -38,7 +40,6 @@
   // The form as it stands, to tell whether it was changed since.
   const input = (v: Form) => JSON.stringify([v.edit, v.fields]);
   const form = draft<Form>(unsaved, {
-    // svelte-ignore state_referenced_locally
     scope: controllerNodeScope(nodeId),
     key: "attribute",
     initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", attribute: "", otherId: "0x0000", fields: null, asJson: false, edit: "", timed: false, from: "", base: "", version: null }),
