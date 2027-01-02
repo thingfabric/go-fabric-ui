@@ -82,6 +82,21 @@ describe("pace", () => {
     expect(s.run).toHaveBeenCalledTimes(2);
   });
 
+  it("goes on after a run that failed, and says so on the console", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi.fn().mockRejectedValueOnce(new Error("rejected")).mockImplementationOnce(() => {
+      throw new Error("thrown");
+    });
+    const p = pace(1000, run);
+    for (let i = 0; i < 3; i++) {
+      p.moved();
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(run).toHaveBeenCalledTimes(3);
+    expect(log.mock.calls.map(([e]) => (e as Error).message)).toEqual(["rejected", "thrown"]);
+    log.mockRestore();
+  });
+
   it("does not wait for the burst longer than its interval", async () => {
     const run = vi.fn();
     pace(100, run).moved();

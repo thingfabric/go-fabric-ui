@@ -19,7 +19,8 @@ const SETTLE_MS = 250;
  * Calls run at most once every `every` ms (start to start) and never while
  * it still runs. The first moved() after a quiet time waits `settle` ms, so
  * a burst is one run; later ones do not postpone it. What moved while run
- * was on its way is run for once more.
+ * was on its way is run for once more. run shows its failures itself; one
+ * that rejects counts as ended, and its error goes to the console.
  */
 export function pace(every: number, run: () => unknown, settle = Math.min(every, SETTLE_MS)): Pace {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -36,12 +37,12 @@ export function pace(every: number, run: () => unknown, settle = Math.min(every,
     void (async () => {
       try {
         await run();
-      } finally {
-        if (mine === gen) {
-          running = false;
-          next();
-        }
+      } catch (err) {
+        console.error(err);
       }
+      if (mine !== gen) return;
+      running = false;
+      next();
     })();
   }
   function rested() {
