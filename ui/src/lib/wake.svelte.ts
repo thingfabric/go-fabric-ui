@@ -121,6 +121,8 @@ interface Waiting {
   place?: Place;
   /** The server showed the operation. */
   seen?: boolean;
+  /** The number of its last event that is known here. */
+  seq?: number;
   /** Why it failed, from its last event; the operation itself does not say it. */
   detail?: string;
 }
@@ -130,6 +132,9 @@ const runs = (w: Waiting) => w.state === "waiting" || w.state === "sent";
 const asks = (w: Waiting) => runs(w) && (!w.held || !w.seen);
 /** Nothing more is to learn about it. */
 const settled = (w: Waiting) => w.state === "ended" && w.outcome?.sent !== null;
+/** Whether word of it was overtaken: a later event is known, or it was sent since, which nothing takes back. */
+const late = (w: Waiting, word: { seq?: number; phase?: string; sent?: boolean }) =>
+  (word.seq ?? Infinity) < (w.seq ?? 0) || (w.state === "sent" && word.phase === "started" && !word.sent);
 const sameNode = (a: string, b: string) => a.toLowerCase().padStart(16, "0") === b.toLowerCase().padStart(16, "0");
 
 /** The problems that only a request answers that was not sent, each in its own words. */
@@ -240,11 +245,12 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   function apply(op: WakeOperation) {
     const id = op.wake_operation;
     const before = find(id);
-    if (before && settled(before)) return;
+    if (before && (settled(before) || late(before, op))) return;
     if (!before) {
       const vars = { endpoint: op.endpoint ?? "", cluster: op.cluster_hex ?? "", member: op.member_hex ?? "" };
       add({ id, subject: { kind: op.kind, node: op.node_id_hex, what: t(`wake.kind.${op.kind}`, vars) }, own: false, state: "waiting", until: null });
     }
+    change(id, { seq: op.seq });
     if (op.phase === "started") {
       clearTimeout(ends.get(id));
       change(id, { state: op.sent ? "sent" : "waiting", outcome: undefined, until: op.left_seconds === undefined ? null : performance.now() + op.left_seconds * 1000 });
@@ -321,8 +327,8 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     const id = ev.wake_operation;
     if (!id || !offers || dropped.has(id)) return;
     const w = find(id);
-    if (w && settled(w)) return;
-    if (w && ev.detail) change(id, { detail: ev.detail });
+    if (w && (settled(w) || late(w, ev))) return;
+    if (w) change(id, { seq: ev.seq ?? w.seq, detail: ev.detail ?? w.detail });
     if (w && runs(w) && ev.phase === "started") {
       change(id, { state: ev.sent ? "sent" : "waiting", until: ev.sent ? null : ev.left_seconds === undefined ? w.until : performance.now() + ev.left_seconds * 1000 });
       seen(id);

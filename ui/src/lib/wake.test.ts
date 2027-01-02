@@ -414,6 +414,34 @@ describe("the server's list", () => {
     expect(entry().state).toBe("waiting");
   });
 
+  it.each(["event", "cancel"])("read before the send does not take back what the %s told since", async (by) => {
+    const { h, op, event, resync, waiting, entry } = await host();
+    const { id } = await waiting();
+    let answer: (r: Response) => void = () => {};
+    h.list = () => new Promise<Response>((r) => (answer = r));
+    resync();
+    await wait();
+    if (by === "event") {
+      event({ ...op(id), seq: 2, sent: true, cancellable: false } as ControllerEvent);
+    } else {
+      h.cancel = () => recorded("controller-wake-cancel.409");
+      await entry().cancel();
+    }
+    answer(json(200, { operations: [op(id)] }));
+    await wait();
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+  });
+
+  it("is not taken back by an event that comes late", async () => {
+    const { h, op, event, resync, entry } = await host();
+    h.ops = [op("x", { seq: 2, sent: true, cancellable: false, left_seconds: undefined })];
+    resync();
+    await wait();
+    event(op("x") as ControllerEvent);
+    await wait();
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+  });
+
   it("says that the window's page had left", async () => {
     const { h, op, ended, event, resync, entry } = await host();
     h.ops = [op("w", { kind: "window_open" })];
