@@ -52,6 +52,12 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
     lists: 0,
     links: 0,
     list: () => json(200, { operations: h.ops }) as Response | Promise<Response>,
+    reads: [] as string[],
+    /** GET of one operation. */
+    read: (id: string): Response | Promise<Response> => {
+      const op = h.ops.find((o) => o.wake_operation === id);
+      return op ? json(200, op) : recorded("controller-wake-cancel.404");
+    },
     cancels: [] as string[],
     cancel: () => recorded("controller-wake-cancel.204") as Response | Promise<Response>,
   };
@@ -67,6 +73,7 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
     if (path.startsWith("/controller/links/operations/")) return h.links++, json(200, { progress: { operation: path.split("/").at(-1), phase: "started", seq: 1 } });
     const sent = init?.body ? (JSON.parse(String(init.body)) as { commissioning_id?: string; operation?: string }) : {};
     const long = ["/controller/commission", "/controller/links", "/controller/links/remove", "/controller/links/check", "/controller/updates/check"].includes(path);
+    if (path.startsWith("/controller/wake/operations/")) return h.reads.push(path.split("/").at(-1)!), h.read(path.split("/").at(-1)!);
     const id = long ? (sent.commissioning_id ?? sent.operation ?? path) : url.searchParams.get("wake_operation");
     if (id === null) return h.plain++, h.firsts.push(init?.signal), h.refusal();
     return new Promise<Response>((answer, refuse) => {
@@ -363,6 +370,78 @@ describe("a waiting request", () => {
     wake.mount();
     expect(wake.offers).toBe(true);
     expect(entry().state).toBe("waiting");
+  });
+});
+
+describe("the end the server tells while the request is open", () => {
+  const kinds = [
+    ["invoke", 0, { ok: true, sent: true, text: "wake.succeeded" }, "wake.succeeded_no_answer"],
+    ["invoke", 0x7e, { ok: false, sent: true, text: 'wake.rejected {"status":"0x7E"}' }, 'wake.rejected {"status":"0x7E"}'],
+    ["window_open", undefined, { ok: true, sent: true, text: "wake.succeeded" }, "wake.window_codes_lost"],
+  ] as const;
+
+  it.each(kinds)("ends the entry of %s (status %s), and a request that stays silent after it", async (kind, im_status, outcome, text) => {
+    const { ui, h, op, ended, event, run, entry } = await host();
+    const r = run(kind === "invoke" ? invoke : (c, op) => c.openNodeWindow(NODE, 180, op), { ...SUBJECT, kind });
+    await wait();
+    const { id } = entry();
+    entry().wait();
+    await wait();
+    event({ ...op(id, { kind }), seq: 2, sent: true } as ControllerEvent);
+    h.ops = [ended(id, { kind, im_status })];
+    event(h.ops[0] as ControllerEvent);
+    await wait();
+    expect(h.reads).toEqual([id]);
+    expect(entry()).toMatchObject({ state: "ended", outcome });
+    expect([r.over, ui.controller.held.room]).toEqual([false, true]);
+    await wait(6_000);
+    expect(h.held[0].signal?.aborted).toBe(true);
+    expect(r.over).toBe(true);
+    expect(entry().outcome?.text).toBe(text);
+  });
+
+  it("leaves the answer a few seconds to come", async () => {
+    const { h, ended, event, waiting, entry } = await host();
+    const { r, id } = await waiting();
+    h.ops = [ended(id)];
+    event(h.ops[0] as ControllerEvent);
+    await wait(2_000);
+    h.held[0].answer(json(200, { status: 0, response: { a: 1 } }));
+    await wait(10_000);
+    expect(r.value).toMatchObject({ response: { a: 1 } });
+    expect(entry().outcome).toEqual({ ok: true, sent: true, text: "wake.succeeded" });
+  });
+
+  it("is read until the server says it", async () => {
+    const { h, ended, event, waiting, entry } = await host();
+    const { id } = await waiting();
+    h.read = h.list = () => lost();
+    event(ended(id) as ControllerEvent);
+    await wait(20_000);
+    expect(entry().state).not.toBe("ended");
+    h.ops = [ended(id)];
+    h.list = () => json(200, { operations: h.ops });
+    await wait(16_000);
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: true } });
+  });
+
+  it("learnt from the list, leaves room for others", async () => {
+    const { ui, h, ended, resync, run, entry } = await host();
+    const nodes = ["A1", "A2", "A3"].map((n) => `00000000000000${n}`);
+    for (const node of nodes.slice(0, 2)) {
+      run((c, op) => c.openNodeWindow(node, 180, op), { ...SUBJECT, kind: "window_open", node });
+      await wait();
+      h.ops.push(ended(entry().id, { kind: "window_open", node_id_hex: node, im_status: undefined }));
+      entry().wait();
+      await wait();
+    }
+    expect(ui.controller.held.room).toBe(false);
+    resync();
+    await wait(6_000);
+    expect(ui.controller.held.room).toBe(true);
+    run(invoke, { ...SUBJECT, node: nodes[2] });
+    await wait();
+    expect(entry().state).toBe("offered");
   });
 });
 

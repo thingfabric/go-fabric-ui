@@ -24,6 +24,8 @@ const KEEP_MS = 900_000;
 const LIST_MS = [15_000];
 /** How often a cancel is sent that got no answer. */
 const CANCEL_TRIES = 3;
+/** How long the request of an operation that has ended may still bring its answer. */
+const ANSWER_MS = 5_000;
 /** The reason of the abort that keeps a connection free. */
 const RELEASED = new Error("released");
 
@@ -132,6 +134,8 @@ interface Waiting {
 }
 
 const runs = (w: Waiting) => w.state === "waiting" || w.state === "sent";
+/** What is said of a success whose answer did not come, where more than the page's view is lost with it. */
+const ANSWER_LOST: Partial<Record<WakeKind, string>> = { invoke: "wake.succeeded_no_answer", window_open: "wake.window_codes_lost" };
 /** Whether the list has to be read for it: no request here tells its end, or the server has not shown it yet. */
 const asks = (w: Waiting) => runs(w) && (!w.held || !w.seen);
 /** Nothing more is to learn about it. */
@@ -198,10 +202,19 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     change(id, { state: "ended", outcome, until: null, choose: undefined });
     clearTimeout(ends.get(id));
     ends.set(id, setTimeout(() => drop(id), keep));
+    const { held } = w;
+    if (!held) return;
+    setTimeout(() => {
+      const at = find(id);
+      // Still open: what it was to bring is lost.
+      if (at?.held === held && at.outcome?.ok) change(id, { outcome: done(ANSWER_LOST[at.subject.kind]) });
+      held.abort();
+    }, ANSWER_MS);
   }
 
   const say = (ok: boolean, sent: boolean | null, key: string, vars?: Record<string, string>): WakeOutcome => ({ ok, sent, text: t(key, vars) });
-  const answered = (status = 0, answer = true) => (status === 0 ? say(true, true, answer ? "wake.succeeded" : "wake.succeeded_no_answer") : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
+  const done = (key = "wake.succeeded") => say(true, true, key);
+  const answered = (status = 0, key?: string) => (status === 0 ? done(key) : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
   function failed(sent: boolean | null, code: string | undefined, reason: string): WakeOutcome {
     // The device may be asleep again when it is asked: then it was sent.
     const own = sent ? undefined : (UNSENT[code ?? ""] ?? (sent === false && code === "node_asleep" ? "wake.expired" : undefined));
@@ -269,7 +282,22 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     // An age by the server's clock, where that and ours agree.
     const age = Date.now() - Date.parse(op.ended_at ?? "");
     const keep = age > 0 && age < KEEP_MS ? KEEP_MS - age : KEEP_MS;
-    end(id, op.phase === "succeeded" ? answered(op.im_status, !before?.own || before.held !== undefined || op.kind !== "invoke") : failed(op.sent, op.problem?.code, op.problem?.title ?? ""), keep);
+    end(id, op.phase === "succeeded" ? answered(op.im_status, before?.own && !before.held ? ANSWER_LOST[op.kind] : undefined) : failed(op.sent, op.problem?.code, op.problem?.title ?? ""), keep);
+  }
+
+  /** Reads the operation of id, which has ended: it says how, the event and the request's answer do not. */
+  async function read(id: string) {
+    const { signal } = session;
+    try {
+      const op = await client.withSignal(signal).getWakeOperation(id);
+      if (signal.aborted) return;
+      if (find(id)) apply(op);
+      if (all.some(asks)) list.later();
+    } catch {
+      // The list is read for it, until it answers.
+      change(id, { seen: false });
+      if (!signal.aborted) void look();
+    }
   }
 
   /** The request that waits; its answer is the page's, its end the notice's. */
@@ -280,6 +308,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     list.later();
     try {
       const answer = await request(client.withSignal(signal).withSignal(stop.signal), id);
+      change(id, { held: undefined });
       end(id, answered(statusOf(subject.kind, answer)));
       return answer;
     } catch (err) {
@@ -341,7 +370,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     if (w && runs(w) && ev.phase === "started") {
       change(id, { state: ev.sent ? "sent" : "waiting", until: ev.sent ? null : ev.left_seconds === undefined ? w.until : performance.now() + ev.left_seconds * 1000 });
       seen(id);
-    } else if (!w?.held) void look();
+    } else void (w ? read(id) : look());
   });
   controller.onResync(() => void look());
   controller.onReset(() => {
