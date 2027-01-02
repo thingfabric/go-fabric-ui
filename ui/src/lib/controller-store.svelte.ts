@@ -22,6 +22,8 @@ import {
   type UpdateQueue,
 } from "./api/client";
 import { subscribeControllerStream, type ControllerStreamEvent, type StreamState } from "./api/stream";
+import { pace } from "./pace";
+import { inOrder } from "./reads";
 import { isAdminStatus, type LiveState, type Toast } from "./store.svelte";
 import type { Translate } from "./i18n";
 
@@ -54,8 +56,11 @@ export const linkRemovalKey = (baseUrl: string) => `fabric-ui.link-removal:${bas
 
 const IDLE: CommissionProgress = { phase: "idle", detail: null, nodeIdHex: null, steps: [], ble: null, reportId: null };
 
-/** How long the store waits before reloading after an event, so a burst reloads once. */
-const RELOAD_DELAY = 250;
+/** How often events may make the store read a list again, and a page that follows an epoch. */
+const RELOAD_MS = 1000;
+
+/** A node id as the events and lists carry it: 16 hex digits, upper case. */
+const nodeKey = (nodeIdHex: string) => nodeIdHex.toUpperCase().padStart(16, "0");
 
 export function createControllerStore(client: FabricClient, deps: ControllerStoreDeps) {
   let status = $state<ControllerStatus | null>(null);
@@ -90,6 +95,11 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // Bumped on every event about a node, so an open node page reloads.
   let revision = $state(0);
   let changed = $state<string | null>(null);
+  // nodeEpochs counts each node's events. revision with changed cannot tell
+  // them apart: a page's effect runs once for a burst and sees the last one.
+  let nodeEpochs = $state<Record<string, number>>({});
+  // gapEpoch moves when events may have been missed.
+  let gapEpoch = $state(0);
   // graphEpoch moves, once per burst, on every topology_changed: the
   // network graph's page (GET /controller/topology) reloads when it does.
   let graphEpoch = $state(0);
@@ -116,31 +126,30 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let wanted = false;
   // Whether the stream was connected before: connecting again resyncs.
   let connectedBefore = false;
-  let reload: ReturnType<typeof setTimeout> | null = null;
-  let graphTimer: ReturnType<typeof setTimeout> | null = null;
-  let diagnosticTimer: ReturnType<typeof setTimeout> | null = null;
+  const reload = pace(RELOAD_MS, () => Promise.all([loadNodes(), loadStatus()]));
+  const updatesReload = pace(RELOAD_MS, () => loadUpdates());
+  const graphPace = pace(RELOAD_MS, () => graphEpoch++);
+  const diagnosticPace = pace(RELOAD_MS, () => diagnosticEpoch++);
 
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
   const isAdmin = () => isAdminStatus(status);
   // As the node store's: a status that could not be read says nothing.
   const adminDenied = () => (status !== null ? !isAdmin() : statusDenied !== null || signedOut);
 
-  // Each loader counts its calls: an answer a newer call overtook is
-  // dropped.
-  let statusGen = 0;
-  let nodesGen = 0;
-  let credentialsGen = 0;
-  let updatesGen = 0;
+  const statusReads = inOrder();
+  const nodesReads = inOrder();
+  const credentialsReads = inOrder();
+  const updatesReads = inOrder();
   // Moves when the admin right ends, as the node store's adminGen.
   let rightGen = 0;
 
   /** Reads the status; a 404 marks the family absent, not an error. */
   async function loadStatus() {
-    const mine = ++statusGen;
+    const turn = statusReads.next();
     statusError = null;
     try {
       const s = await client.controllerStatus();
-      if (mine !== statusGen) return;
+      if (!turn.take()) return;
       const wasAdmin = isAdmin();
       status = s;
       present = true;
@@ -154,7 +163,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         connect();
       }
     } catch (err) {
-      if (mine !== statusGen) return;
+      if (!turn.newest) return;
       if (err instanceof ApiError && err.status === 404) {
         present = false;
         status = null;
@@ -174,9 +183,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // credentials' names, the updates, a commissioning's progress and the
   // link pages' operations. An answer still on its way is dropped too.
   function dropAdminData() {
-    nodesGen++;
-    credentialsGen++;
-    updatesGen++;
+    nodesReads.drop();
+    credentialsReads.drop();
+    updatesReads.drop();
     rightGen++;
     nodesLoading = false;
     nodesError = credentialsError = null;
@@ -186,8 +195,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     if (checkErrors.length > 0) checkErrors = [];
     runId = changed = null;
     progress = { ...IDLE };
-    if (reload) clearTimeout(reload);
-    reload = null;
+    reload.stop();
+    updatesReload.stop();
     for (const fn of [...rightGoneListeners]) fn();
     try {
       sessionStorage.removeItem(linkRunKey(client.baseUrl));
@@ -214,7 +223,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     disconnect();
     clearTimers();
     dropAdminData();
-    statusGen++;
+    statusReads.drop();
     status = null;
     statusError = statusDenied = streamDenied = null;
     signedOut = true;
@@ -227,37 +236,37 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   async function loadNodes() {
-    const mine = ++nodesGen;
+    const turn = nodesReads.next();
     nodesLoading = true;
     nodesError = null;
     try {
       const list = (await client.controllerNodes()).nodes;
-      if (mine === nodesGen) nodes = list;
+      if (turn.take()) nodes = list;
     } catch (err) {
-      if (mine === nodesGen) nodesError = message(err);
+      if (turn.newest) nodesError = message(err);
     } finally {
-      if (mine === nodesGen) nodesLoading = false;
+      if (turn.newest) nodesLoading = false;
     }
   }
 
   async function loadCredentials() {
-    const mine = ++credentialsGen;
+    const turn = credentialsReads.next();
     credentialsError = null;
     try {
       const list = (await client.credentials()).credentials;
-      if (mine === credentialsGen) credentials = list;
+      if (turn.take()) credentials = list;
     } catch (err) {
-      if (mine === credentialsGen) credentialsError = message(err);
+      if (turn.newest) credentialsError = message(err);
     }
   }
 
   async function loadUpdates() {
-    const mine = ++updatesGen;
+    const turn = updatesReads.next();
     try {
       const q = await client.updates();
-      if (mine === updatesGen) updates = q;
+      if (turn.take()) updates = q;
     } catch (err) {
-      if (mine === updatesGen) deps.toast.error(message(err));
+      if (turn.newest) deps.toast.error(message(err));
     }
   }
 
@@ -306,35 +315,6 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     return Math.min(100, Math.round((e.transferred / e.length) * 100));
   }
 
-  function scheduleReload() {
-    if (reload) return;
-    reload = setTimeout(() => {
-      reload = null;
-      void loadNodes();
-      void loadStatus();
-    }, RELOAD_DELAY);
-  }
-
-  // A commissioning or a refresh moves the graph in steps; collapse a
-  // burst into one move of the graph epoch, as the node store does.
-  function scheduleGraphReload() {
-    if (graphTimer) clearTimeout(graphTimer);
-    graphTimer = setTimeout(() => {
-      graphTimer = null;
-      graphEpoch++;
-    }, 300);
-  }
-
-  // A trace entry rarely comes alone (a reconnect records a session and
-  // a reachability verdict): one move of the epoch per burst.
-  function scheduleDiagnosticReload() {
-    if (diagnosticTimer) clearTimeout(diagnosticTimer);
-    diagnosticTimer = setTimeout(() => {
-      diagnosticTimer = null;
-      diagnosticEpoch++;
-    }, 300);
-  }
-
   function applyEvent(ev: ControllerStreamEvent) {
     // Every event of this stream is an administrator's; a host's own
     // subscription may deliver it to anyone.
@@ -369,7 +349,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
           ble: fresh ? null : progress.ble,
           reportId: ev.data.report_id ?? null,
         };
-        if (phase === "succeeded") scheduleReload();
+        if (phase === "succeeded") reload.moved();
         break;
       }
       case "update":
@@ -399,21 +379,21 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // The reload of the queue below drops the update the controller
         // no longer keeps — a done one, and a withdrawn one (0.21.0) —
         // and a check's failure the node no longer has.
-        if (ev.data.update_kind === "done") void loadNodes();
+        if (ev.data.update_kind === "done") reload.moved();
         if (ev.data.node_id_hex && (ev.data.update_kind === "available" || ev.data.update_kind === "withdrawn" || ev.data.update_kind === "done")) {
           const node = ev.data.node_id_hex;
           checkErrors = checkErrors.filter((e) => e.node_id_hex !== node);
         }
-        void loadUpdates();
+        updatesReload.moved();
         break;
       case "topology_changed":
         // The network graph's page reloads on it; no node changed, so the
         // lists stay.
-        scheduleGraphReload();
+        graphPace.moved();
         break;
       case "controller_diagnostic_event":
         // The diagnostics page reloads on it; the lists stay.
-        scheduleDiagnosticReload();
+        diagnosticPace.moved();
         break;
       case "diagnostic_report":
         // A report was kept: the reports card and the offline hint reload.
@@ -426,8 +406,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
       default:
         if (ev.type === "node_added" || ev.type === "node_removed") nodeSetEpoch++;
         changed = ev.data.node_id_hex ?? null;
+        if (changed !== null) nodeEpochs[nodeKey(changed)] = (nodeEpochs[nodeKey(changed)] ?? 0) + 1;
         revision++;
-        scheduleReload();
+        reload.moved();
     }
   }
 
@@ -474,6 +455,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     for (const fn of [...resyncListeners]) fn();
     void loadNodes();
     if (updates !== null) void loadUpdates();
+    gapEpoch++;
     revision++;
     nodeSetEpoch++;
     linkEpoch++;
@@ -521,8 +503,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   function clearTimers() {
-    for (const timer of [reload, graphTimer, diagnosticTimer]) if (timer) clearTimeout(timer);
-    reload = graphTimer = diagnosticTimer = null;
+    for (const p of [reload, updatesReload, graphPace, diagnosticPace]) p.stop();
   }
 
   function close() {
@@ -560,9 +541,16 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     foundFor,
     checkErrorFor,
     get progress() { return progress; },
-    /** Counts the events about nodes; a node page reloads when it moves. */
+    /**
+     * Moves on every event about the node and after a gap in the stream;
+     * the node's page reloads when it does.
+     */
+    nodeEpoch(nodeIdHex: string): number { return (nodeEpochs[nodeKey(nodeIdHex)] ?? 0) + gapEpoch; },
+    /** Moves when events may have been missed: what only events would have moved is read again. */
+    get gapEpoch() { return gapEpoch; },
+    /** Counts the events about nodes. */
     get revision() { return revision; },
-    /** The node the last event named. */
+    /** The node the last event named; a page follows nodeEpoch, as events come faster than it looks. */
     get changed() { return changed; },
     /** Moves once per burst of topology_changed; the network page reloads when it does. */
     get graphEpoch() { return graphEpoch; },
