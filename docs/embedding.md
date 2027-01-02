@@ -313,15 +313,20 @@ stream's heartbeats for it until it gives up: on Linux after about a quarter of
 an hour. The handler notices it only at `MaxStreams`: there it asks the clients
 of the streams with the same rights with the event `stream_check`, and the
 places of those that do not answer within 4 s go to new ones, the oldest
-first ([contract](contract.md#a-client-that-no-longer-answers-v0310)). The
+first, and of the streams without admin rights one in a check, which is every
+30 s at most ([contract](contract.md#a-client-that-no-longer-answers-v0310)). The
 package's pages answer. Three cases count as no answer, and only at the limit:
 
 - a page of 0.30.0, or a client of its own such as `curl`, which does not know
   the event. Its stream can end although it lives, one per refused stream and
-  check, and it connects again;
+  check at most, and it connects again;
 - a host that reads these streams itself and does not answer the event;
 - a proxy that buffers the stream, so that the event arrives late. The pages
   take such a stream for a dead one anyway, since its heartbeats are late too.
+
+Only streams with the same rights are asked, so readers may wait behind
+administrators' streams whose clients are gone until an administrator opens one
+or the kernel ends them.
 
 A host ends the connection earlier, and frees its own limits with
 it, with a user timeout on its listener:

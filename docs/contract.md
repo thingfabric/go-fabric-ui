@@ -1480,7 +1480,8 @@ same document at `POST /stream/alive`. That route needs no right and always
 answers 204, so it tells nothing of an id; a body over 64 bytes is 413.
 
 After 4 s the oldest of the streams whose clients did not answer end, as many
-as streams were refused meanwhile and never more. A stream whose client
+as streams were refused meanwhile and never more; of the streams without admin
+rights one in a check. A stream whose client
 answers stays, whatever its age. The refused stream is served at the time its
 `Retry-After` names. The clients of a class are asked at most once in 30 s.
 
