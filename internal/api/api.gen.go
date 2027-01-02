@@ -3958,7 +3958,7 @@ type WakeOperation struct {
 	NodeIDHex string             `json:"node_id_hex"`
 	Phase     WakeOperationPhase `json:"phase"`
 
-	// Problem failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered.
+	// Problem failed: `type`, `code`, `title`, `status`, `report_id`, `node_id_hex` and `next_check_in` of the problem the request answered.
 	Problem *Problem `json:"problem,omitempty"`
 
 	// Sent False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest.

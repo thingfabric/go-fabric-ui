@@ -221,7 +221,8 @@ func (h *handler) controllerGate(sub *http.ServeMux) http.Handler {
 		} else if r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		}
-		r = r.WithContext(context.WithValue(r.Context(), requestAdminKey{}, h.requestAdmin(r)))
+		ctx := context.WithValue(r.Context(), requestAdminKey{}, h.requestAdmin(r))
+		r = r.WithContext(context.WithValue(ctx, requestLineKey{}, requestLine{r.Method, r.URL.Path}))
 		sub.ServeHTTP(w, r)
 	})
 }
@@ -250,6 +251,9 @@ func serviceUnready(title, detail string) error {
 // (notImplemented, notRead), so another route answers no status its operation
 // does not declare.
 func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err error) {
+	if _, ok := errors.AsType[*loggedError](err); ok {
+		h = &handler{log: slog.New(slog.DiscardHandler)}
+	}
 	if id, ok := reportIDOf(err); ok {
 		// A failed operation that left a diagnostic report names it in
 		// its problem, whichever the problem is (contract 0.24.0).
@@ -297,7 +301,7 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 		// Before ErrNodeFailed, which it wraps.
 		writeNodeAsleep(w, r, err)
 	case errors.Is(err, ErrNodeFailed), errors.Is(err, context.DeadlineExceeded):
-		h.log.WarnContext(r.Context(), "fabricui.controller.node_failed", slog.String("path", r.URL.Path), slog.String("error", logText(err)))
+		h.log.WarnContext(r.Context(), "fabricui.controller.node_failed", slog.String("path", r.URL.Path), slog.String("error", err.Error()))
 		writeProblem(w, r, http.StatusBadGateway, codeNodeError, "The node failed", err.Error())
 	default:
 		h.serverError(w, r, "Controller failed", err)
@@ -511,6 +515,18 @@ type requestAdminKey struct{}
 func requestAdminOf(ctx context.Context) bool {
 	v, _ := ctx.Value(requestAdminKey{}).(bool)
 	return v
+}
+
+// requestLineKey carries the request's method and path into a strict handler
+// body, for the log line of what ends apart from it (controllerGate).
+type requestLineKey struct{}
+
+type requestLine struct{ method, path string }
+
+// requestLineOf is the request line controllerGate stored in ctx.
+func requestLineOf(ctx context.Context) requestLine {
+	l, _ := ctx.Value(requestLineKey{}).(requestLine)
+	return l
 }
 
 func (s *controllerServer) ListControllerNodes(context.Context, api.ListControllerNodesRequestObject) (api.ListControllerNodesResponseObject, error) {

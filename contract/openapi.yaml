@@ -5076,7 +5076,7 @@ components:
         im_status: { type: integer, description: "Ended, invoke, write, acl and bindings: the interaction status of the answer. Not 0: the node refused, also when `phase` is succeeded." }
         cluster_status: { type: integer, description: "Ended: as the answer's, where it has one." }
         problem:
-          description: "failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered."
+          description: "failed: `type`, `code`, `title`, `status`, `report_id`, `node_id_hex` and `next_check_in` of the problem the request answered."
           allOf: [{ $ref: "#/components/schemas/Problem" }]
     WakeOperationList:
       type: object

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
+	"thingfabric.dev/go-fabric/diagreport"
 )
 
 // wakeSource is a controller whose nodes sleep until wake, every id a node. It
@@ -552,8 +554,77 @@ func TestWake_TheServerStops(t *testing.T) {
 	}
 }
 
-// What a request carries, what the node answers and what it says when it fails
-// go to the one that asked, and to no operation, event or log line.
+// The reason of a failure is in the log as it is for a request that does not
+// wait, once, with the ids that lead from the operation to the line: also when
+// the client has left, and when the stop answered it before the end.
+func TestWake_AFailureIsLogged(t *testing.T) {
+	const report = "0123456789abcdef"
+	broken := &diagreport.Error{ReportID: report, Err: errors.New("the store is broken")}
+	for _, c := range []struct {
+		name         string
+		fails        error
+		leaves, late bool
+		status       int
+	}{
+		{"500", broken, false, false, http.StatusInternalServerError},
+		{"502", &diagreport.Error{ReportID: report, Err: fmt.Errorf("%w: the store is broken", ErrNodeFailed)}, false, false, http.StatusBadGateway},
+		{"the client has left", broken, true, false, http.StatusInternalServerError},
+		{"after the stop's answer", broken, false, true, http.StatusInternalServerError},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				src := newWakeSource()
+				src.send = func(context.Context) error {
+					if c.late {
+						time.Sleep(time.Minute)
+					}
+					return c.fails
+				}
+				var log bytes.Buffer
+				h, mux := newTestHandler(t, testOptions{noNode: true, controller: src, log: &log})
+				done := make(chan struct{})
+				h.hostDone = done
+				ctx, leave := context.WithCancel(t.Context())
+				defer leave()
+				answer := waiting(ctx, mux, http.MethodPost, sleeper+"/commands", wakeCommand, "op-00001")
+				synctest.Wait()
+				if c.leaves {
+					leave()
+				}
+				src.wake()
+				synctest.Wait()
+				if c.late {
+					close(done)
+				}
+				<-answer
+				time.Sleep(2 * time.Minute)
+				synctest.Wait()
+				op := wakeAt(t, mux, "op-00001")
+				if op.Status != c.status || !bytes.Contains(op.Problem, []byte(`"report_id":"`+report+`"`)) || bytes.Contains(op.Problem, []byte("broken")) {
+					t.Errorf("the operation: %d %s", op.Status, op.Problem)
+				}
+				var lines []string
+				for line := range strings.Lines(log.String()) {
+					if strings.Contains(line, "the store is broken") {
+						lines = append(lines, line)
+					}
+				}
+				if len(lines) != 1 {
+					t.Fatalf("%d lines have the reason, want 1: %s", len(lines), log.String())
+				}
+				for _, want := range []string{"wake_operation=op-00001", "report_id=" + report, "path=" + DefaultPrefix + sleeper + "/commands"} {
+					if !strings.Contains(lines[0], want) {
+						t.Errorf("no %s in %s", want, lines[0])
+					}
+				}
+			})
+		})
+	}
+}
+
+// What a request carries and what the node answers go to the one that asked,
+// and to no operation, event or log line; what the node says when it fails is
+// in the log only.
 func TestWake_KeepsNoPayload(t *testing.T) {
 	const marker = "marker-5150"
 	for _, c := range []struct {
@@ -564,6 +635,7 @@ func TestWake_KeepsNoPayload(t *testing.T) {
 		{"a value", http.MethodPut, "/attributes", `{"endpoint":0,"cluster_hex":"28","attribute_hex":"5","value":"` + marker + `"}`, nil},
 		{"a node's error", http.MethodPost, "/commands", wakeCommand, fmt.Errorf("%w: %s", ErrNodeFailed, marker)},
 		{"another error", http.MethodPost, "/commands", wakeCommand, fmt.Errorf("%s", marker)},
+		{"a value refused", http.MethodPost, "/commands", wakeCommand, fmt.Errorf("%w: %s", ErrInvalidArgument, marker)},
 		{"a window", http.MethodPost, "/window", `{}`, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -580,7 +652,10 @@ func TestWake_KeepsNoPayload(t *testing.T) {
 				src.wake()
 				rec := <-answer
 				synctest.Wait()
-				public = append(public, do(t, mux, http.MethodGet, wakeRoute+"op-00001", "").Body.String(), do(t, mux, http.MethodGet, strings.TrimSuffix(wakeRoute, "/"), "").Body.String(), log.String())
+				public = append(public, do(t, mux, http.MethodGet, wakeRoute+"op-00001", "").Body.String(), do(t, mux, http.MethodGet, strings.TrimSuffix(wakeRoute, "/"), "").Body.String())
+				if c.fails == nil || errors.Is(c.fails, ErrInvalidArgument) {
+					public = append(public, log.String())
+				}
 				for _, d := range events.wakes() {
 					b, err := json.Marshal(d)
 					if err != nil {
@@ -588,8 +663,8 @@ func TestWake_KeepsNoPayload(t *testing.T) {
 					}
 					public = append(public, string(b))
 				}
-				if len(public) != 7 {
-					t.Fatalf("%d documents, want the operation twice, the list, the log and three events", len(public))
+				if n := len(events.wakes()); n != 3 {
+					t.Fatalf("%d events, want 3", n)
 				}
 				secrets := []string{marker}
 				if c.path == "/window" {
