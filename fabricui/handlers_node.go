@@ -83,6 +83,9 @@ type statusResponse struct {
 	NodeRegistry bool `json:"node_registry,omitempty"`
 	// IssueURL is Options.IssueURL (0.24.0); absent without one.
 	IssueURL string `json:"issue_url,omitempty"`
+	// UIVersion is this module's version (0.31.0), for a page that was loaded
+	// before the host's update.
+	UIVersion string `json:"ui_version,omitempty"`
 	// Config is the node's configuration, read-only (0.6.0); absent when
 	// the host supplies none. Never the passcode.
 	Config *nodeConfig `json:"config,omitempty"`
@@ -185,7 +188,7 @@ const attestationErrorNonAdmin = "The node's attestation files did not load."
 // 200 and enabled false, not 503: the status is what tells a page the
 // family is off (loom matter_exposures.go:363-372 at b40b289a).
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
-	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL}
+	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL, UIVersion: h.uiVersion}
 	admin := h.requestAdmin(r)
 	res.CSRFToken, res.Admin, res.AdminSecret = h.statusAuth(admin)
 	if c := h.config.Load(); c != nil {
@@ -208,6 +211,12 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		res.Warnings = h.warnings(r.Context())
 		if res.Warnings == nil {
 			res.Warnings = []Warning{}
+		}
+		res.Warnings = slices.Clone(res.Warnings)
+		for i := range res.Warnings {
+			if w := &res.Warnings[i]; !w.Since.IsZero() {
+				w.Since = byTheClock(w.Since)
+			}
 		}
 		if !admin {
 			// Without admin rights the codes only.
@@ -329,7 +338,20 @@ func runStateOf(p nodePort) (runState, NodePending) {
 }
 
 // pendingSince is p.Since on the wire, RFC 3339 in UTC.
-func pendingSince(p NodePending) string { return p.Since.UTC().Format(time.RFC3339) }
+func pendingSince(p NodePending) string { return byTheClock(p.Since).UTC().Format(time.RFC3339) }
+
+// byTheClock is t by the system's clock as it is set now: a host that starts
+// before its clock was set took t by the wrong one. A time without a monotonic
+// reading stays as it is, and so does one the clock still agrees with, so that
+// two answers name the same instant.
+func byTheClock(t time.Time) time.Time {
+	now := time.Now()
+	by := now.Add(-now.Sub(t)).Round(0)
+	if by.Sub(t.Round(0)).Abs() < time.Second {
+		return t
+	}
+	return by
+}
 
 // remainingSeconds is the whole seconds from now until win's timer closes
 // it, rounded up, at least 0; nil while no window is open or without a

@@ -188,7 +188,7 @@ func (h *handler) operationInfo(w http.ResponseWriter, r *http.Request) {
 	in := h.ops.Info()
 	writeJSON(w, operationInfoResponse{
 		Version: in.Version, GoFabric: in.GoFabric, UptimeS: int64(in.Uptime / time.Second),
-		StartedAt: in.StartedAt.UTC().Format(time.RFC3339),
+		StartedAt: byTheClock(in.StartedAt).UTC().Format(time.RFC3339),
 	})
 }
 

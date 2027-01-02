@@ -496,6 +496,11 @@ func TestEndToEnd_DoneTakesTheGrantBack(t *testing.T) {
 	if !wrote.Load() {
 		t.Error("no grant was written before the wait: the test shows nothing")
 	}
+	// After Done no request waits for a sleeping node.
+	sw, _ := s.src.Node(s.swID)
+	if err := s.site.Run(ctx, func(ctx context.Context) error { return sw.AwaitAwake(ctx, time.Minute) }); err != nil {
+		t.Fatal(err)
+	}
 	if a, b := s.lists(); a != acl || b != bindings {
 		t.Errorf("the lists afterwards\n%s\n%s\nbefore\n%s\n%s", a, b, acl, bindings)
 	}

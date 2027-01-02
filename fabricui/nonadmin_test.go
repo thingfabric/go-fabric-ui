@@ -44,13 +44,17 @@ func contractNonAdminEvents(t *testing.T) []string {
 	return out
 }
 
-// nodeEventConstants are the values of the Event* constants of events.go
-// and registry.go: every type the node stream carries.
+// nodeEventConstants are every type the node stream carries.
 func nodeEventConstants(t *testing.T) []string {
+	return eventConstants(t, "events.go", "registry.go")
+}
+
+// eventConstants are the values of the Event* constants of files.
+func eventConstants(t *testing.T, files ...string) []string {
 	t.Helper()
 	var out []string
 	fs := token.NewFileSet()
-	for _, file := range []string{"events.go", "registry.go"} {
+	for _, file := range files {
 		f, err := parser.ParseFile(fs, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -251,4 +255,27 @@ func serve(mux http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	return rec
+}
+
+// x-events names what each stream carries: the constants of its family.
+func TestContract_EventsOfTheStreams(t *testing.T) {
+	b, err := os.ReadFile("../contract/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := nodeEventConstants(t)
+	controller := append(eventConstants(t, "controller.go", "handlers_links.go"), EventDiagnosticReport)
+	want := [][]string{node, node, {"log_record"}, controller}
+	ms := regexp.MustCompile(`(?m)^      x-events: \[([^\]]*)\]`).FindAllStringSubmatch(string(b), -1)
+	if len(ms) != len(want) {
+		t.Fatalf("x-events %d times, want %d", len(ms), len(want))
+	}
+	for i, m := range ms {
+		got := strings.Split(m[1], ", ")
+		slices.Sort(got)
+		slices.Sort(want[i])
+		if !slices.Equal(got, want[i]) {
+			t.Errorf("x-events %d is %q, the constants are %q", i, got, want[i])
+		}
+	}
 }

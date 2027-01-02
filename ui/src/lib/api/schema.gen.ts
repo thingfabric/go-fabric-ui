@@ -645,7 +645,7 @@ export interface paths {
          *     reconnects and reads the status again. While pending it carries
          *     `diagnostic_report` from the host's report source when the host
          *     set one (0.26.0).
-         *     The stream of a client that falls 64 events behind ends too
+         *     The stream of a client that falls 1024 events behind ends too
          *     (0.30.0), so no event is lost unnoticed: the client reconnects and
          *     reads again what it shows. At the limit of open streams the oldest
          *     one of the same class that is open for more than two minutes ends
@@ -7226,6 +7226,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     forgetNode: {
@@ -7258,6 +7259,7 @@ export interface operations {
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     keepNode: {
@@ -7284,6 +7286,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     setNodeOnboardingCode: {
@@ -8614,6 +8617,7 @@ export interface operations {
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listUpdates: {

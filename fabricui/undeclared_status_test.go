@@ -171,6 +171,8 @@ func (u errUpdates) Consent(context.Context, datatype.NodeID, datatype.VendorID,
 	return u.err
 }
 
+func (u errUpdates) Withdraw(context.Context, datatype.NodeID, uint32) error { return u.err }
+
 // fallibleControllerRoutes are the controller routes whose answer
 // depends on a port call errController, errCredentials or errUpdates
 // fails: controllerRoutes and the routes beside the nodes.
@@ -187,6 +189,7 @@ var fallibleControllerRoutes = append([]struct{ method, path, body string }{
 	{http.MethodDelete, "/controller/credentials?kind=wifi&id=a", ""},
 	{http.MethodPost, "/controller/updates/check", ""},
 	{http.MethodPost, "/controller/updates/consent", `{"node_id_hex":"11","vendor_id":1,"product_id":1,"target_software_version":1}`},
+	{http.MethodPost, "/controller/updates/consent/withdraw", `{"node_id_hex":"11","target_software_version":1}`},
 	{http.MethodPost, "/controller/links/plan", `{"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}]}`},
 	{http.MethodPost, "/controller/links", `{"source":{"node_id_hex":"11","endpoint":1},"targets":[{"node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}],"plan":"p","operation":"op-00001"}`},
 	{http.MethodPost, "/controller/links/remove", `{"grants":[{"subject_hex":"11","node_id_hex":"12","endpoint":1,"clusters_hex":["6"]}],"operation":"op-00001"}`},

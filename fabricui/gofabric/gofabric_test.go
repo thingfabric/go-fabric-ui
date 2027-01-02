@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -330,9 +332,27 @@ func TestUpdateEvent(t *testing.T) {
 			t.Errorf("%v is not streamed", c.in.Kind)
 		}
 	}
-	// go-fabric's status kind is not in the contract's update_kind.
-	if streamedUpdateKind(softwareupdate.UpdateStatus) {
-		t.Error("status is streamed")
+	// Every kind the contract names is streamed (status since 0.31.0), and no
+	// other.
+	spec, err := os.ReadFile("../../contract/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, _ := strings.Cut(string(spec), "\n        update_kind:")
+	_, after, _ = strings.Cut(after, "enum: [")
+	enum, _, _ := strings.Cut(after, "]")
+	kinds := strings.Split(enum, ", ")
+	if !slices.Contains(kinds, "check_finished") {
+		t.Fatalf("update_kind's enum reads %q", enum)
+	}
+	for k := softwareupdate.UpdateAvailable; k.String() != "unknown"; k++ {
+		if named := slices.Contains(kinds, k.String()); named != streamedUpdateKind(k) {
+			t.Errorf("%v: streamed %t, in the contract %t", k, streamedUpdateKind(k), named)
+		}
+	}
+	if !updateEvent(&softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateFailed, Err: softwareupdate.ErrUpdateCancelled}).UpdateCancelled ||
+		updateEvent(&softwareupdate.UpdateEvent{Kind: softwareupdate.UpdateFailed, Err: softwareupdate.ErrNotApplied}).UpdateCancelled {
+		t.Error("a withdrawn update and a failed one are not told apart")
 	}
 	// transfer_progress (contract 0.20.0) carries the bytes so far and
 	// the length, nil while unknown; the other kinds carry neither.

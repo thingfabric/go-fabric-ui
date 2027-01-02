@@ -153,7 +153,8 @@ func availableOf(found []softwareupdate.PeerUpdate) []fabricui.AvailableUpdate {
 // image or a credential beyond the version reaches the event.
 // transfer_progress (go-fabric v0.36.0, contract 0.20.0) carries the
 // transfer's bytes; withdrawn (go-fabric v0.37.0, contract 0.21.0) the
-// withdrawn update's version; status stays off the stream.
+// withdrawn update's version; status (contract 0.31.0) says only that the
+// queue tells something new.
 func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
 	unobserve := m.Observe(func(ctx context.Context, e softwareupdate.UpdateEvent) {
 		if streamedUpdateKind(e.Kind) {
@@ -165,12 +166,12 @@ func (s *source) watchUpdates(m *controller.SoftwareUpdates) {
 	s.topoMu.Unlock()
 }
 
-// streamedUpdateKind reports whether the stream carries an update event
-// of the kind: every kind but softwareupdate.UpdateStatus (go-fabric
-// v0.36.0; UpdateWithdrawn of v0.37.0 is streamed), which the contract's update_kind does not name — the queue's
-// progress_status already carries the attempt's status.
+// streamedUpdateKind reports whether the stream carries an update event of the
+// kind: those the contract's update_kind names. The state of the consent store
+// (softwareupdate.UpdateConsentStoreFailed, UpdateConsentStoreWorks) is not
+// among them.
 func streamedUpdateKind(k softwareupdate.UpdateEventKind) bool {
-	return k != softwareupdate.UpdateStatus
+	return k != softwareupdate.UpdateConsentStoreFailed && k != softwareupdate.UpdateConsentStoreWorks
 }
 
 // updateEvent is a manager's event as the port's update event. Target
@@ -188,6 +189,7 @@ func updateEvent(e *softwareupdate.UpdateEvent) fabricui.ControllerEvent {
 	}
 	if e.Err != nil {
 		out.UpdateErr = e.Err.Error()
+		out.UpdateCancelled = errors.Is(e.Err, softwareupdate.ErrUpdateCancelled)
 	}
 	if e.Kind == softwareupdate.UpdateTransferProgress {
 		n := e.Transferred
@@ -214,6 +216,19 @@ func (u *updates) Consent(ctx context.Context, nodeID datatype.NodeID, vendorID 
 	addr, _ := n.n.PeerAddress()
 	_, err := u.m.AddUpdateConsent(ctx, addr, softwareupdate.Target{VendorID: vendorID, ProductID: productID, TargetSoftwareVersion: version})
 	return consentError(err)
+}
+
+// Withdraw is controller.SoftwareUpdates.RemoveConsent of one version, which
+// is no error when none stands (controller/internal/updates/manager_consent.go:200-262
+// at v0.52.0). softwareupdate.ErrConsentNotStored stays an error: the consent
+// may be back after a restart.
+func (u *updates) Withdraw(_ context.Context, nodeID datatype.NodeID, version uint32) error {
+	n, ok := u.s.lookup(nodeID)
+	if !ok {
+		return fabricui.ErrNodeNotFound
+	}
+	addr, _ := n.n.PeerAddress()
+	return u.m.RemoveConsent(addr, version)
 }
 
 // consentError is AddUpdateConsent's error as the port's. A vendor or product

@@ -918,6 +918,7 @@ func newTestHandler(tb testing.TB, o testOptions) (*handler, *http.ServeMux) {
 	if o.admin == nil && o.adminSecret == "" {
 		h.token = testToken
 	}
+	h.uiVersion = "" // no release re-records the fixtures; TestStatus_NamesTheVersion asserts it
 	h.fresh = func(timeout time.Duration) (node.WindowCredentials, error) {
 		return node.WindowCredentials{
 			Discriminator: 1234, Passcode: 20202021, PBKDFIterations: node.PBKDFIterationsMin,

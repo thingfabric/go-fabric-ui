@@ -452,13 +452,14 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		Links:             ptr(s.src.Links() != nil),
 		// A commissioning is an operation of its own (0.31.0).
 		CommissionOperations: ptr(true),
+		UpdateWithdrawal:     optTrue(s.src.SoftwareUpdates() != nil),
 		// forgetNode takes confirm (0.31.0).
 		LocalRemoval: ptr(true),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
 		st := api.GetControllerStatus200JSONResponse{Enabled: true, Capabilities: caps}
-		st.IssueURL = optString(s.h.issueURL)
+		st.IssueURL, st.UIVersion = optString(s.h.issueURL), optString(s.h.uiVersion)
 		s.statusAuth(&st, admin)
 		return st, nil
 	}
@@ -475,7 +476,7 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		NodeCount:             len(s.src.Nodes()),
 		Capabilities:          caps,
 	}
-	st.IssueURL = optString(s.h.issueURL)
+	st.IssueURL, st.UIVersion = optString(s.h.issueURL), optString(s.h.uiVersion)
 	s.statusAuth(&st, admin)
 	return st, nil
 }
@@ -1993,6 +1994,7 @@ func (s *controllerServer) ListUpdates(context.Context, api.ListUpdatesRequestOb
 			NodeIDHex: hex64(p.NodeID), VendorID: int(p.VendorID), ProductID: int(p.ProductID),
 			TargetSoftwareVersion: int64(p.TargetSoftwareVersion), Status: api.PendingUpdateStatus(p.Status),
 			ProgressStatus: optString(p.ProgressStatus), ProgressAt: optTime(p.ProgressAt),
+			QueuedAt: optTime(s.h.updateLog.queuedAt(p.NodeID, p.TargetSoftwareVersion)),
 		}
 		if p.Transferred != nil {
 			e.Transferred = ptr(int64(*p.Transferred)) //nolint:gosec // a transfer's byte count
@@ -2002,6 +2004,7 @@ func (s *controllerServer) ListUpdates(context.Context, api.ListUpdatesRequestOb
 		}
 		out.Queue = append(out.Queue, e)
 	}
+	out.Failures = s.h.updateLog.failures()
 	return out, nil
 }
 
@@ -2038,7 +2041,35 @@ func (s *controllerServer) ConsentUpdate(ctx context.Context, req api.ConsentUpd
 	}); err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}
+	s.h.updateLog.consented(id)
 	return api.ConsentUpdate204Response{}, nil
+}
+
+func (s *controllerServer) WithdrawUpdateConsent(ctx context.Context, req api.WithdrawUpdateConsentRequestObject) (api.WithdrawUpdateConsentResponseObject, error) {
+	u, err := s.updates()
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	if b == nil {
+		return nil, badRequest("the body is required")
+	}
+	id, err := parseNodeID("node_id_hex", b.NodeIDHex)
+	if err != nil {
+		return nil, err
+	}
+	if b.TargetSoftwareVersion < 1 || b.TargetSoftwareVersion > 0xFFFFFFFF {
+		return nil, badRequest("target_software_version: %d is not a software version", b.TargetSoftwareVersion)
+	}
+	if _, ok := s.src.Node(id); !ok {
+		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex64(id))
+	}
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
+		return u.Withdraw(ctx, id, uint32(b.TargetSoftwareVersion)) //nolint:gosec // bounded above
+	}); err != nil {
+		return nil, declared(err, kinds404)
+	}
+	return api.WithdrawUpdateConsent204Response{}, nil
 }
 
 func (s *controllerServer) CheckUpdates(ctx context.Context, _ api.CheckUpdatesRequestObject) (api.CheckUpdatesResponseObject, error) {
@@ -2046,7 +2077,10 @@ func (s *controllerServer) CheckUpdates(ctx context.Context, _ api.CheckUpdatesR
 	if err != nil {
 		return nil, err
 	}
-	list, err := u.Check(ctx)
+	list, err := s.h.updateChecks.join(ctx, s.h, u.Check)
+	if _, ok := errors.AsType[*apiProblem](err); ok || (err != nil && ctx.Err() != nil) {
+		return nil, err
+	}
 	failures, partial := errors.AsType[UpdateCheckFailures](err)
 	if err != nil && !partial {
 		// A check that failed as a whole is the controller's failure
@@ -2675,8 +2709,4 @@ func (s *controllerServer) ClearNodeOnboardingCode(ctx context.Context, req api.
 		return nil, onboardingError(err, id, false)
 	}
 	return api.ClearNodeOnboardingCode204Response{}, nil
-}
-
-func (s *controllerServer) WithdrawUpdateConsent(context.Context, api.WithdrawUpdateConsentRequestObject) (api.WithdrawUpdateConsentResponseObject, error) {
-	return nil, notImplemented(ErrNotImplemented)
 }
