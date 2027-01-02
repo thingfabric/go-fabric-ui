@@ -749,6 +749,9 @@ adapter changes nothing:
   `ErrNodeNotAwaited`, never nil, for a node that was removed or unregistered
   while it waited: nil sends the request.
 - `SoftwareUpdateSource` gains `Withdraw`.
+- `PairOptions.Search` takes the bound of a source's search for a code's device:
+  the source calls it once before the search. A source that names none has to
+  end its search within `CommissionTimeout`.
 - `NodeRegistry.Rename` and `Delete` wrap `ErrNodeNotFound` for a node the host
   does not have; any other error is a failure, 500.
 - `ExposureProvider.List` must show what `Apply` stored once `Apply` returned:

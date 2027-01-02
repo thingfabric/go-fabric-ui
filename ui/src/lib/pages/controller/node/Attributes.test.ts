@@ -218,6 +218,67 @@ describe("a list being written", () => {
     expect(screen.queryByTestId("attribute-conflict")).toBeNull();
   });
 
+  /** Opens the tab anew with the value as it is read then. */
+  async function again(ui: ReturnType<typeof renderAttributes>, typed?: string) {
+    cleanup();
+    ui.unsaved.discard();
+    render(Harness, { ui, page: Attributes, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await readPath("0x0028", "0x4001");
+    await screen.findByTestId("attribute-form");
+    if (typed) await fireEvent.input(screen.getByLabelText("controller.attributes.value"), { target: { value: typed } });
+  }
+
+  it("is not written again over a value another visit read since", async () => {
+    let go = () => {};
+    const { ui, writes, now } = await list(null, [1], new Promise((r) => (go = r)));
+    Object.assign(now, { value: [1, 9], version: 9 });
+    await again(ui);
+    go();
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(writes).toHaveLength(1);
+    expect(now.value).toEqual([1, 9]);
+  });
+
+  it("does not raise the version under what another visit read and typed", async () => {
+    let go = () => {};
+    const { ui, write, now } = await list(null, [1], new Promise((r) => (go = r)));
+    await again(ui, "[1,3]");
+    Object.assign(now, { value: [1, 9], version: 9 });
+    go();
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledTimes(1));
+    await write();
+    expect(await screen.findByTestId("attribute-conflict")).toBeInTheDocument();
+    expect(now.value).toEqual([1, 9]);
+  });
+
+  it("its late end is no base for a value read before it and edited", async () => {
+    const at = await list({ value: [1, 9], version: 8 });
+    await screen.findByTestId("attribute-conflict");
+    Object.assign(at.now, { value: [1], version: 10 });
+    await again(at.ui);
+    const { wake } = at.ui;
+    const run = wake.run;
+    let end = () => {};
+    wake.run = (_, request, settle) => {
+      void request(at.ui.client, "op-1");
+      end = () => settle?.();
+      return new Promise<never>(() => {});
+    };
+    await fireEvent.input(screen.getByLabelText("controller.attributes.value"), { target: { value: "[1,2]" } });
+    await at.write();
+    await waitFor(() => expect(at.now.value).toEqual([1, 2]));
+    // Read before the device took it.
+    Object.assign(at.now, { value: [1], version: 10 });
+    await again(at.ui, "[1,3]");
+    Object.assign(at.now, { value: [1, 2], version: 11 });
+    end();
+    wake.run = run;
+    await at.write();
+    expect(await screen.findByTestId("attribute-conflict")).toBeInTheDocument();
+    expect(at.now.value).toEqual([1, 2]);
+  });
+
   it("names no version for a plain value", async () => {
     const { ui, writes } = await list({ value: 5, version: 8 }, 5);
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());

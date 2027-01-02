@@ -610,6 +610,73 @@ describe("a request that ended in success without an answer", () => {
     expect(ui.unsaved.any()).toBe(true);
   });
 
+  const named = (e: AclEntry[]) => e.flatMap((x) => x.subjects_hex.map((s) => s.replace(/^0+/, "")));
+  const entryOf = (id: string, like: AclEntry): AclEntry => ({ ...like, privilege: "operate", subjects_hex: [id.padStart(16, "0")], targets: [] });
+
+  it.each([true, false])("leaves an access list read since as it was read, and the next save removes nobody's entry; the list can be read then: %s", async (readable) => {
+    const { ui, at, ends, open, add, answered } = await acl();
+    cleanup();
+    // The device took A1; then another administrator added C9.
+    at.held = { ...at.held, data_version: 9, entries: [...at.held.entries, entryOf("C9", at.held.entries[0])] };
+    open();
+    await waitFor(() => expect(screen.getByTestId("acl-entries")).toHaveTextContent("C9"));
+    const read = ui.client.nodeAcl;
+    if (!readable) ui.client.nodeAcl = async () => Promise.reject(new ApiError(502, "asleep", undefined));
+    ends[0]();
+    await settled();
+    expect(screen.getByTestId("acl-entries")).toHaveTextContent("C9");
+    await add("D4");
+    answered();
+    await click("common.save");
+    await waitFor(() => expect(named(at.held.entries)).toContain("D4"));
+    expect(named(at.held.entries)).toEqual(expect.arrayContaining(["A1", "C9", "D4"]));
+    ui.client.nodeAcl = read;
+  });
+
+  it.each([7, undefined])("does not let a list from before it remove what it added, where the list cannot be read: version %s", async (version) => {
+    const ui = testUI();
+    const before = { ...body<AclEntryList>("controller-node-acl.200"), data_version: version };
+    const at = { held: before as AclEntryList };
+    ui.client.nodeAcl = async () => structuredClone(at.held);
+    const puts: string[][] = [];
+    ui.client.setNodeAcl = async (_id, list, v) => {
+      puts.push(named(list as AclEntry[]));
+      if (v !== at.held.data_version) throw new ApiError(409, "changed", { code: "conflict", title: "changed", status: 409, type: "x" } as Problem);
+      at.held = { data_version: version && version + puts.length, entries: JSON.parse(JSON.stringify(list)) as AclEntry[] };
+      return { status: 0 } as never;
+    };
+    const ends = unanswered(ui);
+    const open = () => render(Harness, { ui, page: Acl, pageProps: { nodeId: ID, detail: detail() } });
+    const add = async (id: string) => {
+      await fireEvent.input(await screen.findByLabelText("controller.acl.subjects"), { target: { value: id } });
+      await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+    };
+    open();
+    await add("A1");
+    await click("common.save");
+    await waitFor(() => expect(ends).toHaveLength(1));
+    cleanup();
+    ui.unsaved.discard();
+    const taken = at.held;
+    at.held = before;
+    open();
+    await add("D4");
+    at.held = taken;
+    const read = ui.client.nodeAcl;
+    ui.client.nodeAcl = async () => Promise.reject(new ApiError(502, "asleep", undefined));
+    ends[0]();
+    await settled();
+    ui.wake.run = fakeWake(ui).wake.run;
+    await click("common.save");
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalled());
+    expect(named(at.held.entries)).toContain("A1");
+    ui.client.nodeAcl = read;
+    await click("common.save");
+    await settled();
+    if (ui.unsaved.any()) await click("common.save");
+    await waitFor(() => expect(named(at.held.entries)).toEqual(expect.arrayContaining(["A1", "D4"])));
+  });
+
   it("closes the window here as well, and an earlier window's codes go with a new one", async () => {
     const ui = testUI();
     const ends = unanswered(ui);
@@ -629,5 +696,72 @@ describe("a request that ended in success without an answer", () => {
     ends[1]();
     await settled();
     expect(screen.queryByTestId("node-window")).toBeNull();
+  });
+});
+
+describe("an access list write that was refused", () => {
+  const conflict = () => new ApiError(409, "changed", { code: "conflict", title: "changed", status: 409, type: "x" } as Problem);
+  const named = (e: AclEntry[]) => e.flatMap((x) => x.subjects_hex.map((s) => s.replace(/^0+/, "")));
+  async function refused() {
+    const ui = testUI();
+    fakeWake(ui);
+    const at = { held: { ...body<AclEntryList>("controller-node-acl.200"), data_version: 7 } };
+    ui.client.nodeAcl = async () => structuredClone(at.held);
+    const puts: { version?: number; list: string[]; end: (answer?: { status: number }) => void }[] = [];
+    ui.client.setNodeAcl = (_id, list, version) =>
+      new Promise((yes, no) => puts.push({ version, list: named(list as AclEntry[]), end: (a) => (a ? yes(a as never) : no(conflict())) }));
+    const open = () => render(Harness, { ui, page: Acl, pageProps: { nodeId: ID, detail: detail() } });
+    const add = async (id: string) => {
+      await fireEvent.input(await screen.findByLabelText("controller.acl.subjects"), { target: { value: id } });
+      await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+    };
+    open();
+    await add("A1");
+    await click("common.save");
+    await waitFor(() => expect(puts).toHaveLength(1));
+    return { ui, at, puts, open, add };
+  }
+
+  it.each([false, true])("twice, as only the version moved, is said; the second try sends the list of the first: left %s", async (left) => {
+    const { ui, at, puts, open, add } = await refused();
+    if (left) {
+      cleanup();
+      open();
+      await settled();
+    }
+    await add("B2");
+    at.held.data_version = 8;
+    puts[0].end();
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect([puts[1].version, puts[1].list]).toEqual([8, puts[0].list]);
+    at.held.data_version = 9;
+    puts[1].end();
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledTimes(1));
+    expect(puts).toHaveLength(2);
+    // The form is locked while the tab that saves is open.
+    expect(screen.getAllByText("controller.list.unsaved")).toHaveLength(left ? 2 : 1);
+  });
+
+  it("is not sent again over a list another visit read since, and says so", async () => {
+    const { ui, at, puts, open } = await refused();
+    cleanup();
+    ui.unsaved.discard();
+    at.held = { data_version: 9, entries: [...at.held.entries, { ...at.held.entries[0], subjects_hex: ["00000000000000C9"] }] };
+    open();
+    await waitFor(() => expect(screen.getByTestId("acl-entries")).toHaveTextContent("C9"));
+    puts[0].end();
+    await settled();
+    expect(puts).toHaveLength(1);
+    expect(ui.toastSpy.error).toHaveBeenCalledTimes(1);
+  });
+
+  it("by the device, keeps what another visit typed since", async () => {
+    const { puts, open, add } = await refused();
+    cleanup();
+    open();
+    await add("B2");
+    puts[0].end({ status: 1 });
+    await settled();
+    expect(screen.getByTestId("acl-entries")).toHaveTextContent("B2");
   });
 });

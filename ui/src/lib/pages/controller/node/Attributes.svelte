@@ -9,8 +9,13 @@
      administrator rights or a timed interaction for, and before one it does
      not describe. What was typed stays until the node took it; a secret read
      is not shown, and one written is not kept. -->
+<script lang="ts" module>
+  // Counts the values forms were filled from, over all visits.
+  let turns = 0;
+</script>
+
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
@@ -35,14 +40,14 @@
   const OTHER = "other";
 
   // The path and the form for its value. from is the form as the page filled
-  // it, from the value base, a list read at version.
-  type Form = { endpoint: string; cluster: string; attribute: string; otherId: string; fields: Draft | null; asJson: boolean; edit: string; timed: boolean; from: string; base: string; version: number | null };
+  // it, from the value base, a list read at version; turn numbers that.
+  type Form = { turn: number; endpoint: string; cluster: string; attribute: string; otherId: string; fields: Draft | null; asJson: boolean; edit: string; timed: boolean; from: string; base: string; version: number | null };
   // The form as it stands, to tell whether it was changed since.
   const input = (v: Form) => JSON.stringify([v.edit, v.fields]);
   const form = draft<Form>(unsaved, {
     scope: controllerNodeScope(nodeId),
     key: "attribute",
-    initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", attribute: "", otherId: "0x0000", fields: null, asJson: false, edit: "", timed: false, from: "", base: "", version: null }),
+    initial: () => ({ turn: 0, endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", attribute: "", otherId: "0x0000", fields: null, asJson: false, edit: "", timed: false, from: "", base: "", version: null }),
     changed: (v) => v.from !== "" && input(v) !== v.from,
     name: () => t("unsaved.name.attribute"),
   });
@@ -69,6 +74,8 @@
   // Counts the reads and the path's changes: a read answered after the
   // path changed is dropped.
   let readSeq = 0;
+  let gone = false;
+  onDestroy(() => (gone = true));
 
   const structs = $derived(model ?? { structs: [] });
   const attributeOf = (v: Form) => parseHexId(v.attribute === OTHER ? v.otherId : v.attribute);
@@ -86,7 +93,7 @@
     result = null;
     answered = false;
     refused = null;
-    Object.assign(form.value, { fields: null, edit: "", asJson: false, timed: false, from: "", base: "", version: null });
+    Object.assign(form.value, { turn: ++turns, fields: null, edit: "", asJson: false, timed: false, from: "", base: "", version: null });
     conflict = false;
   }
 
@@ -181,7 +188,7 @@
       if (!kept) {
         refused = null;
         conflict = false;
-        Object.assign(form.value, { fields: null, edit: "", from: "", base: "", version: null });
+        Object.assign(form.value, { turn: ++turns, fields: null, edit: "", from: "", base: "", version: null });
       }
       if (!v || v.status !== undefined || v.value === undefined) {
         result = v?.status === undefined ? null : { status: v.status };
@@ -245,12 +252,11 @@
 
   // What the device took at the path at is no input any more, whatever a read
   // after it answers: a secret goes, and what was typed meanwhile counts
-  // against it. attr and m: the attribute's model.
-  function settle(at: string, sent: string, value: unknown, attr: typeof known, m: Structs) {
-    if (JSON.stringify(pathOf(form.value)) !== at) return;
+  // against it. Not so a form filled again since (turn), from a value that may
+  // be older or newer. attr and m: the attribute's model.
+  function settle(turn: number, at: string, sent: string, value: unknown, attr: typeof known, m: Structs) {
+    if (form.value.turn !== turn || JSON.stringify(pathOf(form.value)) !== at) return;
     const typed = input(form.value) !== sent;
-    // The form shows a value that was read since.
-    if (typed && !form.changed) return;
     if (!typed && attr && holdsSecret(attr.value, m)) Object.assign(form.value, { fields: form.value.fields ? newDraft(attr.value, m) : null, edit: "" });
     form.value.from = typed ? sent : input(form.value);
     const taken = value instanceof JsonText ? parseJson(value.rawJSON, true) : value;
@@ -287,14 +293,15 @@
     const sent = input(form.value);
     const at = JSON.stringify(p);
     const m = structs;
+    const { base, turn } = form.value;
+    let { version } = form.value;
     const req = { ...p, value, ...(!attr && form.value.timed ? { timed_ms: TIMED_MS } : {}) };
     const subject = wakeSubject(t, "write", detail.node, { endpoint: p.endpoint, cluster: listed?.name ?? p.cluster_hex, member: attr?.name ?? p.attribute_hex });
     try {
       let again = true;
       for (;;) {
-        const version = form.value.version;
         try {
-          const { answer: res, waited } = await sendAwake(wake, subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op), () => settle(at, sent, value, attr, m));
+          const { answer: res, waited } = await sendAwake(wake, subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op), () => settle(turn, at, sent, value, attr, m));
           if (!waited) {
             if (res.status === 0) toast.success(t("controller.attributes.written"));
             else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
@@ -307,16 +314,21 @@
         } catch (err) {
           if (!isConflict(err) || version === null || mine !== readSeq) throw err;
           await read(() => true);
-          if (mine + 1 !== readSeq || !hasValue || listVersion === null) throw err;
-          form.value.version = listVersion;
+          if (mine + 1 !== readSeq || result?.text === undefined || listVersion === null) throw err;
           busy = true;
+          // The form may have been filled again on another visit.
+          const ours = form.value.turn === turn;
           // Another value of the cluster moved, not the list. What a secret
           // hides cannot be compared.
-          if (again && !hidden && result?.text === form.value.base) {
+          const same = !hidden && result.text === base;
+          if (ours && (same || !gone)) form.value.version = listVersion;
+          if (same && again) {
             again = false;
             mine = readSeq;
+            version = listVersion;
             continue;
           }
+          if (same || gone || !ours) throw err;
           form.value.base = result?.text ?? "";
           conflict = true;
           return;

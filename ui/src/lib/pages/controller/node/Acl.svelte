@@ -12,7 +12,7 @@
      it, marked as not saved. A list the node refuses leaves the edit too, with
      the node's status beside it. -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
   import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
@@ -39,9 +39,11 @@
   const { t, toast, confirm, client, controller, unsaved, wake } = useFabricUI();
 
   const scope = controllerNodeScope(nodeId);
-  // The list as it was read, and as the page shows it with the edit.
-  type Edit = { read: AclEntryList | null; entries: AclEntry[] | null };
-  const isEdited = ({ read, entries }: Edit) => !!read && !!entries && (without(entries, read.entries).length > 0 || without(read.entries, entries).length > 0);
+  // The list as it was read, and as the page shows it with the edit. passed:
+  // a write ended that read may be older than.
+  type Edit = { read: AclEntryList | null; entries: AclEntry[] | null; passed?: boolean };
+  const differ = (a: AclEntry[], b: AclEntry[]) => without(a, b).length > 0 || without(b, a).length > 0;
+  const isEdited = ({ read, entries }: Edit) => !!read && !!entries && differ(read.entries, entries);
   const edit = draft<Edit>(unsaved, { scope, key: "acl", initial: () => ({ read: null, entries: null }), changed: isEdited, name: () => t("unsaved.name.acl") });
   const read = $derived(edit.value.read);
   const entries = $derived(edit.value.entries);
@@ -66,6 +68,9 @@
   const added = $derived(read && entries ? without(entries, read.entries) : []);
   const dirty = $derived(edit.changed);
 
+  let gone = false;
+  onDestroy(() => (gone = true));
+
   const reads = inOrder();
 
   async function load(quiet = false) {
@@ -87,8 +92,11 @@
   onMount(() => void (edit.changed ? follow() : load()));
   followEpoch(
     () => controller.gapEpoch + returns,
-    () => (edit.changed || busy ? undefined : load(true)),
+    () => (edit.value.passed ? rebaseOnNow() : edit.changed || busy ? undefined : load(true)),
   );
+  $effect(() => {
+    if (edit.value.passed) untrack(() => void rebaseOnNow());
+  });
 
   function add() {
     const { privilege, authMode, subjects, targetCluster, targetEndpoint } = entry.value;
@@ -148,30 +156,43 @@
   const coversAcl = (g: AclEntry["targets"][number]) =>
     g.device_type_hex === undefined && (g.endpoint ?? 0) === 0 && (g.cluster_hex === undefined || parseInt(g.cluster_hex, 16) === ACCESS_CONTROL);
 
-  // again: once more where only the version moved.
-  async function save(again = true) {
-    if (!entries || !read) return;
-    const from = read;
-    const version = from.data_version;
-    const sent = entries;
+  async function save() {
+    // Without a version the node cannot tell that the list is an old one.
+    if (edit.value.passed && edit.value.read?.data_version === undefined) {
+      try {
+        await rebaseOnNow(true);
+      } catch (err) {
+        toast.error(problemText(t, err));
+        return;
+      }
+    }
+    const { read: from, entries: sent } = edit.value;
+    if (!from || !sent) return;
     // A list the write cannot take is refused before the lock-out
     // question: nothing would be written to confirm.
-    const list = writable(entries);
+    const list = writable(sent);
     if (!list) {
       toast.error(t("controller.acl.unknown_entry"));
       return;
     }
-    if (again && !keepsUs(entries)) {
+    if (!keepsUs(sent)) {
       const ok = await confirm({ title: t("controller.acl.lockout"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t("controller.acl.lockout_body")}`, destructive: true, confirmLabel: t("common.save") });
       if (!ok) return;
     }
+    await write(from, sent, list, true);
+  }
+
+  // Writes sent, edited from the list from and confirmed. again: once more
+  // where only the version moved.
+  async function write(from: AclEntryList, sent: AclEntry[], list: AclEntryWrite[], again: boolean): Promise<void> {
+    const version = from.data_version;
     busy = true;
     try {
       const { answer: res, waited } = await sendAwake(wake, wakeSubject(t, "acl", detail.node), (c, op) => c.setNodeAcl(nodeId, list, version, op), () => settle(from, sent));
       if (res.status === 0) {
         if (!waited) toast.success(t("controller.acl.saved"));
         reads.drop();
-        await taken();
+        await (edit.changed ? rebaseOnNow() : load());
         return;
       }
       if (!waited) toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
@@ -179,28 +200,35 @@
       await afterRefusal();
     } catch (err) {
       const now = isConflict(err) && version !== undefined ? await follow(version) : null;
-      if (now === "same" && again) return await save(false);
-      if (!now && !wake.told(err)) toast.error(problemText(t, err));
+      const same = now !== null && !differ(now.entries, from.entries);
+      if (same && again) return await write(now, sent, list, false);
+      // The list as it is now says it, where the page is still open.
+      if ((!now || same || gone) && !wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
   }
 
-  // The node took sent, edited from the list from. What was edited since stays:
-  // on the list from, or on one another visit to the page read.
+  // The node took sent, edited from the list from; what was edited since stays.
+  // Whether a list read since has it, only another read tells.
   function settle(from: AclEntryList, sent: AclEntry[]) {
-    const { read: base, entries: edited } = edit.value;
-    if (!base || !edited) return;
-    edit.value = { read: { ...base, entries: sent }, entries: base === from ? edited : rebase(base.entries, edited, sent) };
+    const { read, entries } = edit.value;
+    if (read === from) edit.value = { read: { ...from, entries: sent }, entries };
+    else if (read) edit.value.passed = true;
   }
 
-  // After a list the node took: reads it again, under what was edited since.
-  async function taken() {
-    if (!edit.changed) return load();
+  // Reads the list again and puts the edit on it. loud: throws where it cannot be read.
+  async function rebaseOnNow(loud = false): Promise<void> {
     const turn = reads.next();
-    const now = await client.nodeAcl(nodeId).catch(() => null);
+    let now: AclEntryList;
+    try {
+      now = await client.nodeAcl(nodeId);
+    } catch (err) {
+      if (loud) throw err;
+      return;
+    }
     const was = edit.value;
-    if (now && turn.take() && was.read && was.entries) edit.value = { read: now, entries: rebase(was.read.entries, was.entries, now.entries) };
+    if (turn.take() && was.read && was.entries) edit.value = { read: now, entries: rebase(was.read.entries, was.entries, now.entries) };
   }
 
   // After a list the node refused: reads what it holds now and keeps the edit.
@@ -208,16 +236,16 @@
   async function afterRefusal() {
     const turn = reads.next();
     const now = await client.nodeAcl(nodeId).catch(() => null);
-    if (!now || !turn.take() || !read || !entries) return;
-    edit.value = { read: now, entries: keep(read.entries, entries, now.entries) };
+    const was = edit.value;
+    if (!now || !turn.take() || !was.read || !was.entries) return;
+    edit.value = { read: now, entries: keep(was.read.entries, was.entries, now.entries) };
   }
 
   // Reads the list again and puts the edit on it, after a write refused as
   // outdated (version: the one the write was made for) or a page that was left.
-  // "same": only its version moved, by our own write or another value of the
-  // cluster. Null when that is still the same too, or the list cannot be read:
-  // a refusal then has another reason, or the edit stays as it is.
-  async function follow(version = edit.value.read?.data_version): Promise<"moved" | "same" | null> {
+  // The list as it is held then; null when its version did not move, or it
+  // cannot be read: a refusal then has another reason, or the edit stays as it is.
+  async function follow(version = edit.value.read?.data_version): Promise<AclEntryList | null> {
     const turn = reads.next();
     let now: AclEntryList;
     try {
@@ -227,14 +255,13 @@
     }
     if (!turn.take()) return null;
     const was = edit.value;
-    const moved = !was.read || without(now.entries, was.read.entries).length > 0 || without(was.read.entries, now.entries).length > 0;
+    const moved = !was.read || differ(now.entries, was.read.entries);
     if (version === undefined ? !moved : now.data_version === version) return null;
     edit.value = { read: now, entries: was.read && was.entries ? rebase(was.read.entries, was.entries, now.entries) : now.entries };
     refused = null;
-    if (!moved) return "same";
     // An edit the list has already was most likely our own write.
-    conflict = edit.changed;
-    return "moved";
+    if (moved) conflict = edit.changed;
+    return edit.value.read;
   }
 
   const privilegeOptions = $derived(PRIVILEGES.map((p) => ({ value: p, label: t(`controller.acl.privilege.${p}`) })));

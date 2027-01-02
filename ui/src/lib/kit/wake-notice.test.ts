@@ -193,6 +193,17 @@ describe("WakeNotice", () => {
       expect(more).toHaveAttribute("aria-expanded", "true");
     });
 
+    it("folds by the end: what ended here last stays, also where it began first", async () => {
+      const runs = (id: string) => wakeEntry({ id, subject: { kind: "invoke", node: "1", nodeName: "Door", what: id } });
+      const fake = await show(runs("v"), runs("w"), ended("b"), ended("c"), ended("d"));
+      fake.show(runs("v"), ended("w"), ended("b"), ended("c"), ended("d"));
+      await waitFor(() => expect(names()).toEqual(["v", "w", "c", "d"]));
+      const card = screen.getAllByTestId("wake-entry")[1];
+      fake.show(ended("v"), ended("w"), ended("b"), ended("c"), ended("d"));
+      await waitFor(() => expect(names()).toEqual(["v", "w", "d"]));
+      expect(screen.getAllByTestId("wake-entry")[1]).toBe(card);
+    });
+
     it("does not bring back after a reload what was closed, until the next sign-in", async () => {
       const mine = ended("a", true);
       const first = await show(mine, ended("b"));

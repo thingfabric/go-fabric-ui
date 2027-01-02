@@ -45,7 +45,7 @@ var errWakeUnattended = &apiProblem{http.StatusConflict, codeWakeUnattended, "No
 
 // errWakeNodeGone is the end of a wait for a node that is no longer one to wait
 // for.
-var errWakeNodeGone = &apiProblem{http.StatusConflict, codeWakeNodeGone, "The device is no longer waited for", "the node was removed, or its registration for check-ins ended, while the request waited; nothing was sent"}
+var errWakeNodeGone = &apiProblem{http.StatusConflict, codeWakeNodeGone, "The device is no longer waited for", "the node was being removed, or its registration for check-ins ended, while the request waited; nothing was sent"}
 
 // errWakeStopped is the end of a wait at the server's stop.
 var errWakeStopped = stopping("nothing was sent: the server is stopping")

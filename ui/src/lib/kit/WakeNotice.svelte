@@ -26,11 +26,29 @@
   // The next administrator is told of them again.
   onDestroy(controller.onReset(() => close([])));
 
-  // Entries come in the order they began.
+  // An entry does not say when it ended, and entries come in the order they
+  // began. So they are ordered by when this page saw them end; before those
+  // are the ones that had ended when it first saw them, as they came.
+  const ran = new Set<string>();
+  const endOf = new Map<string, number>();
+  let ends = 0;
+  function seenEnd({ id, state }: WakeEntry): number {
+    if (state !== "ended") ran.add(id);
+    else if (!endOf.has(id)) endOf.set(id, ran.has(id) ? ++ends : 0);
+    return endOf.get(id) ?? 0;
+  }
+
   const NEWEST = 3;
   const shown = $derived(wake.entries.filter((e) => e.own || e.state !== "ended" || !closed.includes(e.id)));
   const ended = $derived(shown.filter((e) => e.state === "ended"));
-  const older = $derived(new Set(ended.slice(0, -NEWEST).map((e) => e.id)));
+  const older = $derived.by(() => {
+    const there = new Set(wake.entries.map((e) => e.id));
+    for (const id of ran) if (!there.has(id)) ran.delete(id);
+    for (const id of endOf.keys()) if (!there.has(id)) endOf.delete(id);
+    const at = new Map(shown.map((e) => [e.id, seenEnd(e)]));
+    const byEnd = [...ended].sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+    return new Set(byEnd.slice(0, -NEWEST).map((e) => e.id));
+  });
   let unfolded = $state(false);
 
   /** The card of id goes: the focus goes on to its neighbour, or back to what before was. */

@@ -38,7 +38,7 @@ work.
 - A change for a device that sleeps is refused at once with 502 `node_asleep`, a read after 15 s. Before, the request was held until the device woke, and a command could run long after the click. Such a device is shown as asleep, not as failed.
 - At `Options.MaxStreams` the clients of the streams with the same rights are asked whether they still answer (`stream_check`, `POST /stream/alive`), and only one that does not gives its place to a new stream. A client of its own that does not know the event can lose its stream there and connects again.
 - A stream may fall 1024 events behind (was 64).
-- A page holds at most two long requests open at once; further ones go on at the server.
+- A page holds at most two long requests open at once. For one more it closes the oldest that the server goes on with; while there is none, a request to a sleeping device is not offered to wait, and the page says so.
 - Topology: a node that is not started shows that in place of its former graph.
 
 ### Fixed
