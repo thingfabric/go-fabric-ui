@@ -17,6 +17,7 @@
   import Button from "./Button.svelte";
   import { KIND_SHAPE, layoutGraph } from "./graph-layout";
   import { cn } from "./utils";
+  import { named } from "../i18n";
 
   type Props = {
     graph: TopologyGraph;
@@ -71,15 +72,15 @@
   // A link's title: its strength, LQI, RSSI and caption.
   function edgeTitle(e: TopologyEdge | undefined): string | undefined {
     if (e?.kind !== "link") return undefined;
-    const parts = [t(`graph.strength.${e.strength ?? "unknown"}`)];
+    const parts = [named(t, `graph.strength.${e.strength ?? "unknown"}`, e.strength ?? "")];
     if (e.lqi !== undefined) parts.push(`LQI ${e.lqi}`);
     if (e.rssi !== undefined) parts.push(`RSSI ${e.rssi} dBm`);
     if (e.label) parts.push(e.label);
     return parts.join(" · ");
   }
 
-  const kindName = (k: string) => t(`graph.kind.${k}`);
-  const stateName = (s: string) => t(`graph.state.${s}`);
+  const kindName = (k: string) => named(t, `graph.kind.${k}`, k);
+  const stateName = (s: string) => named(t, `graph.state.${s}`, s);
   // A detail key the catalogue does not name shows as written.
   function detailName(key: string): string {
     const k = `graph.detail.${key}`;
@@ -158,7 +159,8 @@
     }
   }
 
-  const nodeAria = (n: TopologyNode) => t("graph.node_aria", { kind: kindName(n.kind), label: n.label, state: stateName(n.state) });
+  const nodeState = (n: TopologyNode) => (n.asleep ? t("graph.state.asleep") : stateName(n.state));
+  const nodeAria = (n: TopologyNode) => t("graph.node_aria", { kind: kindName(n.kind), label: n.label, state: nodeState(n) });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -225,7 +227,7 @@
             height={ln.height}
             rx={Math.min(shape.rx, ln.height / 2)}
             fill="var(--ha-card-background-color)"
-            stroke={STROKE[n.state] ?? STROKE.unknown}
+            stroke={n.asleep ? STROKE.unknown : (STROKE[n.state] ?? STROKE.unknown)}
             stroke-width={selectedId === n.id ? 3 : 1.5}
             stroke-dasharray={shape.dash}
           />
@@ -255,7 +257,7 @@
       </div>
       <div class="mt-1 flex flex-wrap gap-1">
         <Badge variant="muted">{kindName(selected.kind)}</Badge>
-        <Badge variant={STATE_BADGE[selected.state] ?? "muted"}>{stateName(selected.state)}</Badge>
+        <Badge variant={selected.asleep ? "muted" : (STATE_BADGE[selected.state] ?? "muted")}>{nodeState(selected)}</Badge>
       </div>
       {#if selected.details.length > 0}
         <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">

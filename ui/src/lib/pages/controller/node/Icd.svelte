@@ -6,7 +6,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
   import { ApiError, type ControllerNodeDetail, type IcdState } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
@@ -16,23 +18,32 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { formatDate } from "../../../kit/dates";
   import { nodeWithId } from "../format";
+  import { followEpoch } from "../../follow.svelte";
+  import { named } from "../../../i18n";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  const { t, toast, confirm, client, controller } = useFabricUI();
+
+  const wake = createWake();
 
   let icd = $state<IcdState | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
       icd = await client.nodeIcd(nodeId);
+      error = null;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = problemText(t, err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch + returns,
+    () => (busy ? undefined : load(true)),
+  );
 
   async function register(allowMultiAdmin = false) {
     busy = true;
@@ -45,11 +56,11 @@
       // 409 is the client's own state.
       if (!allowMultiAdmin && err instanceof ApiError && err.problem?.code === "icd_multi_admin") {
         busy = false;
-        const ok = await confirm({ title: t("controller.icd.multi_admin"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${errorText(err)}`, confirmLabel: t("controller.icd.register") });
+        const ok = await confirm({ title: t("controller.icd.multi_admin"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${problemText(t, err)}`, confirmLabel: t("controller.icd.register") });
         if (ok) await register(true);
         return;
       }
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -69,16 +80,17 @@
     }
     busy = true;
     try {
-      icd = await client.unregisterNodeIcd(nodeId, force);
+      icd = await wake.run("send", (c, wait) => c.unregisterNodeIcd(nodeId, force, wait));
       toast.success(t("controller.icd.unregistered_done"));
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
   }
 </script>
 
+<AsleepNotice {wake} />
 {#if error}
   <ErrorState message={error} onRetry={() => void load()} />
 {:else if !icd}
@@ -89,7 +101,7 @@
   <Card class="p-4" data-testid="node-icd">
     <div class="flex flex-wrap gap-1">
       <Badge variant={icd.registered ? "success" : "muted"}>{icd.registered ? t("controller.icd.registered") : t("controller.icd.unregistered")}</Badge>
-      {#if icd.operating_mode}<Badge>{t(`controller.icd.mode.${icd.operating_mode}`)}</Badge>{/if}
+      {#if icd.operating_mode}<Badge>{named(t, `controller.icd.mode.${icd.operating_mode}`, icd.operating_mode)}</Badge>{/if}
       {#if icd.lit_supported}<Badge variant="muted">{t("controller.icd.lit_supported")}</Badge>{/if}
       {#if icd.awake}<Badge variant="success">{t("controller.icd.awake")}</Badge>{/if}
       {#if icd.available === false}<Badge variant="warning">{t("controller.icd.unavailable")}</Badge>{/if}

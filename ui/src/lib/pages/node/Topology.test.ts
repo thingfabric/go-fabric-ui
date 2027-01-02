@@ -135,3 +135,20 @@ describe("a failed reload keeps the drawn graph", () => {
     expect(screen.queryByTestId("graph")).not.toBeNull();
   });
 });
+
+describe("Topology of a node that is not started", () => {
+  it("shows the notice in place of the former graph, and the graph once it runs", async () => {
+    const status = (state: string) => ({ status: 200, body: { ...body<object>("node-status.200"), state } });
+    const ui = testUI({ fixtures: ["node-topology.200"], answers: { "GET /node/status": status("running") } });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Topology });
+    await screen.findByTestId("graph");
+    ui.answer("GET /node/status", status("pending"));
+    await ui.node.loadStatus();
+    expect(await screen.findByTestId("topology-pending")).toBeInTheDocument();
+    expect(screen.queryByTestId("graph")).toBeNull();
+    ui.answer("GET /node/status", status("running"));
+    await ui.node.loadStatus();
+    expect(await screen.findByTestId("graph")).toBeInTheDocument();
+  });
+});

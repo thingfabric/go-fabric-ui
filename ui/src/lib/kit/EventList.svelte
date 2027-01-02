@@ -14,6 +14,7 @@
   import Badge from "./Badge.svelte";
   import { formatDate } from "./dates";
   import { eventNumberText } from "./events";
+  import { named } from "../i18n";
 
   // empty is the text without events.
   type Props = { events: EventRecord[]; empty: string; class?: string };
@@ -38,7 +39,7 @@
       <li class="py-2 text-sm" data-testid={`event-${eventNumberText(e)}`}>
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">#{eventNumberText(e)}</span>
-          <Badge variant={variant(e.priority)}>{t(`events.priority.${e.priority}`)}</Badge>
+          <Badge variant={variant(e.priority)}>{named(t, `events.priority.${e.priority}`, e.priority)}</Badge>
           <span class="font-medium text-[var(--ha-primary-text-color)]" title={`${e.cluster_hex} · ${e.event_hex}`}>{e.name ?? e.event_hex}</span>
           <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{e.cluster_hex} · {e.event_hex}</span>
           <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("events.endpoint", { endpoint: e.endpoint })}</span>

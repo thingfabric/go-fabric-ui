@@ -117,7 +117,7 @@ describe("gated pages (0.10.0): a request without admin rights", () => {
     expect(screen.queryByRole("link", { name: "Nodes" })).toBeNull();
   });
 
-  it("a refused address is a notice, and the shell does not probe again", async () => {
+  it("a refused address is a notice, and the shell does not ask at once again", async () => {
     let calls = 0;
     serve([], (url) => {
       if (!url.endsWith("/status")) return undefined;
@@ -129,6 +129,49 @@ describe("gated pages (0.10.0): a request without admin rights", () => {
     const seen = calls;
     await new Promise((r) => setTimeout(r, 1500));
     expect(calls).toBe(seen);
+  });
+});
+
+describe("a first answer that does not last", () => {
+  afterEach(() => vi.useRealTimers());
+  const early = (status: number) => () => new Response("<html>", { status });
+
+  for (const status of [403, 404]) {
+    it(`asks again after a ${status}, and shows the families once they answer`, async () => {
+      vi.useFakeTimers();
+      let away = true;
+      serve(["node-status.200", "nodes.200", "controller-status.200", "controller-nodes.200"], (url) => (away && !url.endsWith("/stream") ? early(status)() : undefined));
+      render(App);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(status === 403 ? screen.queryByTestId("denied") : screen.queryByText(/neither|no /i)).not.toBeNull();
+      away = false;
+      await vi.advanceTimersByTimeAsync(5500);
+      expect(screen.queryByTestId("denied")).toBeNull();
+      expect(screen.queryByTestId("node-status")).not.toBeNull();
+      expect(screen.queryByRole("link", { name: "Controller" })).not.toBeNull();
+    });
+  }
+
+  it("asks no more for a family the host does not serve beside one it does", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    render(App);
+    await vi.advanceTimersByTimeAsync(500);
+    const asked = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/controller/status")).length;
+    const before = asked();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(asked()).toBe(before);
+  });
+
+  it("asks nothing after the shell is gone", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = serve([], early(403));
+    const view = render(App);
+    await vi.advanceTimersByTimeAsync(500);
+    view.unmount();
+    const before = fetchImpl.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetchImpl.mock.calls.length).toBe(before);
   });
 });
 
@@ -171,6 +214,24 @@ describe("one probe chain, none after the shell is gone", () => {
     view.unmount();
     await new Promise((r) => setTimeout(r, 1500));
     expect(calls).toBe(1);
+  });
+
+  it("a probe answered after the shell is destroyed asks for nothing more", async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    const inner = fetchImpl.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/node/status")) await held;
+      return inner(url, init);
+    });
+    const view = render(App);
+    await waitFor(() => expect(fetchImpl.mock.calls.some(([u]) => u.endsWith("/node/status"))).toBe(true));
+    view.unmount();
+    const before = fetchImpl.mock.calls.length;
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchImpl.mock.calls.slice(before).map(([u]) => u)).toEqual([]);
   });
 });
 
@@ -439,6 +500,37 @@ describe("the host's admin secret (0.18.0)", () => {
     await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
   });
 
+  it("asks before Sign out drops what was typed; a refused secret keeps it", async () => {
+    secretHost();
+    location.hash = "#/controller/commission";
+    render(App);
+    await screen.findByTestId("admin-login");
+    await enter(ENTRY);
+    const code = () => screen.findByLabelText<HTMLInputElement>("Pairing code");
+    await fireEvent.input(await code(), { target: { value: "34970112332" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Stay" }));
+    expect((await code()).value).toBe("34970112332");
+
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const ok = inner.getMockImplementation()!;
+    inner.mockImplementation(async () => new Response(JSON.stringify({ code: "forbidden", title: "x", status: 403, type: "x" }), { status: 403 }));
+    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    inner.mockImplementation(ok);
+    await screen.findByTestId("admin-login");
+    await enter(ENTRY);
+    expect((await code()).value).toBe("34970112332");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    const yes = await screen.findByRole("button", { name: "Discard and go on" });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await fireEvent.click(yes);
+    await screen.findByTestId("admin-login");
+    await enter(ENTRY);
+    expect((await code()).value).toBe("");
+  });
+
   it("no Sign out where the host takes no secret", async () => {
     serve(["controller-status.200", "controller-nodes.200"], (url) => streamAnswer(url));
     render(App);
@@ -464,5 +556,69 @@ describe("the host's admin secret (0.18.0)", () => {
     } finally {
       base.remove();
     }
+  });
+});
+
+describe("unsaved input", () => {
+  const go = (hash: string) => {
+    location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+  const unload = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  async function typeLabel() {
+    location.hash = "#/controller/settings";
+    serve(["controller-status.200", "controller-nodes.200", "controller-credentials.200"]);
+    render(App);
+    const field = (await screen.findByLabelText("Fabric label")) as HTMLInputElement;
+    expect(unload()).toBe(false);
+    await fireEvent.input(field, { target: { value: "Attic" } });
+    return field;
+  }
+
+  it("is asked for before the page changes: Stay keeps page and input, the other answer drops it", async () => {
+    const field = await typeLabel();
+    await waitFor(() => expect(unload()).toBe(true));
+    go("#/controller/commission");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Not saved yet: a name.");
+    expect(field.isConnected).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.getByLabelText("Fabric label")).toHaveValue("Attic");
+    go("#/controller/settings");
+    go("#/controller/commission");
+    const yes = await screen.findByRole("button", { name: "Discard and go on" });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await fireEvent.click(yes);
+    await waitFor(() => expect(screen.queryByLabelText("Fabric label")).toBeNull());
+    await waitFor(() => expect(unload()).toBe(false));
+  });
+});
+
+describe("a keyed route before the node list is read", () => {
+  it("does not show the default node in its place, and keeps the address", async () => {
+    location.hash = "#/node/second/status";
+    serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? new Response("<html>502</html>", { status: 502 }) : undefined));
+    render(App);
+    expect(await screen.findByText(/^Error/)).toBeInTheDocument();
+    expect(screen.queryByTestId("node-status")).toBeNull();
+    expect(location.hash).toBe("#/node/second/status");
+  });
+});
+
+describe("the node selector", () => {
+  it("reads the list when it is about to be opened: another node's state reaches no stream here", async () => {
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    render(App);
+    const select = await screen.findByLabelText("Node", { selector: "select" });
+    const reads = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/nodes")).length;
+    await new Promise((r) => setTimeout(r, 50));
+    const before = reads();
+    await fireEvent.focusIn(select);
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(screen.getByLabelText("Node", { selector: "select" })).toBe(select);
   });
 });

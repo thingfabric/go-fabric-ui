@@ -6,6 +6,7 @@
 export { default as Badge } from "./Badge.svelte";
 export { default as Button } from "./Button.svelte";
 export { default as Card } from "./Card.svelte";
+export { default as ConnectionNotice } from "./ConnectionNotice.svelte";
 export { default as DataTable } from "./DataTable.svelte";
 export { default as EmptyState } from "./EmptyState.svelte";
 export { default as ErrorState } from "./ErrorState.svelte";
@@ -23,6 +24,7 @@ export { default as ClusterView } from "./ClusterView.svelte";
 export { default as AttributeTable } from "./AttributeTable.svelte";
 export { default as TagChips } from "./TagChips.svelte";
 export { default as EventList } from "./EventList.svelte";
+export { default as VersionNotice } from "./VersionNotice.svelte";
 export { layoutGraph, columnsOf, fitText, nodeWidth, KIND_SHAPE, LAYOUT, TOPOLOGY_KINDS, TOPOLOGY_STATES } from "./graph-layout";
 export type { GraphLayout, LaidNode, LaidEdge, LayoutInputNode, LayoutInputEdge } from "./graph-layout";
 export type { DataColumn, DataTableAlign, DataTableSort } from "./data-table";

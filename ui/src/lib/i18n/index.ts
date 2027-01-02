@@ -39,10 +39,19 @@ export function createTranslator(locale: () => string, extra: Record<string, Cat
   };
 }
 
+/**
+ * The catalogue's text for a value the server names, by the key built from
+ * it, or the value itself: a server newer than the page can send one the
+ * catalogue does not know.
+ */
+export function named(t: Translate, key: string, value: string, vars?: Vars): string {
+  const s = t(key, vars);
+  return s === key && !(key in en) ? value : s;
+}
+
 /** The English translator the kit falls back to outside a fabric-ui context. */
 export const defaultT: Translate = createTranslator(() => "en");
 
-/** The keys one shipped catalogue defines, without the English fallback. */
 /**
  * The key families whose English is the source's own text, not a
  * catalogue entry (contract 0.24.0): a diagnosis code and a guided step's
@@ -57,6 +66,7 @@ export function englishFromSource(key: string): boolean {
   return ENGLISH_FROM_SOURCE.some((p) => key.startsWith(p));
 }
 
+/** The keys one shipped catalogue defines, without the English fallback. */
 export function catalogKeys(locale: string): readonly string[] {
   return Object.keys(catalogs[locale] ?? {});
 }

@@ -13,9 +13,9 @@
      their own (border_router, contract 0.8.0), and a legend under the
      graph names each kind it draws by its shape. -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { refHref, useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type TopologyGraph, type TopologyNode } from "../../api/client";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -23,6 +23,8 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import Graph from "../../kit/Graph.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
+  import { inOrder } from "../../reads";
+  import { followEpoch, unlessSame } from "../follow.svelte";
   import { KIND_SHAPE, TOPOLOGY_KINDS } from "../../kit/graph-layout";
 
   type Props = { follow?: (href: string) => void };
@@ -34,59 +36,55 @@
   let refreshing = $state(false);
   let error = $state<string | null>(null);
   let notServed = $state(false);
-  let graph = $state<TopologyGraph | null>(null);
+  // Replaced as a whole, never changed in place.
+  let graph = $state.raw<TopologyGraph | null>(null);
 
-  // A newer load or refresh wins: an older answer that arrives last is
-  // dropped.
-  let seq = 0;
+  const reads = inOrder();
 
   async function load() {
-    const mine = ++seq;
+    const turn = reads.next();
     // A reload keeps the drawn graph until the new one arrives, and a
     // failed reload keeps it too: the failure is a toast.
     if (!graph) loading = true;
     error = null;
     try {
       const g = await client.controllerTopology();
-      if (mine !== seq) return;
-      graph = g;
+      if (!turn.take()) return;
+      graph = unlessSame(graph, g);
       notServed = false;
     } catch (err) {
-      if (mine !== seq) return;
+      if (!turn.newest) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
-      else if (graph) toast.error(errorText(err));
-      else error = errorText(err);
+      else if (graph) toast.error(problemText(t, err));
+      else error = problemText(t, err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
   // refresh=true re-reads the nodes' diagnostics; a refusal (403 without
   // admin rights, 502 when the read fails) keeps the drawn graph.
   async function refresh() {
-    const mine = ++seq;
+    const turn = reads.next();
     refreshing = true;
     try {
       const g = await client.controllerTopology(true);
-      if (mine === seq) {
-        graph = g;
+      if (turn.take()) {
+        graph = unlessSame(graph, g);
         notServed = false;
         error = null;
       }
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       refreshing = false;
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
   onMount(load);
 
-  const startEpoch = untrack(() => controller.graphEpoch);
-  $effect(() => {
-    if (controller.graphEpoch !== startEpoch) untrack(() => void load());
-  });
+  followEpoch(() => controller.graphEpoch, load);
 
   // Nothing but the controller: no node commissioned.
   const empty = $derived(!!graph && !graph.nodes.some((n) => n.kind !== "node"));

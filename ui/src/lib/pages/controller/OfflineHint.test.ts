@@ -32,22 +32,22 @@ async function setup() {
 describe("OfflineHint", () => {
   it("opens the node's newest reachability report and drops it for another node", async () => {
     const ui = await setup();
-    const view = render(Harness, { ui, page: OfflineHint, pageProps: { nodeId: S, connection: "disconnected" } });
+    const view = render(Harness, { ui, page: OfflineHint, pageProps: { nodeId: S, node: { connection: "disconnected" } } });
     await fireEvent.click(await screen.findByTestId("offline-hint-open"));
     expect(await screen.findByTestId("report-view")).toBeInTheDocument();
-    await view.rerender({ ui, page: OfflineHint, pageProps: { nodeId: L, connection: "disconnected" } });
+    await view.rerender({ ui, page: OfflineHint, pageProps: { nodeId: L, node: { connection: "disconnected" } } });
     await waitFor(() => expect(screen.queryByTestId("report-view")).toBeNull());
     expect(screen.queryByTestId("offline-hint")).toBeNull();
   });
 
   it("drops the report shown when the node connects again", async () => {
     const ui = await setup();
-    const view = render(Harness, { ui, page: OfflineHint, pageProps: { nodeId: S, connection: "disconnected" } });
+    const view = render(Harness, { ui, page: OfflineHint, pageProps: { nodeId: S, node: { connection: "disconnected" } } });
     await fireEvent.click(await screen.findByTestId("offline-hint-open"));
     expect(await screen.findByTestId("report-view")).toBeInTheDocument();
-    await view.rerender({ ui, page: OfflineHint, pageProps: { nodeId: S, connection: "connected" } });
+    await view.rerender({ ui, page: OfflineHint, pageProps: { nodeId: S, node: { connection: "connected" } } });
     await waitFor(() => expect(screen.queryByTestId("offline-hint")).toBeNull());
-    await view.rerender({ ui, page: OfflineHint, pageProps: { nodeId: S, connection: "disconnected" } });
+    await view.rerender({ ui, page: OfflineHint, pageProps: { nodeId: S, node: { connection: "disconnected" } } });
     await screen.findByTestId("offline-hint");
     expect(screen.queryByTestId("report-view")).toBeNull();
   });

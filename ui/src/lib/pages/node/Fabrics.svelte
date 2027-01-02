@@ -15,7 +15,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onDestroy, onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Fabric } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import { withId } from "../../kit/utils";
@@ -69,7 +69,7 @@
       toast.success(t("node.maint.reassemble_done"));
       await node.loadStatus();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -90,7 +90,7 @@
       await node.loadFabrics();
       await node.loadStatus();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -165,7 +165,9 @@
       erased = true;
       waitForNode();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(`${problemText(t, err)} ${t("node.maint.erase_unfinished")}`);
+      // The server may have begun: what stands is the node's to say.
+      node.resync();
     } finally {
       busy = false;
     }
@@ -198,7 +200,7 @@
       await node.loadFabrics();
       await node.loadStatus();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       const next = new Set(removing);
       next.delete(f.fabric_index);

@@ -6,7 +6,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
   import type { ControllerNodeDetail, NodeFabric } from "../../../api/client";
   import type { DataColumn } from "../../../kit/data-table";
   import Badge from "../../../kit/Badge.svelte";
@@ -17,9 +19,12 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { withId } from "../../../kit/utils";
   import { nodeWithId, vendorLabel } from "../format";
+  import { followEpoch } from "../../follow.svelte";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  const { t, toast, confirm, client, controller } = useFabricUI();
+
+  const wake = createWake();
 
   let fabrics = $state<NodeFabric[] | null>(null);
   let error = $state<string | null>(null);
@@ -27,15 +32,20 @@
   // second DELETE, as on the node's fabrics page.
   let busy = $state(false);
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
-      fabrics = (await client.nodeFabrics(nodeId)).fabrics;
+      fabrics = (await (quiet ? client.nodeFabrics(nodeId) : wake.run("read", (c, wait) => c.nodeFabrics(nodeId, wait)))).fabrics;
+      error = null;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = problemText(t, err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch + returns,
+    () => (busy ? undefined : load(true)),
+  );
 
   async function remove(f: NodeFabric) {
     if (busy) return;
@@ -62,11 +72,11 @@
     });
     if (!ok) return;
     try {
-      await client.removeNodeFabric(nodeId, f.fabric_index);
+      await wake.run("send", (c, wait) => c.removeNodeFabric(nodeId, f.fabric_index, wait));
       toast.success(t("controller.fabrics.removed"));
       await load();
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     }
   }
 
@@ -79,10 +89,11 @@
   ]);
 </script>
 
+<AsleepNotice {wake} />
 {#if error}
   <ErrorState message={error} onRetry={() => void load()} />
 {:else if !fabrics}
-  <LoadingState message={t("common.loading")} />
+  {#if wake.waiting.length === 0}<LoadingState message={t("common.loading")} />{/if}
 {:else}
   <Card class="p-4">
     <DataTable rows={fabrics} {columns} rowKey={(f) => String(f.fabric_index)} emptyMessage={t("node.fabrics.empty")} initialSort={{ key: "fabric", asc: true }}>

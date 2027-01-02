@@ -7,11 +7,15 @@
      the lists or the model do not know. The page asks before a command the
      model wants administrator rights or a timed interaction for, and before
      one it does not describe; the server sends a timed one timed. A secret
-     is typed hidden, left out of the response shown and dropped once sent. -->
+     is typed hidden, left out of the response shown and dropped once the
+     device answered; everything else stays until another command is chosen. -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
-  import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
+  import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail, type ModelField } from "../../../api/client";
   import { jsonText, parseJson, stringifyJson } from "../../../api/json";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -21,33 +25,37 @@
   import { hexId, nodeWithId, parseHexId } from "../format";
   import ImStatus from "./ImStatus.svelte";
   import ValueInput from "./ValueInput.svelte";
-  import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, type Draft } from "./model";
+  import { controllerNodeScope, draft } from "../../../unsaved.svelte";
+  import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft } from "./model";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  const { t, toast, confirm, client, unsaved } = useFabricUI();
+  const wake = createWake();
 
   const OTHER = "other";
   type Outcome = { status: number; clusterStatus?: number; responseId?: string; responseName?: string; response?: string };
 
-  // svelte-ignore state_referenced_locally
-  let endpoint = $state(String(detail.endpoints[0]?.endpoint ?? 0));
-  let cluster = $state("");
+  // The path and the command's fields. from is the form as the page filled it, or as it was sent.
+  type Form = { endpoint: string; cluster: string; command: string; otherId: string; drafts: Record<string, Draft>; asJson: boolean; json: string; timed: boolean; from: string };
+  const input = (v: Form) => JSON.stringify([v.json, v.drafts]);
+  const form = draft<Form>(unsaved, {
+    // svelte-ignore state_referenced_locally
+    scope: controllerNodeScope(nodeId),
+    key: "command",
+    initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", command: "", otherId: "", drafts: {}, asJson: false, json: "", timed: false, from: "" }),
+    changed: (v) => v.from !== "" && input(v) !== v.from,
+    name: () => t("unsaved.name.command"),
+  });
   let loaded = $state<ClusterDetail | null>(null);
   let model = $state.raw<ClusterModel | null>(null);
   let loadError = $state<string | null>(null);
-  let command = $state("");
-  let otherId = $state("");
-  let drafts = $state<Record<string, Draft>>({});
-  let asJson = $state(false);
-  let json = $state("");
-  let timed = $state(false);
   let busy = $state(false);
   let outcome = $state<Outcome | null>(null);
   // Counts the choices: an answer that arrives after another one is dropped.
   let seq = 0;
 
   const structs = $derived(model ?? { structs: [] });
-  const id = $derived(parseHexId(command === OTHER ? otherId : command));
+  const id = $derived(parseHexId(form.value.command === OTHER ? form.value.otherId : form.value.command));
   const known = $derived(id === null ? undefined : commandOf(model?.accepted, id));
   const fields = $derived(known ? formFields(known.fields) : []);
   const secret = $derived(known !== undefined && fieldsHoldSecret(known.fields, structs));
@@ -55,7 +63,7 @@
 
   const endpointOptions = $derived(detail.endpoints.map((e) => ({ value: String(e.endpoint), label: t("controller.endpoints.endpoint", { number: e.endpoint }) })));
   const clusterOptions = $derived(
-    (detail.endpoints.find((e) => String(e.endpoint) === endpoint)?.clusters ?? []).map((c) => ({ value: c.id_hex, label: `${c.name || c.id_hex} (${c.id_hex})` })),
+    (detail.endpoints.find((e) => String(e.endpoint) === form.value.endpoint)?.clusters ?? []).map((c) => ({ value: c.id_hex, label: `${c.name || c.id_hex} (${c.id_hex})` })),
   );
   const commandOptions = $derived([
     ...(loaded?.accepted ?? []).map((c) => ({ value: c.id_hex, label: c.name ? `${c.name} (${c.id_hex})` : c.id_hex })),
@@ -64,16 +72,13 @@
 
   function resetForm() {
     outcome = null;
-    json = "";
-    timed = false;
-    asJson = known === undefined;
-    drafts = known ? draftFields(known.fields, structs) : {};
+    Object.assign(form.value, { json: "", timed: false, asJson: known === undefined, drafts: known ? draftFields(known.fields, structs) : {} });
+    form.value.from = input(form.value);
   }
 
   function setEndpoint(v: string) {
     seq++;
-    endpoint = v;
-    cluster = command = otherId = "";
+    Object.assign(form.value, { endpoint: v, cluster: "", command: "", otherId: "" });
     loaded = null;
     model = null;
     loadError = null;
@@ -81,57 +86,72 @@
   }
 
   async function setCluster(v: string) {
-    const mine = ++seq;
-    cluster = v;
-    command = otherId = "";
+    Object.assign(form.value, { cluster: v, command: "", otherId: "" });
     loaded = null;
     model = null;
-    loadError = null;
     resetForm();
+    await loadCluster(v);
+  }
+
+  async function loadCluster(v: string) {
+    const mine = ++seq;
+    loadError = null;
     try {
-      const [c, m] = await Promise.all([client.controllerClusterDetail(nodeId, Number(endpoint), v), clusterModel(client, v, detail.properties.specification_version)]);
+      const [c, m] = await Promise.all([client.controllerClusterDetail(nodeId, Number(form.value.endpoint), v), clusterModel(client, v, detail.properties.specification_version)]);
       if (mine !== seq) return;
       loaded = c;
       model = m;
     } catch (err) {
-      if (mine === seq) loadError = errorText(err);
+      if (mine === seq) loadError = problemText(t, err);
     }
   }
 
+  // What was typed on an earlier visit needs its cluster again.
+  onMount(() => {
+    if (form.changed) void loadCluster(form.value.cluster);
+  });
+
   function setCommand(v: string) {
     seq++;
-    command = v;
+    form.value.command = v;
     resetForm();
   }
 
   function setOther(v: string) {
     seq++;
-    otherId = v;
+    form.value.otherId = v;
     resetForm();
   }
 
-  const formText = (err: unknown) => (err instanceof FormError ? t(`controller.form.error.${err.key}`, { field: err.field, ...err.vars }) : errorText(err));
+  const formText = (err: unknown) => (err instanceof FormError ? t(`controller.form.error.${err.key}`, { field: err.field, ...err.vars }) : problemText(t, err));
 
   // Between the form and JSON what was filled in stays, but for a secret:
   // the JSON text starts without a command's fields that hold one.
   function toggleJson() {
+    const typed = form.changed;
+    convert();
+    // The other way to write the same is no input.
+    if (!typed) form.value.from = input(form.value);
+  }
+
+  function convert() {
     if (!known) return;
-    if (!asJson) {
-      json = "";
+    if (!form.value.asJson) {
+      form.value.json = "";
       if (!secret) {
         try {
-          json = stringifyJson(toFields(known.fields, drafts, structs));
+          form.value.json = stringifyJson(toFields(known.fields, form.value.drafts, structs));
         } catch {
           // An unfinished form has no JSON yet.
         }
       }
-      asJson = true;
+      form.value.asJson = true;
       return;
     }
-    if (json.trim() !== "") {
+    if (form.value.json.trim() !== "") {
       let next: Record<string, Draft> | undefined;
       try {
-        next = fromFields(known.fields, parseJson(json, true), structs);
+        next = fromFields(known.fields, parseJson(form.value.json, true), structs);
       } catch {
         toast.error(t("controller.attributes.invalid_json"));
         return;
@@ -140,15 +160,23 @@
         toast.error(t("controller.form.no_form"));
         return;
       }
-      drafts = next;
+      form.value.drafts = next;
     }
-    json = "";
-    asJson = false;
+    form.value.json = "";
+    form.value.asJson = false;
   }
 
   function payload(): unknown {
-    if (!asJson && known) return known.fields.length > 0 ? toFields(known.fields, drafts, structs) : undefined;
-    return json.trim() === "" ? undefined : jsonText(json);
+    if (!form.value.asJson && known) return known.fields.length > 0 ? toFields(known.fields, form.value.drafts, structs) : undefined;
+    return form.value.json.trim() === "" ? undefined : jsonText(form.value.json);
+  }
+
+  // Takes the secrets that were sent out of the form or the JSON text.
+  function dropSecrets(fields: readonly ModelField[], sent: { drafts: Record<string, Draft>; json: string }) {
+    form.value.drafts = forgetSecrets(fields, $state.snapshot(form.value.drafts), sent.drafts, structs);
+    const { json } = form.value;
+    if (json.trim() === "" || json !== sent.json) return;
+    form.value.json = stringifyJson(withoutSecrets(fields, parseJson(json, true), structs));
   }
 
   async function send() {
@@ -164,17 +192,19 @@
     const cmd = known;
     const at = model;
     const hidden = secret;
+    const sent = { drafts: $state.snapshot(form.value.drafts), json: form.value.json };
+    const sentAs = input(form.value);
     const req = {
-      endpoint: Number(endpoint),
-      cluster_hex: cluster,
+      endpoint: Number(form.value.endpoint),
+      cluster_hex: form.value.cluster,
       command_hex: hexId(id),
       ...(body === undefined ? {} : { payload: body }),
-      ...(!cmd && timed ? { timed_ms: TIMED_MS } : {}),
+      ...(!cmd && form.value.timed ? { timed_ms: TIMED_MS } : {}),
     };
     if (asksFirst(cmd)) {
       const ok = await confirm({
         title: t("controller.commands.confirm_title", { command: cmd?.name ?? req.command_hex }),
-        body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t(cmd ? "controller.commands.confirm_body" : "controller.commands.confirm_unknown", { endpoint, cluster: loaded.name ?? cluster })}`,
+        body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${t(cmd ? "controller.commands.confirm_body" : "controller.commands.confirm_unknown", { endpoint: form.value.endpoint, cluster: loaded.name ?? form.value.cluster })}`,
         destructive: true,
         confirmLabel: t("controller.commands.send"),
       });
@@ -183,8 +213,12 @@
     busy = true;
     outcome = null;
     try {
-      const res = await client.invokeCommand(nodeId, req);
+      const res = await wake.run("send", (c, wait) => c.invokeCommand(nodeId, { ...req, wait_seconds: wait }));
       if (mine !== seq) return;
+      const as = input(form.value) === sentAs;
+      if (cmd && hidden) dropSecrets(cmd.fields, sent);
+      // What the device took is no input any more.
+      if (as && res.status === 0) form.value.from = input(form.value);
       const answer = res.response_command_hex === undefined ? undefined : commandOf(at?.generated, parseHexId(res.response_command_hex) ?? -1);
       outcome = {
         status: res.status,
@@ -195,31 +229,28 @@
       };
     } catch (err) {
       // A refused payload is quoted in the server's text.
-      if (mine === seq) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : errorText(err));
+      if (mine === seq && !wake.told(err)) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err));
     } finally {
       busy = false;
-      if (hidden && mine === seq) {
-        json = "";
-        drafts = cmd ? draftFields(cmd.fields, at ?? { structs: [] }) : {};
-      }
     }
   }
 </script>
 
+<AsleepNotice {wake} />
 <Card class="space-y-4 p-4">
   <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commands.hint")}</p>
   <div class="flex flex-wrap items-center gap-2">
-    <Select class="w-auto" ariaLabel={t("controller.attributes.endpoint")} value={endpoint} onValueChange={setEndpoint} options={endpointOptions} />
-    <Select class="w-auto" ariaLabel={t("controller.attributes.cluster")} value={cluster} onValueChange={(v) => void setCluster(v)} options={clusterOptions} />
+    <Select class="w-auto" ariaLabel={t("controller.attributes.endpoint")} value={form.value.endpoint} onValueChange={setEndpoint} options={endpointOptions} />
+    <Select class="w-auto" ariaLabel={t("controller.attributes.cluster")} value={form.value.cluster} onValueChange={(v) => void setCluster(v)} options={clusterOptions} />
     {#if loaded}
-      <Select class="w-auto" ariaLabel={t("controller.commands.command")} value={command} onValueChange={setCommand} options={commandOptions} />
-      {#if command === OTHER}
-        <Input class="w-32 font-mono" value={otherId} oninput={(e) => setOther(e.currentTarget.value)} aria-label={t("controller.commands.command_id")} placeholder="0x0000" />
+      <Select class="w-auto" ariaLabel={t("controller.commands.command")} value={form.value.command} onValueChange={setCommand} options={commandOptions} />
+      {#if form.value.command === OTHER}
+        <Input class="w-32 font-mono" value={form.value.otherId} oninput={(e) => setOther(e.currentTarget.value)} aria-label={t("controller.commands.command_id")} placeholder="0x0000" />
       {/if}
     {/if}
   </div>
   {#if loadError}
-    <ErrorState message={loadError} onRetry={() => void setCluster(cluster)} />
+    <ErrorState message={loadError} onRetry={() => void (form.changed ? loadCluster(form.value.cluster) : setCluster(form.value.cluster))} />
   {:else if ready}
     <form
       class="space-y-4"
@@ -230,19 +261,19 @@
         void send();
       }}
     >
-      {#if known && !asJson}
+      {#if known && !form.value.asJson}
         {#each fields as f, fi (fi)}
-          <ValueInput value={f.value} bind:draft={drafts[f.name]} {structs} label={f.name} optional={!f.mandatory} />
+          <ValueInput value={f.value} bind:draft={form.value.drafts[f.name]} {structs} label={f.name} optional={!f.mandatory} />
         {:else}
           <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commands.no_fields")}</p>
         {/each}
       {:else}
         {#if !known}<p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commands.unknown")}</p>{/if}
-        <Input class="font-mono" type={secret ? "password" : "text"} autocomplete="off" bind:value={json} aria-label={t("controller.commands.payload")} placeholder={"{}"} />
+        <Input class="font-mono" type={secret ? "password" : "text"} autocomplete="off" bind:value={form.value.json} aria-label={t("controller.commands.payload")} placeholder={"{}"} />
       {/if}
       {#if !known}
         <label class="flex min-h-9 items-center gap-2 text-sm">
-          <input type="checkbox" class="size-5 accent-[var(--ha-primary-color)]" bind:checked={timed} />
+          <input type="checkbox" class="size-5 accent-[var(--ha-primary-color)]" bind:checked={form.value.timed} />
           {t("controller.form.timed")}
         </label>
       {:else if known.timed}
@@ -251,7 +282,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={busy}>{t("controller.commands.send")}</Button>
         {#if known && fields.length > 0}
-          <Button variant="ghost" onclick={toggleJson}>{t(asJson ? "controller.form.as_form" : "controller.form.as_json")}</Button>
+          <Button variant="ghost" onclick={toggleJson}>{t(form.value.asJson ? "controller.form.as_form" : "controller.form.as_json")}</Button>
         {/if}
       </div>
     </form>

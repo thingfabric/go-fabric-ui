@@ -14,7 +14,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { EndpointDetail, EventRecord, SurfaceDecision } from "../../api/client";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -28,6 +28,9 @@
   import TagChips from "../../kit/TagChips.svelte";
   import BridgedIdentity from "../../kit/BridgedIdentity.svelte";
   import { hexId, noReason, reasonText } from "./surface";
+  import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   let { endpoint }: { endpoint: number } = $props();
   const { t, client, node, routes } = useFabricUI();
@@ -49,50 +52,50 @@
   let events = $state<EventRecord[]>([]);
   let eventsError = $state<string | null>(null);
   let allDecisions = $state(false);
-  // A newer load wins: an older answer that arrives last is dropped.
-  let detailSeq = 0;
-  let eventSeq = 0;
+  const detailReads = inOrder();
+  const eventReads = inOrder();
+  // The log is read from its start: none was read yet, or the node may be
+  // another one since (an erase), which numbers its events from the start.
+  let whole = true;
+  let gap = untrack(() => node.gapEpoch);
 
   async function loadDetail() {
-    const mine = ++detailSeq;
+    const turn = detailReads.next();
     try {
       const d = await client.nodeEndpointDetail(endpoint);
-      if (mine !== detailSeq) return;
+      if (!turn.take()) return;
       detail = d;
       error = null;
     } catch (err) {
-      if (mine === detailSeq) error = errorText(err);
+      if (turn.newest) error = problemText(t, err);
     }
   }
 
-  // fresh reads the log from its start; otherwise only the events after
-  // the last one shown (since = its number + 1).
-  async function loadEvents(fresh: boolean) {
-    const mine = ++eventSeq;
+  // The whole log, or only the events after the last one shown (since = its number + 1).
+  async function loadEvents() {
+    const turn = eventReads.next();
+    const fresh = whole;
+    const before = gap;
     // The cursor travels as since_str, exact beyond 2^53 (0.10.0).
     const w = fresh ? {} : sinceAfter(events);
     try {
       const l = await client.nodeEndpointEvents(endpoint, w);
-      if (mine !== eventSeq) return;
+      if (!turn.take()) return;
       // A cluster_event the stream added while the read was in flight
       // comes again in the answer: merge by number, in order.
       events = mergeEvents(w.since === undefined ? [] : events, l.events).slice(-MAX_EVENTS);
       eventsError = null;
+      if (before === gap) whole = false;
     } catch (err) {
-      if (mine === eventSeq) eventsError = errorText(err);
+      if (turn.newest) eventsError = problemText(t, err);
     }
   }
 
+  const reload = () => Promise.all([loadDetail(), loadEvents()]);
   function refresh() {
-    void loadDetail();
-    void loadEvents(true);
+    whole = true;
+    void reload();
   }
-
-  // The endpoint's attribute_changed and the node's structure changes move
-  // the store's epochs; each move after the page mounted (or after the
-  // endpoint prop changed) refetches.
-  let startAttr = untrack(() => node.attributeEpoch(endpoint));
-  let startTopo = untrack(() => node.topologyEpoch);
 
   // A new endpoint on a mounted page: nothing of the previous one stays.
   let shown = untrack(() => endpoint);
@@ -101,26 +104,29 @@
     untrack(() => {
       if (ep !== shown) {
         shown = ep;
+        detailReads.drop();
+        eventReads.drop();
         detail = null;
         error = null;
         events = [];
         eventsError = null;
-        startAttr = node.attributeEpoch(ep);
-        startTopo = node.topologyEpoch;
       }
       refresh();
     });
   });
 
-  $effect(() => {
-    const moved = node.attributeEpoch(endpoint) !== startAttr || node.topologyEpoch !== startTopo;
-    if (moved) {
-      untrack(() => {
-        void loadDetail();
-        void loadEvents(false);
-      });
-    }
-  });
+  // The endpoint's attribute_changed, the node's structure changes and a gap in the stream.
+  followEpoch(
+    () => `${node.attributeEpoch(endpoint)}/${node.topologyEpoch}/${node.gapEpoch}`,
+    () => {
+      if (node.gapEpoch !== gap) {
+        gap = node.gapEpoch;
+        whole = true;
+      }
+      return reload();
+    },
+    () => endpoint,
+  );
 
   // A cluster_event of this endpoint joins the list unless a refetch
   // brought it already; one of another endpoint is not this page's.
@@ -148,7 +154,7 @@
   };
   const deviceTypeLabel = (id: string) => detail?.device_types.find((d) => d.id === Number(id))?.name ?? hexId(id);
   const element = (d: SurfaceDecision) => {
-    const own = `${t(`node.surface.kind.${d.kind}`)} ${d.kind === "device-type" ? deviceTypeLabel(d.id) : d.kind === "cluster" ? clusterLabel(d.id) : hexId(d.id)}`;
+    const own = `${named(t, `node.surface.kind.${d.kind}`, d.kind)} ${d.kind === "device-type" ? deviceTypeLabel(d.id) : d.kind === "cluster" ? clusterLabel(d.id) : hexId(d.id)}`;
     return d.kind === "device-type" || d.kind === "cluster" ? own : `${own} · ${clusterLabel(d.cluster)}`;
   };
 </script>
@@ -241,7 +247,7 @@
         <ul class="mt-2 space-y-1 text-sm">
           {#each decisions as dec, i (i)}
             <li class="flex flex-wrap items-center gap-2" data-testid="endpoint-decision">
-              <Badge variant={verdictVariant(dec.verdict)}>{t(`node.surface.verdict.${dec.verdict}`)}</Badge>
+              <Badge variant={verdictVariant(dec.verdict)}>{named(t, `node.surface.verdict.${dec.verdict}`, dec.verdict)}</Badge>
               {#if dec.mandatory}<Badge variant="muted">{t("node.surface.mandatory")}</Badge>{/if}
               <span>{element(dec)}</span>
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{dec.policy}</span>
@@ -257,7 +263,7 @@
     <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("events.title")}</h3>
     <p class="mt-1 text-xs text-[var(--ha-secondary-text-color)]">{t("node.endpoint.events_hint")}</p>
     {#if eventsError}
-      <ErrorState class="mt-2" message={eventsError} onRetry={() => void loadEvents(true)} />
+      <ErrorState class="mt-2" message={eventsError} onRetry={() => void loadEvents()} />
     {:else}
       <EventList class="mt-2" {events} empty={t("events.empty")} />
     {/if}

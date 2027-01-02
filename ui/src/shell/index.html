@@ -102,11 +102,28 @@
           // A cross-origin or unreadable parent: prefers-color-scheme stays.
         }
         root.classList.toggle("dark", dark);
+        // A script file the server does not have (the page was asked from
+        // the version before): nothing of the page runs then. A script's
+        // error does not bubble, so it is caught on its way down.
+        window.addEventListener(
+          "error",
+          function (e) {
+            if (!e.target || e.target.nodeName !== "SCRIPT") return;
+            var lang = /^de/i.test(navigator.language || "") ? "de" : "en";
+            var text = document.querySelector("[data-load-failed][lang=" + lang + "]");
+            if (text) text.hidden = false;
+          },
+          true,
+        );
       })();
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <!-- The page takes the place of these; the script above shows one when its code does not load. -->
+    <div id="app">
+      <p hidden lang="en" data-load-failed>This page could not be loaded. The server may be restarting or was just updated: reload the page.</p>
+      <p hidden lang="de" data-load-failed>Diese Seite ließ sich nicht laden. Vielleicht startet der Server gerade neu oder wurde eben aktualisiert: Lade die Seite neu.</p>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

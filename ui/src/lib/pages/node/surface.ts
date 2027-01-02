@@ -6,6 +6,7 @@
 // a change's sides and the ids read. Since go-fabric v0.38.0 the report
 // carries no text form: the page renders each from
 // its code.
+import { named } from "../../i18n";
 import type { SurfaceElementChange, SurfaceLevelOrigin, SurfaceReason, SurfaceState } from "../../api/client";
 import type { Translate } from "../../i18n";
 
@@ -77,7 +78,7 @@ export function stateText(t: Translate, kind: SurfaceElementChange["kind"], s: S
   if (!s.present) return "";
   if (s.revisions?.length) return s.revisions.map((n) => t("node.surface.state.revision", { n })).join(", ");
   if (s.positions?.length) return s.positions.map((n) => t("node.surface.state.position", { n })).join(", ");
-  if (s.list) return t(`node.surface.state.${s.list}`);
+  if (s.list) return named(t, `node.surface.state.${s.list}`, s.list);
   return t(kind === "feature" ? "node.surface.state.set" : "node.surface.state.served");
 }
 

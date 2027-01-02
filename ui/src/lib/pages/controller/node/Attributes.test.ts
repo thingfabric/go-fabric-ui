@@ -106,3 +106,106 @@ describe("a read the node answers with neither value nor status", () => {
     expect(screen.queryByText("controller.attributes.write")).toBeNull();
   });
 });
+
+describe("a value being written", () => {
+  const value = () => screen.getByLabelText<HTMLInputElement>("controller.attributes.value");
+  /** The attribute reads 5; a write answers status once hold ends. */
+  async function typed(status: number, text: string, hold?: Promise<void>) {
+    const client = createClient("/api/v1", async (_url, init) => {
+      if ((init?.method ?? "GET") === "GET") return NOT_FOUND();
+      if (init?.method === "PUT") {
+        await hold;
+        return new Response(JSON.stringify({ status }), { status: 200 });
+      }
+      return new Response('{"values":[{"endpoint":0,"cluster_hex":"0x0028","attribute_hex":"0x4001","value":5}]}', { status: 200 });
+    });
+    const ui = renderAttributes(client);
+    await readPath("0x0028", "0x4001");
+    await screen.findByTestId("attribute-form");
+    await fireEvent.input(value(), { target: { value: text } });
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    return ui;
+  }
+  const done = () => waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+
+  it("stays when the node refuses it, and the page says why", async () => {
+    await typed(0x87, "70000");
+    expect(await screen.findByTestId("attribute-refused")).toHaveTextContent('controller.list.refused:{"status":"CONSTRAINT_ERROR (0x87)"}');
+    await done();
+    expect(value().value).toBe("70000");
+    expect(screen.getByTestId("attribute-value")).toHaveTextContent("5");
+  });
+
+  it("gives way to the value read once the node took it", async () => {
+    const ui = await typed(0, "6");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    await done();
+    expect(value().value).toBe("5");
+  });
+
+  it("leaves what was typed after it was sent", async () => {
+    let go = () => {};
+    const ui = await typed(0, "6", new Promise<void>((r) => (go = r)));
+    await fireEvent.input(value(), { target: { value: "7" } });
+    go();
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    await done();
+    expect(value().value).toBe("7");
+  });
+});
+
+describe("a list being written", () => {
+  /** An attribute of one node: the value, its version, and the writes it took or refused. */
+  async function list(change: { value: unknown; version: number } | null, start: unknown = [1]) {
+    const now = { value: start, version: 7 };
+    const writes: { value: unknown; data_version?: number }[] = [];
+    const client = createClient("/api/v1", async (_url, init) => {
+      if ((init?.method ?? "GET") === "GET") return NOT_FOUND();
+      const body = JSON.parse(String(init?.body)) as { value: unknown; data_version?: number };
+      if (init?.method === "PUT") {
+        writes.push({ value: body.value, ...(body.data_version === undefined ? {} : { data_version: body.data_version }) });
+        if (body.data_version !== undefined && body.data_version !== now.version)
+          return new Response(JSON.stringify({ code: "conflict", title: "changed", status: 409, type: "x" }), { status: 409 });
+        now.value = body.value;
+        now.version++;
+        return new Response('{"status":0}', { status: 200 });
+      }
+      return new Response(JSON.stringify({ values: [{ endpoint: 0, cluster_hex: "0x0028", attribute_hex: "0x4001", value: now.value, data_version: now.version }] }), { status: 200 });
+    });
+    const ui = renderAttributes(client);
+    await readPath("0x0028", "0x4001");
+    await screen.findByTestId("attribute-form");
+    if (change) Object.assign(now, change);
+    const field = screen.getByLabelText<HTMLInputElement>("controller.attributes.value");
+    await fireEvent.input(field, { target: { value: Array.isArray(start) ? "[1,2]" : "6" } });
+    const write = () => fireEvent.click(screen.getByText("controller.attributes.write"));
+    await write();
+    return { ui, writes, field, write, now };
+  }
+
+  it("does not replace what somebody else changed: it shows that, keeps the input, and writes on the next click", async () => {
+    const { writes, field, write, now } = await list({ value: [1, 9], version: 8 });
+    expect(await screen.findByTestId("attribute-conflict")).toBeInTheDocument();
+    expect(screen.getByTestId("attribute-value")).toHaveTextContent("9");
+    expect(field.value).toBe("[1,2]");
+    expect(writes).toHaveLength(1);
+    await waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+    await write();
+    await waitFor(() => expect(now.value).toEqual([1, 2]));
+    expect(writes[1].data_version).toBe(8);
+    await waitFor(() => expect(screen.queryByTestId("attribute-conflict")).toBeNull());
+  });
+
+  it("writes again by itself where only another value of the cluster moved", async () => {
+    const { ui, writes } = await list({ value: [1], version: 8 });
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.attributes.written"));
+    expect(writes.map((w) => w.data_version)).toEqual([7, 8]);
+    expect(screen.queryByTestId("attribute-conflict")).toBeNull();
+  });
+
+  it("names no version for a plain value", async () => {
+    const { ui, writes } = await list({ value: 5, version: 8 }, 5);
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    expect(writes).toEqual([{ value: 6 }]);
+  });
+});

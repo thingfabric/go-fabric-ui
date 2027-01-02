@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// @vitest-environment happy-dom
+// What the pages do about a device that sleeps between its check-ins, and
+// about one that is away.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import Harness from "../../../test/Harness.svelte";
+import NodeHarness from "../../../test/NodeHarness.svelte";
+import { body, testUI } from "../../../test/support";
+import { createClient, type ControllerNodeDetail, type ControllerNodeList } from "../../api/client";
+import Fabrics from "./node/Fabrics.svelte";
+import Nodes from "./Nodes.svelte";
+import Window from "./node/Window.svelte";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const ID = "0000000000000011";
+const detail = () => body<ControllerNodeDetail>("controller-node.200");
+const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status });
+const ASLEEP = { code: "node_asleep", title: "asleep", status: 502, type: "x", node_id_hex: ID, next_check_in: "2030-05-04T10:00:00Z" };
+const WINDOW = { manual_code: "34970112332", qr_code: "MT:Y.K90AFN00KA0648G00", timeout_seconds: 900, discriminator: 1 };
+
+/** A page on a server whose device sleeps: a request without a wait is refused, one with a wait stays open until answered. */
+function asleep(page: unknown, pageProps: Record<string, unknown>) {
+  const requests: { url: string; wait: number | undefined; signal?: AbortSignal; answer: (r: Response) => void }[] = [];
+  const client = createClient("/api/v1", (input, init) => {
+    const url = String(input);
+    const sent = init?.body ? (JSON.parse(String(init.body)) as { wait_seconds?: number }) : {};
+    const query = /wait_seconds=(\d+)/.exec(url)?.[1];
+    const wait = sent.wait_seconds ?? (query === undefined ? undefined : Number(query));
+    return new Promise<Response>((answer, refuse) => {
+      requests.push({ url, wait, signal: init?.signal ?? undefined, answer });
+      init?.signal?.addEventListener("abort", () => refuse(new DOMException("aborted", "AbortError")));
+      if (wait === undefined) answer(json(502, ASLEEP));
+    });
+  });
+  const ui = testUI({ client });
+  const view = render(Harness, { ui, page: page as never, pageProps });
+  return { ui, requests, view };
+}
+
+describe("a request to a sleeping device", () => {
+  it("is refused with the expected check-in, and sent again only when asked to wait", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const { ui, requests } = asleep(Window, { nodeId: ID });
+    await fireEvent.click(screen.getByText("controller.window.open"));
+    const notice = await screen.findByTestId("asleep");
+    expect(notice).toHaveTextContent("controller.asleep.refused_until");
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(1);
+
+    await fireEvent.click(within(notice).getByText("controller.asleep.send"));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1].wait).toBe(900);
+    expect(screen.getByTestId("asleep-left")).toHaveTextContent('{"time":"15:00"}');
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(screen.getByTestId("asleep-left")).toHaveTextContent('{"time":"13:59"}');
+
+    requests[1].answer(json(200, WINDOW));
+    await waitFor(() => expect(screen.getByTestId("node-window")).toBeInTheDocument());
+    expect(screen.queryByTestId("asleep")).toBeNull();
+  });
+
+  it("ends with Cancel, and says that it may just have been done", async () => {
+    const { ui, requests } = asleep(Window, { nodeId: ID });
+    await fireEvent.click(screen.getByText("controller.window.open"));
+    await fireEvent.click(await screen.findByText("controller.asleep.send"));
+    await fireEvent.click(await screen.findByText("common.cancel"));
+    await waitFor(() => expect(ui.toastSpy.info).toHaveBeenCalledWith("controller.asleep.cancelled"));
+    expect(requests[1].signal?.aborted).toBe(true);
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId("asleep")).toBeNull());
+    await waitFor(() => expect(screen.getByText("controller.window.open")).toBeEnabled());
+  });
+
+  it("does not outlive the page", async () => {
+    const { ui, requests, view } = asleep(Window, { nodeId: ID });
+    await fireEvent.click(screen.getByText("controller.window.open"));
+    await fireEvent.click(await screen.findByText("controller.asleep.send"));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    view.unmount();
+    expect(requests[1].signal?.aborted).toBe(true);
+    await new Promise((r) => setTimeout(r));
+    expect(requests).toHaveLength(2);
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the device slept on", async () => {
+    const { requests } = asleep(Window, { nodeId: ID });
+    await fireEvent.click(screen.getByText("controller.window.open"));
+    await fireEvent.click(await screen.findByText("controller.asleep.send"));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    requests[1].answer(json(502, ASLEEP));
+    expect(await screen.findByText("controller.asleep.send")).toBeInTheDocument();
+    await fireEvent.click(screen.getByText("common.close"));
+    await waitFor(() => expect(screen.queryByTestId("asleep")).toBeNull());
+    expect(requests).toHaveLength(2);
+  });
+
+  it("a read offers to wait in place of loading, and is an error with a retry once turned down", async () => {
+    const { requests } = asleep(Fabrics, { nodeId: ID, detail: detail() });
+    expect(await screen.findByText("controller.asleep.read")).toBeInTheDocument();
+    expect(screen.queryByText("common.loading")).toBeNull();
+    await fireEvent.click(screen.getByText("common.close"));
+    expect(await screen.findByText(/controller\.asleep\.refused_until/)).toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe("a device that is not connected", () => {
+  const list = (change: object): ControllerNodeList => {
+    const l = body<ControllerNodeList>("controller-nodes.200");
+    Object.assign(l.nodes[0], change);
+    return l;
+  };
+  const page = (change: object, tab = "overview") => {
+    const d = detail();
+    Object.assign(d.node, change);
+    const ui = testUI({ fixtures: ["controller-status.200"], answers: { [`GET /controller/nodes/${ID}`]: { status: 200, body: d }, [`GET /controller/nodes/${ID}/fabrics`]: { status: 200, body: { fabrics: [] } } } });
+    render(NodeHarness, { ui, nodeId: ID, tab });
+    return { ui, d };
+  };
+
+  it("asleep is a state of its own, not a failure", async () => {
+    const ui = testUI({ answers: { "GET /controller/nodes": { status: 200, body: list({ connection: "disconnected", asleep: true }) } } });
+    render(Harness, { ui, page: Nodes });
+    await screen.findAllByText("common.remove");
+    const badge = screen.getAllByText("controller.asleep.badge").find((x) => x.tagName !== "OPTION")!;
+    expect(badge.closest("tr")).not.toHaveTextContent("controller.connection.disconnected");
+    await fireEvent.change(screen.getByLabelText("controller.nodes.filter_connection"), { target: { value: "asleep" } });
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(2));
+  });
+
+  it("says on every tab that what is shown is older, and when it is expected", async () => {
+    page({ connection: "disconnected", asleep: true, next_check_in: "2030-05-04T10:00:00Z" }, "endpoints");
+    expect(await screen.findByTestId("node-away")).toHaveTextContent("controller.asleep.hint controller.asleep.next");
+    cleanup();
+    page({ connection: "disconnected" }, "endpoints");
+    expect(await screen.findByTestId("node-away")).toHaveTextContent("controller.node.away");
+    cleanup();
+    page({ connection: "connected" }, "endpoints");
+    await screen.findByTestId("node-title");
+    expect(screen.queryByTestId("node-away")).toBeNull();
+  });
+});
+
+describe("removing a node whose device never answers again", () => {
+  const show = (change: object, capable = true) => {
+    const l = body<ControllerNodeList>("controller-nodes.200");
+    l.nodes = [{ ...l.nodes[0], ...change }];
+    const status = body<{ capabilities: object }>("controller-status.200");
+    Object.assign(status.capabilities, { local_removal: capable });
+    const id = l.nodes[0].node_id_hex;
+    const ui = testUI({ answers: { "GET /controller/status": { status: 200, body: status }, "GET /controller/nodes": { status: 200, body: l }, [`POST /controller/nodes/${id}/forget`]: { status: 204 } } });
+    render(Harness, { ui, page: Nodes });
+    return { ui, id };
+  };
+
+  it("is confirmed and tells the server so", async () => {
+    const { ui, id } = show({ connection: "disconnected" });
+    await ui.controller.loadStatus();
+    await fireEvent.click(await screen.findByText("controller.nodes.forget_local"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.nodes.forgotten"));
+    expect(ui.confirmSpy).toHaveBeenCalledTimes(1);
+    expect(ui.sent.find((s) => s.path.endsWith(`${id}/forget`))?.body).toEqual({ confirm: "forget-without-device" });
+  });
+
+  for (const [why, change, capable] of [
+    ["the device is connected", { connection: "connected" }, true],
+    ["it only sleeps", { connection: "disconnected", asleep: true }, true],
+    ["the server cannot", { connection: "disconnected" }, false],
+  ] as const) {
+    it(`is not offered where ${why}`, async () => {
+      const { ui } = show(change, capable);
+      await ui.controller.loadStatus();
+      await screen.findByText("common.remove");
+      expect(screen.queryByText("controller.nodes.forget_local")).toBeNull();
+    });
+  }
+});

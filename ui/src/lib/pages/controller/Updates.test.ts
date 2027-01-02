@@ -256,3 +256,34 @@ describe("Controller Updates — the stored images", () => {
     expect(ui.toastSpy.error).not.toHaveBeenCalled();
   });
 });
+
+describe("Controller Updates — an update that does not end well", () => {
+  it("is cancelled after the question, where the server can", async () => {
+    const ui = testUI({ fixtures: FLEET, answers: { "GET /controller/status": statusWith({ update_withdrawal: true }), "POST /controller/updates/consent/withdraw": { status: 204 } } });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    const button = await screen.findByText("controller.updates.withdraw");
+    ui.answer("GET /controller/updates", EMPTY_QUEUE["GET /controller/updates"]);
+    await fireEvent.click(button);
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.updates.withdrawn"));
+    expect(ui.confirmSpy).toHaveBeenCalledTimes(1);
+    expect(calls(ui, "POST", "/controller/updates/consent/withdraw")[0].body).toEqual({ node_id_hex: L, target_software_version: 2 });
+    await waitFor(() => expect(screen.queryByText("controller.updates.withdraw")).toBeNull());
+  });
+
+  it("is not offered a cancel where the server cannot", async () => {
+    render(Harness, { ui: testUI({ fixtures: FLEET }), page: Updates });
+    await screen.findByText("controller.updates.status.queued");
+    expect(screen.queryByText("controller.updates.withdraw")).toBeNull();
+  });
+
+  it("says how the last attempt failed, also later, and since when one waits", async () => {
+    const q = body<{ queue: object[]; failures?: object[] }>("controller-updates.200");
+    q.queue = q.queue.map((u) => ({ ...u, queued_at: "2026-10-20T08:00:00Z" }));
+    q.failures = [{ node_id_hex: S, target_software_version: 5, failed_at: "2026-10-20T09:00:00Z", error: "image refused" }];
+    const ui = testUI({ fixtures: FLEET, answers: { "GET /controller/updates": { status: 200, body: q } } });
+    render(Harness, { ui, page: Updates });
+    await waitFor(() => expect(within(row("Contact Sensor")).getByTestId("update-failed")).toHaveTextContent("image refused"));
+    expect(row("Kitchen")).toHaveTextContent("controller.updates.queued_since");
+  });
+});

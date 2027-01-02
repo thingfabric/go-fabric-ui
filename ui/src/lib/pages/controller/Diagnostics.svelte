@@ -19,7 +19,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type ControllerMdns, type ControllerPeer, type DiagnosticEvent, type Occupancy, type Session } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -34,6 +34,9 @@
   import Select from "../../kit/Select.svelte";
   import ReportsCard from "../reports/ReportsCard.svelte";
   import { runChoices } from "../reports/report";
+  import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { elapsed, followEpoch, minutes } from "../follow.svelte";
 
   const { t, client, controller, routes } = useFabricUI();
 
@@ -58,8 +61,10 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let notServed = $state(false);
-  let sessions = $state<Session[]>([]);
-  let peers = $state<ControllerPeer[]>([]);
+  let sessions = $state.raw<Session[]>([]);
+  // When the answer was read: its ages count on from there.
+  let readAt = $state(0);
+  let peers = $state.raw<ControllerPeer[]>([]);
   let occupancy = $state<Occupancy | null>(null);
   let mdns = $state<ControllerMdns | null>(null);
   let events = $state<DiagnosticEvent[]>([]);
@@ -67,22 +72,24 @@
   // The status says so before any route is asked.
   const served = $derived(controller.status?.capabilities.diagnostics !== false);
 
-  // seq guards against an older load landing after a newer one.
-  let seq = 0;
+  const reads = inOrder();
+  let shown = false;
 
-  // A quiet load keeps what the page shows until the answer is there: the
-  // stream's reloads must not blank the page.
+  // A quiet load keeps what the page shows until the answer is there, and
+  // also when it fails: the stream's reloads must not blank the page.
   async function load(quiet = false) {
-    const mine = ++seq;
+    const turn = reads.next();
     if (!served) {
       loading = false;
       return;
     }
     if (!quiet) loading = true;
-    error = null;
     try {
       const [d, m, ev] = await Promise.all([client.controllerDiagnostics(), client.controllerMdns(), client.controllerEvents()]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
+      error = null;
+      shown = true;
+      readAt = clock.now = Date.now();
       sessions = d.sessions;
       peers = d.peers;
       occupancy = d.occupancy;
@@ -90,11 +97,11 @@
       events = ev.events;
       notServed = false;
     } catch (err) {
-      if (mine !== seq) return;
+      if (!turn.newest) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
-      else error = errorText(err);
+      else if (!(quiet && shown)) error = problemText(t, err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
@@ -114,14 +121,12 @@
     new Set([...peers.filter((p) => p.registered).map((p) => p.node_id_hex), ...controller.nodes.map((n) => n.node_id_hex)]),
   );
 
-  // The trace moved: reload in place. The first run only records the epoch.
-  let seenEpoch = controller.diagnosticEpoch;
-  $effect(() => {
-    const epoch = controller.diagnosticEpoch;
-    if (epoch === seenEpoch) return;
-    seenEpoch = epoch;
-    void load(true);
-  });
+  followEpoch(
+    () => controller.diagnosticEpoch,
+    () => load(true),
+  );
+  const clock = minutes(() => load(true));
+  const ageOf = (s: Session) => s.peer_idle_seconds + elapsed(readAt, clock.now);
 
   function age(seconds: number): string {
     if (seconds < 60) return t("node.diag.age_seconds", { n: seconds });
@@ -187,7 +192,7 @@
   {:else if col.key === "created"}
     {time(s.created_at)}
   {:else if col.key === "peer_idle"}
-    {age(s.peer_idle_seconds)}
+    {age(ageOf(s))}
   {:else if col.key === "flags"}
     {#if s.resumed}<Badge variant="muted">{t("controller.diag.resumed")}</Badge>{/if}
     {#if s.peer_lost}<Badge variant="danger">{t("controller.diag.peer_lost")}</Badge>{/if}
@@ -206,7 +211,7 @@
       <div class="text-xs text-[var(--fui-error-text)]">{p.load_error}</div>
     {/if}
   {:else if col.key === "state"}
-    {#if p.state}<Badge variant={connectionVariant(p.state)}>{connectionLabel(t, p.state)}</Badge>{:else}—{/if}
+    {#if p.state}<Badge variant={connectionVariant({ connection: p.state })}>{connectionLabel(t, { connection: p.state })}</Badge>{:else}—{/if}
     {#if p.subscription_active}<Badge variant="muted">{t("controller.diag.subscribed")}</Badge>{/if}
   {:else if col.key === "reachable"}
     <Badge variant={p.reachable ? "success" : "warning"}>{p.reachable ? t("controller.diag.yes") : t("controller.diag.no")}</Badge>
@@ -215,7 +220,7 @@
     {#if p.operational_host}<div class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{p.operational_host}</div>{/if}
     {#if p.tcp_unsupported}<div class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.diag.tcp_unsupported")}</div>{/if}
   {:else if col.key === "offline"}
-    {p.time_offline_ms > 0 ? age(Math.floor(p.time_offline_ms / 1000)) : "—"}
+    {p.time_offline_ms > 0 ? age(Math.floor(p.time_offline_ms / 1000) + elapsed(readAt, clock.now)) : "—"}
   {:else if col.key === "check_in"}
     {#if p.last_check_in_at || p.next_expected_check_in}
       <div class="text-xs">{t("controller.diag.check_in_last", { at: time(p.last_check_in_at) })}</div>
@@ -249,7 +254,7 @@
       <ul class="mt-2 space-y-2">
         {#each [...errorFindings, ...warningFindings] as finding, i (i)}
           <li class="flex flex-wrap items-start gap-2 text-sm" data-testid="finding">
-            <Badge variant={finding.severity === "error" ? "danger" : "warning"}>{t(`node.diag.severity.${finding.severity}`)}</Badge>
+            <Badge variant={finding.severity === "error" ? "danger" : "warning"}>{named(t, `node.diag.severity.${finding.severity}`, finding.severity)}</Badge>
             <span class="min-w-[16rem] flex-1 text-[var(--ha-primary-text-color)]">{finding.message}</span>
           </li>
         {/each}
@@ -306,7 +311,7 @@
           {#each events as event, i (i)}
             <li class="flex gap-3 text-sm" data-testid="event">
               <span class="shrink-0 font-mono text-xs text-[var(--ha-secondary-text-color)]">{formatDate(t, event.at, "time")}</span>
-              <span class="shrink-0 rounded px-1.5 py-0.5 text-xs {eventClass(event.severity)}">{t(`node.diag.kind_${event.kind}`)}</span>
+              <span class="shrink-0 rounded px-1.5 py-0.5 text-xs {eventClass(event.severity)}">{named(t, `node.diag.kind_${event.kind}`, event.kind)}</span>
               <span class="text-[var(--ha-primary-text-color)]">{event.message}</span>
             </li>
           {/each}

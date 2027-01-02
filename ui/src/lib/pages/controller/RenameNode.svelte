@@ -12,49 +12,63 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { createWake } from "./wake.svelte";
+  import AsleepNotice from "./AsleepNotice.svelte";
+  import { problemText } from "../problem";
   import type { ControllerNodeSummary } from "../../api/client";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
   import Input from "../../kit/Input.svelte";
+  import { controllerNodeScope } from "../../unsaved.svelte";
   import { nodeName } from "./format";
-  import { NODE_LABEL_MAX_BYTES, NodeLabelWriteError, nodeLabelTooLong, writeNodeLabel } from "./node-label";
+  import { labelDraft, NODE_LABEL_MAX_BYTES, NodeLabelWriteError, nodeLabelTooLong, writeNodeLabel } from "./node-label";
 
   type Props = {
     node: Pick<ControllerNodeSummary, "node_id_hex" | "node_label" | "product_name">;
     /** After a successful write, with the label written. */
     onDone: (label: string) => void;
     onCancel: () => void;
+    /** The page the dialog stands on, for the unsaved label; the node's own by default. */
+    scope?: string;
   };
-  let { node, onDone, onCancel }: Props = $props();
+  let { node, onDone, onCancel, scope = controllerNodeScope(node.node_id_hex) }: Props = $props();
 
-  const { t, toast, client } = useFabricUI();
+  const { t, toast, unsaved } = useFabricUI();
 
-  let label = $state("");
+  const wake = createWake();
+
+  // svelte-ignore state_referenced_locally
+  const typed = labelDraft(unsaved, t, scope, node);
   let saving = $state(false);
   let refusal = $state<string | null>(null);
   let field = $state<HTMLElement | null>(null);
 
-  const tooLong = $derived(nodeLabelTooLong(label));
+  const tooLong = $derived(nodeLabelTooLong(typed.value.label));
 
   onMount(() => {
-    label = node.node_label ?? "";
     void tick().then(() => {
       field?.querySelector("input")?.focus();
       field?.scrollIntoView?.({ block: "nearest" });
     });
   });
 
+  function cancel() {
+    typed.clear();
+    onCancel();
+  }
+
   async function save() {
     if (tooLong || saving) return;
     saving = true;
     refusal = null;
     try {
-      const written = await writeNodeLabel(client, node.node_id_hex, label);
+      const label = typed.value.label;
+      const written = await wake.run("send", (c, wait) => writeNodeLabel(c, node.node_id_hex, label, wait));
+      typed.clear();
       toast.success(t("controller.rename.saved"));
       onDone(written);
     } catch (err) {
-      refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : errorText(err);
+      if (!wake.told(err)) refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : problemText(t, err);
     } finally {
       saving = false;
     }
@@ -64,6 +78,7 @@
 <Card class="p-4">
   <div role="group" aria-label={t("controller.rename.title", { name: nodeName(node) })} class="space-y-3" data-testid="rename-dialog" bind:this={field}>
     <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.rename.title", { name: nodeName(node) })}</h3>
+    <AsleepNotice {wake} />
     <form
       class="space-y-2"
       onsubmit={(ev) => {
@@ -73,7 +88,7 @@
     >
       <label class="block space-y-1">
         <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.rename.label")}</span>
-        <Input bind:value={label} maxlength={NODE_LABEL_MAX_BYTES} autocomplete="off" disabled={saving} data-testid="rename-label" />
+        <Input bind:value={typed.value.label} maxlength={NODE_LABEL_MAX_BYTES} autocomplete="off" disabled={saving} data-testid="rename-label" />
       </label>
       {#if tooLong}
         <p class="text-xs text-[var(--fui-error-text)]" data-testid="rename-too-long">{t("controller.rename.too_long", { max: NODE_LABEL_MAX_BYTES })}</p>
@@ -85,7 +100,7 @@
       {/if}
       <div class="flex flex-wrap gap-2">
         <Button type="submit" disabled={saving || tooLong} data-testid="rename-save">{saving ? t("common.saving") : t("common.save")}</Button>
-        <Button type="button" variant="outline" disabled={saving} onclick={onCancel}>{t("common.cancel")}</Button>
+        <Button type="button" variant="outline" disabled={saving} onclick={cancel}>{t("common.cancel")}</Button>
       </div>
     </form>
   </div>

@@ -5,21 +5,22 @@
      not connected and the controller kept a reachability report of it,
      the newest report's diagnosis, opened on a click with its guided
      steps and the actions on it, and a fresh diagnosis on demand. Nothing
-     shows for a connected node, or on a host that keeps no reports. -->
+     shows for a connected node, for one asleep between its check-ins, or on a host that keeps no reports. -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { ConnectionState, DiagnosticReport, DiagnosticReportSummary } from "../../api/client";
+  import type { ControllerNodeSummary, DiagnosticReport, DiagnosticReportSummary } from "../../api/client";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
   import { formatDate } from "../../kit/dates";
   import ReportActions from "../reports/ReportActions.svelte";
   import ReportView from "../reports/ReportView.svelte";
+  import { isAway } from "./format";
   import { summaryText } from "../reports/report";
 
-  let { nodeId, connection }: { nodeId: string; connection: ConnectionState } = $props();
+  let { nodeId, node }: { nodeId: string; node: Pick<ControllerNodeSummary, "connection" | "asleep"> } = $props();
 
   const { t, toast, client, controller } = useFabricUI();
 
@@ -28,7 +29,7 @@
   let busy = $state(false);
 
   const served = $derived(controller.status?.capabilities.diagnostic_reports === true);
-  const offline = $derived(connection !== "connected");
+  const offline = $derived(isAway(node));
 
   let seq = 0;
   async function load() {
@@ -83,7 +84,7 @@
       const r = await client.controllerDiagnosticReport(latest.id, "full");
       if (mine === openSeq) open = r;
     } catch (err) {
-      if (mine === openSeq) toast.error(errorText(err));
+      if (mine === openSeq) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -97,7 +98,7 @@
       if (mine === openSeq) open = r;
       void load();
     } catch (err) {
-      if (mine === openSeq) toast.error(errorText(err));
+      if (mine === openSeq) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }

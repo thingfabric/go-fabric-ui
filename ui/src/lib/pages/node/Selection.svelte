@@ -16,9 +16,9 @@
      same when it says why (Status.exposure_reason, 0.5.0). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Item, VerdictState } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import type { IconName } from "../../kit/icons";
@@ -35,8 +35,10 @@
   import Select from "../../kit/Select.svelte";
   import HostWarnings from "./HostWarnings.svelte";
   import { distinctValues, fieldMatches, itemValues } from "./fields";
+  import { ticksOf } from "./ticks.svelte";
+  import { draft, nodeScope } from "../../unsaved.svelte";
 
-  const { t, toast, node } = useFabricUI();
+  const { t, toast, node, client, unsaved } = useFabricUI();
   // Preview and apply are admin routes: without admin rights (the token of
   // token mode, or the host's verdict) the list is read-only.
   const isAdmin = $derived(node.isAdmin);
@@ -66,13 +68,26 @@
   let search = $state("");
   let showUnmappable = $state(false);
   let filterValues = $state<Record<string, string>>({});
-  let selected = $state<Set<string>>(new Set());
-  let drawer = $state<Item | null>(null);
-  let drawerName = $state("");
-  let drawerEnabled = $state(false);
+  const ticks = ticksOf(node);
+  const selected = $derived(ticks.keys);
+  // The open drawer: the item's key and what was typed over it.
+  type Drawer = { key: string | null; name: string; enabled: boolean };
+  const edit = draft<Drawer & { from: string }>(unsaved, {
+    scope: nodeScope(client.nodeKey),
+    key: "drawer",
+    initial: () => ({ key: null, name: "", enabled: false, from: "" }),
+    changed: (v) => v.key !== null && JSON.stringify([v.name, v.enabled]) !== v.from,
+    name: () => t("unsaved.name.label"),
+  });
+  const drawer = $derived(edit.value.key === null ? undefined : node.items.find((i) => i.key === edit.value.key));
+  // An item the host no longer offers takes its drawer with it.
+  $effect(() => {
+    if (edit.value.key !== null && !drawer && node.schema !== null && !node.exposureLoading) untrack(() => edit.clear());
+  });
   let previewItems = $state<Item[] | null>(null);
   let previewing = $state(false);
-  let saving = $state(false);
+  // Also one begun on an earlier visit of the page.
+  const saving = $derived(node.saving);
 
   const schema = $derived(node.schema);
 
@@ -152,18 +167,25 @@
     const next = new Set(selected);
     if (next.has(item.key)) next.delete(item.key);
     else next.add(item.key);
-    selected = next;
+    ticks.keys = next;
   }
 
   function selectAll() {
-    selected = new Set(filtered.filter(bulkable).map((i) => i.key));
+    ticks.keys = new Set([...selected, ...filtered.filter(bulkable).map((i) => i.key)]);
   }
+
+  // The ticked rows, those the filter hides among them.
+  const ticked = $derived(node.items.filter((i) => selected.has(i.key) && bulkable(i)));
+  const tickedHidden = $derived.by(() => {
+    const visible = new Set(filtered.map((i) => i.key));
+    return ticked.filter((i) => !visible.has(i.key)).length;
+  });
 
   // A change after Preview makes the preview stale: it goes, so Apply
   // never writes what was not previewed.
   function bulkSet(enabled: boolean) {
-    for (const item of filtered) if (selected.has(item.key)) node.markDirty(item, { enabled });
-    selected = new Set();
+    for (const item of ticked) node.markDirty(item, { enabled });
+    ticks.keys = new Set();
     previewItems = null;
   }
 
@@ -175,14 +197,12 @@
   function openDrawer(item: Item) {
     const it = current(item);
     drawerOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    drawer = item;
-    drawerName = it.name;
-    drawerEnabled = it.enabled;
+    edit.value = { key: item.key, name: it.name, enabled: it.enabled, from: JSON.stringify([it.name, it.enabled]) };
     void tick().then(() => document.getElementById("fui-drawer-name")?.focus());
   }
 
   function closeDrawer() {
-    drawer = null;
+    edit.clear();
     const back = drawerOpener;
     drawerOpener = null;
     if (back?.isConnected) void tick().then(() => back.focus());
@@ -212,7 +232,7 @@
 
   function saveDrawer() {
     if (!drawer) return;
-    node.markDirty(drawer, { enabled: drawerEnabled, name: drawerName });
+    node.markDirty(drawer, { enabled: edit.value.enabled, name: edit.value.name });
     previewItems = null;
     closeDrawer();
   }
@@ -226,15 +246,13 @@
       const items = await node.preview();
       if (node.pending === of) previewItems = items;
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       previewing = false;
     }
   }
 
-  // Nothing changes while it writes: a success clears every pending change.
   async function apply() {
-    saving = true;
     try {
       const applied = await node.saveBulk();
       previewItems = null;
@@ -242,10 +260,15 @@
       if (node.exposureNotInEffect) toast.error(t("node.selection.not_in_effect"));
       else toast.success(t("node.selection.saved_toast", { count: applied }));
     } catch (err) {
-      toast.error(errorText(err));
-    } finally {
-      saving = false;
+      // What is shown has changed: it is previewed anew.
+      previewItems = null;
+      if (node.conflicts.length === 0) toast.error(problemText(t, err));
     }
+  }
+
+  function takeOut(key: string) {
+    node.discardChange(key);
+    previewItems = null;
   }
 
   function discard() {
@@ -312,6 +335,9 @@
           <span class="ml-1 text-xs text-[var(--fui-primary-text)]">{t("common.modified")}</span>
         {/if}
       </button>
+      {#if node.pending.has(item.key)}
+        <Button size="sm" variant="ghost" disabled={saving} aria-label={t("node.selection.take_out_label", { name: current(item).name })} onclick={() => takeOut(item.key)}>{t("node.selection.take_out")}</Button>
+      {/if}
     {:else}
       <span class="text-[var(--ha-primary-text-color)]">{current(item).name}</span>
     {/if}
@@ -343,6 +369,26 @@
   <ErrorState message={node.exposureError} onRetry={() => void node.loadExposure()} />
 {:else if schema}
   <HostWarnings warnings={node.status?.warnings ?? []} collapsed />
+  {#if node.stranded.length > 0 && isAdmin}
+    <Card class="mb-3 p-3" data-testid="selection-stranded">
+      <h3 class="text-sm font-medium text-[var(--ha-primary-text-color)]">{t("node.selection.stranded")}</h3>
+      <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("node.selection.stranded_hint")}</p>
+      <ul class="mt-2 space-y-1">
+        {#each node.stranded as s, i (i)}
+          <li class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="min-w-0 break-words text-[var(--ha-primary-text-color)]">{s.update.name ?? s.name}</span>
+            <Badge variant="warning">{t(s.reason === "gone" ? "node.selection.gone" : "node.selection.unmappable")}</Badge>
+            <Button size="sm" variant="ghost" disabled={saving} aria-label={t("node.selection.take_out_label", { name: s.update.name ?? s.name })} onclick={() => takeOut(s.key)}>{t("node.selection.take_out")}</Button>
+          </li>
+        {/each}
+      </ul>
+    </Card>
+  {/if}
+  {#if node.conflicts.length > 0 && isAdmin}
+    <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="selection-conflict">
+      {t("node.selection.conflict", { names: node.conflicts.map((k) => before(k)?.name ?? k).join(", ") })}
+    </p>
+  {/if}
   {#if node.exposureNotInEffect}
     <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="note" data-testid="selection-not-in-effect">
       {t("node.selection.not_in_effect")}
@@ -369,10 +415,13 @@
     </div>
     {#if isAdmin}
     <div class="flex flex-wrap items-center gap-2">
-      {#if selected.size > 0}
+      {#if ticked.length > 0}
+        <span class="text-xs text-[var(--ha-secondary-text-color)]" data-testid="selected-count">
+          {tickedHidden > 0 ? t("node.selection.selected_hidden", { count: ticked.length, hidden: tickedHidden }) : t("node.selection.selected", { count: ticked.length })}
+        </span>
         <Button size="sm" disabled={saving} onclick={() => bulkSet(true)}>{t("node.selection.bulk_expose")}</Button>
         <Button size="sm" variant="outline" disabled={saving} onclick={() => bulkSet(false)}>{t("node.selection.bulk_hide")}</Button>
-        <Button size="sm" variant="ghost" onclick={() => (selected = new Set())}>{t("common.cancel")}</Button>
+        <Button size="sm" variant="ghost" onclick={() => (ticks.keys = new Set())}>{t("common.cancel")}</Button>
       {:else}
         <Button size="sm" variant="ghost" onclick={selectAll}>{t("node.selection.select_all")}</Button>
       {/if}
@@ -462,13 +511,13 @@
     <div class="flex-1 space-y-4 p-4">
       <div>
         <label for="fui-drawer-name" class="mb-1 block text-xs font-semibold text-[var(--ha-secondary-text-color)]">{t("node.selection.name")}</label>
-        <Input id="fui-drawer-name" bind:value={drawerName} placeholder={drawer.name} />
+        <Input id="fui-drawer-name" bind:value={edit.value.name} placeholder={drawer.name} />
       </div>
       <div class="flex items-center gap-3">
         <input
           type="checkbox"
           id="fui-drawer-enabled"
-          bind:checked={drawerEnabled}
+          bind:checked={edit.value.enabled}
           disabled={item.verdict.state === "unmappable"}
           title={item.verdict.state === "unmappable" ? t("node.selection.unmappable_checkbox_title") : undefined}
           class="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"

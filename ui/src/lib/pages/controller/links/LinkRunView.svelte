@@ -7,7 +7,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import Button from "../../../kit/Button.svelte";
   import Icon from "../../../kit/Icon.svelte";
   import Spinner from "../../../kit/Spinner.svelte";
@@ -18,6 +18,7 @@
   import type { LinkRun } from "./link-run.svelte";
   import { outcomeSentences, type Names } from "./link-text";
   import { fromTargets, listed, undoTargets } from "./wizard";
+  import { named } from "../../../i18n";
 
   type Props = {
     run: LinkRun;
@@ -40,7 +41,7 @@
   const record = $derived(run.record!);
   const undoing = $derived(record.kind === "undo");
   const words = $derived({ source: names.end(record.source), targets: listed(t, fromTargets(record.targets).map(names.end)) });
-  const rowText = (r: RunRow) => t(`controller.links.progress.${r.step}`, { node: names.node(r.node_id_hex) });
+  const rowText = (r: RunRow) => named(t, `controller.links.progress.${r.step}`, r.step, { node: names.node(r.node_id_hex) });
   // The wait that holds, or the step under way.
   const current = $derived(run.rows.find((r) => r.state === "running"));
   const title = $derived(
@@ -74,7 +75,7 @@
     try {
       await run.cancel();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     }
   }
 

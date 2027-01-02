@@ -8,7 +8,8 @@ import Harness from "../../../test/Harness.svelte";
 import { body, echoT, testUI } from "../../../test/support";
 import type { LogRecord } from "../../api/client";
 import Operation from "./Operation.svelte";
-import { formatUptime, mergeRecords, recordLine, visibleRecords } from "./log";
+import type { StreamState } from "../../api/stream";
+import { appendRecords, formatUptime, mergeRecords, recordLine, visibleRecords } from "./log";
 
 afterEach(cleanup);
 
@@ -71,12 +72,12 @@ describe("Operation", () => {
   it("appends what the stream delivers, once each, and holds it while paused", async () => {
     const { push } = renderOperation();
     await screen.findAllByTestId("log-record");
-    push(rec(4, "error", "subscription failed", { error: "timeout" }));
+    push(body<{ records: LogRecord[] }>("operation-log.200").records[2]);
     push(rec(5, "info", "window opened"));
     await waitFor(() => expect(screen.getAllByTestId("log-record")).toHaveLength(4));
     await fireEvent.click(screen.getByText("operation.pause"));
     push(rec(6, "info", "held back"));
-    expect(await screen.findByTestId("paused")).toHaveTextContent('operation.paused:{"count":1}');
+    await waitFor(() => expect(screen.getByTestId("paused")).toHaveTextContent('operation.paused:{"count":1}'));
     expect(screen.queryByText("held back")).toBeNull();
     await fireEvent.click(screen.getByText("operation.resume"));
     expect(await screen.findByText("held back")).toBeInTheDocument();
@@ -187,6 +188,89 @@ describe("Operation — mounted alone on a controller-only host", () => {
     render(Harness, { ui, page: Operation });
     expect(await screen.findByLabelText("operation.level_label")).toBeInTheDocument();
     expect(ui.sent.some((s) => s.path === "/api/v1/controller/status")).toBe(true);
+  });
+});
+
+describe("Operation — the stream after a gap", () => {
+  it("reads version, level and uptime again when the stream is back", async () => {
+    let state: (s: StreamState) => void = () => {};
+    const ui = testUI({
+      fixtures: ["operation-info.200", "operation-log-level.200", "operation-log.200", "node-status.200"],
+      answers: { "GET /operation/log?limit=2000": { status: 200, body: body("operation-log.200") } },
+      subscribeLog: (_fn, _denied, onState) => {
+        state = onState!;
+        return () => {};
+      },
+    });
+    render(Harness, { ui, page: Operation });
+    await screen.findByTestId("operation-info");
+    state({ state: "open", lastAlive: 1 });
+    ui.answer("GET /operation/info", { status: 200, body: { ...body<object>("operation-info.200"), version: "0.6.0", uptime_s: 60 } });
+    state({ state: "lost", lastAlive: 1 });
+    expect(screen.getByTestId("operation-info")).toHaveTextContent('{"version":"0.5.0"}');
+    state({ state: "open", lastAlive: 2 });
+    await waitFor(() => expect(screen.getByTestId("operation-info")).toHaveTextContent('{"version":"0.6.0"}'));
+  });
+
+  describe("of a server started again", () => {
+    const at = (seq: number, msg: string, s: number): LogRecord => ({ ...rec(seq, "info", msg), time: new Date(1.8e12 + s * 1000).toISOString() });
+    const old = [at(1, "start", 0), at(2, "listen", 1), at(3, "ready", 2), at(4, "x", 3), at(5, "y", 4)];
+    const ring = [at(1, "start", 100), at(2, "listen", 101), at(3, "ready", 102)];
+
+    it("replaces the former one's records, whatever both wrote alike", () => {
+      expect(appendRecords(old, ring)).toEqual(ring);
+      expect(mergeRecords(old, ring)).toEqual(ring);
+    });
+
+    it("keeps what was streamed before the ring's answer", () => {
+      const early = [at(4, "s", 103), at(5, "u", 104)];
+      expect(appendRecords(old, [...early, ...ring]).map((r) => r.msg)).toEqual(["start", "listen", "ready", "s", "u"]);
+      expect(mergeRecords(appendRecords(old, early), ring, early)).toEqual([...ring, ...early]);
+      // Numbers the former one had not reached are no part of it either.
+      const ahead = [at(9, "v", 105)];
+      expect(mergeRecords(appendRecords(old, ahead), ring, ahead)).toEqual([...ring, ...ahead]);
+    });
+
+    it("keeps the longer list of one that ran on", () => {
+      expect(mergeRecords(old, [old[4], at(6, "z", 5)]).map((r) => r.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+    });
+
+    it("shows the ring after the gap at once, and when paused on the next click", async () => {
+      type Subscribe = Parameters<NonNullable<ReturnType<typeof testUI>["subscribeLog"]>>;
+      let on: Subscribe = [() => {}];
+      const ui = testUI({
+        fixtures: ["operation-info.200", "operation-log-level.200", "node-status.200"],
+        answers: { "GET /operation/log?limit=2000": { status: 200, body: { records: old } } },
+        subscribeLog: (...args) => {
+          on = args;
+          return () => {};
+        },
+      });
+      render(Harness, { ui, page: Operation });
+      const texts = () => screen.queryAllByTestId("log-record").map((r) => r.textContent ?? "");
+      await waitFor(() => expect(texts()).toHaveLength(5));
+      on[2]!({ state: "open", lastAlive: 1 });
+      await fireEvent.click(screen.getByText("operation.pause"));
+      on[2]!({ state: "lost", lastAlive: 1 });
+      on[2]!({ state: "open", lastAlive: 2 });
+      on[0](at(4, "fourth anew", 103));
+      on[3]!(ring);
+      await waitFor(() => expect(screen.getByTestId("paused")).toHaveTextContent('"count":4'));
+      expect(texts()).toHaveLength(5);
+      await fireEvent.click(screen.getByText("operation.resume"));
+      await waitFor(() => expect(texts()).toHaveLength(4));
+      expect(texts().at(-1)).toContain("fourth anew");
+    });
+  });
+
+  it("draws what comes at once as one step", () => {
+    const held = Array.from({ length: 2000 }, (_, i) => rec(i + 1, "info", `r${i + 1}`));
+    expect(appendRecords(held, held)).toBe(held);
+    const more = appendRecords(held, [rec(2000, "info", "r2000"), rec(2001, "info", "r2001"), rec(2002, "info", "r2002")]);
+    expect([more.length, more[0].seq, more.at(-1)!.seq]).toEqual([2000, 3, 2002]);
+    // A restarted daemon numbers from the start again.
+    const later = (r: LogRecord) => ({ ...r, time: "2026-10-25T13:00:00Z" });
+    expect(appendRecords(more, [later(rec(1, "info", "anew")), later(rec(2, "info", "anew too"))]).map((r) => r.msg)).toEqual(["anew", "anew too"]);
   });
 });
 

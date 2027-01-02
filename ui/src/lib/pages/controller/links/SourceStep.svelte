@@ -15,6 +15,7 @@
   import { connectionLabel, connectionVariant } from "../format";
   import type { Names } from "./link-text";
   import { keyOf, usableRows, type SourceGroup, type SourceRow, type Unusable } from "./wizard";
+  import { named } from "../../../i18n";
 
   type Props = {
     groups: SourceGroup[];
@@ -52,7 +53,7 @@
   );
   const hidden = $derived(usable.length > 0 && groups.some((g) => g.rows.some((r) => r.reason && r.reason !== "events_only")));
 
-  const reasonText = (r: Unusable) => (r === "no_fit" ? t("controller.links.wizard.no_source_fit", { target: wanted ?? "" }) : t(`controller.links.reason.${r}`));
+  const reasonText = (r: Unusable) => (r === "no_fit" ? t("controller.links.wizard.no_source_fit", { target: wanted ?? "" }) : named(t, `controller.links.reason.${r}`, r));
 </script>
 
 <div class="space-y-3" data-testid="link-source-step">
@@ -108,7 +109,7 @@
                   {#if r.reason}<span class="block text-xs">{reasonText(r.reason)}</span>{/if}
                 </span>
                 {#if !r.reason && r.endpoint.delivery === "now" && r.endpoint.connection !== "connected"}
-                  <Badge variant={connectionVariant(r.endpoint.connection)}>{connectionLabel(t, r.endpoint.connection)}</Badge>
+                  <Badge variant={connectionVariant(r.endpoint)}>{connectionLabel(t, r.endpoint)}</Badge>
                 {/if}
               </label>
             </li>

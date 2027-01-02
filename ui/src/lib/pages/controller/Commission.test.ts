@@ -17,7 +17,10 @@ vi.mock("../../scan", () => ({
   },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+});
 
 // A commissioning request without its commissioning_id, which the page
 // draws per attempt and the contract's pattern bounds.
@@ -35,11 +38,44 @@ describe("Controller Commission", () => {
     await fireEvent.input(input, { target: { value: "34970112332" } });
     await fireEvent.click(screen.getByText("controller.commission.start"));
     expect(await screen.findByText("controller.commission.succeeded")).toBeInTheDocument();
-    expect(screen.getByText("Plug").closest("a")?.getAttribute("href")).toBe("#/controller/node/0000000000000013");
+    expect(screen.getByText("0x0000000000000013").closest("a")?.getAttribute("href")).toBe("#/controller/node/0000000000000013");
     await waitFor(() => expect(input.value).toBe(""));
     const sent = ui.sent.find((s) => s.method === "POST")?.body as Record<string, unknown>;
     expect(typeof sent.commissioning_id).toBe("string");
     expect(run(sent)).toEqual(run(fixture("controller-commission.200").request.body));
+  });
+
+  describe("the code", () => {
+    const code = () => screen.getByLabelText<HTMLInputElement>("controller.commission.code");
+    const type = (value: string) => fireEvent.input(code(), { target: { value } });
+    const start = () => fireEvent.click(screen.getByText("controller.commission.start"));
+
+    it("stays after a failure, for the next attempt", async () => {
+      render(Harness, { ui: testUI({ fixtures: ["controller-commission.404"] }), page: Commission });
+      await type("34970112332");
+      await start();
+      await screen.findByText("controller.commission.failed");
+      await waitFor(() => expect(screen.getByText("controller.commission.start").closest("button")).toBeEnabled());
+      expect(code().value).toBe("34970112332");
+    });
+
+    it("of the next device, typed while one is commissioned, stays after the success", async () => {
+      let go = () => {};
+      const held = new Promise<void>((r) => (go = r));
+      const ff = fixtureFetch(["controller-commission.200", "controller-nodes.200"]);
+      const client = createClient("/api/v1", async (u, init) => {
+        if (init?.method === "POST") await held;
+        return ff.fetch(u, init);
+      });
+      render(Harness, { ui: testUI({ client }), page: Commission });
+      await type("34970112332");
+      await start();
+      await type("12345678901");
+      go();
+      await screen.findByText("controller.commission.succeeded");
+      await waitFor(() => expect(screen.getByText("controller.commission.start").closest("button")).toBeEnabled());
+      expect(code().value).toBe("12345678901");
+    });
   });
 
   it("shows the server's problem when no device answers", async () => {
@@ -283,5 +319,101 @@ describe("Commission — codes held past their use", () => {
     await fireEvent.click(screen.getByText("controller.commission.search"));
     expect(await screen.findByText("Plug")).toBeInTheDocument();
     expect((screen.getByLabelText("controller.commission.passcode") as HTMLInputElement).value).toBe("");
+  });
+});
+
+describe("Commission — apart from its request", () => {
+  const code = () => screen.getByLabelText<HTMLInputElement>("controller.commission.code");
+  const event = (ui: ReturnType<typeof testUI>, data: object) => ui.controller.applyEvent({ type: "commissioning_progress", data } as never);
+
+  /** The page on a server that runs commissionings on; the POST stays open until answered or cut. */
+  async function begin() {
+    const ff = fixtureFetch(["controller-nodes.200"]);
+    const status = fixture("controller-status.200").response.body as { capabilities: object };
+    status.capabilities = { ...status.capabilities, commission_operations: true };
+    ff.routes.set("GET /api/v1/controller/status", { route: "", request: { method: "GET", path: "" }, response: { status: 200, body: status } });
+    let answer: (r: Response) => void = () => {};
+    let cut: (e: Error) => void = () => {};
+    const client = createClient("/api/v1", (u, init) => {
+      if (init?.method === "POST") {
+        void ff.fetch(u, init);
+        return new Promise<Response>((res, rej) => ((answer = res), (cut = rej)));
+      }
+      return ff.fetch(u, init);
+    });
+    const ui = testUI({ client });
+    await ui.controller.loadStatus();
+    const view = render(Harness, { ui, page: Commission });
+    await fireEvent.input(code(), { target: { value: "34970112332" } });
+    await fireEvent.click(screen.getByText("controller.commission.start"));
+    await waitFor(() => expect(ff.sent.some((s) => s.method === "POST")).toBe(true));
+    const id = (ff.sent.find((s) => s.method === "POST")!.body as { commissioning_id: string }).commissioning_id;
+    const operation = (op: object) =>
+      ff.routes.set(`GET /api/v1/controller/commission/operations/${id}`, { route: "", request: { method: "GET", path: "" }, response: { status: 200, body: { commissioning_id: id, seq: 9, started_at: "2030-01-01T00:00:00Z", steps: [], ...op } } });
+    return { ui, ff, id, view, operation, answer: (status: number, b: unknown) => answer(new Response(JSON.stringify(b), { status })), cut: () => cut(new TypeError("gone")) };
+  }
+
+  it("a lost answer is no failure: the server is asked, and how it ended is shown", async () => {
+    const { ui, cut, operation } = await begin();
+    operation({ phase: "succeeded", cancellable: false, ended_at: "2030-01-01T00:01:00Z", node_id_hex: "0000000000000011", warnings: ["not_saved"] });
+    cut();
+    expect(await screen.findByText("controller.commission.succeeded")).toBeInTheDocument();
+    expect(screen.queryByText("controller.commission.failed")).toBeNull();
+    expect(screen.getByTestId("commission-warning")).toHaveTextContent("controller.commission.warning.not_saved");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith('controller.commission.done:{"name":"Kitchen"}'));
+    expect(code().value).toBe("");
+  });
+
+  it("an end nobody knows is said as such, and the code stays", async () => {
+    const { cut } = await begin();
+    cut();
+    expect(await screen.findByTestId("commission-unknown")).toHaveTextContent("controller.commission.unknown");
+    expect(code().value).toBe("34970112332");
+  });
+
+  it("goes on when the page is left, and shows its end on return, once", async () => {
+    const { ui, id, view } = await begin();
+    view.unmount();
+    event(ui, { commissioning_id: id, seq: 3, phase: "succeeded", node_id_hex: "0000000000000011" });
+    const again = render(Harness, { ui, page: Commission });
+    expect(await screen.findByText("controller.commission.succeeded")).toBeInTheDocument();
+    again.unmount();
+    render(Harness, { ui, page: Commission });
+    expect(screen.queryByTestId("commission-progress")).toBeNull();
+  });
+
+  it("is cancelled where the server can, and no longer once it cannot be taken back", async () => {
+    const { ui, ff, id, answer } = await begin();
+    expect(screen.queryByText("common.cancel")).toBeNull();
+    event(ui, { commissioning_id: id, seq: 1, phase: "started", cancellable: true });
+    ff.routes.set(`DELETE /api/v1/controller/commission/operations/${id}`, { route: "", request: { method: "DELETE", path: "" }, response: { status: 204 } });
+    await fireEvent.click(await screen.findByText("common.cancel"));
+    await waitFor(() => expect(ff.sent.some((s) => s.method === "DELETE")).toBe(true));
+    answer(409, { code: "commissioning_cancelled", title: "cancelled", status: 409, type: "x" });
+    expect(await screen.findByText("controller.commission.failed")).toBeInTheDocument();
+    expect(screen.getByTestId("commission-progress")).toHaveTextContent("controller.commission.reason.cancelled");
+  });
+
+  it("offers no cancel once the last step has begun", async () => {
+    const { ui, id } = await begin();
+    event(ui, { commissioning_id: id, seq: 1, phase: "started", cancellable: true });
+    await screen.findByText("common.cancel");
+    event(ui, { commissioning_id: id, seq: 2, phase: "started", cancellable: false });
+    await waitFor(() => expect(screen.queryByText("common.cancel")).toBeNull());
+  });
+
+  it("says what to do where the device may have joined", async () => {
+    const { answer } = await begin();
+    answer(502, { code: "commissioning_unconfirmed", title: "x", status: 502, type: "x" });
+    await screen.findByText("controller.commission.failed");
+    expect(screen.getByTestId("commission-progress")).toHaveTextContent("controller.commission.reason.unconfirmed");
+  });
+
+  it("names one started elsewhere as such", async () => {
+    const ui = testUI();
+    render(Harness, { ui, page: Commission });
+    event(ui, { commissioning_id: "other", seq: 1, phase: "failed", detail: "too_many" });
+    expect(await screen.findByText("controller.commission.other")).toBeInTheDocument();
+    expect(screen.getByTestId("commission-progress")).toHaveTextContent("controller.commission.reason.too_many");
   });
 });

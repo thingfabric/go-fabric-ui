@@ -22,7 +22,7 @@
   let scoped: FabricUI | null = null;
   if (key) {
     const client = parent.client.forNode(key);
-    const node = createNodeStore(client, { t: parent.t, toast: parent.toast, onNodesChanged: () => void parent.nodes.load() });
+    const node = createNodeStore(client, { t: parent.t, toast: parent.toast, unsaved: parent.unsaved, onNodesChanged: () => void parent.nodes.load() });
     scoped = provideFabricUI({
       ...parent,
       client,
@@ -30,6 +30,10 @@
       reset() {
         node.reset();
         parent.reset();
+      },
+      suspend() {
+        node.suspend();
+        parent.suspend();
       },
       routes: routesForNode(parent.routes, key),
     });

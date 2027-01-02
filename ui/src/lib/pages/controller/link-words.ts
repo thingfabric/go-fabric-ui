@@ -4,6 +4,7 @@
 // The words the link pages share: what a device, one of its parts and a
 // function of it are called in a sentence. Ids and cluster names stand under
 // "Details" only.
+import { named } from "../../i18n";
 import type { ControllerNodeSummary, LinkEndpoint } from "../../api/client";
 import type { Translate } from "../../i18n";
 import { nodeName } from "./format";
@@ -80,9 +81,11 @@ export function linkRefusal(
   p: { code?: string; detail?: string; title?: string; node_id_hex?: string; needed?: number; limit?: number },
 ): string {
   const node = p.node_id_hex ? linkNodeName(t, nodes, p.node_id_hex) : t("controller.links.the_device");
-  if (p.code?.startsWith("link_")) return t(`controller.links.refuse.${p.code}`, { node, needed: p.needed ?? "?", limit: p.limit ?? "?" });
+  // A reason the page does not know is said in the server's words.
+  const other = p.detail || p.title || p.code || "";
+  if (p.code?.startsWith("link_")) return named(t, `controller.links.refuse.${p.code}`, other, { node, needed: p.needed ?? "?", limit: p.limit ?? "?" });
   if (p.code === "not_found") return t("controller.links.refuse.not_found");
-  return t("controller.links.refuse.other", { error: p.detail || p.title || p.code || "" });
+  return t("controller.links.refuse.other", { error: other });
 }
 
 /** Seconds as "45 s", or "2:05" from a minute on. */

@@ -10,7 +10,7 @@
   import { onDestroy, tick } from "svelte";
   import type { LinkCheck, LinkEnd, LinkTarget } from "../../../api/client";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import Button from "../../../kit/Button.svelte";
   import Icon from "../../../kit/Icon.svelte";
   import Spinner from "../../../kit/Spinner.svelte";
@@ -64,7 +64,7 @@
         reacted = res.target && !reacted.includes(keyOf(res.target)) ? [...reacted, keyOf(res.target)] : open.map(keyOf);
       }
     } catch (err) {
-      error = errorText(err);
+      error = problemText(t, err);
     } finally {
       watching = false;
     }

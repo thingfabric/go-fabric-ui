@@ -9,7 +9,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { FABRIC_LABEL_MAX_BYTES, utf8Length, type Credential, type CredentialRequest, type ThreadDatasetIdentity } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -20,15 +20,28 @@
   import Input from "../../kit/Input.svelte";
   import Select from "../../kit/Select.svelte";
   import { withId } from "../../kit/utils";
+  import { draft } from "../../unsaved.svelte";
   import { vendorLabel } from "./format";
+  import { named } from "../../i18n";
 
-  const { t, toast, confirm, client, controller } = useFabricUI();
+  const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
 
-  let label = $state("");
-  let kind = $state<Credential["kind"]>("wifi");
-  let id = $state("");
-  let ssid = $state("");
-  let secret = $state("");
+  // null until it is edited: the field shows the status's label until then.
+  const fabric = draft(unsaved, {
+    scope: "controller/settings",
+    key: "label",
+    initial: () => ({ label: null as string | null }),
+    changed: (v) => v.label !== null && v.label.trim() !== controller.status?.label,
+    name: () => t("unsaved.name.label"),
+  });
+  const typed = $derived(fabric.value.label);
+  const added = draft(unsaved, {
+    scope: "controller/settings",
+    key: "credential",
+    initial: () => ({ kind: "wifi" as Credential["kind"], id: "", ssid: "", secret: "" }),
+    changed: (v) => v.id.trim() !== "" || v.ssid.trim() !== "" || v.secret !== "",
+    name: () => t("unsaved.name.credential"),
+  });
   let busy = $state(false);
   // The server's doubt about the dataset stored last; it stays until the next one.
   let warning = $state<string | null>(null);
@@ -37,9 +50,11 @@
     await controller.loadStatus();
     // Without admin rights the status's members are empty (0.10.0): nothing to read further.
     if (!controller.isAdmin) return;
-    label = controller.status?.label ?? "";
     if (controller.status?.capabilities.credentials) void controller.loadCredentials();
   });
+
+  const label = $derived(typed ?? controller.status?.label ?? "");
+  const labelKnown = $derived(typed !== null || controller.status !== null);
 
   // The label is at most 32 bytes of UTF-8: a longer one is refused here.
   const labelTooLong = $derived(utf8Length(label.trim()) > FABRIC_LABEL_MAX_BYTES);
@@ -50,18 +65,21 @@
       return;
     }
     busy = true;
+    const sent = label;
     try {
-      await client.setFabricLabel(label.trim());
+      await client.setFabricLabel(sent.trim());
       toast.success(t("controller.settings.label_saved"));
       await controller.loadStatus();
+      if (fabric.value.label === sent && controller.status?.label === sent.trim()) fabric.clear();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
   }
 
   async function addCredential() {
+    const { kind, id, ssid, secret } = added.value;
     const req: CredentialRequest = { kind, id: id.trim() };
     if (kind === "wifi") {
       req.ssid = ssid.trim();
@@ -81,10 +99,13 @@
       const stored = await client.setCredential(req);
       if (stored?.warning) warning = stored.warning;
       else toast.success(t("controller.settings.credential_saved"));
-      id = ssid = secret = "";
+      // What was typed for the next one meanwhile stays.
+      if (added.value.id === id) added.value.id = "";
+      if (added.value.ssid === ssid) added.value.ssid = "";
+      if (added.value.secret === secret) added.value.secret = "";
       await controller.loadCredentials();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -97,7 +118,7 @@
       await client.removeCredential(c.kind, c.id);
       await controller.loadCredentials();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     }
   }
 
@@ -139,8 +160,8 @@
   <Card class="p-4">
     <h3 class="mb-2 font-medium text-[var(--ha-primary-text-color)]">{t("controller.settings.label")}</h3>
     <form class="flex flex-wrap items-center gap-2" onsubmit={(e) => { e.preventDefault(); void saveLabel(); }}>
-      <Input class="max-w-xs" bind:value={label} maxlength={32} aria-label={t("controller.settings.label")} />
-      <Button type="submit" disabled={busy || labelTooLong}>{t("common.save")}</Button>
+      <Input class="max-w-xs" value={label} oninput={(e) => (fabric.value.label = e.currentTarget.value)} maxlength={32} aria-label={t("controller.settings.label")} />
+      <Button type="submit" disabled={busy || labelTooLong || !labelKnown}>{t("common.save")}</Button>
     </form>
     {#if labelTooLong}
       <p class="mt-1 text-xs text-[var(--fui-error-text)]" data-testid="label-too-long">{t("controller.settings.label_too_long", { max: FABRIC_LABEL_MAX_BYTES })}</p>
@@ -168,7 +189,7 @@
               {/if}
               </span>
             {:else if col.key === "kind"}
-              <Badge variant="muted">{t(`controller.credential.kind_${c.kind}`)}</Badge>
+              <Badge variant="muted">{named(t, `controller.credential.kind_${c.kind}`, c.kind)}</Badge>
             {:else if col.key === "id"}
               <span class="font-mono text-xs">{c.id}</span>
             {:else if col.key === "action"}
@@ -181,22 +202,22 @@
         <Select
           class="w-auto"
           ariaLabel={t("controller.settings.col_kind")}
-          value={kind}
+          value={added.value.kind}
           onValueChange={(v) => {
             // A passphrase is never sent as a dataset, nor the other way.
-            if (v !== kind) ssid = secret = "";
-            kind = v as typeof kind;
+            if (v !== added.value.kind) Object.assign(added.value, { ssid: "", secret: "" });
+            added.value.kind = v as Credential["kind"];
           }}
           options={kindOptions}
         />
-        <Input class="w-32" bind:value={id} placeholder={t("controller.settings.col_id")} aria-label={t("controller.settings.col_id")} />
-        {#if kind === "wifi"}
-          <Input class="w-40" bind:value={ssid} placeholder={t("controller.settings.ssid")} aria-label={t("controller.settings.ssid")} />
-          <Input class="w-48" type="password" autocomplete="new-password" bind:value={secret} placeholder={t("controller.settings.passphrase")} aria-label={t("controller.settings.passphrase")} />
+        <Input class="w-32" bind:value={added.value.id} placeholder={t("controller.settings.col_id")} aria-label={t("controller.settings.col_id")} />
+        {#if added.value.kind === "wifi"}
+          <Input class="w-40" bind:value={added.value.ssid} placeholder={t("controller.settings.ssid")} aria-label={t("controller.settings.ssid")} />
+          <Input class="w-48" type="password" autocomplete="new-password" bind:value={added.value.secret} placeholder={t("controller.settings.passphrase")} aria-label={t("controller.settings.passphrase")} />
         {:else}
-          <Input class="w-72 font-mono" type="password" autocomplete="off" bind:value={secret} placeholder={t("controller.settings.dataset")} aria-label={t("controller.settings.dataset")} />
+          <Input class="w-72 font-mono" type="password" autocomplete="off" bind:value={added.value.secret} placeholder={t("controller.settings.dataset")} aria-label={t("controller.settings.dataset")} />
         {/if}
-        <Button type="submit" disabled={busy || !id.trim()}>{t("controller.settings.credential_add")}</Button>
+        <Button type="submit" disabled={busy || !added.value.id.trim()}>{t("controller.settings.credential_add")}</Button>
       </form>
       {#if warning}
         <p class="mt-3 rounded-md border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="credential-warning">{t("controller.credential.stored_warning", { warning })}</p>
@@ -216,7 +237,7 @@
         <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.settings.nodes")}</dt><dd>{s.node_count}</dd>
         <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.settings.capabilities")}</dt>
         <dd class="flex flex-wrap gap-1">
-          {#each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links"] as const).filter((k) => s.capabilities[k]) as k (k)}<Badge variant="muted">{t(`controller.settings.cap.${k}`)}</Badge>{/each}
+          {#each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links", "commission_operations", "local_removal", "update_withdrawal"] as const).filter((k) => s.capabilities[k]) as k (k)}<Badge variant="muted">{t(`controller.settings.cap.${k}`)}</Badge>{/each}
         </dd>
       </dl>
     </Card>
