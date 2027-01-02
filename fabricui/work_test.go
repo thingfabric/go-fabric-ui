@@ -189,7 +189,10 @@ func TestWork_StopEndsAResetBetweenFabrics(t *testing.T) {
 			t.Errorf("%d %s", rec.Code, rec.Body)
 		}
 		time.Sleep(time.Minute)
-		if left := len(n.fabricList); left != 1 {
+		n.mu.Lock()
+		left := len(n.fabricList)
+		n.mu.Unlock()
+		if left != 1 {
 			t.Errorf("%d fabrics left, want the third: the first two were removed within the grace", left)
 		}
 	})

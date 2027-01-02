@@ -726,7 +726,7 @@ func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	}
 	err := reg.Decommission(unheld(ctx), n.n)
 	if _, ok := errors.AsType[*client.ICDPeerAsleepError](err); ok {
-		return n.error(err)
+		return n.error(ctx, err)
 	}
 	return decommissionError(err)
 }

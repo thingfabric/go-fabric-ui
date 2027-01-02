@@ -121,7 +121,7 @@ func (s *controllerServer) CancelCommissioningOperation(_ context.Context, r api
 // operation's record. It can be cancelled, and the host's stop cancels it,
 // until the source says that the device is asked to join for good
 // (PairOptions.Committed).
-func (s *controllerServer) commissionNode(ctx context.Context, b *api.CommissionRequest, code string) (ControllerNode, error) {
+func (s *controllerServer) commissionNode(ctx context.Context, b *api.CommissionRequest, code string) (ControllerNode, error) { //nolint:contextcheck // the commissioning outlives the request by design
 	id := newCommissioningID()
 	if b.CommissioningID != nil {
 		id = *b.CommissioningID
@@ -207,15 +207,15 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 		}
 	}()
 
-	n, err := run(w, func(context.Context) (ControllerNode, error) {
+	n, err := run(w, func(ctx context.Context) (ControllerNode, error) {
 		n, err := s.pair(runCtx, b, code, opts)
 		if err != nil {
-			err = s.commissioningError(w.ctx, err)
-			fail(w.ctx, err)
+			err = s.commissioningError(ctx, err)
+			fail(ctx, err)
 			return nil, err
 		}
 		d := controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID())), Warnings: warnings}
-		publish(w.ctx, d, func(op *operation[commissioning]) { op.state.node, op.state.warnings = d.NodeIDHex, warnings })
+		publish(ctx, d, func(op *operation[commissioning]) { op.state.node, op.state.warnings = d.NodeIDHex, warnings })
 		return n, nil
 	})
 	returned = true

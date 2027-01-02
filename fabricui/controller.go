@@ -1031,8 +1031,8 @@ type PairOptions struct {
 // contract's CommissioningOperation.warnings).
 type PairWarning string
 
-// PairNotSaved: the node works, but the controller's store did not take its
-// record. It is gone after a restart unless the store takes it before.
+// PairNotSaved says that the node works, but the controller's store did not
+// take its record. It is gone after a restart unless the store takes it before.
 const PairNotSaved PairWarning = "not_saved"
 
 // BLEDecision is whether a commissioning from a code searches over

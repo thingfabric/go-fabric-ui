@@ -535,7 +535,7 @@ func TestExposureApply_OneAtATime(t *testing.T) {
 // A batch stored in part says how much of it, and whether that is in effect;
 // the status says so until a rebuild succeeds, to an administrator.
 func TestExposureApply_SaysWhatIsNotInEffect(t *testing.T) {
-	var rebuild error = errors.New("disk full")
+	rebuild := errors.New("disk full")
 	_, mux := newTestHandler(t, testOptions{exposure: partialProvider{newMemoryProvider()}, reassemble: func(context.Context) error { return rebuild }})
 	runFixture(t, mux, "exposure-apply.500-partial")
 	failed := func() bool {

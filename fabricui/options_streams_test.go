@@ -142,8 +142,10 @@ func TestStreamCount_ASettledStreamGivesWay(t *testing.T) {
 		if c.count() != 3 {
 			t.Errorf("%d streams hold a place, want 3", c.count())
 		}
-		if c.acquire(true) == nil || c.acquire(true) == nil {
-			t.Error("an administrator got no place")
+		for range 2 {
+			if c.acquire(true) == nil {
+				t.Error("an administrator got no place")
+			}
 		}
 		if !gone(admin) || gone(second) || gone(third) {
 			t.Error("an administrator's stream took a reader's place, or none")
