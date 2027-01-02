@@ -935,7 +935,7 @@ type NodeAsleepError struct {
 }
 
 func (e *NodeAsleepError) Error() string {
-	return fmt.Sprintf("node %016X is asleep; nothing was sent", uint64(e.Node))
+	return fmt.Sprintf("node %016X is asleep", uint64(e.Node))
 }
 
 func (e *NodeAsleepError) Unwrap() error { return ErrNodeAsleep }

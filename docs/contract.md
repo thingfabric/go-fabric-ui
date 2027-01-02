@@ -754,7 +754,9 @@ report the room, so this is known only from the write.
 
 ### problem-node_asleep
 The device sleeps between its check-ins and did not wake in the time the
-request waits (502, 0.31.0). Nothing was sent to it. `node_id_hex` names it,
+request waits (502, 0.31.0). Nothing was sent to it, unless it woke and fell
+asleep again before it had answered: `detail` says so then, and `sent` of an
+operation is true. `node_id_hex` names it,
 `next_check_in` says when it should report awake, when that is known. See
 [A device that sleeps](#a-device-that-sleeps-v0310).
 

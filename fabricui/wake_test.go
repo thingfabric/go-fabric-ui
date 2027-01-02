@@ -803,6 +803,24 @@ func TestWake_TheTimeAfterTheSend(t *testing.T) {
 	}
 }
 
+// A node that falls asleep again once its request was sent may have got it: the
+// answer does not say that nothing was sent.
+func TestWake_ADozeAfterTheSend(t *testing.T) {
+	src := newWakeSource()
+	src.wake()
+	src.send = func(context.Context) error { return &NodeAsleepError{Node: 0x12} }
+	_, mux := newTestHandler(t, testOptions{noNode: true, controller: src})
+	for _, id := range []string{"", "?wake_operation=op-00001"} {
+		rec := do(t, mux, http.MethodPost, sleeper+"/commands"+id, wakeCommand)
+		if p := problemOf(t, rec); p.Code != codeNodeAsleep || strings.Contains(p.Detail, "nothing was sent") {
+			t.Errorf("%q: %d %s", id, rec.Code, rec.Body)
+		}
+	}
+	if op := wakeAt(t, mux, "op-00001"); !op.Sent || !bytes.Contains(op.Problem, []byte(codeNodeAsleep)) {
+		t.Errorf("ended %+v", op)
+	}
+}
+
 // Dropping the registration here does not wait, so an operation for it is
 // refused and not left unknown.
 func TestWake_ForceIsNoOperation(t *testing.T) {

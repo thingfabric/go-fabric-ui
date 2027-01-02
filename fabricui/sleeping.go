@@ -248,18 +248,28 @@ func (s *controllerServer) awake(ctx context.Context, n ControllerNode, wait tim
 	err := n.AwaitAwake(waiting, wait)
 	if err != nil && isStopping(waiting) {
 		next, _ := n.Asleep()
-		return &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
+		err = &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
 	}
 	return awaited(err)
 }
 
 // awaited is AwaitAwake's error for the request that waited.
 func awaited(err error) error {
-	if errors.Is(err, ErrNodeNotAwaited) {
+	switch {
+	case errors.Is(err, ErrNodeNotAwaited):
 		return errWakeNodeGone
+	case errors.Is(err, ErrNodeAsleep):
+		return &unsentError{err}
+	default:
+		return err
 	}
-	return err
 }
+
+// unsentError is the [NodeAsleepError] of a wait, before anything was sent. The
+// same error of the request itself does not tell that.
+type unsentError struct{ error }
+
+func (e *unsentError) Unwrap() error { return e.error }
 
 // whenAwake is send, a request that changes n, once n can hear it. Without an
 // id it is refused at once while n sleeps, and send runs in ctx. With one it is
@@ -393,7 +403,7 @@ func (o *wakeRun) wait(asker, waiting context.Context, n ControllerNode) error {
 		return errWakeStopped
 	case errors.Is(cause, errWorkBound):
 		next, _ := n.Asleep()
-		return &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
+		return awaited(&NodeAsleepError{Node: n.ID(), NextCheckIn: next})
 	default:
 		return cause
 	}
@@ -458,7 +468,11 @@ type asleepBody struct {
 }
 
 func writeNodeAsleep(w http.ResponseWriter, r *http.Request, err error) {
-	p := asleepBody{problem: newProblem(r, http.StatusBadGateway, codeNodeAsleep, "The device is asleep", "the device did not wake in time; nothing was sent")}
+	detail := "the device fell asleep again before it had answered; whether the request reached it is not known"
+	if _, ok := errors.AsType[*unsentError](err); ok {
+		detail = "the device did not wake in time; nothing was sent"
+	}
+	p := asleepBody{problem: newProblem(r, http.StatusBadGateway, codeNodeAsleep, "The device is asleep", detail)}
 	if e, ok := errors.AsType[*NodeAsleepError](err); ok {
 		p.NodeIDHex, p.NextCheckIn = hex64(e.Node), optTime(e.NextCheckIn)
 	}
