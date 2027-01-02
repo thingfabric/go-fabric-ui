@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// Every request ends: with its answer, at its limit, or with its caller's signal.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, createClient, isNoAnswer, NoAnswerError, type FabricClient, type RequestKind } from "./client";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+const never = () => new Promise<Response>(() => {});
+const N = "0000000000000011";
+const END = { node_id_hex: N, endpoint: 1 };
+
+/** When a call on a host that never answers is given up, in seconds, and with what. */
+async function givenUp(ask: (c: FabricClient) => Promise<unknown>, opts?: Parameters<typeof createClient>[2]) {
+  let err: unknown;
+  const start = Date.now();
+  let end = 0;
+  ask(createClient("/api/v1", never, opts)).catch((e: unknown) => {
+    err = e;
+    end = Date.now();
+  });
+  await vi.advanceTimersByTimeAsync(7_200_000);
+  return { err: err as NoAnswerError | undefined, seconds: (end - start) / 1000 };
+}
+
+describe("a request that is never answered", () => {
+  const table: [RequestKind, number, boolean, (c: FabricClient) => Promise<unknown>][] = [
+    ["status", 15, false, (c) => c.status()],
+    ["status", 15, false, (c) => c.controllerStatus()],
+    ["list", 30, false, (c) => c.fabrics()],
+    ["list", 30, false, (c) => c.previewExposure([])],
+    ["device_read", 120, false, (c) => c.nodeAcl(N)],
+    ["device_read", 420, false, (c) => c.nodeAcl(N, 300)],
+    ["device_read", 120, false, (c) => c.readAttributes(N, [])],
+    ["interview", 300, false, (c) => c.interviewNode(N)],
+    ["short_write", 30, true, (c) => c.openWindow(300)],
+    ["device_write", 120, true, (c) => c.invokeCommand(N, { endpoint: 1, cluster_hex: "0x0006", command_hex: "0x01" } as never)],
+    ["device_write", 1020, true, (c) => c.invokeCommand(N, { endpoint: 1, cluster_hex: "0x0006", command_hex: "0x01", wait_seconds: 900 } as never)],
+    ["long_write", 150, true, (c) => c.applyExposure([])],
+    ["long_write", 150, true, (c) => c.deleteNode("second")],
+    ["long_write", 450, true, (c) => c.decommissionNode(N, 300)],
+    ["discovery", 25, false, (c) => c.discover({ timeout: 10 })],
+    ["discovery", 75, false, (c) => c.discover()],
+    ["commission", 810, true, (c) => c.commission({ code: "x" } as never)],
+    ["commission", 210, true, (c) => c.commission({ code: "x", timeout_seconds: 60 } as never)],
+    ["link_operation", 450, true, (c) => c.createLinks({ source: END, targets: [], plan: "", operation: "x", wait_seconds: 300 } as never)],
+    ["link_operation", 270, true, (c) => c.removeLinks({ operation: "x" } as never)],
+    ["link_plan", 45, false, (c) => c.planLinks({} as never)],
+    ["link_check", 75, false, (c) => c.checkLinks({} as never)],
+    ["topology", 45, false, (c) => c.controllerTopology(true)],
+    ["diagnosis", 30, false, (c) => c.diagnose({} as never)],
+    ["ping", 15, false, (c) => c.pingNode(N)],
+    ["update_check", 30, false, (c) => c.checkUpdates()],
+  ];
+  it.each(table)("%s ends after %i s, write %s", async (kind, seconds, write, ask) => {
+    const r = await givenUp(ask);
+    expect(r.err).toBeInstanceOf(NoAnswerError);
+    expect({ reason: r.err?.reason, kind: r.err?.kind, write: r.err?.write, seconds: r.seconds }).toEqual({ reason: "limit", kind, write, seconds });
+  });
+
+  it("takes a host's own limit by kind, and none at all", async () => {
+    expect((await givenUp((c) => c.fabrics(), { limits: { list: 5000 } })).seconds).toBe(5);
+    expect((await givenUp((c) => c.status(), { limits: { list: 5000 } })).seconds).toBe(15);
+    expect((await givenUp((c) => c.fabrics(), { limits: false })).err).toBeUndefined();
+  });
+
+  it("counts the body too: headers alone are no answer", async () => {
+    const c = createClient("/api/v1", async () => new Response(new ReadableStream({}), { status: 200 }));
+    const p = expect(c.fabrics()).rejects.toMatchObject({ name: "NoAnswerError", reason: "limit" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await p;
+  });
+
+  it("aborts the request", async () => {
+    let signal: AbortSignal | null | undefined;
+    const c = createClient("/api/v1", (_u, init) => ((signal = init?.signal), never()));
+    c.fabrics().catch(() => {});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(signal?.aborted).toBe(true);
+  });
+});
+
+it("a network that fails is no answer, with its cause", async () => {
+  const cause = new TypeError("Failed to fetch");
+  const err = await createClient("/api/v1", () => Promise.reject(cause)).closeWindow().catch((e: unknown) => e);
+  expect(isNoAnswer(err)).toBe(true);
+  expect(err).toMatchObject({ reason: "network", method: "POST", path: "/node/pairing/window/close", write: true, cause });
+  expect(err).not.toBeInstanceOf(ApiError);
+});
+
+it("a token reload that is never answered does not hold the later calls", async () => {
+  let hang = true;
+  const c = createClient("/api/v1", async (url) => {
+    if (url.endsWith("/status")) return hang ? never() : json({ enabled: true, csrf_token: "new" });
+    return json({ code: "forbidden", title: "x", status: 403, type: "x" }, 403);
+  });
+  c.setToken("old");
+  const first = c.fabrics().catch((e: unknown) => e);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(await first).toBeInstanceOf(ApiError);
+  hang = false;
+  await c.fabrics().catch(() => {});
+  expect(c.currentToken?.()).toBe("new");
+});
+
+describe("withSignal", () => {
+  it("ends the requests of that client only", async () => {
+    const c = createClient("/api/v1", never);
+    const ctrl = new AbortController();
+    const own = c.fabrics();
+    own.catch(() => {});
+    const bound = c.withSignal(ctrl.signal).fabrics();
+    ctrl.abort();
+    await expect(bound).rejects.toMatchObject({ reason: "aborted", write: false });
+    await expect(c.withSignal(ctrl.signal).status()).rejects.toMatchObject({ reason: "aborted" });
+    await expect(Promise.race([own, Promise.resolve("open")])).resolves.toBe("open");
+    await vi.advanceTimersByTimeAsync(30_000);
+  });
+
+  it("shares the token, keeps the node and what a host put in a method's place", async () => {
+    const urls: string[] = [];
+    const c = createClient("/api/v1", async (u) => (urls.push(u), json({ fabrics: [] })));
+    const { signal } = new AbortController();
+    c.setToken("t");
+    const keyed = c.forNode("second").withSignal(signal);
+    expect([keyed.currentToken?.(), keyed.nodeKey]).toEqual(["t", "second"]);
+    await keyed.fabrics();
+    await c.withSignal(signal).forNode("third").fabrics();
+    expect(urls).toEqual(["/api/v1/nodes/second/fabrics", "/api/v1/nodes/third/fabrics"]);
+    const host = { ...c, fabrics: async () => ({ fabrics: [] }) };
+    await host.withSignal(signal).fabrics();
+    expect(urls).toHaveLength(2);
+  });
+});
+
+describe("the requests of contract 0.31.0", () => {
+  async function sent(ask: (c: FabricClient) => Promise<unknown>) {
+    let got: unknown[] = [];
+    await ask(createClient("/api/v1", async (u, i) => ((got = [i?.method, u.replace("/api/v1", ""), i?.body ? JSON.parse(String(i.body)) : undefined]), json({}))));
+    return got;
+  }
+  const H = `/controller/nodes/${N}`;
+  const cases: [string, (c: FabricClient) => Promise<unknown>, unknown[]][] = [
+    ["forget", (c) => c.forgetNode(N), ["POST", `${H}/forget`, undefined]],
+    ["forget confirmed", (c) => c.forgetNode(N, { withoutDevice: true }), ["POST", `${H}/forget`, { confirm: "forget-without-device" }]],
+    ["withdraw", (c) => c.withdrawUpdateConsent(N, 5), ["POST", "/controller/updates/consent/withdraw", { node_id_hex: N, target_software_version: 5 }]],
+    ["commissionings", (c) => c.commissioningOperations(), ["GET", "/controller/commission/operations", undefined]],
+    ["a commissioning", (c) => c.commissioningOperation("a-1"), ["GET", "/controller/commission/operations/a-1", undefined]],
+    ["cancel a commissioning", (c) => c.cancelCommissioning("a-1"), ["DELETE", "/controller/commission/operations/a-1", undefined]],
+    ["link operations", (c) => c.linkOperations(), ["GET", "/controller/links/operations", undefined]],
+    ["no wait unasked", (c) => c.nodeBindings(N), ["GET", `${H}/bindings`, undefined]],
+    ["wait in the query", (c) => c.nodeBindings(N, 300), ["GET", `${H}/bindings?wait_seconds=300`, undefined]],
+    ["wait in the query, 0", (c) => c.nodeFabrics(N, 0), ["GET", `${H}/fabrics?wait_seconds=0`, undefined]],
+    ["remove a fabric", (c) => c.removeNodeFabric(N, 2, 60), ["DELETE", `${H}/fabrics/2?wait_seconds=60`, undefined]],
+    ["decommission", (c) => c.decommissionNode(N, 60), ["DELETE", `${H}?wait_seconds=60`, undefined]],
+    ["interview", (c) => c.interviewNode(N, 60), ["POST", `${H}/interview?wait_seconds=60`, undefined]],
+    ["close a window", (c) => c.closeNodeWindow(N, 60), ["POST", `${H}/window/close?wait_seconds=60`, undefined]],
+    ["open a window", (c) => c.openNodeWindow(N, 180, 60), ["POST", `${H}/window`, { timeout_seconds: 180, wait_seconds: 60 }]],
+    ["read", (c) => c.readAttributes(N, [], undefined, 60), ["POST", `${H}/attributes`, { paths: [], wait_seconds: 60 }]],
+    ["access list", (c) => c.setNodeAcl(N, [], 7, 60), ["PUT", `${H}/acl`, { entries: [], data_version: 7, wait_seconds: 60 }]],
+    ["bindings", (c) => c.setNodeBindings(N, 1, [], undefined, 60), ["PUT", `${H}/bindings`, { endpoint: 1, bindings: [], wait_seconds: 60 }]],
+    ["ICD unregister", (c) => c.unregisterNodeIcd(N, undefined, 60), ["POST", `${H}/icd/unregister`, { wait_seconds: 60 }]],
+  ];
+  it.each(cases)("%s", async (_name, ask, want) => {
+    expect(await sent(ask)).toEqual(want);
+  });
+});
