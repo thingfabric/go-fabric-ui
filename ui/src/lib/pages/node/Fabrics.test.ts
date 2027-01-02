@@ -161,6 +161,15 @@ describe("Fabrics — erasing the node (0.7.0)", () => {
     expect(screen.queryByTestId("node-erased")).toBeNull();
   });
 
+  it("says nothing of a half done erase when the server refused to begin it", async () => {
+    const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation"], answers: { "POST /node/maintenance/erase": { status: 403, body: { title: "Admin rights required", detail: "not allowed", code: "forbidden" } } } });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Fabrics });
+    await fireEvent.click(await screen.findByTestId("node-erase"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledTimes(1));
+    expect(ui.toastSpy.error).toHaveBeenCalledWith("not allowed");
+  });
+
   it("erases nothing when the second confirmation is declined", async () => {
     const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation"] });
     let n = 0;
