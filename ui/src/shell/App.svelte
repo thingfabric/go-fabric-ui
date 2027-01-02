@@ -255,11 +255,11 @@
   }
   async function createNode(label: string) {
     const from = scopeAt(shownHash);
-    if (ui.unsaved.any(from)) {
-      if (!(await askDiscard("unsaved.leave_body", from))) return;
-      ui.unsaved.discard(from);
-    }
+    const loses = ui.unsaved.any(from);
+    if (loses && !(await askDiscard("unsaved.leave_body", from))) return;
     const created = await ui.nodes.create(label);
+    // Before the address moves, or leaving the page would ask again.
+    if (loses) ui.unsaved.discard(from);
     ui.unsaved.discard("shell");
     creating = false;
     location.hash = routesForNode(ui.routes, created.key).selection;

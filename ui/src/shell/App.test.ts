@@ -731,3 +731,56 @@ describe("what the shell says of its connection", () => {
     vi.useRealTimers();
   });
 });
+
+describe("a node created with unsaved input on the page", () => {
+  const status = fixtureBody<Record<string, unknown>>("node-status.200");
+  const nodes = fixtureBody<{ nodes: Record<string, unknown>[] }>("nodes.200");
+
+  /** Changes the selection, then asks for a node called Two and lets the input go; `created` is the server's answer. */
+  async function create(created: () => Response) {
+    let made = 0;
+    const ff = fixtureFetch(["node-status.200", "nodes.200", "controller-status.200", "controller-nodes.200", "node-exposure-schema.200", "node-exposure.200"], "./api/v1");
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/node/status")) return new Response(JSON.stringify({ ...status, node_registry: true }));
+      if (url.endsWith("/nodes") && init?.method === "POST") {
+        made++;
+        return created();
+      }
+      return streamAnswer(url, init) ?? ff.fetch(url, init);
+    }));
+    location.hash = "#/node/selection";
+    render(App);
+    const boxes = await waitFor(() => {
+      const all = screen.getAllByRole<HTMLInputElement>("checkbox", { name: /select/i }).filter((x) => !x.disabled);
+      expect(all.length).toBeGreaterThan(0);
+      return all;
+    });
+    for (const b of boxes) await fireEvent.click(b);
+    await fireEvent.click(await screen.findByText(/^Hide/));
+    await screen.findByTestId("save-bar");
+    const selector = screen.getAllByRole<HTMLSelectElement>("combobox").find((s) => [...s.options].some((o) => o.value === "+create"))!;
+    await fireEvent.change(selector, { target: { value: "+create" } });
+    const dialog = await screen.findByTestId("node-create-dialog");
+    await fireEvent.input(dialog.querySelector("input")!, { target: { value: "Two" } });
+    await fireEvent.submit(dialog.querySelector("form")!);
+    const yes = await screen.findByRole("button", { name: "Discard and go on" });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await fireEvent.click(yes);
+    await waitFor(() => expect(made).toBe(1));
+    return dialog;
+  }
+
+  it("keeps the input when the node cannot be created", async () => {
+    const dialog = await create(() => new Response('{"code":"internal","title":"disk full","status":500,"type":"x"}', { status: 500 }));
+    await waitFor(() => expect(dialog).toHaveTextContent("disk full"));
+    expect(screen.getByTestId("save-bar")).toBeInTheDocument();
+  });
+
+  it("asks once when it is created", async () => {
+    await create(() => new Response(JSON.stringify({ ...nodes.nodes[0], key: "two", label: "Two" }), { status: 201 }));
+    await waitFor(() => expect(location.hash).toContain("two"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText("Discard and go on")).toBeNull();
+    expect(screen.queryByTestId("save-bar")).toBeNull();
+  });
+});
