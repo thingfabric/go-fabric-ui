@@ -75,6 +75,7 @@
   import { routeOf, scopeOf, type Route } from "./route";
   import { createLeave } from "./leave";
   import ConnectionNotice from "../lib/kit/ConnectionNotice.svelte";
+  import WakeNotice from "../lib/kit/WakeNotice.svelte";
   import VersionNotice from "../lib/kit/VersionNotice.svelte";
   import ErrorState from "../lib/kit/ErrorState.svelte";
 
@@ -489,6 +490,7 @@
     {/snippet}
   </PageHeader>
   <VersionNotice version={ui.version} onReload={() => void ui.reload()} class="mb-3" />
+  <WakeNotice />
   {#if !probed && family === null && probeError}
     <EmptyState message={t("shell.probe_failed")} description={probeError}>
       {#snippet action()}

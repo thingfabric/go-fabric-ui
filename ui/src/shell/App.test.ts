@@ -800,3 +800,16 @@ describe("a node created with unsaved input on the page", () => {
     expect(screen.queryByTestId("save-bar")).toBeNull();
   });
 });
+
+it("has one notice for the requests that wait, on every page", async () => {
+  serve(["node-status.200", "nodes.200", "controller-status.200", "controller-nodes.200"]);
+  render(App);
+  const notice = await screen.findByTestId("wake-notice");
+  await screen.findByLabelText("Page families");
+  for (const hash of ["#/controller/updates", "#/node/status", "#/controller/nodes"]) {
+    location.hash = hash;
+    window.dispatchEvent(new Event("hashchange"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getAllByTestId("wake-notice")).toEqual([notice]);
+  }
+});

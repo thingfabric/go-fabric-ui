@@ -9,6 +9,8 @@ import type { ControllerNodeSummary, LinkEndpoint } from "../../api/client";
 import type { Translate } from "../../i18n";
 import { nodeName } from "./format";
 
+export { durationText } from "../../kit/dates";
+
 /** The device types that hold other endpoints or the node itself, never what a user links: Root Node, Aggregator. */
 const STRUCTURAL = new Set([0x0016, 0x000e]);
 
@@ -86,11 +88,6 @@ export function linkRefusal(
   if (p.code?.startsWith("link_")) return named(t, `controller.links.refuse.${p.code}`, other, { node, needed: p.needed ?? "?", limit: p.limit ?? "?" });
   if (p.code === "not_found") return t("controller.links.refuse.not_found");
   return t("controller.links.refuse.other", { error: other });
-}
-
-/** Seconds as "45 s", or "2:05" from a minute on. */
-export function durationText(t: Translate, seconds: number): string {
-  return seconds < 60 ? t("common.seconds_short", { n: seconds }) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /** Whether nothing holds the focus: what had it is gone from the page. */

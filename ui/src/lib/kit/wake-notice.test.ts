@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// @vitest-environment happy-dom
+// The notice of the requests that wait for a sleeping device.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import Harness from "../../test/Harness.svelte";
+import { fakeWake, wakeEntry } from "../../test/fake-wake.svelte";
+import { testUI } from "../../test/support";
+import { catalogs, createTranslator } from "../i18n";
+import type { WakeCancel, WakeEntry } from "../wake.svelte";
+import { WakeNotice } from "./index";
+
+afterEach(cleanup);
+
+const button = (name: string) => screen.getByRole("button", { name });
+async function show(...entries: WakeEntry[]) {
+  const ui = testUI({ t: createTranslator(() => "en") });
+  const fake = fakeWake(ui);
+  const view = render(Harness, { ui, page: WakeNotice });
+  fake.show(...entries);
+  if (entries.length > 0) await screen.findAllByTestId("wake-entry");
+  return { ...fake, view };
+}
+
+describe("WakeNotice", () => {
+  it("makes waits possible while it is mounted, and shows nothing without one", async () => {
+    const { mount, unmount, view } = await show();
+    expect(mount).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("wake-notice").textContent?.trim()).toBe("");
+    view.unmount();
+    expect(unmount).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to wait, naming request and device, and takes the focus there", async () => {
+    const offer = wakeEntry({ state: "offered", left: null, refusal: "The device is asleep. Nothing was sent." });
+    await show(offer);
+    const card = screen.getByTestId("wake-entry");
+    expect(card).toHaveTextContent("Unlock, Front door");
+    expect(card).toHaveTextContent("The device is asleep. Nothing was sent.");
+    expect(card).toHaveTextContent("15 minutes");
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    await fireEvent.click(button("Send when it wakes"));
+    expect(offer.wait).toHaveBeenCalledTimes(1);
+    await fireEvent.click(button("Do not send"));
+    expect(offer.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the focus where somebody types", async () => {
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    await show(wakeEntry({ state: "offered", left: null }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
+  it("moves the focus to Cancel once it waits, and on to Close at the end", async () => {
+    const fake = await show(wakeEntry({ state: "offered", left: null }));
+    button("Send when it wakes").focus();
+    fake.show(wakeEntry());
+    await waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
+    fake.show(wakeEntry({ state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } }));
+    await waitFor(() => expect(document.activeElement).toBe(button("Close")));
+  });
+
+  it("does not pull the focus back when a request ends while the user is elsewhere", async () => {
+    const fake = await show(wakeEntry());
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    fake.show(wakeEntry({ state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } }));
+    await screen.findByText("Done.");
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
+  it("counts down where nothing reads it out every second", async () => {
+    const fake = await show(wakeEntry({ left: 839 }));
+    const left = screen.getByTestId("wake-left");
+    expect(left).toHaveTextContent("13:59 left");
+    expect(left).toHaveAttribute("aria-live", "off");
+    expect(screen.getByTestId("wake-entry")).toHaveTextContent("Nothing has been sent yet");
+    fake.show(wakeEntry({ left: 838 }));
+    await waitFor(() => expect(left).toHaveTextContent("13:58 left"));
+  });
+
+  it("cancels once per answer, and tells a late cancel from one without an answer", async () => {
+    let answer: (c: WakeCancel) => void = () => {};
+    const entry = wakeEntry({ cancel: vi.fn(() => new Promise<WakeCancel>((r) => (answer = r))) });
+    const fake = await show(entry);
+    button("Cancel").focus();
+    await fireEvent.click(button("Cancel"));
+    await fireEvent.click(button("Cancel"));
+    expect(entry.cancel).toHaveBeenCalledTimes(1);
+    answer("unknown");
+    expect(await screen.findByText(/Not known whether it was cancelled/)).toBeInTheDocument();
+    expect(document.activeElement).toBe(button("Cancel"));
+    await fireEvent.click(button("Cancel"));
+    expect(entry.cancel).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/Not known whether/)).toBeNull();
+    fake.show({ ...entry, state: "sent", left: null });
+    answer("already_sent");
+    expect(await screen.findByText(/Too late to cancel: it was sent/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
+  it("reports how each one ended until it is closed", async () => {
+    const ok = wakeEntry({ id: "a", state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } });
+    const bad = wakeEntry({ id: "b", own: false, subject: { kind: "decommission", node: "0000000000000012", what: "Remove " }, state: "ended", left: null, outcome: { ok: false, sent: null, text: "Not known." } });
+    await show(ok, bad);
+    const [, second] = screen.getAllByTestId("wake-entry");
+    expect(second).toHaveTextContent("Remove, 0x0000000000000012");
+    expect(second).toHaveTextContent("Not known.");
+    await fireEvent.click(screen.getAllByRole("button", { name: "Close" })[1]);
+    expect(bad.dismiss).toHaveBeenCalledTimes(1);
+    expect(ok.dismiss).not.toHaveBeenCalled();
+  });
+});
+
+describe("the words of a wait", () => {
+  const kinds = ["invoke", "write", "acl", "bindings", "decommission", "interview", "window_open", "window_close", "fabric_remove", "icd_unregister"];
+  it.each(["en", "de"])("read well without endpoint, cluster and member: %s", (locale) => {
+    const t = createTranslator(() => locale);
+    for (const k of kinds) expect(t(`wake.kind.${k}`, { endpoint: "", cluster: "", member: "" }).trim(), k).toMatch(/^\p{Lu}[\p{L} ]*\p{L}$/u);
+  });
+  it.each(["en", "de"])("tell the ends of a cancel apart: %s", (locale) => {
+    const texts = ["nothing_sent", "already_sent", "unknown", "cancel_unknown"].map((k) => catalogs[locale][`wake.${k}`]);
+    expect(texts.every(Boolean)).toBe(true);
+    expect(new Set(texts).size).toBe(4);
+  });
+});

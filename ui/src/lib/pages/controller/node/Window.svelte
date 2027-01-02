@@ -3,16 +3,17 @@
 
 <!-- Sharing the node with another system: a commissioning window on it, the
      codes, the QR code (renderQrSvg) and the time left; closing it. The
-     passcode stays on this page; it is not stored. The codes leave the
+     passcode is never stored; codes that came after the page was left are
+     on its next visit. The codes leave the
      page when the window's time is up, and Close is offered also when the
      page does not know of an open window (one opened before the tab was
      left, or elsewhere): there is no route that reads the window. -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
+  import { windowCodesOf } from "./window-codes";
   import { qrSvgOrNull } from "../../../qr";
   import type { NodeWindow } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
@@ -20,9 +21,7 @@
   import Select from "../../../kit/Select.svelte";
 
   let { nodeId }: { nodeId: string } = $props();
-  const { t, toast } = useFabricUI();
-
-  const wake = createWake();
+  const { t, toast, controller, wake } = useFabricUI();
 
   let win = $state<NodeWindow | null>(null);
   let timeout = $state("900");
@@ -36,14 +35,18 @@
     if (timer !== undefined) clearInterval(timer);
     timer = undefined;
   }
-  onDestroy(stopTimer);
-
-  function startTimer(seconds: number) {
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
     stopTimer();
-    const until = Date.now() + seconds * 1000;
-    left = seconds;
+  });
+
+  function startTimer(until: number) {
+    stopTimer();
+    const count = () => Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    left = count();
     timer = setInterval(() => {
-      left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      left = count();
       if (left === 0) {
         stopTimer();
         win = null;
@@ -55,12 +58,23 @@
   const options = $derived(["180", "300", "600", "900"].map((s) => ({ value: s, label: t("controller.window.minutes", { minutes: Number(s) / 60 }) })));
   const qrSvg = $derived(qrSvgOrNull(win?.qr_code));
 
+  // What opened after an earlier visit.
+  const codes = windowCodesOf(controller);
+  const late = untrack(() => codes.take(nodeId));
+  if (late) {
+    win = late.win;
+    startTimer(late.until);
+  }
+
   async function open() {
+    const node = nodeId;
     busy = true;
     try {
-      win = await wake.run("send", (c, wait) => c.openNodeWindow(nodeId, Number(timeout), wait));
+      const opened = await wake.run(wakeSubject(t, "window_open", node), (c, op) => c.openNodeWindow(node, Number(timeout), op));
+      if (gone) return codes.keep(node, opened);
+      win = opened;
       expired = false;
-      startTimer(win.timeout_seconds);
+      startTimer(Date.now() + opened.timeout_seconds * 1000);
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
@@ -71,7 +85,7 @@
   async function close() {
     busy = true;
     try {
-      await wake.run("send", (c, wait) => c.closeNodeWindow(nodeId, wait));
+      await wake.run(wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op));
       stopTimer();
       win = null;
       toast.success(t("controller.window.closed"));
@@ -92,7 +106,6 @@
   }
 </script>
 
-<AsleepNotice {wake} />
 <Card class="p-4">
   <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.window.title")}</h3>
   <p class="mb-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="window-subtitle">{t("controller.window.subtitle")}</p>

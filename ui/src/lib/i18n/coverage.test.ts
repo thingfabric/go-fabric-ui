@@ -39,6 +39,7 @@ import {
 } from "../api/client";
 import { TOPOLOGY_KINDS, TOPOLOGY_STATES, TOPOLOGY_STRENGTHS } from "../kit/graph-layout";
 import { IM_STATUS } from "../kit/im-status";
+import type { WakeKind } from "../wake.svelte";
 import { LEVELS } from "../pages/operation/log";
 import { ECOSYSTEM_HINTS } from "../pages/node/ecosystems";
 import { REASON_CODES, STATE_WORDS } from "../pages/node/surface";
@@ -92,7 +93,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
     "thread_sleepy_end_device",
   ],
   "controller.inventory.mismatch_": of<NonNullable<Problem["field"]>>({ vendor: true, product: true, discriminator: true }),
-  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true, commission_operations: true, local_removal: true, update_withdrawal: true }),
+  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true, commission_operations: true, local_removal: true, wake_operations: true, update_withdrawal: true }),
   "controller.updates.status.": of<PendingUpdate["status"]>({ queued: true, in_progress: true, stalled: true }),
   "controller.updates.mode.": of<StoredImage["mode"]>({ prod: true, test: true, local: true }),
   "events.priority.": of<EventRecord["priority"]>({ debug: true, info: true, critical: true }),
@@ -123,6 +124,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "report.outcome.": OUTCOMES,
   "report.result.": STEP_RESULTS,
   "report.responsibility.": RESPONSIBILITIES,
+  "wake.kind.": of<WakeKind>({ invoke: true, write: true, acl: true, bindings: true, decommission: true, interview: true, window_open: true, window_close: true, fabric_remove: true, icd_unregister: true }),
 };
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
@@ -218,7 +220,7 @@ describe("catalogues", () => {
     const icdModes: Record<NonNullable<IcdState["operating_mode"]>, true> = { sit: true, lit: true };
     const updates: Record<PendingUpdate["status"], true> = { queued: true, in_progress: true, stalled: true };
     const credentials: Record<Credential["kind"], true> = { wifi: true, thread: true };
-    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true, commission_operations: true, local_removal: true, update_withdrawal: true };
+    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true, commission_operations: true, local_removal: true, wake_operations: true, update_withdrawal: true };
     const imageModes: Record<StoredImage["mode"], true> = { prod: true, test: true, local: true };
     const phases: Record<PairingStep["phase"], true> = { started: true, succeeded: true, failed: true, skipped: true };
     const keys = [

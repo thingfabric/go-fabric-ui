@@ -47,7 +47,7 @@
 
   let { nodeId, tab = "overview", endpoint }: { nodeId: string; tab?: string; endpoint?: number } = $props();
 
-  const { t, client, controller, routes, unsaved } = useFabricUI();
+  const { t, client, controller, routes, unsaved, wake } = useFabricUI();
 
   const TABS = ["overview", "endpoints", "inventory", "events", "attributes", "commands", "acl", "bindings", "icd", "window", "fabrics", "updates"] as const;
   type Tab = (typeof TABS)[number];
@@ -66,7 +66,8 @@
   let error = $state<string | null>(null);
   // When the node was seen to leave; null while it is connected, or when it was away from the start.
   let leftAt = $state<number | null>(null);
-  // Counts the node's returns: what its tabs read from the device is old then.
+  // Counts what makes old what the tabs read from the device: its returns,
+  // and the ends of requests that waited for it.
   let returns = $state(0);
   // The endpoint the endpoints tab opened the inventory at.
   // The route's endpoint (?endpoint=, a match in the nodes list) is the
@@ -132,6 +133,15 @@
       }
       void load();
     });
+  });
+
+  // Whoever sent it: what the tabs read is from before it.
+  const ends = $derived(wake.entries.filter((e) => e.state === "ended" && e.outcome?.sent !== false && e.subject.node.toLowerCase() === nodeId.toLowerCase()).map((e) => e.id));
+  const counted = new Set(untrack(() => ends));
+  $effect(() => {
+    const fresh = ends.filter((id) => !counted.has(id));
+    for (const id of fresh) counted.add(id);
+    if (fresh.length > 0) untrack(() => returns++);
   });
 
   followEpoch(

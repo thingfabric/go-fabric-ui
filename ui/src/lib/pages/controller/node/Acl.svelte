@@ -14,8 +14,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { isConflict, type AclEntry, type AclEntryList, type AclEntryWrite, type ControllerNodeDetail } from "../../../api/client";
   import { imStatusText } from "../../../kit/im-status";
@@ -35,9 +34,7 @@
   import { inOrder } from "../../../reads";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
-  const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
-
-  const wake = createWake();
+  const { t, toast, confirm, client, controller, unsaved, wake } = useFabricUI();
 
   // svelte-ignore state_referenced_locally
   const scope = controllerNodeScope(nodeId);
@@ -74,7 +71,7 @@
     if (!quiet) error = null;
     const turn = reads.next();
     try {
-      const now = await (quiet ? client.nodeAcl(nodeId) : wake.run("read", (c, wait) => c.nodeAcl(nodeId, wait)));
+      const now = await client.nodeAcl(nodeId);
       // What was edited since a quiet read began is not its to replace.
       if ((quiet && edit.changed) || !turn.take()) return;
       edit.value = { read: now, entries: now.entries };
@@ -153,6 +150,7 @@
   async function save() {
     if (!entries || !read) return;
     const version = read.data_version;
+    const sent = entries;
     // A list the write cannot take is refused before the lock-out
     // question: nothing would be written to confirm.
     const list = writable(entries);
@@ -166,12 +164,11 @@
     }
     busy = true;
     try {
-      const res = await wake.run("send", (c, wait) => c.setNodeAcl(nodeId, list, version, wait));
+      const res = await wake.run(wakeSubject(t, "acl", detail.node), (c, op) => c.setNodeAcl(nodeId, list, version, op));
       if (res.status === 0) {
         toast.success(t("controller.acl.saved"));
         reads.drop();
-        edit.value = { read: { ...read, entries }, entries };
-        await load();
+        await taken(sent);
         return;
       }
       toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
@@ -180,10 +177,21 @@
     } catch (err) {
       if (!isConflict(err) || version === undefined || !(await follow(version))) {
         if (!wake.told(err)) toast.error(problemText(t, err));
-      };
+      }
     } finally {
       busy = false;
     }
+  }
+
+  // After a list the node took. What another visit to the page edited since
+  // goes onto it.
+  async function taken(sent: AclEntry[]) {
+    if (edit.value.read) edit.value.read = { ...edit.value.read, entries: sent };
+    if (!edit.changed) return load();
+    const turn = reads.next();
+    const now = await client.nodeAcl(nodeId).catch(() => null);
+    const was = edit.value;
+    if (now && turn.take() && was.read && was.entries) edit.value = { read: now, entries: rebase(was.read.entries, was.entries, now.entries) };
   }
 
   // After a list the node refused: reads what it holds now and keeps the edit.
@@ -221,11 +229,10 @@
   const modeOptions = $derived(MODES.map((m) => ({ value: m, label: t(`controller.acl.mode.${m}`) })));
 </script>
 
-<AsleepNotice {wake} />
 {#if error}
-  <ErrorState message={error} onRetry={() => void load()} />
+  <ErrorState message={error} retryLabel={t("controller.links.read_again")} onRetry={() => void load()} />
 {:else if !entries}
-  {#if wake.waiting.length === 0}<LoadingState message={t("common.loading")} />{/if}
+  <LoadingState message={t("common.loading")} />
 {:else}
   <div class="space-y-4">
     {#if conflict}

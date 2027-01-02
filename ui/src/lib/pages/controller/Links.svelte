@@ -12,8 +12,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkWizardHref, useFabricUI } from "../../context";
-  import { createWake } from "./wake.svelte";
-  import AsleepNotice from "./AsleepNotice.svelte";
+  import { wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import {
     ApiError,
@@ -42,9 +41,7 @@
   import { pace } from "../../pace";
   import { followEpoch } from "../follow.svelte";
 
-  const { t, toast, confirm, client, controller, routes } = useFabricUI();
-
-  const wake = createWake();
+  const { t, toast, confirm, client, controller, routes, wake } = useFabricUI();
 
   let list = $state<LinkList | null>(null);
   let endpoints = $state<LinkEndpoint[]>([]);
@@ -171,7 +168,7 @@
   async function readAgain(id: string) {
     reading.add(id);
     try {
-      await wake.run("read", (c, wait) => c.interviewNode(id, wait), nodeOf(id));
+      await wake.run({ ...wakeSubject(t, "interview", id), nodeName: nodeOf(id) }, (c, op) => c.interviewNode(id, op));
       await load();
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
@@ -485,7 +482,6 @@
       <section aria-labelledby="fui-links-unread" data-testid="links-unread">
         <h3 id="fui-links-unread" class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.links.unread")}</h3>
         <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.links.unread_hint")}</p>
-        <AsleepNotice {wake} />
         <ul class="mt-2 space-y-1">
           {#each unreadNodes as id (id)}
             <li class="flex flex-wrap items-center gap-3 text-sm">

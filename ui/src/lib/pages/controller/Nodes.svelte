@@ -16,6 +16,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
+  import { wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import { isNoAnswer, type ControllerNodeSummary } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
@@ -27,8 +28,6 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
   import Tabs from "../../kit/Tabs.svelte";
-  import { createWake } from "./wake.svelte";
-  import AsleepNotice from "./AsleepNotice.svelte";
   import { connectionLabel, connectionVariant, isAway, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
   import Links from "./Links.svelte";
@@ -39,7 +38,7 @@
   type Props = { tab?: string; follow?: (href: string) => void };
   let { tab = "list", follow }: Props = $props();
 
-  const { t, toast, confirm, client, controller, routes } = useFabricUI();
+  const { t, toast, confirm, client, controller, routes, wake } = useFabricUI();
 
   const TABS = ["list", "links", "network"] as const;
   type Tab = (typeof TABS)[number];
@@ -59,8 +58,6 @@
   onMount(() => {
     void controller.loadNodes();
   });
-
-  const wake = createWake();
 
   let connection = $state("");
   let vendor = $state("");
@@ -119,8 +116,7 @@
       toast.success(t(done));
       await controller.loadNodes();
     } catch (err) {
-      if (wake.told(err)) return;
-      toast.error(problemText(t, err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
       // It may have been done all the same.
       if (isNoAnswer(err)) await controller.loadNodes();
     } finally {
@@ -140,7 +136,7 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await act(n, () => wake.run("send", (c, wait) => c.decommissionNode(n.node_id_hex, wait), nodeName(n)), "controller.nodes.removed");
+    if (ok) await act(n, () => wake.run(wakeSubject(t, "decommission", n), (c, op) => c.decommissionNode(n.node_id_hex, op)), "controller.nodes.removed");
   }
 
   // Any node can be dropped once the user confirmed it (0.31.0); offered
@@ -203,7 +199,6 @@
         />
       {/key}
     {/if}
-    <AsleepNotice {wake} />
     {#if controller.nodesLoading && controller.nodes.length === 0}
       <LoadingState message={t("common.loading")} />
     {:else if controller.nodesError}
@@ -266,7 +261,7 @@
                   <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
                     {t("controller.rename.action")}
                   </Button>
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => wake.run("read", (c, wait) => c.interviewNode(n.node_id_hex, wait), nodeName(n)), "controller.nodes.interviewed")}>
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => wake.run(wakeSubject(t, "interview", n), (c, op) => c.interviewNode(n.node_id_hex, op)), "controller.nodes.interviewed")}>
                     {t("controller.nodes.interview")}
                   </Button>
                   <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>

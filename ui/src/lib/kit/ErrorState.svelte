@@ -9,8 +9,9 @@
   import Button from "./Button.svelte";
   import Icon from "./Icon.svelte";
 
-  type Props = { message: string; onRetry?: () => void; class?: string };
-  let { message, onRetry, class: className }: Props = $props();
+  /** retryLabel: what the retry does, where that is not a reload. */
+  type Props = { message: string; onRetry?: () => void; retryLabel?: string; class?: string };
+  let { message, onRetry, retryLabel, class: className }: Props = $props();
   const t = useT();
 </script>
 
@@ -19,7 +20,7 @@
   <div class="min-w-0 flex-1">
     <p class="text-sm text-[var(--fui-error-text)]">{t("common.error")} {message}</p>
     {#if onRetry}
-      <Button variant="outline" size="sm" class="mt-2" onclick={onRetry}>{t("common.reload")}</Button>
+      <Button variant="outline" size="sm" class="mt-2" onclick={onRetry}>{retryLabel ?? t("common.reload")}</Button>
     {/if}
   </div>
 </Card>

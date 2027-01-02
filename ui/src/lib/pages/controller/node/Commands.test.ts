@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import Harness from "../../../../test/Harness.svelte";
+import { fakeWake, wakeEntry } from "../../../../test/fake-wake.svelte";
 import { body, testUI } from "../../../../test/support";
 import { createClient, type ClusterDetail, type ClusterModel, type ControllerNodeDetail, type ModelValue } from "../../../api/client";
 import Attributes from "./Attributes.svelte";
@@ -231,6 +232,53 @@ describe("a command on its way when the tab is left", () => {
     cleanup();
     await again();
     expect(screen.queryByTestId("command-earlier")).toBeNull();
+  });
+
+  it("keeps its answer when another command was chosen meanwhile", async () => {
+    const { ui, sent } = show(Commands, { invoke: { body: '{"status":1}' } });
+    let go = () => {};
+    const real = ui.client.invokeCommand;
+    ui.client.invokeCommand = async (...a) => {
+      await new Promise<void>((r) => (go = r));
+      return real(...a);
+    };
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    await choose("controller.commands.command", "0x0002");
+    await type("node", "5");
+    go();
+    expect(await screen.findByTestId("command-earlier")).toHaveTextContent('controller.commands.earlier:{"command":"Ping"}');
+    expect(screen.getByTitle("FAILURE (0x01)")).toBeInTheDocument();
+    expect(screen.queryByTestId("command-result")).toBeNull();
+    expect(box("node").value).toBe("5");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("is the notice's to tell of while the device sleeps", async () => {
+    const { ui, again, go } = await left();
+    const fake = fakeWake(ui);
+    fake.show(wakeEntry({ state: "offered", left: null }));
+    await again();
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+    fake.show(wakeEntry());
+    await waitFor(() => expect(screen.getByText("controller.commands.send").closest("button")).toBeDisabled());
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+    fake.show();
+    go();
+    expect(await screen.findByTitle("FAILURE (0x01)")).toBeInTheDocument();
+  });
+
+  it("is named to the context's wake without its fields", async () => {
+    const { ui, sent } = show(Commands);
+    const { subjects } = fakeWake(ui);
+    cleanup();
+    render(Harness, { ui, page: Commands, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    await screen.findByTestId("command-result");
+    expect(subjects).toEqual([{ kind: "invoke", node: L, nodeName: "Kitchen", what: 'wake.kind.invoke:{"endpoint":"1","cluster":"Lock","member":"Ping"}' }]);
+    expect(sent[0].url).toContain("wake_operation=op-1");
   });
 
   it("says nothing to the next user", async () => {

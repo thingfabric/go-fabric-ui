@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
-// The commands whose tab was left before the device answered. Leaving the
-// tab ends no request: the next visit says what is on its way, sends nothing
-// beside it, and shows how it ended.
+// The commands whose form was left before the device answered, for another
+// tab or another command. That ends no request: the page says what is on its
+// way, sends nothing beside it, and shows how it ended.
 import { SvelteMap } from "svelte/reactivity";
 import type { ControllerStore } from "../../../controller-store.svelte";
 

@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// @vitest-environment happy-dom
+// What the pages send through the context's wake, and what they make of an
+// answer that comes long after it was asked for.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import type { Component } from "svelte";
+import Harness from "../../../test/Harness.svelte";
+import NodeHarness from "../../../test/NodeHarness.svelte";
+import { fakeWake, wakeEntry } from "../../../test/fake-wake.svelte";
+import { body, testUI } from "../../../test/support";
+import { ApiError, type AclEntry, type AclEntryList, type ControllerNodeDetail, type IcdState, type NodeWindow, type Problem } from "../../api/client";
+import Nodes from "./Nodes.svelte";
+import RenameNode from "./RenameNode.svelte";
+import Acl from "./node/Acl.svelte";
+import Bindings from "./node/Bindings.svelte";
+import Fabrics from "./node/Fabrics.svelte";
+import Icd from "./node/Icd.svelte";
+import Window from "./node/Window.svelte";
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const ID = "0000000000000011";
+const detail = () => body<ControllerNodeDetail>("controller-node.200");
+const settled = () => new Promise((r) => setTimeout(r, 20));
+const FIXTURES = ["controller-status.200", "controller-nodes.200", "controller-node-acl.200", "controller-node-bindings.200", "controller-node-fabrics.200", "controller-node-icd.200"];
+const WINDOW: NodeWindow = { ...body<NodeWindow>("controller-node-window.200"), timeout_seconds: 900 };
+const click = async (text: string) => fireEvent.click((await screen.findAllByText(text))[0]);
+const inRow = async (text: string) => fireEvent.click(within((await screen.findByText("Kitchen")).closest("tr")!).getByText(text));
+
+describe("a request that may wait goes through the context's wake, named", () => {
+  const cases: [string, string, Component<any>, () => Promise<unknown>][] = [
+    ["decommission", "DELETE", Nodes, () => inRow("common.remove")],
+    ["interview", "POST", Nodes, () => inRow("controller.nodes.interview")],
+    ["window_open", "POST", Window, () => click("controller.window.open")],
+    ["window_close", "POST", Window, () => click("controller.window.close")],
+    ["fabric_remove", "DELETE", Fabrics, () => click("common.remove")],
+    ["acl", "PUT", Acl, async () => (await click("common.remove"), click("common.save"))],
+    ["bindings", "PUT", Bindings, () => click("common.remove")],
+    ["icd_unregister", "POST", Icd, () => click("controller.icd.unregister")],
+  ];
+  it.each(cases)("%s", async (kind, method, page, go) => {
+    const ui = testUI({ fixtures: FIXTURES, answers: { [`GET /controller/nodes/${ID}/icd`]: { status: 200, body: { ...body<IcdState>("controller-node-icd.200"), registered: true } } } });
+    const { subjects } = fakeWake(ui);
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page, pageProps: page === Nodes ? {} : { nodeId: ID, detail: detail() } });
+    await go();
+    await waitFor(() => expect(subjects).toHaveLength(1));
+    expect(subjects[0]).toMatchObject({ kind, node: ID });
+    expect(subjects[0].what).toContain(`wake.kind.${kind}`);
+    await waitFor(() => expect(ui.sent.filter((s) => s.method === method && s.path.includes("wake_operation=op-1"))).toHaveLength(1));
+  });
+
+  it("a name", async () => {
+    const ui = testUI();
+    const { subjects } = fakeWake(ui);
+    render(Harness, { ui, page: RenameNode, pageProps: { node: detail().node, onDone: () => {}, onCancel: () => {} } });
+    await fireEvent.input(screen.getByTestId("rename-label"), { target: { value: "Porch" } });
+    await click("common.save");
+    await waitFor(() => expect(subjects).toHaveLength(1));
+    expect(subjects[0]).toMatchObject({ kind: "write", node: ID });
+    expect(JSON.stringify(subjects[0])).not.toContain("Porch");
+  });
+});
+
+describe("a read of a sleeping device", () => {
+  const ASLEEP = { code: "node_asleep", title: "asleep", status: 502, type: "x", node_id_hex: ID, next_check_in: "2030-05-04T10:00:00Z" };
+  it.each([
+    ["acl", Acl],
+    ["bindings", Bindings],
+    ["fabrics", Fabrics],
+  ] as [string, Component<any>][])("says when it is expected and can be asked again; it never waits: %s", async (path, page) => {
+    const ui = testUI({ answers: { [`GET /controller/nodes/${ID}/${path}`]: { status: 502, body: ASLEEP } } });
+    const { subjects } = fakeWake(ui);
+    render(Harness, { ui, page, pageProps: { nodeId: ID, detail: detail() } });
+    expect(await screen.findByText(/controller\.asleep\.refused_until/)).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole("button", { name: "controller.links.read_again" }));
+    await waitFor(() => expect(ui.sent).toHaveLength(2));
+    expect(subjects).toEqual([]);
+  });
+});
+
+describe("the codes of a window that opened after its tab was left", () => {
+  async function left() {
+    const ui = testUI();
+    fakeWake(ui);
+    let answer: (w: NodeWindow) => void = () => {};
+    ui.client.openNodeWindow = () => new Promise((r) => (answer = r));
+    const open = () => render(Harness, { ui, page: Window, pageProps: { nodeId: ID } });
+    open();
+    await click("controller.window.open");
+    cleanup();
+    return { ui, open, answer: () => answer(WINDOW) };
+  }
+
+  it("are on the next visit, with the time that is left, and only on that one", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const { open, answer } = await left();
+    answer();
+    await settled();
+    vi.setSystemTime(Date.now() + 60_000);
+    open();
+    expect(await screen.findByText(WINDOW.manual_code)).toBeInTheDocument();
+    expect(screen.getByTestId("window-left")).toHaveTextContent('"seconds":840');
+    cleanup();
+    open();
+    expect(screen.queryByTestId("node-window")).toBeNull();
+  });
+
+  it("are gone once the window is, and after a sign-out", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const late = await left();
+    late.answer();
+    await settled();
+    vi.setSystemTime(Date.now() + 901_000);
+    late.open();
+    expect(screen.queryByTestId("node-window")).toBeNull();
+    cleanup();
+    for (const first of ["reset", "answer"]) {
+      const out = await left();
+      if (first === "reset") out.ui.reset();
+      out.answer();
+      await settled();
+      if (first === "answer") out.ui.reset();
+      out.open();
+      expect(screen.queryByTestId("node-window"), first).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe("a form whose request ends after the tab was left", () => {
+  /** The access list, with one entry added and its write under way. */
+  async function aclLeft() {
+    const ui = testUI();
+    const fake = fakeWake(ui);
+    const at = { held: body<AclEntryList>("controller-node-acl.200"), end: (_err?: unknown) => {} };
+    ui.client.nodeAcl = async () => structuredClone(at.held);
+    ui.client.setNodeAcl = (_id, list) =>
+      new Promise((done, fail) => {
+        at.end = (err) => {
+          if (err) return fail(err);
+          at.held = { ...at.held, data_version: 99, entries: JSON.parse(JSON.stringify(list)) as AclEntry[] };
+          done({ status: 0 } as never);
+        };
+      });
+    const open = () => render(Harness, { ui, page: Acl, pageProps: { nodeId: ID, detail: detail() } });
+    const add = async (id: string) => {
+      await fireEvent.input(await screen.findByLabelText("controller.acl.subjects"), { target: { value: id } });
+      await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+    };
+    open();
+    await add("A1");
+    await click("common.save");
+    await settled();
+    return { ui, fake, at, open, add };
+  }
+
+  it("keeps what was changed in the access list since", async () => {
+    const { ui, at, open, add } = await aclLeft();
+    cleanup();
+    open();
+    await add("B2");
+    await settled();
+    at.end();
+    await waitFor(() => expect(screen.getAllByText("controller.list.unsaved")).toHaveLength(1));
+    expect(screen.getByText("controller.list.unsaved").closest("li")).toHaveTextContent("B2");
+    expect(ui.unsaved.any()).toBe(true);
+  });
+
+  it("follows a list somebody else changed, also where the notice reports the refusal", async () => {
+    const { ui, fake, at } = await aclLeft();
+    at.held = { ...at.held, data_version: 77, entries: at.held.entries.slice(0, 1) };
+    fake.wake.told = () => true;
+    at.end(new ApiError(409, "changed", { code: "conflict", title: "changed", status: 409, type: "x" } as Problem));
+    expect(await screen.findByTestId("acl-conflict")).toBeInTheDocument();
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+  });
+
+  it("keeps another name typed since", async () => {
+    const ui = testUI();
+    fakeWake(ui);
+    let answer: () => void = () => {};
+    ui.client.writeAttribute = () => new Promise((r) => (answer = () => r({ status: 0 } as never)));
+    const open = () => render(Harness, { ui, page: RenameNode, pageProps: { node: detail().node, onDone: () => {}, onCancel: () => {} } });
+    const type = (v: string) => fireEvent.input(screen.getByTestId("rename-label"), { target: { value: v } });
+    open();
+    await type("Porch");
+    await click("common.save");
+    cleanup();
+    open();
+    await type("Attic");
+    answer();
+    await settled();
+    expect(screen.getByTestId("rename-label")).toHaveValue("Attic");
+  });
+});
+
+it("a tab reads again when a request to its device has ended", async () => {
+  const ui = testUI({ fixtures: FIXTURES, answers: { [`GET /controller/nodes/${ID}`]: { status: 200, body: detail() } } });
+  const fake = fakeWake(ui);
+  const reads = () => ui.sent.filter((s) => s.path.endsWith("/fabrics")).length;
+  fake.show(wakeEntry({ id: "before", state: "ended", left: null }));
+  render(NodeHarness, { ui, nodeId: ID, tab: "fabrics" });
+  await waitFor(() => expect(reads()).toBe(1));
+  await settled();
+  const running = wakeEntry({ own: false });
+  fake.show(running);
+  await settled();
+  expect(reads()).toBe(1);
+  const end = { ...running, state: "ended" as const, left: null };
+  fake.show({ ...end, subject: { ...end.subject, node: "0000000000000012" }, id: "other" }, { ...end, id: "unsent", outcome: { ok: false, sent: false, text: "" } });
+  await settled();
+  expect(reads()).toBe(1);
+  fake.show({ ...end, outcome: { ok: true, sent: true, text: "" } });
+  await waitFor(() => expect(reads()).toBe(2));
+  fake.show();
+  await settled();
+  expect(reads()).toBe(2);
+});
+
+it("an error the notice reports is not reported twice", async () => {
+  const ui = testUI();
+  const { wake } = fakeWake(ui);
+  const err = new ApiError(502, "asleep", undefined);
+  wake.run = async () => Promise.reject(err);
+  wake.told = (e) => e === err;
+  render(Harness, { ui, page: Window, pageProps: { nodeId: ID } });
+  await click("controller.window.open");
+  await waitFor(() => expect(screen.getByText("controller.window.open")).toBeEnabled());
+  expect(ui.toastSpy.error).not.toHaveBeenCalled();
+});

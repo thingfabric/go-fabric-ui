@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// How a page names a request that may wait for its device.
+import type { Translate } from "../../i18n";
+import type { WakeKind, WakeSubject } from "../../wake.svelte";
+import { nodeName } from "./format";
+
+/** The request kind to node; path names what it is about on the device, never a value. */
+export function wakeSubject(
+  t: Translate,
+  kind: WakeKind,
+  node: Parameters<typeof nodeName>[0] | string,
+  path: { endpoint?: string | number; cluster?: string; member?: string } = {},
+): WakeSubject {
+  const what = t(`wake.kind.${kind}`, { endpoint: path.endpoint ?? "", cluster: path.cluster ?? "", member: path.member ?? "" });
+  // Without a name the context takes the one of its node list.
+  return typeof node === "string" ? { kind, node, what } : { kind, node: node.node_id_hex, nodeName: nodeName(node), what };
+}

@@ -12,8 +12,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { createWake } from "../wake.svelte";
-  import AsleepNotice from "../AsleepNotice.svelte";
+  import { wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { ApiError, isConflict, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
   import { JsonText, jsonText, parseJson, stringifyJson } from "../../../api/json";
@@ -29,7 +28,7 @@
   import { asksFirst, clusterModel, FormError, fromValue, holdsSecret, isOpaque, newDraft, redact, TIMED_MS, toValue, type Draft } from "./model";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client, unsaved } = useFabricUI();
+  const { t, toast, confirm, client, unsaved, wake } = useFabricUI();
 
   const OTHER = "other";
 
@@ -66,8 +65,6 @@
   // value is written as it is: the version is the whole cluster's, and a
   // value that moves beside it would refuse the write for nothing.
   let listVersion: number | null = null;
-  const wake = createWake();
-
   // Counts the reads and the path's changes: a read answered after the
   // path changed is dropped.
   let readSeq = 0;
@@ -172,7 +169,7 @@
     busy = true;
     const seq = ++readSeq;
     try {
-      const res = await wake.run("read", (c, wait) => c.readAttributes(nodeId, [p], undefined, wait));
+      const res = await client.readAttributes(nodeId, [p]);
       if (seq !== readSeq) return;
       const v = res.values[0];
       answered = true;
@@ -197,7 +194,7 @@
       form.value.asJson ||= form.value.fields === null;
       Object.assign(form.value, { from: input(form.value), base: result.text, version: listVersion });
     } catch (err) {
-      if (!wake.told(err)) toast.error(problemText(t, err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -282,12 +279,13 @@
     const sent = input(form.value);
     const at = JSON.stringify(p);
     const req = { ...p, value, ...(!attr && form.value.timed ? { timed_ms: TIMED_MS } : {}) };
+    const subject = wakeSubject(t, "write", detail.node, { endpoint: p.endpoint, cluster: listed?.name ?? p.cluster_hex, member: attr?.name ?? p.attribute_hex });
     try {
       let again = true;
       for (;;) {
         const version = form.value.version;
         try {
-          const res = await wake.run("send", (c, wait) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }), wait_seconds: wait }));
+          const res = await wake.run(subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op));
           if (res.status === 0) toast.success(t("controller.attributes.written"));
           else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
           // The path may have changed while the write was on its way.
@@ -323,7 +321,6 @@
   }
 </script>
 
-<AsleepNotice {wake} />
 <Card class="p-4">
   <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.attributes.hint")}</p>
   <form class="flex flex-wrap items-center gap-2" onsubmit={(e) => { e.preventDefault(); void read(() => !answered && form.changed); }}>
