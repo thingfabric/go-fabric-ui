@@ -156,13 +156,20 @@
   }
 
   function selectAll() {
-    selected = new Set(filtered.filter(bulkable).map((i) => i.key));
+    selected = new Set([...selected, ...filtered.filter(bulkable).map((i) => i.key)]);
   }
+
+  // The ticked rows, those the filter hides among them.
+  const ticked = $derived(node.items.filter((i) => selected.has(i.key) && bulkable(i)));
+  const tickedHidden = $derived.by(() => {
+    const visible = new Set(filtered.map((i) => i.key));
+    return ticked.filter((i) => !visible.has(i.key)).length;
+  });
 
   // A change after Preview makes the preview stale: it goes, so Apply
   // never writes what was not previewed.
   function bulkSet(enabled: boolean) {
-    for (const item of filtered) if (selected.has(item.key)) node.markDirty(item, { enabled });
+    for (const item of ticked) node.markDirty(item, { enabled });
     selected = new Set();
     previewItems = null;
   }
@@ -369,7 +376,10 @@
     </div>
     {#if isAdmin}
     <div class="flex flex-wrap items-center gap-2">
-      {#if selected.size > 0}
+      {#if ticked.length > 0}
+        <span class="text-xs text-[var(--ha-secondary-text-color)]" data-testid="selected-count">
+          {tickedHidden > 0 ? t("node.selection.selected_hidden", { count: ticked.length, hidden: tickedHidden }) : t("node.selection.selected", { count: ticked.length })}
+        </span>
         <Button size="sm" disabled={saving} onclick={() => bulkSet(true)}>{t("node.selection.bulk_expose")}</Button>
         <Button size="sm" variant="outline" disabled={saving} onclick={() => bulkSet(false)}>{t("node.selection.bulk_hide")}</Button>
         <Button size="sm" variant="ghost" onclick={() => (selected = new Set())}>{t("common.cancel")}</Button>

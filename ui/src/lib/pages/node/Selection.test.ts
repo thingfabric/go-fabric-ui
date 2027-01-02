@@ -85,6 +85,19 @@ describe("Selection — status icons and legend", () => {
 });
 
 describe("Selection — empty, search and filters", () => {
+  it("changes every ticked row, also one the search hides, and says how many", async () => {
+    const ui = renderSel();
+    await screen.findByText("Kitchen lamp");
+    for (const b of screen.getAllByLabelText("node.selection.select_row").slice(0, 2)) await fireEvent.click(b);
+    expect(screen.getByTestId("selected-count")).toHaveTextContent('node.selection.selected:{"count":2}');
+    await fireEvent.input(screen.getByPlaceholderText("node.selection.search_placeholder"), { target: { value: "Hall" } });
+    expect(screen.getByTestId("selected-count")).toHaveTextContent('node.selection.selected_hidden:{"count":2,"hidden":1}');
+    await fireEvent.click(screen.getByText("node.selection.bulk_expose"));
+    // The lamp, which the search hides, was off; the sensor was on already.
+    expect([...ui.node.pending.keys()]).toEqual([ui.node.items[0].key]);
+    expect(screen.queryByTestId("selected-count")).toBeNull();
+  });
+
   it("shows the empty state when there are no items", async () => {
     renderSel({ answers: { "GET /node/exposure": { status: 200, body: { items: [] } } } });
     expect(await screen.findByText("node.selection.empty")).toBeInTheDocument();
