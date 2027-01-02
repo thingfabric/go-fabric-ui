@@ -1408,5 +1408,6 @@
   "wake.too_many": "Too many requests already wait for devices. Nothing was sent.",
   "wake.unattended": "The page that asked was gone, and only it may have the codes. Nothing was sent.",
   "wake.unknown": "Not known whether it was sent. Check the device.",
-  "wake.waiting": "Waiting for the device to wake. Nothing has been sent yet."
+  "wake.waiting": "Waiting for the device to wake. Nothing has been sent yet.",
+  "wake.waiting_unsure": "Waiting for the device to wake."
 }

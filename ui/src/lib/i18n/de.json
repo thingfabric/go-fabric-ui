@@ -1492,5 +1492,6 @@
   "wake.too_many": "Es warten schon zu viele Anfragen auf Geräte. Es wurde nichts gesendet.",
   "wake.unattended": "Die Seite, die angefragt hat, war nicht mehr da, und nur sie darf die Codes bekommen. Es wurde nichts gesendet.",
   "wake.unknown": "Es ist nicht bekannt, ob gesendet wurde. Bitte das Gerät prüfen.",
-  "wake.waiting": "Wartet, bis das Gerät aufwacht. Es wurde noch nichts gesendet."
+  "wake.waiting": "Wartet, bis das Gerät aufwacht. Es wurde noch nichts gesendet.",
+  "wake.waiting_unsure": "Wartet, bis das Gerät aufwacht."
 }

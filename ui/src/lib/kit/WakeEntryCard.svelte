@@ -5,7 +5,7 @@
      state it belongs to; the focus then goes to the next state's. -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { useT } from "../context";
+  import { useFabricUI } from "../context";
   import type { WakeCancel, WakeEntry } from "../wake.svelte";
   import Button from "./Button.svelte";
   import Card from "./Card.svelte";
@@ -13,12 +13,14 @@
   import Spinner from "./Spinner.svelte";
 
   let { entry }: { entry: WakeEntry } = $props();
-  const t = useT();
+  const { t, controller } = useFabricUI();
 
   let frame = $state<HTMLElement | null>(null);
   let cancelling = $state(false);
   // What the last cancel was answered with.
   let answer = $state<WakeCancel | null>(null);
+  // It may have been sent without a word reaching this page.
+  const unsure = $derived(answer === "unknown" || controller.live.state === "lost");
 
   const what = $derived(entry.subject.what.replace(/\s+/g, " ").trim());
   const device = $derived(entry.subject.nodeName?.trim() || `0x${entry.subject.node}`);
@@ -58,7 +60,7 @@
         <p class="text-[var(--ha-primary-text-color)]">{entry.refusal}</p>
         <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("wake.offer")}</p>
       {:else if entry.state === "waiting"}
-        <p class="text-[var(--ha-primary-text-color)]"><Spinner size={16} /> {t("wake.waiting")}</p>
+        <p class="text-[var(--ha-primary-text-color)]"><Spinner size={16} /> {t(unsure ? "wake.waiting_unsure" : "wake.waiting")}</p>
         {#if answer === "unknown"}<p class="text-[var(--fui-error-text)]">{t("wake.cancel_unknown")}</p>{/if}
         {#if entry.left !== null}
           <!-- Not read out every second. -->

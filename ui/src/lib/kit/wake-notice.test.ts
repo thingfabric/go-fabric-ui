@@ -9,6 +9,7 @@ import Harness from "../../test/Harness.svelte";
 import { fakeWake, wakeEntry } from "../../test/fake-wake.svelte";
 import { testUI } from "../../test/support";
 import { catalogs, createTranslator } from "../i18n";
+import type { LiveState } from "../store.svelte";
 import type { WakeCancel, WakeEntry } from "../wake.svelte";
 import { WakeNotice } from "./index";
 
@@ -115,6 +116,27 @@ describe("WakeNotice", () => {
     await fireEvent.click(screen.getAllByRole("button", { name: "Close" })[1]);
     expect(bad.dismiss).toHaveBeenCalledTimes(1);
     expect(ok.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("does not claim that nothing was sent where nobody can know", async () => {
+    const ui = testUI({ t: createTranslator(() => "en") });
+    const live = { state: "open" as LiveState["state"], asOf: null };
+    ui.controller = new Proxy(ui.controller, { get: (c, k) => (k === "live" ? live : Reflect.get(c, k)) });
+    const fake = fakeWake(ui);
+    render(Harness, { ui, page: WakeNotice });
+    const entry = wakeEntry({ cancel: vi.fn(async (): Promise<WakeCancel> => "unknown") });
+    fake.show(entry);
+    const card = await screen.findByTestId("wake-entry");
+    expect(card).toHaveTextContent("Nothing has been sent yet");
+    await fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(card).toHaveTextContent("Not known whether it was cancelled"));
+    expect(card).toHaveTextContent("Waiting for the device");
+    expect(card).not.toHaveTextContent("Nothing has been sent");
+    fake.show();
+    live.state = "lost";
+    await waitFor(() => expect(screen.queryByTestId("wake-entry")).toBeNull());
+    fake.show(entry);
+    expect(await screen.findByTestId("wake-entry")).not.toHaveTextContent("Nothing has been sent");
   });
 });
 
