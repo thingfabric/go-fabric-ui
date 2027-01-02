@@ -83,6 +83,9 @@ type statusResponse struct {
 	NodeRegistry bool `json:"node_registry,omitempty"`
 	// IssueURL is Options.IssueURL (0.24.0); absent without one.
 	IssueURL string `json:"issue_url,omitempty"`
+	// UIVersion is this module's version (0.31.0), for a page that was loaded
+	// before the host's update.
+	UIVersion string `json:"ui_version,omitempty"`
 	// Config is the node's configuration, read-only (0.6.0); absent when
 	// the host supplies none. Never the passcode.
 	Config *nodeConfig `json:"config,omitempty"`
@@ -185,7 +188,7 @@ const attestationErrorNonAdmin = "The node's attestation files did not load."
 // 200 and enabled false, not 503: the status is what tells a page the
 // family is off (loom matter_exposures.go:363-372 at b40b289a).
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
-	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL}
+	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL, UIVersion: h.uiVersion}
 	admin := h.requestAdmin(r)
 	res.CSRFToken, res.Admin, res.AdminSecret = h.statusAuth(admin)
 	if c := h.config.Load(); c != nil {

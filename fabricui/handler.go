@@ -24,6 +24,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 
 	"thingfabric.dev/go-fabric-ui/internal/statusobs"
+	"thingfabric.dev/go-fabric-ui/internal/version"
 )
 
 // TokenHeader carries the admin token in token mode (a nil
@@ -74,6 +75,9 @@ type handler struct {
 	counters func(context.Context) []Counter
 	// hostSecrets is Options.HostSecrets: served to an admin only.
 	hostSecrets func(context.Context) []HostSecret
+	// uiVersion is this module's version, which both statuses carry (contract
+	// 0.31.0).
+	uiVersion string
 	// issueURL is Options.IssueURL (contract 0.24.0).
 	issueURL string
 	// hub carries the handler's own events; extra is the host's source
@@ -340,6 +344,7 @@ func newHandler(o Options) (*handler, error) {
 		counters:       o.Counters,
 		hostSecrets:    o.HostSecrets,
 		issueURL:       o.IssueURL,
+		uiVersion:      version.Version,
 		prefix:         prefix,
 		log:            o.Logger,
 		configured:     o.ConfiguredWindow,
@@ -683,6 +688,7 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		counters:       h.counters,
 		hostSecrets:    h.hostSecrets,
 		issueURL:       h.issueURL,
+		uiVersion:      h.uiVersion,
 		ctrlHub:        h.ctrlHub,
 		prefix:         h.prefix,
 		log:            h.log,

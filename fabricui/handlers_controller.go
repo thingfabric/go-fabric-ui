@@ -459,7 +459,7 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
 		st := api.GetControllerStatus200JSONResponse{Enabled: true, Capabilities: caps}
-		st.IssueURL = optString(s.h.issueURL)
+		st.IssueURL, st.UIVersion = optString(s.h.issueURL), optString(s.h.uiVersion)
 		s.statusAuth(&st, admin)
 		return st, nil
 	}
@@ -476,7 +476,7 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		NodeCount:             len(s.src.Nodes()),
 		Capabilities:          caps,
 	}
-	st.IssueURL = optString(s.h.issueURL)
+	st.IssueURL, st.UIVersion = optString(s.h.issueURL), optString(s.h.uiVersion)
 	s.statusAuth(&st, admin)
 	return st, nil
 }
