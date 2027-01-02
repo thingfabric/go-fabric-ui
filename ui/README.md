@@ -283,6 +283,28 @@ stops waiting, the request stays open so that the check runs on, and
 `client.withSignal(signal)` is the same client with requests that end with
 the signal, and with those it had.
 
+### Long requests
+
+Over HTTP/1.1 a browser has few connections to one origin (six in Chromium),
+and an open request or event stream keeps one. A context therefore means to
+keep at most two long requests open. One more closes the oldest whose work the
+server is known to go on with; its end is then reported all the same.
+
+| Counted | Closed |
+| --- | --- |
+| a request that waits for a sleeping device | once the server has shown its operation; never one that opens a commissioning window, as its codes go to nobody else |
+| a commissioning | once the server has shown its operation (contract 0.31.0) |
+| the set-up and the removal of links | once the server has shown its operation |
+| an update check | after the 30 s the page waits for it, from contract 0.31.0 on; before, never, as it ends with its request |
+| the watch of a link's try | never: nothing else tells its end; it takes a minute at most |
+
+Where none can be closed, no wait for a sleeping device is offered, and the
+notice says why. The others are sent all the same. After a closed request only
+the values of its answer are missing (`ui.wake.released(err)`). A request a
+host sends through the client itself is not counted. All tabs share the
+browser's connections, which a context cannot see; a host that serves its page
+over HTTP/2 is free of the limit.
+
 ### Requests to a sleeping device
 
 The server refuses a request to a battery device between two check-ins

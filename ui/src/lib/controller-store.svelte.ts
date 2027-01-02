@@ -20,12 +20,15 @@ import {
   type Credential,
   type FabricClient,
   isNoAnswer,
+  type LinkCheck,
+  type LinkCheckRequest,
   type LinkProgress,
   type PairingStep,
   type Problem,
   type UpdateQueue,
 } from "./api/client";
 import { subscribeControllerStream, type ControllerStreamEvent, type StreamState } from "./api/stream";
+import { createHeld } from "./held";
 import { askingAgain, createLive, createReader, type LiveState } from "./live.svelte";
 import { pace } from "./pace";
 import { inOrder, mayPass, repeat } from "./reads";
@@ -152,6 +155,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // the link list reloads.
   let linkEpoch = $state(0);
   // The pages that follow a link operation; each gets every event, in order.
+  const held = createHeld();
   const linkListeners = new Set<(p: LinkProgress) => void>();
   const wakeListeners = new Set<(ev: ControllerEvent) => void>();
   const resyncListeners = new Set<() => void>();
@@ -400,17 +404,38 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     const mine = rightGen;
     checking = true;
     let res: AvailableUpdateList;
+    const stop = new AbortController();
+    const place = held.take();
+    let rest: Promise<void> | undefined;
     try {
-      res = await client.checkUpdates();
+      res = await client.withSignal(stop.signal).checkUpdates();
     } catch (err) {
+      rest = isNoAnswer(err) ? err.rest : undefined;
+      // The check runs on without its request from contract 0.31.0 on, and
+      // so does a commissioning. Nothing shows that it has begun, so its
+      // request is not closed while the page still waits for the answer.
+      if (rest && status?.capabilities.commission_operations === true) place.followed(() => stop.abort());
       if (mine === rightGen && !(isNoAnswer(err) && err.reason === "limit")) checking = false;
       throw err;
+    } finally {
+      if (rest) void rest.then(place.done);
+      else place.done();
     }
     if (mine !== rightGen) return res;
     checking = false;
     checkErrors = res.errors ?? [];
     await loadUpdates();
     return res;
+  }
+
+  /** Watches a link's targets for a reaction (client.checkLinks), counted among the long requests; it has no operation that would tell its end. */
+  async function checkLinks(req: LinkCheckRequest): Promise<LinkCheck> {
+    const place = held.take();
+    try {
+      return await client.checkLinks(req);
+    } finally {
+      place.done();
+    }
   }
 
   /** The update the controller found and keeps for the node, or undefined (0.21.0). */
@@ -845,6 +870,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     loadCredentials,
     loadUpdates,
     checkUpdates,
+    checkLinks,
+    /** The long requests of this context, which leave the browser a connection. */
+    held,
     consentUpdate,
     withdrawUpdate,
     progressOf,

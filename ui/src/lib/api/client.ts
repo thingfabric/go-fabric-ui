@@ -404,7 +404,13 @@ export class NoAnswerError extends Error {
   readonly path: string;
   /** Whether the request may have changed something. */
   readonly write: boolean;
-  constructor(reason: NoAnswerError["reason"], req: { kind: RequestKind; method: string; path: string; write: boolean }, options?: ErrorOptions) {
+  /** limit, where the request stays open so that the server's work goes on (update_check): settles when it is over. The caller's signal still ends it. */
+  readonly rest?: Promise<void>;
+  constructor(
+    reason: NoAnswerError["reason"],
+    req: { kind: RequestKind; method: string; path: string; write: boolean },
+    options?: ErrorOptions & { rest?: Promise<void> },
+  ) {
     super(`${req.method} ${req.path}: no answer (${reason})`, options);
     this.name = "NoAnswerError";
     this.reason = reason;
@@ -412,6 +418,7 @@ export class NoAnswerError extends Error {
     this.method = req.method;
     this.path = req.path;
     this.write = req.write;
+    this.rest = options?.rest;
   }
 }
 
@@ -842,9 +849,14 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort = () => {};
+    let held: ReturnType<typeof setTimeout> | undefined;
+    let over = () => {};
+    const unbind = () => {
+      for (const s of signals) s.removeEventListener("abort", onAbort);
+    };
     return new Promise<{ res: Response; text: string }>((resolve, reject) => {
-      const noAnswer = (reason: NoAnswerError["reason"], cause?: unknown) =>
-        reject(new NoAnswerError(reason, { kind, method, path, write: WRITES.includes(kind) }, { cause }));
+      const noAnswer = (reason: NoAnswerError["reason"], cause?: unknown, rest?: Promise<void>) =>
+        reject(new NoAnswerError(reason, { kind, method, path, write: WRITES.includes(kind) }, { cause, rest }));
       const giveUp = (reason: NoAnswerError["reason"], cause?: unknown) => {
         noAnswer(reason, cause);
         ctrl.abort();
@@ -853,12 +865,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       if (signals.some((s) => s.aborted)) return onAbort();
       for (const s of signals) s.addEventListener("abort", onAbort);
       const limit = limitOf(kind, opts.extra);
-      let held: ReturnType<typeof setTimeout> | undefined;
       const atLimit = () => {
         const more = (HELD[kind] ?? 0) - (limit ?? 0);
         if (more <= 0) return giveUp("limit");
-        noAnswer("limit");
         held = setTimeout(() => ctrl.abort(), more);
+        noAnswer("limit", undefined, new Promise((resolve) => (over = resolve)));
       };
       if (limit !== null) timer = setTimeout(atLimit, limit);
       void (async () => {
@@ -869,11 +880,13 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
           giveUp("network", err);
         } finally {
           clearTimeout(held);
+          unbind();
+          over();
         }
       })();
     }).finally(() => {
       clearTimeout(timer);
-      for (const s of signals) s.removeEventListener("abort", onAbort);
+      if (held === undefined) unbind();
     });
   }
   async function request<T>(method: string, path: string, opts: CallOpts = {}): Promise<T> {

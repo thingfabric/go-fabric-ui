@@ -176,6 +176,21 @@ describe("the requests of contract 0.31.0", () => {
 });
 
 describe("a check whose limit is below what the server takes", () => {
+  it("tells when its request is over, which the caller's signal still ends", async () => {
+    let signal: AbortSignal | null | undefined;
+    const ctrl = new AbortController();
+    const client = createClient("/api/v1", (_url, init) => ((signal = init?.signal), new Promise((_, no) => signal!.addEventListener("abort", () => no(new Error("aborted"))))));
+    const check = client.withSignal(ctrl.signal).checkUpdates().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(31_000);
+    let over = false;
+    void (await check as NoAnswerError).rest!.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(over).toBe(false);
+    ctrl.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([signal?.aborted, over]).toEqual([true, true]);
+  });
+
   it("goes on at the server while the page has stopped waiting, and is ended past the server's own bound", async () => {
     let signal: AbortSignal | null | undefined;
     const client = createClient("/api/v1", (_url, init) => ((signal = init?.signal), never()));

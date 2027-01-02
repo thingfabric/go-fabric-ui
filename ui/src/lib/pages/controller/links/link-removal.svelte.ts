@@ -71,7 +71,7 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
     const operation = newOperation();
     found = offered = false;
     keep({ operation, rest, partly, started: Date.now() });
-    void op.begin(operation, () => client.removeLinks({ ...req, operation, wait_seconds: WAIT_SECONDS }));
+    void op.begin(operation, (c) => c.removeLinks({ ...req, operation, wait_seconds: WAIT_SECONDS }));
   }
 
   function resume() {
