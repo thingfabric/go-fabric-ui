@@ -87,6 +87,7 @@
     busy = true;
     try {
       await wake.run(wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op));
+      codes.take(nodeId);
       stopTimer();
       win = null;
       toast.success(t("controller.window.closed"));

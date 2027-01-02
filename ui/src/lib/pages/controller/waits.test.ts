@@ -20,6 +20,7 @@ import Bindings from "./node/Bindings.svelte";
 import Fabrics from "./node/Fabrics.svelte";
 import Icd from "./node/Icd.svelte";
 import Window from "./node/Window.svelte";
+import { windowCodesOf } from "./node/window-codes";
 
 afterEach(() => {
   cleanup();
@@ -349,4 +350,39 @@ it("a name written for one node leaves the form open for another alone", async (
   answer();
   await settled();
   expect(screen.getByTestId("rename-label")).toHaveValue("Attic");
+});
+
+describe("codes kept for the next visit", () => {
+  it("go when the window is closed", async () => {
+    const ui = testUI();
+    fakeWake(ui);
+    let answer: (w: NodeWindow) => void = () => {};
+    ui.client.openNodeWindow = () => new Promise((r) => (answer = r));
+    ui.client.closeNodeWindow = async () => undefined;
+    const open = () => render(Harness, { ui, page: Window, pageProps: { nodeId: ID } });
+    open();
+    await click("controller.window.open");
+    cleanup();
+    open();
+    answer(WINDOW);
+    await settled();
+    await fireEvent.click(screen.getAllByText("controller.window.close")[0]);
+    await settled();
+    cleanup();
+    open();
+    await settled();
+    expect(screen.queryByText(WINDOW.manual_code)).toBeNull();
+  });
+
+  it("are not held past the window's time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const codes = windowCodesOf(testUI().controller);
+    codes.keep(ID, WINDOW);
+    await vi.advanceTimersByTimeAsync(899_000);
+    codes.keep("0000000000000012", WINDOW);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(codes.take(ID)).toBeNull();
+    expect(codes.take("0000000000000012")).not.toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
