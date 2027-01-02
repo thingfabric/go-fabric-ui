@@ -332,6 +332,7 @@ function logSubscription(...[client, onRecord, onDenied, onState, onRing]: [Fabr
     unsub = subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
       resyncOnFirstOpen: opened,
       onResync: () => void ring.now(),
+      onCheck: (id) => void client.streamAlive(id),
       onDenied: (code) => {
         over = true;
         onDenied?.(code ?? "forbidden");

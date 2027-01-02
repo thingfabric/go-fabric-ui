@@ -980,6 +980,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       streamToken = client.currentToken ? client.currentToken() : status?.csrf_token;
       unsub = subscribeStream(client.streamUrl(), applyEvent, client.openStream, {
         onResync: resync,
+        onCheck: (id) => void client.streamAlive(id),
         resyncOnFirstOpen: connectedBefore,
         onDenied: onStreamDenied,
         // Only a further node can be gone; without the default node's route

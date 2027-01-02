@@ -452,6 +452,8 @@ export interface FabricClient {
    * subscribeStream, subscribeControllerStream and subscribeLogStream.
    */
   readonly openStream: EventSourceFactory;
+  /** Answers a stream_check (0.31.0; StreamOptions.onCheck). Never rejects and never repeats: the next check asks again. */
+  streamAlive(id: string): Promise<void>;
   /** The same client (token, limits, node); its requests end with the signal, as NoAnswerError "aborted", and with those it had. */
   withSignal(signal: AbortSignal): FabricClient;
   /** Calls fn with the go-fabric-ui version every status names (ui_version, 0.31.0), null when it names none. Returns the unsubscribe. */
@@ -986,6 +988,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         for (const k of Object.keys(made) as (keyof FabricClient)[]) if (this[k] !== made[k]) Object.assign(view, { [k]: this[k] });
         return view;
       },
+      // retried: no reload of the token, no second request.
+      streamAlive: (id) => call<void>("POST", "/stream/alive", { body: { id } satisfies S["StreamCheck"], kind: "status", retried: true }).catch(() => undefined),
       status: () => statusWithToken<Status>(np + "/status", signals),
       fabrics: () => call("GET", np + "/fabrics"),
       removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`, { kind: "long_write" }),
