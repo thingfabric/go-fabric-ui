@@ -191,8 +191,8 @@
         <RenameNode
           scope="controller/nodes"
           node={renaming}
-          onDone={() => {
-            renaming = null;
+          onDone={(_, written) => {
+            if (renaming?.node_id_hex === written) renaming = null;
             void controller.loadNodes();
           }}
           onCancel={() => (renaming = null)}

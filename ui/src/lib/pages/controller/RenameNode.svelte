@@ -24,8 +24,8 @@
 
   type Props = {
     node: Pick<ControllerNodeSummary, "node_id_hex" | "node_label" | "product_name">;
-    /** After a successful write, with the label written. */
-    onDone: (label: string) => void;
+    /** After a successful write, with the label and the node it was written to: the form may be another node's by then. */
+    onDone: (label: string, nodeIdHex: string) => void;
     onCancel: () => void;
     /** The page the dialog stands on, for the unsaved label; the node's own by default. */
     scope?: string;
@@ -66,7 +66,7 @@
       // Another visit to the page may have typed another name since.
       if (typed.value.label === label) typed.clear();
       toast.success(t("controller.rename.saved"));
-      onDone(written);
+      onDone(written, id);
     } catch (err) {
       if (!wake.told(err)) refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : problemText(t, err);
     } finally {

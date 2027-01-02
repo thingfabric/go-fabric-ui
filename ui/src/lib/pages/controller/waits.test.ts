@@ -332,3 +332,21 @@ describe("an offer taken up after the page shows another node", () => {
     expect(ui.sent.filter((s) => s.method === "PUT").map((s) => s.path)).toEqual([expect.stringContaining(`/nodes/${ID}/`)]);
   });
 });
+
+it("a name written for one node leaves the form open for another alone", async () => {
+  const ui = testUI({ fixtures: FIXTURES });
+  fakeWake(ui);
+  let answer = () => {};
+  ui.client.writeAttribute = () => new Promise((r) => (answer = () => r({ status: 0 } as never)));
+  render(Harness, { ui, page: Nodes });
+  await screen.findByText("Kitchen");
+  const buttons = screen.getAllByTestId("node-rename");
+  await fireEvent.click(buttons[0]);
+  await fireEvent.input(screen.getByTestId("rename-label"), { target: { value: "Porch" } });
+  await click("common.save");
+  await fireEvent.click(buttons[1]);
+  await fireEvent.input(screen.getByTestId("rename-label"), { target: { value: "Attic" } });
+  answer();
+  await settled();
+  expect(screen.getByTestId("rename-label")).toHaveValue("Attic");
+});
