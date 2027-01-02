@@ -129,11 +129,15 @@ describe("a device that is not connected", () => {
   it("asleep is a state of its own, not a failure", async () => {
     const ui = testUI({ answers: { "GET /controller/nodes": { status: 200, body: list({ connection: "disconnected", asleep: true }) } } });
     render(Harness, { ui, page: Nodes });
-    await screen.findAllByText("common.remove");
-    const badge = screen.getAllByText("controller.asleep.badge").find((x) => x.tagName !== "OPTION")!;
-    expect(badge.closest("tr")).not.toHaveTextContent("controller.connection.disconnected");
-    await fireEvent.change(screen.getByLabelText("controller.nodes.filter_connection"), { target: { value: "asleep" } });
-    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(2));
+    const row = async (name: string) => (await screen.findByText(name)).closest("tr")!;
+    expect(await row("Kitchen")).toHaveTextContent("controller.asleep.badge");
+    expect(await row("Kitchen")).not.toHaveTextContent("controller.connection.disconnected");
+    const under = async (state: string) => {
+      await fireEvent.change(screen.getByLabelText("controller.nodes.filter_connection"), { target: { value: state } });
+      return ["Kitchen", "Contact Sensor", "Hallway Bridge"].filter((n) => screen.queryByText(n));
+    };
+    expect(await under("asleep")).toEqual(["Kitchen", "Contact Sensor"]);
+    expect(await under("disconnected")).toEqual([]);
   });
 
   it("says on every tab that what is shown is older, and when it is expected", async () => {
