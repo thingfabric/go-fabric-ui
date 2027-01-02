@@ -271,7 +271,7 @@ again, and never repeat it unasked.
 | `long_write`, `commission`, `link_operation` | 150 s |
 | `interview` | 300 s |
 | `discovery` | 15 s |
-| `wake`, a request that waits for a sleeping device | 1050 s |
+| `wake`, a request that waits for a sleeping device | 1050 s, an interview 1230 s |
 
 A wait the request asks of the server comes on top: a link's `wait_seconds`, the
 search's `timeout`, and a commissioning's search and steps (780 s where the
