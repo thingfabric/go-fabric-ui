@@ -116,12 +116,18 @@ export function columnsOf(nodes: LayoutInputNode[], edges: LayoutInputEdge[], ro
   const start = ids.has(root) ? root : nodes[0]?.id;
   if (start === undefined) return col;
   col.set(start, 0);
+  // The edges at each node, in input order.
+  const at = new Map<string, LayoutInputEdge[]>([...ids].map((id) => [id, []]));
+  for (const e of edges) {
+    if (!ids.has(e.source) || !ids.has(e.target)) continue;
+    at.get(e.source)!.push(e);
+    if (e.target !== e.source) at.get(e.target)!.push(e);
+  }
   const queue = [start];
-  while (queue.length > 0) {
-    const u = queue.shift()!;
+  // The queue grows while it is walked.
+  for (const u of queue) {
     const c = col.get(u)!;
-    for (const e of edges) {
-      if (!ids.has(e.source) || !ids.has(e.target)) continue;
+    for (const e of at.get(u)!) {
       if (e.source === u && !col.has(e.target)) {
         col.set(e.target, c + 1);
         queue.push(e.target);
