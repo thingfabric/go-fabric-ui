@@ -221,36 +221,47 @@ describe("a request to a sleeping device", () => {
     expect(wake.told(r.err)).toBe(true);
   });
 
-  it("the 15 minutes over, ends unsent, which the server has to confirm", async () => {
-    const { wake, h, waiting, entry } = await host();
-    const { r, id } = await waiting();
-    h.list = () => lost();
+  it("asleep again when it was asked, is not said to be unsent", async () => {
+    const { h, waiting, entry } = await host();
+    const { id } = await waiting();
+    // No event told that it was sent.
+    h.read = h.list = () => lost();
     h.held[0].answer(ASLEEP());
+    await wait(1_000);
+    expect(entry()).toMatchObject({ state: "waiting" });
+    expect(entry().outcome).toBeUndefined();
+    const op = { ...LIST.find((o) => o.problem?.code === "node_asleep")!, wake_operation: id };
+    h.ops = [{ ...op, sent: true }];
+    h.list = () => json(200, { operations: h.ops });
+    await wait(16_000);
+    expect(entry().outcome).toEqual({ ok: false, sent: true, text: 'wake.failed {"reason":"The device is asleep"}' });
+
+    const next = await waiting();
+    h.ops = [{ ...op, wake_operation: next.id }];
+    h.read = (id) => json(200, h.ops.find((o) => o.wake_operation === id));
+    h.held[1].answer(ASLEEP());
     await wait();
-    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null } });
-    h.list = () => json(200, { operations: [{ ...LIST.find((o) => o.problem?.code === "node_asleep")!, wake_operation: id }] });
-    await wait(31_000);
     expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.expired" });
-    expect(wake.told(r.err)).toBe(true);
   });
 
-  it("another failure says that it was sent only when the server says so", async () => {
-    const { h, op, event, ended, waiting, entry } = await host();
-    let { id } = await waiting();
-    event({ ...op(id), sent: true } as ControllerEvent);
-    expect(entry()).toMatchObject({ state: "sent", left: null });
-    h.held[0].answer(problem(502, "node_error"));
+  it("another failure says of the operation whether it was sent, and only the title where that is not known", async () => {
+    const { h, op, ended, event, waiting, entry } = await host();
+    const failed = (id: string, sent: boolean) => ended(id, { phase: "failed", sent, problem: { type: "x", title: "stopping", status: 503, code: "service_unready" } });
+    const detailed = () => json(503, { type: "x", title: "stopping", status: 503, code: "service_unready", detail: "nothing was sent" });
+    for (const [sent, text] of [[true, "wake.failed"], [false, "wake.failed_unsent"]] as const) {
+      const { id } = await waiting();
+      if (sent) event({ ...op(id), seq: 2, sent: true } as ControllerEvent);
+      h.ops = [failed(id, sent)];
+      h.held.at(-1)!.answer(detailed());
+      await wait();
+      expect(entry().outcome).toEqual({ ok: false, sent, text: `${text} {"reason":"stopping"}` });
+    }
+    // The server has no such operation: it refused the request before.
+    await waiting();
+    h.ops = [];
+    h.held.at(-1)!.answer(detailed());
     await wait();
-    expect(entry().outcome).toEqual({ ok: false, sent: true, text: 'wake.failed {"reason":"node_error"}' });
-
-    ({ id } = await waiting());
-    h.list = () => lost();
-    h.held[1].answer(problem(503, "service_unready"));
-    await wait();
-    expect(entry().outcome).toMatchObject({ ok: false, sent: null });
-    h.list = () => json(200, { operations: [ended(id, { phase: "failed", sent: false, problem: { type: "x", title: "stopping", status: 503, code: "service_unready" } })] });
-    await wait(31_000);
-    expect(entry().outcome).toEqual({ ok: false, sent: false, text: 'wake.failed_unsent {"reason":"stopping"}' });
+    expect(entry().outcome).toEqual({ ok: false, sent: null, text: 'wake.failed {"reason":"stopping"}' });
   });
 });
 

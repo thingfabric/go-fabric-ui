@@ -129,6 +129,8 @@ interface Waiting {
   place?: Place;
   /** The server showed the operation. */
   seen?: boolean;
+  /** The title of the problem its request answered. */
+  reason?: string;
   /** The number of its last event that is known here. */
   seq?: number;
 }
@@ -222,6 +224,12 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     return say(false, sent, sent === false ? "wake.failed_unsent" : "wake.failed", { reason });
   }
 
+  /** The server does not know the operation: whether it was sent is not known. */
+  function unknown(id: string): WakeOutcome {
+    const reason = find(id)?.reason;
+    return reason === undefined ? say(false, null, "wake.unknown") : failed(null, undefined, reason);
+  }
+
   const reads = inOrder();
   // The server's list tells of the requests no one here waits for: lost,
   // begun elsewhere, or before a reload. found: it was read since look().
@@ -261,7 +269,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     for (const op of [...ops].sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
       if (!dropped.has(op.wake_operation)) apply(op);
     }
-    for (const id of unheld) if (!listed.has(id)) end(id, say(false, null, "wake.unknown"));
+    for (const id of unheld) if (!listed.has(id)) end(id, unknown(id));
   }
 
   function apply(op: WakeOperation) {
@@ -317,12 +325,16 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
         told.add(err);
         if (stop.signal.reason === RELEASED) released.add(err);
       }
-      const code = err instanceof ApiError ? err.problem?.code : undefined;
       // Without a problem it is a lost connection or a proxy's page; a
       // conflict says that the server knows the id already.
-      if (code && code !== "conflict") end(id, failed(find(id)?.state === "sent" ? true : null, code, problemText(t, err)));
+      const problem = err instanceof ApiError && err.problem?.code !== "conflict" ? err.problem : undefined;
+      if (problem && problem.code in UNSENT) end(id, failed(false, problem.code, problem.title));
       const w = find(id);
-      if (w && !settled(w)) void look();
+      if (w && !settled(w)) {
+        // Whether it was sent, only the operation says.
+        if (problem) change(id, { reason: problem.title });
+        void (problem ? read(id) : look());
+      }
       throw err;
     } finally {
       place.done();
