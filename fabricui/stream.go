@@ -85,7 +85,8 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 	// Every stream of the handler counts against Options.MaxStreams, the
 	// node's, the controller's and the log's alike, one without admin rights
 	// against their share of it too.
-	if !h.streams.acquire(admin) {
+	place := h.streams.acquire(admin)
+	if place == nil {
 		w.Header().Set("Retry-After", strconv.Itoa(streamRetryAfter))
 		detail := fmt.Sprintf("the handler serves %d event streams at once", h.streams.max)
 		if !admin {
@@ -94,7 +95,7 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 		writeProblem(w, nil, http.StatusServiceUnavailable, codeTooManyStreams, "Too many streams", detail)
 		return
 	}
-	defer h.streams.release(admin)
+	defer h.streams.release(place)
 	rc := http.NewResponseController(w)
 	ch := make(chan Event, streamBuffer)
 	// behind is closed by the first event that finds the buffer full; no
@@ -117,11 +118,12 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 	// open (node.Observe) and removed when it closes.
 	defer subscribe(push)()
 
-	// Every write gets two heartbeats to complete: a client that keeps the
-	// connection and stops reading would block the next write, the heartbeat's
-	// too, for the connection's life. A writer without deadlines
-	// (ErrNotSupported) goes without.
-	writable := func() { _ = rc.SetWriteDeadline(time.Now().Add(2 * h.heartbeat)) }
+	// Every write gets two heartbeats to complete, so one that waits for a
+	// client that stopped reading ends. It waits only once the socket buffers
+	// are full: until then the client, or one that vanished, goes unnoticed
+	// (streamCount). A writer without deadlines (ErrNotSupported) goes without.
+	writable, unwatch := streamDeadlines(rc, 2*h.heartbeat, h.hostDone)
+	defer unwatch()
 
 	writable()
 	writeStreamHeaders(w)
@@ -148,6 +150,9 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 		case <-h.done:
 			// The registry deleted this node.
 			return
+		case <-place.taken:
+			h.log.DebugContext(ctx, "fabricui.stream.place_taken", "open", time.Since(place.since))
+			return
 		case <-h.hostDone:
 			// The host shuts down (Options.Done).
 			return
@@ -169,23 +174,64 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 			// payload. Every type this module publishes passes.
 			if !validEventType(ev.Type) {
 				h.log.WarnContext(ctx, "fabricui.stream.invalid_type", "type", truncate(ev.Type, maxLoggedType))
-				continue
+				break
 			}
 			data, err := json.Marshal(ev.Data)
 			if err != nil {
 				h.log.WarnContext(ctx, "fabricui.stream.encode_failed", "type", ev.Type, "error", err.Error())
-				continue
+				break
 			}
 			writable()
 			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, data); err != nil {
 				return
 			}
 		}
+		if len(ch) > 0 {
+			// One flush for a burst: one each is too slow for it, and the
+			// buffer fills under a client that reads at once.
+			continue
+		}
 		if err := rc.Flush(); err != nil {
 			return
 		}
 	}
 	h.log.DebugContext(ctx, "fabricui.stream.behind", "buffer", streamBuffer)
+}
+
+// streamDeadlines bounds the writes of one stream: writable gives the next one
+// d, and a write that waits when the host stops ends at once, so a client that
+// does not read does not hold the stop. stop ends the watch before the stream's
+// handler returns, and leaves the server a second to write the stream's end.
+func streamDeadlines(rc *http.ResponseController, d time.Duration, hostDone <-chan struct{}) (writable, stop func()) {
+	var mu sync.Mutex
+	stopped := false
+	over := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		select {
+		case <-over:
+			return
+		case <-hostDone:
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		stopped = true
+		_ = rc.SetWriteDeadline(time.Now())
+	})
+	writable = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !stopped {
+			_ = rc.SetWriteDeadline(time.Now().Add(d))
+		}
+	}
+	return writable, func() {
+		close(over)
+		wg.Wait()
+		if stopped {
+			_ = rc.SetWriteDeadline(time.Now().Add(time.Second))
+		}
+	}
 }
 
 // validEventType reports whether t is a non-empty [a-z_]+.

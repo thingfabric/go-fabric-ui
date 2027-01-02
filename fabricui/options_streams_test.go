@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -48,7 +49,7 @@ func TestStreams_MaxStreams(t *testing.T) {
 		t.Fatalf("first stream %d", first.StatusCode)
 	}
 	cancel()
-	waitFor(t, func() bool { return h.streams.open.Load() == 1 })
+	waitFor(t, func() bool { return h.streams.count() == 1 })
 	if res := openStream(context.Background(), t, srv, "/node/stream"); res.StatusCode != http.StatusOK { //nolint:bodyclose // openStream's cleanup closes it
 		t.Fatalf("after one ended: %d", res.StatusCode)
 	}
@@ -92,21 +93,79 @@ func TestStreams_ReadersLeaveHalfToAdmins(t *testing.T) {
 
 // The readers' share is half, rounded down, and at least one place.
 func TestStreamCount_Share(t *testing.T) {
-	for limit, want := range map[int64]int64{1: 1, 2: 1, 3: 1, 4: 2, 64: 32} {
+	for limit, want := range map[int]int{1: 1, 2: 1, 3: 1, 4: 2, 64: 32} {
 		c := &streamCount{max: limit}
-		got := int64(0)
-		for c.acquire(false) {
-			got++
+		var got []*streamPlace
+		for p := c.acquire(false); p != nil; p = c.acquire(false) {
+			got = append(got, p)
 		}
-		if got != want {
-			t.Errorf("max %d: %d places for readers, want %d", limit, got, want)
+		if len(got) != want {
+			t.Errorf("max %d: %d places for readers, want %d", limit, len(got), want)
 		}
-		for range got {
-			c.release(false)
+		for _, p := range got {
+			c.release(p)
 		}
-		if c.open.Load() != 0 || c.readers.Load() != 0 {
-			t.Errorf("max %d: %d open, %d readers after every release", limit, c.open.Load(), c.readers.Load())
+		if c.count() != 0 {
+			t.Errorf("max %d: %d open after every release", limit, c.count())
 		}
+	}
+}
+
+// At the limit the oldest stream with the same rights gives way once it is
+// settled, so browsers that vanished do not lock out new ones; a younger one
+// keeps its place.
+func TestStreamCount_ASettledStreamGivesWay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gone := func(p *streamPlace) bool {
+			select {
+			case <-p.taken:
+				return true
+			default:
+				return false
+			}
+		}
+		c := &streamCount{max: 4}
+		admin := c.acquire(true)
+		time.Sleep(time.Second)
+		first := c.acquire(false)
+		time.Sleep(time.Second)
+		second := c.acquire(false)
+		if c.acquire(false) != nil {
+			t.Error("a young stream gave its place away")
+		}
+		time.Sleep(settledStream - time.Second)
+		third := c.acquire(false)
+		if third == nil || !gone(first) || gone(second) || gone(admin) {
+			t.Fatalf("at the readers' share: place %t, first gone %t, second gone %t, administrator gone %t", third != nil, gone(first), gone(second), gone(admin))
+		}
+		c.release(first) // its handler returns; the place is the third's
+		if c.count() != 3 {
+			t.Errorf("%d streams hold a place, want 3", c.count())
+		}
+		if c.acquire(true) == nil || c.acquire(true) == nil {
+			t.Error("an administrator got no place")
+		}
+		if !gone(admin) || gone(second) || gone(third) {
+			t.Error("an administrator's stream took a reader's place, or none")
+		}
+	})
+}
+
+// The stream whose place was taken ends for its client, who connects again.
+func TestStreams_ThePlaceTakenEndsTheStream(t *testing.T) {
+	h, mux := newTestHandler(t, testOptions{})
+	h.streams.max = 1
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)                                   // after the streams' bodies close
+	old := openStream(t.Context(), t, srv, "/node/stream") //nolint:bodyclose // openStream's cleanup closes it
+	h.streams.mu.Lock()
+	h.streams.open[0].since = time.Now().Add(-settledStream)
+	h.streams.mu.Unlock()
+	if res := openStream(t.Context(), t, srv, "/node/stream"); res.StatusCode != http.StatusOK { //nolint:bodyclose // openStream's cleanup closes it
+		t.Fatalf("the new stream: %d", res.StatusCode)
+	}
+	if _, err := io.ReadAll(old.Body); err != nil {
+		t.Errorf("the old stream did not end cleanly: %v", err)
 	}
 }
 
@@ -120,12 +179,12 @@ func TestStreams_DoneEndsThem(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	res := openStream(ctx, t, srv, "/controller/stream") //nolint:bodyclose // openStream's cleanup closes it
-	waitFor(t, func() bool { return h.streams.open.Load() == 1 })
+	waitFor(t, func() bool { return h.streams.count() == 1 })
 	close(done)
 	if _, err := io.ReadAll(res.Body); err != nil {
 		t.Fatalf("the stream did not end cleanly: %v", err)
 	}
-	waitFor(t, func() bool { return h.streams.open.Load() == 0 })
+	waitFor(t, func() bool { return h.streams.count() == 0 })
 }
 
 // NewHandler refuses what Handler panics on: a negative MaxStreams and a

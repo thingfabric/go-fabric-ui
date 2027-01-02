@@ -157,39 +157,6 @@ type handler struct {
 	skipped    map[string]bool
 }
 
-// streamCount is the open streams and their bound. Requests without admin
-// rights hold a share of it at most, so they never take every place from
-// the administrators.
-type streamCount struct {
-	open    atomic.Int64
-	readers atomic.Int64
-	max     int64
-}
-
-// share is the places requests without admin rights may hold: half, and at
-// least one, since a single place cannot be shared.
-func (c *streamCount) share() int64 { return max(c.max/2, 1) }
-
-// acquire takes a place for one stream if one is free for it.
-func (c *streamCount) acquire(admin bool) bool {
-	if !admin && c.readers.Add(1) > c.share() {
-		c.readers.Add(-1)
-		return false
-	}
-	if c.open.Add(1) > c.max {
-		c.release(admin)
-		return false
-	}
-	return true
-}
-
-func (c *streamCount) release(admin bool) {
-	c.open.Add(-1)
-	if !admin {
-		c.readers.Add(-1)
-	}
-}
-
 // nodeEntry is one node of the family in the handler's terms.
 type nodeEntry struct {
 	key, label, kind string
@@ -380,7 +347,7 @@ func newHandler(o Options) (*handler, error) {
 		replaceOwn:     o.ReplaceOwnWindow,
 		heartbeat:      15 * time.Second,
 		fresh:          node.NewWindowCredentials,
-		streams:        &streamCount{max: int64(maxStreams)},
+		streams:        &streamCount{max: maxStreams},
 		hostDone:       o.Done,
 		grace:          stopGrace,
 		selecting:      make(chan struct{}, 1),
