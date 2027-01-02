@@ -198,6 +198,11 @@ func finish[T any](ctx context.Context, h *handler, do func(context.Context) (T,
 		return none, err
 	}
 	defer w.end()
+	return settle(w, do)
+}
+
+// settle is run, a cancellation by the host's stop answered 503.
+func settle[T any](w *work, do func(context.Context) (T, error)) (T, error) {
 	res, err := run(w, do)
 	if err != nil && isStopping(w.ctx) && errors.Is(err, context.Canceled) {
 		return res, errUnfinished

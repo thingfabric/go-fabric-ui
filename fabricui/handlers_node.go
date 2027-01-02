@@ -106,6 +106,10 @@ type statusResponse struct {
 	// token mode and for a request without admin rights; for an admin it is a list, empty
 	// when the host has none to show (0.17.0, issue 100).
 	HostSecrets []HostSecret `json:"host_secrets,omitzero"`
+	// ReassembleFailed: a stored selection is not in effect, for the rebuild
+	// after it failed (0.31.0); false, and omitted, for a request without admin
+	// rights.
+	ReassembleFailed bool `json:"reassemble_failed,omitempty"`
 	// Surface summarises the policies the node's served surface is
 	// composed under (Node.Surface); absent without a node.
 	Surface *surfaceSummary `json:"surface,omitempty"`
@@ -197,6 +201,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	if h.exposure == nil {
 		res.ExposureReason = h.exposureReason
 	}
+	res.ReassembleFailed = admin && h.reassembleFailed.Load()
 	if h.warnings != nil {
 		// The host's findings are about its configuration, not the node,
 		// so a host without a node reports them too.
@@ -437,12 +442,13 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 		unready(w, r, "Reassembly not available", "the host wires no Options.Reassemble")
 		return
 	}
-	if err := finishErr(r.Context(), h, reassemble); err != nil {
+	if _, err := alone(r.Context(), h, func(ctx context.Context) (struct{}, error) { return struct{}{}, reassemble(ctx) }); err != nil {
 		// A silent success would tell the operator the list is correct
 		// now, which is the one thing they came to check.
 		h.detachedError(w, r, "Failed to reassemble the endpoints", err)
 		return
 	}
+	h.reassembleFailed.Store(false)
 	h.publish(context.WithoutCancel(r.Context()), Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	w.WriteHeader(http.StatusNoContent)
 }

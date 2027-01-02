@@ -6,6 +6,7 @@ package fabricui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"thingfabric.dev/go-fabric/contract"
@@ -25,7 +26,9 @@ type ExposureProvider interface {
 	// items are grouped.
 	Schema(ctx context.Context) (Schema, error)
 	// List returns every item the host could expose, in the order the page
-	// shows them. The status counts the enabled ones: however many requests
+	// shows them. Once Apply has returned it shows what Apply stored, whether
+	// or not that is in effect: an update is compared with it ([Update].Seen).
+	// The status counts the enabled ones: however many requests
 	// read it, one list runs at a time and its count serves for a second.
 	List(ctx context.Context) ([]Item, error)
 	// Preview is a dry run: the items the updates touch, as they would be
@@ -37,7 +40,10 @@ type ExposureProvider interface {
 	// reports the count it returns. An error with a count above zero says a
 	// part is stored: the handler then rebuilds the endpoints and publishes
 	// exposure_changed as for a whole batch, and answers the error. ctx does
-	// not end with the request.
+	// not end with the request. One Apply runs at a time, its rebuild included;
+	// [Update].Seen is compared before it. A provider that compares under its
+	// own lock too answers an outdated update with [*ItemsChangedError] and
+	// writes nothing.
 	Apply(ctx context.Context, updates []Update) (applied int, err error)
 }
 
@@ -48,6 +54,14 @@ var (
 	// ErrInvalidUpdate marks an update the provider refuses as malformed.
 	ErrInvalidUpdate = errors.New("fabricui: invalid update")
 )
+
+// ItemsChangedError refuses a batch whose Keys changed since the page read
+// them ([Update].Seen), nothing of it written: 409 with their present state.
+type ItemsChangedError struct{ Keys []string }
+
+func (e *ItemsChangedError) Error() string {
+	return fmt.Sprintf("fabricui: %d items changed meanwhile", len(e.Keys))
+}
 
 // Schema describes the selection list.
 type Schema struct {
@@ -140,6 +154,27 @@ type Update struct {
 	Enabled bool `json:"enabled"`
 	// Name, when set, renames the item; nil leaves its name alone.
 	Name *string `json:"name,omitempty"`
+	// Seen is what the page showed of the item when the user changed it
+	// (contract 0.31.0); nil writes unconditionally. The handler compares it: a
+	// provider may ignore it.
+	Seen *ItemState `json:"seen,omitempty"`
+}
+
+// ItemState is the part of an [Item] an [Update] changes.
+type ItemState struct {
+	Enabled bool   `json:"enabled"`
+	Name    string `json:"name"`
+}
+
+// outdated reports whether it is neither what the page saw nor what the update
+// wants: an update repeated after a lost answer finds its own write. A name the
+// update does not write does not count.
+func (u *Update) outdated(it *Item) bool {
+	if u.Seen == nil {
+		return false
+	}
+	return it.Enabled != u.Seen.Enabled && it.Enabled != u.Enabled ||
+		u.Name != nil && it.Name != u.Seen.Name && it.Name != *u.Name
 }
 
 // ListValues is the list a Multi column or filter reads for key, as the

@@ -83,6 +83,11 @@ type handler struct {
 	allowEmpty bool
 	replaceOwn bool
 	heartbeat  time.Duration
+	// selecting is held by the one change of the node's selection or rebuild
+	// of its endpoints that runs ([alone]); reassembleFailed says that the
+	// stored selection is not in effect.
+	selecting        chan struct{}
+	reassembleFailed atomic.Bool
 	// fresh draws the credentials of a window on fresh credentials:
 	// node.NewWindowCredentials.
 	fresh func(time.Duration) (node.WindowCredentials, error)
@@ -374,6 +379,7 @@ func newHandler(o Options) (*handler, error) {
 		streams:        &streamCount{max: int64(maxStreams)},
 		hostDone:       o.Done,
 		grace:          stopGrace,
+		selecting:      make(chan struct{}, 1),
 		allowedHosts:   allowed,
 		allowHost:      o.AllowHost,
 	}
@@ -713,6 +719,7 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		streams:        h.streams,
 		hostDone:       h.hostDone,
 		grace:          h.grace,
+		selecting:      make(chan struct{}, 1),
 		allowedHosts:   h.allowedHosts,
 		allowHost:      h.allowHost,
 	}

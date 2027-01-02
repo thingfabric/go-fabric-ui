@@ -47,8 +47,11 @@ func (c errController) SoftwareUpdates() SoftwareUpdateSource { return errUpdate
 func (c errController) Links() LinkSource                     { return errLinks{c.MemoryController.Links(), c.err} }
 
 func (c errController) Decommission(context.Context, datatype.NodeID) error { return c.err }
-func (c errController) Forget(context.Context, datatype.NodeID, ForgetOptions) error       { return c.err }
-func (c errController) SetFabricLabel(context.Context, string) error        { return c.err }
+
+func (c errController) Forget(context.Context, datatype.NodeID, ForgetOptions) error { return c.err }
+
+func (c errController) SetFabricLabel(context.Context, string) error { return c.err }
+
 func (c errController) NetworkTopology(context.Context, bool) (NetworkTopology, error) {
 	return NetworkTopology{}, c.err
 }
