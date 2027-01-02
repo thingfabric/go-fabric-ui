@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { vi } from "vitest";
 import { createClient, type FabricClient } from "../lib/api/client";
-import { createFabricUI, type FabricUI, type Confirm } from "../lib/context";
+import { createFabricUI, type FabricUI, type Confirm, type ConfirmOptions } from "../lib/context";
 import type { Translate } from "../lib/i18n";
 import { bodyFaults } from "./contract";
 
@@ -102,7 +102,8 @@ export function testUI(
   const client = opts.client ?? createClient("/api/v1", ff.fetch);
   client.setToken("test-token");
   const toastSpy = { info: vi.fn(), success: vi.fn(), error: vi.fn() };
-  const confirmSpy = vi.fn(async () => opts.confirm ?? true);
+  // A user who says yes types what is asked for.
+  const confirmSpy = vi.fn(async (o: ConfirmOptions): Promise<boolean | string> => (opts.confirm ?? true) && (o.typed?.text ?? true));
   const ui = createFabricUI({
     client,
     t: opts.t ?? echoT,

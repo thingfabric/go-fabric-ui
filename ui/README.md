@@ -43,6 +43,21 @@ opens another node), the options' `signal` aborts, and a dialog that
 listens closes. A dialog that does not is answered into nothing: the page
 takes the answer for no.
 
+A question may want a text typed before it is confirmed: "Remove without the
+device" asks for the device's name (`typed` of `ConfirmOptions`, v0.38.0).
+The host's dialog then shows a field with the label `typed.label`, offers its
+confirm button while `typedMatches(typed.text, input)` holds, and answers
+with the input itself; for no it answers `false`, as always. The package
+compares the text again. A dialog that does not know `typed` and answers
+`true` confirms nothing: the page does nothing and says so in a toast. So
+add the field before you take this version, or the action cannot be used:
+
+```ts
+confirm: (o) => (o.typed ? confirmStore.askTyped(o) : confirmStore.ask(o)), // string | false, or boolean
+```
+
+Without `confirm` the pages use the browser's own `confirm` and `prompt`.
+
 Pages: `NodeStatus`, `NodePair`, `NodeFabrics` (with maintenance),
 `NodeSelection`, `NodeEndpoints`, `NodeSurface` (the node's surface
 report), `NodeDiagnostics`, `NodeTopology` (the node as a graph, v0.4.0;

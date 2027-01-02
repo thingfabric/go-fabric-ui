@@ -13,12 +13,12 @@ import type { Confirm, ConfirmOptions } from "../lib/context";
 export const GUARD_MS = 500;
 
 export function createConfirm(now: () => number = () => Date.now()) {
-  let current = $state<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);
+  let current = $state<(ConfirmOptions & { resolve: (ok: boolean | string) => void }) | null>(null);
   let shownAt = 0;
   // Counts the questions, so an old one's page closes no later question.
   let asked = 0;
   const ask: Confirm = (opts) =>
-    new Promise<boolean>((resolve) => {
+    new Promise<boolean | string>((resolve) => {
       if (opts.signal?.aborted) return resolve(false);
       current?.resolve(false);
       shownAt = now();
@@ -26,8 +26,9 @@ export function createConfirm(now: () => number = () => Date.now()) {
       const mine = ++asked;
       opts.signal?.addEventListener("abort", () => mine === asked && answer(false), { once: true });
     });
-  function answer(ok: boolean) {
-    if (ok && now() - shownAt < GUARD_MS) return;
+  /** ok: the text typed where the question wants one. */
+  function answer(ok: boolean | string) {
+    if (ok !== false && now() - shownAt < GUARD_MS) return;
     current?.resolve(ok);
     current = null;
   }

@@ -31,9 +31,32 @@ export interface ConfirmOptions {
    * nothing, as the page then takes every answer for no.
    */
   signal?: AbortSignal;
+  /**
+   * The user types `text` to confirm, in a field that `label` names. The
+   * dialog offers its confirmation once typedMatches says so, and answers
+   * with what was typed: a plain true confirms nothing here.
+   */
+  typed?: { text: string; label: string };
 }
 
-export type Confirm = (opts: ConfirmOptions) => Promise<boolean>;
+/**
+ * A host's dialog. It answers true or false, and a question with `typed`
+ * with the text the user typed (or false): the package compares it, so a
+ * dialog without the field refuses instead of skipping it.
+ */
+export type Confirm = (opts: ConfirmOptions) => Promise<boolean | string>;
+
+// As the page shows it: blanks run together, and one letter is one letter
+// however it is encoded.
+const asRead = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
+
+/** Whether what was typed is the text a question asks for; never for an empty one. */
+export const typedMatches = (text: string, typed: string): boolean => asRead(text) !== "" && asRead(text) === asRead(typed);
+
+const browserConfirm: Confirm = async (o) => {
+  const text = [o.title, o.body, o.typed?.label].filter(Boolean).join("\n\n");
+  return o.typed ? (window.prompt(text) ?? false) : window.confirm(text);
+};
 
 /** The hrefs the pages link each other with; a host maps them onto its router. */
 export interface Routes {
@@ -173,7 +196,8 @@ export interface FabricUI {
   client: FabricClient;
   t: Translate;
   toast: Toast;
-  confirm: Confirm;
+  /** Asks the user; true only for a yes, with the text typed where the question wants one. */
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
   node: NodeStore;
   /** The node list (GET /nodes) and the node registry's writes (0.6.0); shared by every node's context. */
   nodes: NodesStore;
@@ -246,7 +270,14 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
   const nodes = createNodesStore(opts.client);
   const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, unsaved, onNodesChanged: () => void nodes.load() });
   const controller = createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController });
-  const confirm: Confirm = opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title));
+  const ask = opts.confirm ?? browserConfirm;
+  const confirm: FabricUI["confirm"] = async (o) => {
+    const answer = await ask(o);
+    if (!o.typed || !answer || o.signal?.aborted) return !!answer && !o.signal?.aborted;
+    if (typeof answer === "string" && typedMatches(o.typed.text, answer)) return true;
+    toast.error(t("confirm.not_typed"));
+    return false;
+  };
   const version = createVersion();
   opts.client.onServerVersion?.(version.seen);
   function suspend() {

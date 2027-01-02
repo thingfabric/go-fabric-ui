@@ -150,12 +150,15 @@
 
   async function forget(n: ControllerNodeSummary) {
     const withoutDevice = !n.decommission_unfinished;
+    // What the list shows; a name of blanks cannot be typed.
+    const name = nodeName(n).trim() || `0x${n.node_id_hex}`;
     const text = t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) });
     const ok = await confirm({
       title: t(withoutDevice ? "controller.nodes.forget_local_confirm" : "controller.nodes.forget_confirm"),
       body: withCode(n, withoutDevice && n.connection === "reconnecting" ? `${t("controller.nodes.forget_local_reconnecting")} ${text}` : text),
       destructive: true,
       confirmLabel: t(withoutDevice ? "controller.nodes.forget_local" : "controller.nodes.forget"),
+      ...(withoutDevice ? { typed: { text: name, label: t("controller.nodes.forget_local_typed", { name }) } } : {}),
     });
     if (ok) await act(n, () => client.forgetNode(n.node_id_hex, withoutDevice ? { withoutDevice } : undefined), "controller.nodes.forgotten");
   }

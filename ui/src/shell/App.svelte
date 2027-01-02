@@ -154,14 +154,14 @@
   // --- unsaved input ---
 
   /** The one question before input is lost. It is the shell's own: no page's end answers it. */
-  const askDiscard = (body: string, scope?: string) =>
-    confirm.ask({
+  const askDiscard = async (body: string, scope?: string) =>
+    !!(await confirm.ask({
       title: t("unsaved.title"),
       body: t(body, { names: ui.unsaved.names(scope).join(", ") }),
       confirmLabel: t("unsaved.discard"),
       cancelLabel: t("unsaved.stay"),
       destructive: true,
-    });
+    }));
   const scopeAt = (hash: string) => scopeOf(routeOf(hash), ui.nodes.list[0]?.key);
   let shownHash = location.hash;
   const onHash = createLeave({

@@ -174,7 +174,35 @@ describe("removing a node whose device never answers again", () => {
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.nodes.forgotten"));
     expect(ui.confirmSpy).toHaveBeenCalledTimes(1);
     expect(ui.confirmSpy).toHaveBeenCalledWith(expect.objectContaining({ title: "controller.nodes.forget_local_confirm", confirmLabel: "controller.nodes.forget_local" }));
+    expect(ui.confirmSpy).toHaveBeenCalledWith(expect.objectContaining({ typed: { text: "Kitchen", label: 'controller.nodes.forget_local_typed:{"name":"Kitchen"}' } }));
     expect(ui.sent.find((s) => s.path.endsWith(`${id}/forget`))?.body).toEqual({ confirm: "forget-without-device" });
+  });
+
+  it("asks for the name the list shows, or for the node id", async () => {
+    const asked = async (names: object) => {
+      const { ui, id } = show({ connection: "disconnected", ...names });
+      await ui.controller.loadStatus();
+      await fireEvent.click(await screen.findByText("controller.nodes.forget_local"));
+      await waitFor(() => expect(ui.confirmSpy).toHaveBeenCalled());
+      const [{ typed }] = ui.confirmSpy.mock.calls[0] as unknown as [{ typed: { text: string } }];
+      cleanup();
+      return [typed.text, `0x${id}`];
+    };
+    expect((await asked({ node_label: "", product_name: "Plug" }))[0]).toBe("Plug");
+    for (const label of ["", "  "]) {
+      const [text, id] = await asked({ node_label: label, product_name: "" });
+      expect(text).toBe(id);
+    }
+  });
+
+  it("sends nothing where the host's dialog has no field for it", async () => {
+    const { ui } = show({ connection: "disconnected" });
+    ui.confirmSpy.mockImplementation(async () => true);
+    await ui.controller.loadStatus();
+    await fireEvent.click(await screen.findByText("controller.nodes.forget_local"));
+    await waitFor(() => expect(ui.confirmSpy).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ui.sent.some((s) => s.method === "POST")).toBe(false);
   });
 
   it.each([
