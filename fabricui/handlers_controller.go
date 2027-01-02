@@ -81,6 +81,11 @@ var controllerAdmin = map[string]bool{
 	"POST /controller/nodes/{id}/icd/unregister":                       true,
 	"DELETE /controller/nodes/{id}/fabrics/{index}":                    true,
 	"POST /controller/commission":                                      true,
+	"GET /controller/commission/operations":                            true,
+	"GET /controller/commission/operations/{operation}":                true,
+	"DELETE /controller/commission/operations/{operation}":             true,
+	"GET /controller/links/operations":                                 true,
+	"POST /controller/updates/consent/withdraw":                        true,
 	"GET /controller/discovery":                                        true,
 	"PUT /controller/credentials":                                      true,
 	"DELETE /controller/credentials":                                   true,
@@ -137,6 +142,8 @@ var controllerBodies = map[string]any{
 	"POST /controller/nodes/{id}/icd/unregister": api.UnregisterNodeIcdJSONRequestBody{},
 	"POST /controller/nodes/{id}/window":         api.OpenNodeWindowJSONRequestBody{},
 	"POST /controller/updates/consent":           api.ConsentUpdateJSONRequestBody{},
+	"POST /controller/updates/consent/withdraw":  api.WithdrawUpdateConsentJSONRequestBody{},
+	"POST /controller/nodes/{id}/forget":         api.ForgetNodeJSONRequestBody{},
 	"PUT /controller/nodes/{id}/onboarding-code": api.SetNodeOnboardingCodeJSONRequestBody{},
 	"POST /controller/diagnostic-reports":        api.DiagnoseControllerJSONRequestBody{},
 	"POST /controller/links":                     api.CreateLinksJSONRequestBody{},
@@ -2639,4 +2646,24 @@ func (s *controllerServer) ClearNodeOnboardingCode(ctx context.Context, req api.
 		return nil, onboardingError(err, id, false)
 	}
 	return api.ClearNodeOnboardingCode204Response{}, nil
+}
+
+func (s *controllerServer) ListCommissioningOperations(context.Context, api.ListCommissioningOperationsRequestObject) (api.ListCommissioningOperationsResponseObject, error) {
+	return nil, notImplemented(ErrNotImplemented)
+}
+
+func (s *controllerServer) GetCommissioningOperation(context.Context, api.GetCommissioningOperationRequestObject) (api.GetCommissioningOperationResponseObject, error) {
+	return nil, notImplemented(ErrNotImplemented)
+}
+
+func (s *controllerServer) CancelCommissioningOperation(context.Context, api.CancelCommissioningOperationRequestObject) (api.CancelCommissioningOperationResponseObject, error) {
+	return nil, notImplemented(ErrNotImplemented)
+}
+
+func (s *controllerServer) ListLinkOperations(context.Context, api.ListLinkOperationsRequestObject) (api.ListLinkOperationsResponseObject, error) {
+	return nil, notImplemented(ErrNotImplemented)
+}
+
+func (s *controllerServer) WithdrawUpdateConsent(context.Context, api.WithdrawUpdateConsentRequestObject) (api.WithdrawUpdateConsentResponseObject, error) {
+	return nil, notImplemented(ErrNotImplemented)
 }
