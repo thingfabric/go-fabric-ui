@@ -6,7 +6,8 @@
      Wi-Fi or Thread device on its network; the progress from the stream
      and the result. A camera scan fills the code (QrScan, contract 0.5.0;
      the decoder is a chunk loaded on demand). The code and the passcode go
-     to the admin route only and are cleared after the call. The steps the
+     to the admin route only; they stay after a failure, for the next
+     attempt, and are cleared once the device is commissioned. The steps the
      controller reports come under the progress as they start and end, and
      a collapsed block sends a Terms and Conditions acknowledgement — the
      two values chip-tool's --tc-acknowledgements-version and
@@ -19,8 +20,8 @@
      block opens with the device's version filled in, the acknowledgements
      field focused and the deadline as a date, and one click sends the
      same commissioning again with the acknowledgement (contract 0.8.0);
-     the code or passcode is held for that retry only, and dropped when
-     the block is closed. A failed commissioning that left a diagnostic
+     the request held for that retry is dropped when the block is closed.
+     A failed commissioning that left a diagnostic
      report (the problem's report_id, contract 0.24.0) opens an error
      panel: the diagnosis, the guided steps, the downloads in both
      variants, the issue text and, when the host configured an issue URL,
@@ -156,6 +157,7 @@
       // events.
       result = await client.commission(withNetwork({ ...req, commissioning_id: controller.beginCommissioning() }));
       toast.success(t("controller.commission.done", { name: nodeName(result.node) }));
+      spend(req);
       void controller.loadNodes();
     } catch (err) {
       if (err instanceof ApiError && err.problem?.code === "terms_required") {
@@ -167,6 +169,15 @@
     } finally {
       running = false;
     }
+  }
+
+  // What commissioned a device is used up; a code typed meanwhile is not.
+  function spend(req: CommissionRequest) {
+    if (req.code !== undefined && code.trim() === req.code) code = "";
+    const name = req.discovered?.instance_name;
+    if (name === undefined) return;
+    passcodes = { ...passcodes, [name]: "" };
+    devices = devices.filter((d) => d.instance_name !== name);
   }
 
   // The device requires terms: the block opens with its version, the
@@ -200,7 +211,6 @@
       return;
     }
     await commission({ code: c });
-    code = "";
   }
 
   async function search() {
@@ -231,11 +241,6 @@
       return;
     }
     await commission({ discovered: { instance_name: d.instance_name, long_discriminator: d.long_discriminator }, passcode: pin });
-    // Only a commissioned device leaves the list: after a failure (a wrong
-    // passcode, a timeout, terms required) it stays for the retry.
-    if (!result) return;
-    passcodes = { ...passcodes, [d.instance_name]: "" };
-    devices = devices.filter((x) => x.instance_name !== d.instance_name);
   }
 
   const columns: DataColumn<Discovered>[] = $derived([

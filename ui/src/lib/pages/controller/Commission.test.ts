@@ -42,6 +42,39 @@ describe("Controller Commission", () => {
     expect(run(sent)).toEqual(run(fixture("controller-commission.200").request.body));
   });
 
+  describe("the code", () => {
+    const code = () => screen.getByLabelText<HTMLInputElement>("controller.commission.code");
+    const type = (value: string) => fireEvent.input(code(), { target: { value } });
+    const start = () => fireEvent.click(screen.getByText("controller.commission.start"));
+
+    it("stays after a failure, for the next attempt", async () => {
+      render(Harness, { ui: testUI({ fixtures: ["controller-commission.404"] }), page: Commission });
+      await type("34970112332");
+      await start();
+      await screen.findByText("controller.commission.failed");
+      await waitFor(() => expect(screen.getByText("controller.commission.start").closest("button")).toBeEnabled());
+      expect(code().value).toBe("34970112332");
+    });
+
+    it("of the next device, typed while one is commissioned, stays after the success", async () => {
+      let go = () => {};
+      const held = new Promise<void>((r) => (go = r));
+      const ff = fixtureFetch(["controller-commission.200", "controller-nodes.200"]);
+      const client = createClient("/api/v1", async (u, init) => {
+        if (init?.method === "POST") await held;
+        return ff.fetch(u, init);
+      });
+      render(Harness, { ui: testUI({ client }), page: Commission });
+      await type("34970112332");
+      await start();
+      await type("12345678901");
+      go();
+      await screen.findByText("controller.commission.succeeded");
+      await waitFor(() => expect(screen.getByText("controller.commission.start").closest("button")).toBeEnabled());
+      expect(code().value).toBe("12345678901");
+    });
+  });
+
   it("shows the server's problem when no device answers", async () => {
     render(Harness, { ui: testUI({ fixtures: ["controller-commission.404"] }), page: Commission });
     await fireEvent.input(screen.getByLabelText("controller.commission.code"), { target: { value: "12345678901" } });

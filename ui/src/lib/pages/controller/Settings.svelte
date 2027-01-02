@@ -24,7 +24,8 @@
 
   const { t, toast, confirm, client, controller } = useFabricUI();
 
-  let label = $state("");
+  // null until it is edited: the field shows the status's label until then.
+  let typed = $state<string | null>(null);
   let kind = $state<Credential["kind"]>("wifi");
   let id = $state("");
   let ssid = $state("");
@@ -37,9 +38,11 @@
     await controller.loadStatus();
     // Without admin rights the status's members are empty (0.10.0): nothing to read further.
     if (!controller.isAdmin) return;
-    label = controller.status?.label ?? "";
     if (controller.status?.capabilities.credentials) void controller.loadCredentials();
   });
+
+  const label = $derived(typed ?? controller.status?.label ?? "");
+  const labelKnown = $derived(typed !== null || controller.status !== null);
 
   // The label is at most 32 bytes of UTF-8: a longer one is refused here.
   const labelTooLong = $derived(utf8Length(label.trim()) > FABRIC_LABEL_MAX_BYTES);
@@ -50,10 +53,12 @@
       return;
     }
     busy = true;
+    const sent = label;
     try {
-      await client.setFabricLabel(label.trim());
+      await client.setFabricLabel(sent.trim());
       toast.success(t("controller.settings.label_saved"));
       await controller.loadStatus();
+      if (typed === sent && controller.status?.label === sent.trim()) typed = null;
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -77,11 +82,15 @@
     }
     busy = true;
     warning = null;
+    const sent = { id, ssid, secret };
     try {
       const stored = await client.setCredential(req);
       if (stored?.warning) warning = stored.warning;
       else toast.success(t("controller.settings.credential_saved"));
-      id = ssid = secret = "";
+      // What was typed for the next one meanwhile stays.
+      if (id === sent.id) id = "";
+      if (ssid === sent.ssid) ssid = "";
+      if (secret === sent.secret) secret = "";
       await controller.loadCredentials();
     } catch (err) {
       toast.error(errorText(err));
@@ -139,8 +148,8 @@
   <Card class="p-4">
     <h3 class="mb-2 font-medium text-[var(--ha-primary-text-color)]">{t("controller.settings.label")}</h3>
     <form class="flex flex-wrap items-center gap-2" onsubmit={(e) => { e.preventDefault(); void saveLabel(); }}>
-      <Input class="max-w-xs" bind:value={label} maxlength={32} aria-label={t("controller.settings.label")} />
-      <Button type="submit" disabled={busy || labelTooLong}>{t("common.save")}</Button>
+      <Input class="max-w-xs" value={label} oninput={(e) => (typed = e.currentTarget.value)} maxlength={32} aria-label={t("controller.settings.label")} />
+      <Button type="submit" disabled={busy || labelTooLong || !labelKnown}>{t("common.save")}</Button>
     </form>
     {#if labelTooLong}
       <p class="mt-1 text-xs text-[var(--fui-error-text)]" data-testid="label-too-long">{t("controller.settings.label_too_long", { max: FABRIC_LABEL_MAX_BYTES })}</p>

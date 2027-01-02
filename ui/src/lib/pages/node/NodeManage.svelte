@@ -49,10 +49,11 @@
     e.preventDefault();
     if (!key || !canRename) return;
     busy = true;
+    const sent = trimmed;
     try {
-      await nodes.rename(key, trimmed);
-      edited = false;
-      toast.success(t("node.manage.renamed", { label: trimmed }));
+      await nodes.rename(key, sent);
+      if (trimmed === sent) edited = false;
+      toast.success(t("node.manage.renamed", { label: sent }));
     } catch (err) {
       toast.error(errorText(err));
     } finally {

@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
-import { fixture, testUI } from "../../../test/support";
+import { fixture, fixtureFetch, testUI } from "../../../test/support";
+import { createClient } from "../../api/client";
 import Settings from "./Settings.svelte";
 import { createTranslator } from "../../i18n";
 
@@ -79,6 +80,57 @@ describe("Controller Settings — capabilities and the credential form", () => {
     }
     expect(ui.toastSpy.error).toHaveBeenCalledWith("controller.settings.dataset_invalid");
     expect(ui.sent.some((s) => s.method === "PUT")).toBe(false);
+  });
+});
+
+describe("Controller Settings — input while an answer is on its way", () => {
+  /** A context whose requests by "METHOD /path" wait until the test lets them go. */
+  function held(key: string) {
+    let go = () => {};
+    const open = new Promise<void>((r) => (go = r));
+    const ff = fixtureFetch(["controller-status.200", "controller-credentials.200", "controller-credentials-set.204", "controller-fabric-label.204"]);
+    const ui = testUI({
+      client: createClient("/api/v1", async (u, init) => {
+        if (`${init?.method ?? "GET"} ${u}`.endsWith(key)) await open;
+        return ff.fetch(u, init);
+      }),
+    });
+    render(Harness, { ui, page: Settings });
+    return { ui, ff, go: () => go() };
+  }
+  const field = (name: string) => screen.getByLabelText<HTMLInputElement>(`controller.settings.${name}`);
+  const type = (name: string, value: string) => fireEvent.input(field(name), { target: { value } });
+
+  it("keeps a label typed before the status answered, and follows the status until then", async () => {
+    const { go } = held("GET /api/v1/controller/status");
+    expect(screen.getAllByText("common.save")[0].closest("button")).toBeDisabled();
+    await type("label", "Attic");
+    go();
+    await screen.findByText("HomeNet");
+    expect(field("label").value).toBe("Attic");
+  });
+
+  it("shows the label once a status that failed first is read", async () => {
+    const ui = testUI({ fixtures: ["controller-credentials.200"], answers: { "GET /controller/status": { status: 500, body: { type: "x", title: "boom", status: 500, code: "internal" } } } });
+    render(Harness, { ui, page: Settings });
+    await waitFor(() => expect(ui.controller.statusError).not.toBeNull());
+    ui.answer("GET /controller/status", fixture("controller-status.200").response);
+    await ui.controller.loadStatus();
+    await waitFor(() => expect(field("label").value).toBe("fabric-ui"));
+  });
+
+  it("keeps the next credential typed while one is stored, and drops the secret that was", async () => {
+    const { ui, go } = held("PUT /api/v1/controller/credentials");
+    await screen.findByText("HomeNet");
+    await type("col_id", "office");
+    await type("ssid", "Office");
+    await type("passphrase", "office-passphrase");
+    await fireEvent.click(screen.getByText("controller.settings.credential_add"));
+    await type("col_id", "garden");
+    go();
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    await waitFor(() => expect(field("passphrase").value).toBe(""));
+    expect([field("col_id").value, field("ssid").value]).toEqual(["garden", ""]);
   });
 });
 
