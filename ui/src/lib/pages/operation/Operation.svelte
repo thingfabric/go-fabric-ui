@@ -11,6 +11,7 @@
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { ApiError, deniedCode, type LogLevelName, type LogRecord, type OperationInfo } from "../../api/client";
+  import type { StreamState } from "../../api/stream";
   import { errorText } from "../../store.svelte";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -21,8 +22,9 @@
   import Input from "../../kit/Input.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
-  import { appendRecord, formatUptime, KEEP_RECORDS, LEVELS, mergeRecords, recordLine, visibleRecords } from "./log";
+  import { appendRecords, formatUptime, KEEP_RECORDS, LEVELS, mergeRecords, recordLine, visibleRecords } from "./log";
   import { formatDate } from "../../kit/dates";
+  import { elapsed, minutes } from "../follow.svelte";
 
   const { t, toast, client, subscribeLog, node, controller } = useFabricUI();
   // Setting the level is an admin route: admin rights are the token of
@@ -39,9 +41,11 @@
   let logDenied = $state<string | null>(null);
   let closeLog: (() => void) | null = null;
   let info = $state<OperationInfo | null>(null);
+  // When info was read: its uptime counts on from there.
+  let readAt = $state(0);
   let level = $state<LogLevelName>("info");
   let levels = $state<LogLevelName[]>([...LEVELS]);
-  let records = $state<LogRecord[]>([]);
+  let records = $state.raw<LogRecord[]>([]);
   let paused = $state(false);
   // held are the newest KEEP_RECORDS the stream delivered while paused;
   // heldCount counts every one delivered.
@@ -51,25 +55,39 @@
   let text = $state("");
   let saving = $state(false);
 
+  // Records come faster than a page can draw them: what arrives within
+  // BATCH_MS is drawn together.
+  const BATCH_MS = 100;
+  let batch: LogRecord[] = [];
+  let batchTimer: ReturnType<typeof setTimeout> | null = null;
   function append(rec: LogRecord) {
     if (adminDenied) return;
+    batch.push(rec);
+    batchTimer ??= setTimeout(take, BATCH_MS);
+  }
+  function take() {
+    if (batchTimer) clearTimeout(batchTimer);
+    batchTimer = null;
+    const got = batch;
+    batch = [];
+    if (got.length === 0) return;
     if (paused) {
-      held.push(rec);
-      if (held.length > KEEP_RECORDS) held.shift();
-      heldCount++;
-      return;
-    }
-    records = appendRecord(records, rec);
+      held = [...held, ...got].slice(-KEEP_RECORDS);
+      heldCount += got.length;
+    } else records = appendRecords(records, got);
+  }
+  function dropBatch() {
+    if (batchTimer) clearTimeout(batchTimer);
+    batchTimer = null;
+    batch = [];
   }
 
   async function load() {
     loading = true;
     error = null;
     try {
-      const [i, l, log] = await Promise.all([client.operationInfo(), client.logLevel(), readLog()]);
-      info = i;
-      level = l.level;
-      levels = l.levels;
+      const [log, apply] = await Promise.all([readLog(), readInfo()]);
+      apply();
       if (log) records = mergeRecords(log.records, records);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 503 || err.status === 404)) unavailable = true;
@@ -77,6 +95,35 @@
     } finally {
       loading = false;
     }
+  }
+
+  // Answers what shows it, so that a first load shows everything at once.
+  async function readInfo() {
+    const before = level;
+    const [i, l] = await Promise.all([client.operationInfo(), client.logLevel()]);
+    const at = Date.now();
+    return () => {
+      info = i;
+      readAt = clock.now = at;
+      levels = l.levels;
+      // One chosen meanwhile stands.
+      if (!saving && level === before) level = l.level;
+    };
+  }
+  // A failed read keeps what is shown.
+  const readAgain = () => (info === null || unavailable ? undefined : readInfo().then((apply) => apply(), () => undefined));
+  const clock = minutes(readAgain);
+
+  // The stream is back: another process may answer, with another version, level and uptime.
+  let opened = false;
+  function onStream(s: StreamState) {
+    if (s.state !== "open") return;
+    if (opened) {
+      void readAgain();
+      if (node.status !== null) void node.loadStatus();
+      if (controller.status !== null) void controller.loadStatus();
+    }
+    opened = true;
   }
 
   // The ring; undefined when it is refused (no admin rights): the stream
@@ -103,7 +150,8 @@
   // log section says why.
   function follow() {
     closeLog?.();
-    closeLog = subscribeLog(append, (code) => (logDenied = code));
+    opened = false;
+    closeLog = subscribeLog(append, (code) => (logDenied = code), onStream);
   }
 
   // The records go with the admin right, and the stream opened with it
@@ -116,6 +164,7 @@
         closeLog?.();
         closeLog = null;
         records = [];
+        dropBatch();
         held = [];
         heldCount = 0;
         logDenied ??= "forbidden";
@@ -132,7 +181,10 @@
 
   onMount(() => {
     if (!adminDenied) follow();
-    const close = () => closeLog?.();
+    const close = () => {
+      closeLog?.();
+      dropBatch();
+    };
     void load();
     // A host page that mounts the operation alone has read no status: the
     // node's first, and on a host without the node family (or a node
@@ -146,6 +198,7 @@
   });
 
   function togglePause() {
+    take();
     paused = !paused;
     if (!paused && held.length > 0) {
       records = mergeRecords(records, held);
@@ -199,7 +252,7 @@
           {#if info.go_fabric}
             <span class="text-[var(--ha-secondary-text-color)]">{t("operation.go_fabric", { version: info.go_fabric })}</span>
           {/if}
-          <span class="text-[var(--ha-secondary-text-color)]" title={info.started_at}>{t("operation.uptime", { uptime: formatUptime(t, info.uptime_s) })}</span>
+          <span class="text-[var(--ha-secondary-text-color)]" title={info.started_at}>{t("operation.uptime", { uptime: formatUptime(t, info.uptime_s + elapsed(readAt, clock.now)) })}</span>
         </div>
       </Card>
     {/if}

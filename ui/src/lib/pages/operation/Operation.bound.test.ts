@@ -35,7 +35,7 @@ describe("Operation — paused backlog", () => {
     const before = (await screen.findAllByTestId("log-record")).length;
     await fireEvent.click(screen.getByText("operation.pause"));
     for (let seq = 5; seq < 5 + 50; seq++) push(rec(seq, `r${seq}`));
-    expect(await screen.findByTestId("paused")).toHaveTextContent('operation.paused_dropped:{"count":50,"kept":20}');
+    await waitFor(() => expect(screen.getByTestId("paused")).toHaveTextContent('operation.paused_dropped:{"count":50,"kept":20}'));
     await fireEvent.click(screen.getByText("operation.resume"));
     await waitFor(() => expect(screen.getAllByTestId("log-record")).toHaveLength(before + 20));
     expect(screen.getByText("r54")).toBeInTheDocument();

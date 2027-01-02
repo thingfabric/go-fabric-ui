@@ -41,6 +41,31 @@ export function appendRecord(records: LogRecord[], rec: LogRecord): LogRecord[] 
   return [rec];
 }
 
+/**
+ * records with the streamed ones of batch added, as appendRecord adds each.
+ * After a gap the ring comes as one batch: most of it is held already.
+ */
+export function appendRecords(records: LogRecord[], batch: LogRecord[]): LogRecord[] {
+  let out = records;
+  let run: LogRecord[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    out = [...out, ...run].slice(-KEEP_RECORDS);
+    run = [];
+  };
+  for (const rec of batch) {
+    const last = run.at(-1) ?? out.at(-1);
+    if (!last || rec.seq > last.seq) {
+      run.push(rec);
+      continue;
+    }
+    flush();
+    out = appendRecord(out, rec);
+  }
+  flush();
+  return out;
+}
+
 /** The records at minLevel or above whose message or attributes contain text (case-insensitive). */
 export function visibleRecords(records: LogRecord[], minLevel: LogLevelName, text: string): LogRecord[] {
   const floor = LEVELS.indexOf(minLevel);
