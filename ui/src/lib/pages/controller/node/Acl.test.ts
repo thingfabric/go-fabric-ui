@@ -8,9 +8,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../../../test/Harness.svelte";
 import { body, testUI } from "../../../../test/support";
-import type { ControllerNodeDetail } from "../../../api/client";
+import { createClient, type ControllerNodeDetail } from "../../../api/client";
 import Acl from "./Acl.svelte";
 import Bindings from "./Bindings.svelte";
+import Fabrics from "./Fabrics.svelte";
 
 afterEach(cleanup);
 
@@ -98,5 +99,50 @@ describe("a list read from a newer server", () => {
     await fireEvent.click(screen.getByText("controller.bindings.add"));
     await waitFor(() => expect(puts(ui)).toHaveLength(1));
     expect(puts(ui)[0]).toEqual({ endpoint: 1, data_version: 5, bindings: [{ node_id_hex: id("B1"), endpoint: 1 }, { group: 7 }] });
+  });
+});
+
+describe("a read that runs beside", () => {
+  const detail = () => body<ControllerNodeDetail>("controller-node.200");
+  /** The page over a server whose reads answer one by one, in the order the test says. */
+  function held(page: typeof Acl | typeof Bindings | typeof Fabrics) {
+    const answers: ((b: unknown) => void)[] = [];
+    const client = createClient("/api/v1", () => new Promise<Response>((r) => answers.push((b) => r(new Response(JSON.stringify(b))))));
+    const ui = testUI({ client });
+    const v = render(Harness, { ui, page: page as never, pageProps: { nodeId: L, detail: detail(), returns: 0 } });
+    return { ui, answers, back: (returns: number) => v.rerender({ ui, page, pageProps: { nodeId: L, detail: detail(), returns } }) };
+  }
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+
+  it("does not take the edit made since it began", async () => {
+    const { ui, answers, back } = held(Acl);
+    answers[0](list(7, [ADMIN]).body);
+    await screen.findByTestId("acl-entries");
+    await back(1);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await add("A3");
+    answers[1](list(7, [ADMIN]).body);
+    await settled();
+    expect(screen.getByTestId("acl-entries")).toHaveTextContent(id("A3"));
+    expect(ui.unsaved.any()).toBe(true);
+  });
+
+  const acl = (subject: string) => ({ data_version: 7, entries: [e(subject)] });
+  const bindings = (subject: string) => ({ endpoints: [{ endpoint: 1, data_version: 1, bindings: [{ node_id_hex: id(subject), endpoint: 1 }] }] });
+  const fabrics = (label: string) => ({ fabrics: [{ ...body<{ fabrics: object[] }>("controller-node-fabrics.200").fabrics[0], label }] });
+  it.each([
+    ["access list", Acl, acl],
+    ["bindings", Bindings, bindings],
+    ["fabrics", Fabrics, fabrics],
+  ] as const)("does not put its older answer over the newer one: %s", async (_, page, answer) => {
+    const { answers, back } = held(page);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await back(1);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1](answer("BB"));
+    await screen.findByText(/BB/);
+    answers[0](answer("AA"));
+    await settled();
+    expect(screen.getByText(/BB/)).toBeInTheDocument();
   });
 });

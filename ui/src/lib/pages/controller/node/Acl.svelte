@@ -32,6 +32,7 @@
   import { named } from "../../../i18n";
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
   import { followEpoch } from "../../follow.svelte";
+  import { inOrder } from "../../../reads";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
   const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
@@ -67,16 +68,21 @@
   const added = $derived(read && entries ? without(entries, read.entries) : []);
   const dirty = $derived(edit.changed);
 
+  const reads = inOrder();
+
   async function load(quiet = false) {
     if (!quiet) error = null;
+    const turn = reads.next();
     try {
       const now = await (quiet ? client.nodeAcl(nodeId) : wake.run("read", (c, wait) => c.nodeAcl(nodeId, wait)));
+      // What was edited since a quiet read began is not its to replace.
+      if ((quiet && edit.changed) || !turn.take()) return;
       edit.value = { read: now, entries: now.entries };
       conflict = false;
       refused = null;
       error = null;
     } catch (err) {
-      if (!quiet) error = problemText(t, err);
+      if (!quiet && (turn.newest || !entries)) error = problemText(t, err);
     }
   }
   // An edit kept from an earlier visit goes onto the list as it is now.
@@ -163,6 +169,7 @@
       const res = await wake.run("send", (c, wait) => c.setNodeAcl(nodeId, list, version, wait));
       if (res.status === 0) {
         toast.success(t("controller.acl.saved"));
+        reads.drop();
         edit.value = { read: { ...read, entries }, entries };
         await load();
         return;
@@ -182,8 +189,9 @@
   // After a list the node refused: reads what it holds now and keeps the edit.
   // A list that cannot be read stays as it was.
   async function afterRefusal() {
+    const turn = reads.next();
     const now = await client.nodeAcl(nodeId).catch(() => null);
-    if (!now || !read || !entries) return;
+    if (!now || !turn.take() || !read || !entries) return;
     edit.value = { read: now, entries: keep(read.entries, entries, now.entries) };
   }
 
@@ -192,12 +200,14 @@
   // False when the list is still the same, or cannot be read: a refusal then
   // has another reason, or the edit stays as it is.
   async function follow(version = edit.value.read?.data_version): Promise<boolean> {
+    const turn = reads.next();
     let now: AclEntryList;
     try {
       now = await client.nodeAcl(nodeId);
     } catch {
       return false;
     }
+    if (!turn.take()) return false;
     const was = edit.value;
     const moved = !was.read || without(now.entries, was.read.entries).length > 0 || without(was.read.entries, now.entries).length > 0;
     if (version === undefined ? !moved : now.data_version === version) return false;
