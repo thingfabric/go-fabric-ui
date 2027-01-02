@@ -758,6 +758,49 @@ func TestWake_Events(t *testing.T) {
 	})
 }
 
+// Once it is sent a request has the time it has without the wait: one that the
+// node answers late is not cut short, one that it never answers ends.
+func TestWake_TheTimeAfterTheSend(t *testing.T) {
+	for _, c := range []struct {
+		path, body  string
+		works, ends time.Duration
+	}{
+		{"/interview", "", 3 * time.Minute, 5 * time.Minute},
+		{"/commands", wakeCommand, time.Minute, 2 * time.Minute},
+	} {
+		for _, id := range []string{"", "?wake_operation=op-00001"} {
+			t.Run(c.path+id, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					src := newWakeSource()
+					src.wake()
+					takes := c.works
+					src.send = func(ctx context.Context) error {
+						select {
+						case <-time.After(takes):
+							return nil
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					}
+					_, mux := newTestHandler(t, testOptions{noNode: true, controller: src})
+					if rec := do(t, mux, http.MethodPost, sleeper+c.path+id, c.body); rec.Code >= 300 {
+						t.Errorf("after %v: %d %s", c.works, rec.Code, rec.Body)
+					}
+					if id == "" {
+						return // without the wait the client's leaving ends it
+					}
+					takes = time.Hour
+					start := time.Now()
+					rec := do(t, mux, http.MethodPost, sleeper+c.path+"?wake_operation=op-00002", c.body)
+					if rec.Code != http.StatusBadGateway || time.Since(start) != c.ends {
+						t.Errorf("one never answered: %d %s after %v, want 502 after %v", rec.Code, rec.Body, time.Since(start), c.ends)
+					}
+				})
+			})
+		}
+	}
+}
+
 // A source that panics, and a request that could never be sent, leave no
 // operation that runs for ever.
 func TestWake_LeavesNoneRunning(t *testing.T) {

@@ -1497,7 +1497,8 @@ A change waits for the device when the request says so, with an id of its own in
 the query: `wake_operation`, 1 to 64 of A-Z, a-z, 0-9, `_` and `-`. It is then
 an operation, also when the device is awake:
 
-- It waits up to 900 s and is sent when the device reports awake. The request
+- It waits up to 900 s and is sent when the device reports awake. The device
+  then has two minutes to answer, five for an interview. The request
   answers at the end, as it does without the id, and its end does not end the
   operation. A commissioning window is the exception: it is opened only while
   the client that asked is still there, since its codes go to no one else.

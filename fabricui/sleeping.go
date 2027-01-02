@@ -73,6 +73,15 @@ func (k wakeKind) answers() int {
 	}
 }
 
+// bound is the time the device has to answer once it is asked: as long as the
+// pages wait for a request of the kind that did not wait for it.
+func (k wakeKind) bound() time.Duration {
+	if k == wakeInterview {
+		return 5 * time.Minute // it reads the whole node
+	}
+	return detachedTimeout
+}
+
 // wakeSubject names a request by its target: never a value it carries.
 type wakeSubject struct {
 	kind            wakeKind
@@ -284,7 +293,7 @@ func whenAwake[T any](ctx context.Context, s *controllerServer, n ControllerNode
 		}()
 		res, err := none, o.wait(ctx, waiting, n)
 		if err == nil {
-			w.limit(detachedTimeout, errWorkBound)
+			w.limit(subj.kind.bound(), errWorkBound)
 			res, err = send(workCtx)
 			err = sentError(workCtx, err)
 		}
