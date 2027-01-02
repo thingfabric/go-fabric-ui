@@ -4,7 +4,10 @@
 // The waits before something that failed is tried again.
 
 /** The last one repeats. */
-const PAUSES_MS = [1000, 2000, 5000, 10000, 30000];
+export const PAUSES_MS: readonly number[] = [1000, 2000, 5000, 10000, 30000];
+
+/** The pause where the server answers and nothing says that it will answer otherwise. */
+export const SLOW_MS = 300_000;
 
 /**
  * The wait before try number attempt (from 0), at random between half of it

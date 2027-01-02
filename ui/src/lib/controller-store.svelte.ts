@@ -25,7 +25,7 @@ import {
   type UpdateQueue,
 } from "./api/client";
 import { subscribeControllerStream, type ControllerStreamEvent, type StreamState } from "./api/stream";
-import { ASK_AGAIN_MS, createLive, createReader, pageHidden, type LiveState } from "./live.svelte";
+import { askingAgain, createLive, createReader, type LiveState } from "./live.svelte";
 import { pace } from "./pace";
 import { inOrder, mayPass, repeat } from "./reads";
 import { isAdminStatus, type Toast } from "./store.svelte";
@@ -161,11 +161,15 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let streamOver = false;
   // The server takes the host's admin secret: the user is asked, not the server again.
   let adminSecret = false;
-  // The right went since the stream was subscribed: what it showed has to be read again.
+  // The stream was subscribed without the right, or has lost it: what the
+  // right shows has to be read when it is there.
   let rightMissed = false;
   // connect() was called and disconnect() was not: a status that grants the
   // right opens the stream.
   let wanted = false;
+  // Moves with every disconnect: what was under way then goes no further.
+  let halts = 0;
+  let closed = false;
   // Whether the stream was connected before: connecting again resyncs.
   let connectedBefore = false;
   const reload = pace(RELOAD_MS, () => Promise.all([loadNodes(), loadStatus()]));
@@ -220,6 +224,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         statusError = message(err);
         // Any other failure says nothing about the controller: what was read stays.
         if (denied !== null) {
+          // Another refusal is news: it is asked about as the first one was.
+          if (adminDenied() && statusDenied !== denied) askAgain.stop();
           statusDenied = denied;
           status = null;
           signedOut = false;
@@ -234,11 +240,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // credentials' names, the updates and the commissionings but the one begun
   // here, which stays unseen. An answer still on its way is dropped too.
   function dropAdminData() {
-    nodesReads.drop();
-    credentialsReads.drop();
-    updatesReads.drop();
-    rightGen++;
-    nodesLoading = checking = false;
+    dropReads();
+    checking = false;
     nodesError = credentialsError = updatesError = null;
     if (nodes.length > 0) nodes = [];
     if (credentials.length > 0) credentials = [];
@@ -248,6 +251,15 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     keepCommissionings((id) => id === runId);
     reload.stop();
     updatesReload.stop();
+  }
+
+  // What is on its way for an administrator's pages counts no more.
+  function dropReads() {
+    nodesReads.drop();
+    credentialsReads.drop();
+    updatesReads.drop();
+    rightGen++;
+    nodesLoading = false;
   }
 
   // The right ended: its data goes, and the stream opened with it closes —
@@ -272,17 +284,17 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   }
 
   // As the node store's askAgain: a refusal need not last.
-  const askAgain = repeat(async () => {
+  const askAgain = askingAgain(async () => {
     if (!wanted || adminSecret || signedOut || present === false) return true;
-    if (pageHidden()) return false;
     await fetchStatus();
+    if (!wanted) return true;
     if (statusError !== null || !isAdmin()) return false;
     if (!streamOver) return true;
     closeStream();
     openStream();
     // The stream's open ends it.
     return false;
-  }, ASK_AGAIN_MS);
+  });
 
   /**
    * The session ended, as the node store's suspend: forgets everything read
@@ -415,14 +427,16 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   /** Consents to a found update and reloads the queue; a refused consent throws. */
   async function consentUpdate(u: AvailableUpdate): Promise<void> {
+    const mine = rightGen;
     await client.consentUpdate({ node_id_hex: u.node_id_hex, vendor_id: u.vendor_id, product_id: u.product_id, target_software_version: u.software_version });
-    await loadUpdates();
+    if (mine === rightGen) await loadUpdates();
   }
 
   /** Withdraws the consent to a node's update (capabilities.update_withdrawal, 0.31.0) and reloads the queue; a refusal throws. */
   async function withdrawUpdate(nodeIdHex: string, targetSoftwareVersion: number): Promise<void> {
+    const mine = rightGen;
     await client.withdrawUpdateConsent(nodeIdHex, targetSoftwareVersion);
-    await loadUpdates();
+    if (mine === rightGen) await loadUpdates();
   }
 
   /**
@@ -646,28 +660,30 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     reportEpoch++;
   }
 
-  let caughtUp = true;
+  // The last round of reads failed somewhere.
+  let failedOnce = false;
   const catchUp = repeat(async () => {
+    const mine = halts;
     const done = live.missed();
-    const again = !caughtUp;
-    caughtUp = false;
     // The lists are an admin's (0.10.0).
     const read = (ask: () => Promise<boolean>, asked = true) => (asked && !adminDenied() ? ask() : true);
     const reads = await Promise.all([fetchStatus(), read(fetchNodes), read(fetchUpdates, updatesAsked), read(fetchCredentials, credentialsAsked)]);
     const ok = reads.every(Boolean);
     done(ok);
-    if (!ok) return false;
-    caughtUp = true;
+    if (mine !== halts) return true;
+    const again = failedOnce;
+    failedOnce = !ok;
     // What failed here failed in the pages, too.
-    if (again) missed();
-    return true;
+    if (ok && again) missed();
+    return ok;
   });
 
   function onState(s: StreamState) {
     live.channel(s, !deps.subscribe);
     if (s.state === "open") {
       streamDenied = null;
-      if (isAdmin() || status === null) askAgain.stop();
+      askAgain.stop();
+      if (adminDenied()) askAgain.later();
     } else catchUp.stop();
     if (s.state === "lost") reader.renew();
   }
@@ -683,6 +699,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   function openStream() {
     streamOver = false;
+    rightMissed = adminDenied();
     if (deps.subscribe) {
       // A host's own subscription: reload now when connecting again.
       unsub = deps.subscribe(applyEvent, resync, onState);
@@ -708,11 +725,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   function connect() {
     wanted = true;
+    closed = false;
     if (unsub) return;
     if (!deps.subscribe && adminDenied()) {
       // Without admin rights no stream is opened; the status says who is
       // there now, and opens it.
-      if (signedOut) void loadStatus();
+      if (signedOut) void catchUp.now();
       else askAgain.later();
       return;
     }
@@ -723,6 +741,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   /** Closes the stream only; connect() opens it again and reloads (the shell, while another family is shown). */
   function disconnect() {
     wanted = false;
+    halts++;
     closeStream();
     askAgain.stop();
     live.closed();
@@ -732,9 +751,15 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     for (const p of [reload, updatesReload, graphPace, diagnosticPace]) p.stop();
   }
 
+  // Nothing is sent from here on, as the node store's close. The operations
+  // begun here ask no more either; connect() goes on with them.
   function close() {
     clearTimers();
     disconnect();
+    closed = true;
+    statusReads.drop();
+    dropReads();
+    reader.stop();
   }
 
   return {
@@ -800,6 +825,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     onLinkProgress,
     onResync,
     onReset,
+    /** close() was called, and connect() not since. */
+    get closed() { return closed; },
     loadStatus,
     loadNodes,
     loadCredentials,

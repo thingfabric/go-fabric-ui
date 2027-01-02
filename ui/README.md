@@ -32,7 +32,7 @@ toast and confirm:
       routes: { pair: "#/node/pair" }, // where the pages link each other
     }),
   );
-  ui.node.connect(); // the event stream; ui.node.close() on teardown
+  ui.node.connect(); // the event stream; ui.node.close() and ui.nodes.close() on teardown
 </script>
 
 <NodePair />
@@ -170,16 +170,19 @@ client of the host's own; either sends `X-Fabric-UI: 1`
 token. A host's own client or factory sends the same header on every
 request. A 503 `too_many_streams` is opened again after its `Retry-After`.
 A subscription the server refuses with 403 (`onDenied`) or answers with 404
-(`onGone`, v0.38.0) has ended. The stores then ask for the status after 5,
-10 and every 30 seconds while the page is visible, and open the stream again
-once the right, or the node, is back; where the server takes an admin secret
-the user is asked instead.
+(`onGone`, v0.38.0) has ended. The stores then ask for the status after 5
+and 10 seconds, every 30 seconds for some minutes and every 5 minutes after
+that, and at once when the page is shown or the network is back. They open
+the stream again once the right, or the node, is back; where the server
+takes an admin secret the user is asked instead.
 
 ### Connection state
 
 From v0.38.0 a stream read through `fetch` that says nothing for 30 seconds,
 heartbeats included, counts as dead and is opened again (`silenceMs` of the
-`subscribe*` options; 0 turns it off). The browser's `EventSource` hides the
+`subscribe*` options; 0 turns it off). One that has said nothing since it
+was opened, because a proxy holds the bytes back, is opened again after
+pauses that grow to 5 minutes. The browser's `EventSource` hides the
 heartbeats and is not watched.
 
 `ui.node.live` and `ui.controller.live` say what that means for what is
@@ -245,11 +248,13 @@ again, and never repeat it unasked.
 
 A wait the request asks of the server comes on top: `wait_seconds`, the
 search's `timeout`, and a commissioning's search and steps (660 s where the
-request names none). An `update_check` at its limit is no failure: the check
-runs on, and `ui.controller.checking` stays true until it has ended.
-`createClient(base, fetch, { limits: { list: 10_000 } })` sets limits,
-`{ limits: false }` none. `client.withSignal(signal)` is the same client
-with requests that end with the signal.
+request names none). An `update_check` at its limit is no failure: the page
+stops waiting, the request stays open so that the check runs on, and
+`ui.controller.checking` stays true until it has ended.
+`createClient(base, fetch, { limits: { list: 10_000 } })` sets limits
+(`Infinity`: none), `{ limits: false }` none at all.
+`client.withSignal(signal)` is the same client with requests that end with
+the signal, and with those it had.
 
 ### Unsaved input
 
@@ -311,11 +316,14 @@ A session that ended by itself, for a user who will sign in again, is
 `ui.suspend()` (v0.38.0): as `reset()`, but it keeps the unsaved input and
 the ids of running operations. For another user call `reset()`.
 
+At the teardown a host calls `close()` on `ui.node`, `ui.controller` and
+`ui.nodes`: reads under way end, and nothing is sent any more.
+
 After the next sign-in `ui.node.loadStatus()` (and
 `ui.controller.loadStatus()`), or `connect()`, starts again. A host with a
 `createNodeStore` of its own per node calls that store's `reset()` or
 `suspend()` too. A
-context built per login needs only `close()`.
+context built per login needs only those `close()` calls.
 
 ## Licence
 

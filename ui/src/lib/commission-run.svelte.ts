@@ -7,11 +7,13 @@
 // Where neither comes, a server with capabilities.commission_operations is
 // asked; the id is kept in the session storage, so a reload asks, too.
 import { ApiError, type CommissionRequest, type FabricClient, type Problem } from "./api/client";
+import { pauseBefore } from "./api/pause";
 import { commissionRunKey, type CommissionProgress, type ControllerStore } from "./controller-store.svelte";
+import { pageHidden } from "./reads";
 
-/** How often the server is asked while no request is open, and as a precaution while one is. */
-const ASK_MS = 10_000;
-const ASK_OPEN_MS = 30_000;
+/** The pauses before the server is asked while no request is open, and as a precaution while one is. */
+const ASK_MS = [10_000, 10_000, 10_000, 30_000, 60_000];
+const ASK_OPEN_MS = [30_000, 60_000];
 
 /** A record of the session storage older than this says nothing any more. */
 const FORGET_MS = 3_600_000;
@@ -35,6 +37,8 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   // The server had it: an event was seen, or it was found in the storage.
   let told = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // How often it was asked since something was heard of it.
+  let asks = 0;
 
   const progress = (): CommissionProgress | undefined => (id === null ? undefined : controller.commissioningOf(id));
   const ended = () => {
@@ -56,7 +60,15 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
 
   function schedule() {
     if (timer) clearTimeout(timer);
-    timer = id !== null && !unknown && !ended() ? setTimeout(() => void ask(), open ? ASK_OPEN_MS : ASK_MS) : null;
+    timer = null;
+    if (id === null || unknown || ended() || controller.closed) return;
+    timer = setTimeout(
+      () => {
+        if (pageHidden()) return schedule();
+        void ask();
+      },
+      pauseBefore(asks++, open ? ASK_OPEN_MS : ASK_MS),
+    );
   }
 
   function settle() {
@@ -71,6 +83,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
     id = controller.beginCommissioning(operation);
     unknown = lost = cancelling = false;
     told = false;
+    asks = 0;
   }
 
   function endUnknown() {
@@ -82,7 +95,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   /** Asks the server where it stands. certain: one it does not know will not come any more. */
   async function ask(certain = false): Promise<void> {
     const mine = id;
-    if (mine === null || ended()) return;
+    if (mine === null || ended() || controller.closed) return;
     if (!mayAsk()) return schedule();
     // A server before 0.31.0 ties it to its request.
     if (!askable()) return open ? schedule() : endUnknown();
@@ -91,7 +104,10 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
       if (id !== mine) return;
       told = true;
       unknown = lost = false;
+      // The answer is no event: the pauses go on growing.
+      const before = asks;
       controller.applyCommissioning(op);
+      asks = before;
     } catch (err) {
       if (id !== mine || ended()) return;
       if (err instanceof ApiError && err.problem?.code === "not_found") {
@@ -104,12 +120,16 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   controller.onCommissioning((moved, gap) => {
     if (moved !== id) return;
     told = true;
+    asks = 0;
     // An event of one given up: it goes on after all.
     unknown = false;
     settle();
     if (gap) void ask();
   });
-  controller.onResync(() => void ask());
+  controller.onResync(() => {
+    asks = 0;
+    void ask();
+  });
   controller.onReset(clear);
 
   /** Drops what is shown; one that still runs on the server does so. */

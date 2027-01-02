@@ -58,6 +58,27 @@ describe("the node list", () => {
     expect(reads()).toBe(1);
   });
 
+  it("takes a plain 404 before the first answer, and a 401, for an answer", async () => {
+    for (const [status, loaded] of [[404, true], [401, false]] as const) {
+      const { nodes, host, reads } = setup();
+      host.list = () => new Response("no", { status });
+      await nodes.load();
+      expect([nodes.loaded, nodes.error === null]).toEqual([loaded, loaded]);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(reads()).toBe(1);
+    }
+  });
+
+  it("stays for a proxy's 404 once it was read", async () => {
+    const { nodes, host } = setup();
+    await nodes.load();
+    host.list = () => new Response("no", { status: 404 });
+    await nodes.load();
+    expect(nodes.list.length).toBeGreaterThan(0);
+    expect(nodes.error).not.toBeNull();
+    nodes.reset();
+  });
+
   for (const [name, write] of [
     ["create", (n: ReturnType<typeof setup>["nodes"]) => n.create("Garden")],
     ["rename", (n: ReturnType<typeof setup>["nodes"]) => n.rename("kitchen", "Garden")],

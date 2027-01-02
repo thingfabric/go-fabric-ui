@@ -80,6 +80,50 @@ describe("a link operation", () => {
   });
 });
 
+describe("a removal", () => {
+  it("names the operation under way, and none after a close or a sign-out", async () => {
+    const { ui, removal } = await host();
+    const sent: string[] = [];
+    const answers: ((r: never) => void)[] = [];
+    ui.client.removeLinks = (r) => (sent.push(r.operation!), new Promise((ok) => answers.push(ok as never)));
+    expect(removal.operation).toBeNull();
+    removal.start([{ source: SOURCE }, { source: TARGET }] as never, () => {});
+    expect(removal.operation).toBe(sent[0]);
+    answers[0](succeeded);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(removal.operation).toBe(sent[1]);
+    ui.reset();
+    expect(removal.operation).toBeNull();
+  });
+
+  it("offers its rest and sends none of it once the store is closed", async () => {
+    const { ui, removal } = await host();
+    const answers: ((r: never) => void)[] = [];
+    ui.client.removeLinks = () => new Promise((ok) => answers.push(ok as never));
+    removal.start([{ source: SOURCE }, { source: TARGET }] as never, () => {});
+    ui.controller.close();
+    answers[0](succeeded);
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect([answers.length, removal.offered]).toEqual([1, true]);
+  });
+
+  it("is asked for less and less often", async () => {
+    const { ui, run, asked } = await host();
+    ui.client.createLinks = () => Promise.reject(new NoAnswerError("network", { kind: "link_operation", method: "POST", path: "/controller/links", write: true }));
+    ui.client.linkOperation = async (operation) => (asked(operation), Promise.reject(new TypeError("network")));
+    await run.create(SOURCE, [TARGET], PLAN);
+    await vi.advanceTimersByTimeAsync(600_000);
+    asked.mockClear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked.mock.calls.length).toBeLessThanOrEqual(21);
+    expect(asked.mock.calls.length).toBeGreaterThanOrEqual(9);
+    ui.controller.close();
+    asked.mockClear();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
+
 describe("the records of two controllers on one origin", () => {
   it("are kept apart by the address the API resolves to", () => {
     const at = (href: string) => {
