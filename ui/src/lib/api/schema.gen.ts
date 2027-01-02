@@ -717,7 +717,9 @@ export interface paths {
          *     controllers lose the node), its store and its selection. 409
          *     `node_is_default` for the default node, which is the host's
          *     configuration; 404 for a key `GET /nodes` does not list; 503
-         *     without a registry. Every node's stream carries `nodes_changed`.
+         *     without a registry, or when another rename or deletion of the node
+         *     still runs after 30 s (0.31.0). Every node's stream carries
+         *     `nodes_changed`.
          */
         delete: operations["deleteNode"];
         options?: never;
@@ -740,7 +742,9 @@ export interface paths {
          * Rename a node of the host's node registry (0.6.0).
          * @description 409 `node_is_default` for the default node, which is the host's
          *     configuration; 404 for a key `GET /nodes` does not list; 503
-         *     without a registry. Every node's stream carries `nodes_changed`.
+         *     without a registry, or when another rename or deletion of the node
+         *     still runs after 30 s (0.31.0). Every node's stream carries
+         *     `nodes_changed`.
          */
         put: operations["renameNode"];
         post?: never;

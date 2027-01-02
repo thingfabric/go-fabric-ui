@@ -125,6 +125,9 @@ type handler struct {
 	// regGen counts the registry deletions (under regMu): a lookup that a
 	// deletion overtook caches nothing.
 	regGen uint64
+	// changing is held, by key, by the one rename or deletion of a registry
+	// node that runs.
+	changing turns
 	// done is closed by stop when the registry deletes this node: its open
 	// streams end. Nil, never closed, on every other handler.
 	done chan struct{}

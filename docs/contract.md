@@ -137,7 +137,11 @@ everything else is 0.5.0.
   `Create`.
 - **Errors**: a host error wrapping `fabricui.ErrNodeLimit` is 409
   `node_limit` with its text, one wrapping `fabricui.ErrDefaultNode` 409
-  `node_is_default`, any other 500 without its text. The handler answers
+  `node_is_default`, one of `Rename` or `Delete` wrapping
+  `fabricui.ErrNodeNotFound` 404 (0.31.0), any other 500 without its text.
+  Renames and deletions of one node run one after another: one that waited for
+  30 s is 503 (0.31.0), and one whose node was deleted meanwhile 404. The
+  handler answers
   409 `node_is_default` itself for a configured node (the default), and 404
   for a key the registry does not list. A key `Create` returns that the
   pattern refuses is 500.
