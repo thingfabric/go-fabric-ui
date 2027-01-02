@@ -50,6 +50,11 @@ function server(opts: { subscribe?: boolean; secret?: boolean } = {}) {
     sent: [] as string[],
     opens: [] as string[],
     ends: new Map<string, () => void>(),
+    /** Writes an event to a stream, by path. */
+    say: new Map<string, (type: string, data: unknown) => void>(),
+    alive: [] as unknown[],
+    /** How POST /stream/alive answers. */
+    onAlive: () => new Response(null, { status: 204 }),
   };
   const fetchImpl = async (url: string, init?: RequestInit) => {
     const path = url.replace("/api/v1", "").replace(/^\/nodes\/[^/]+/, "/node");
@@ -65,11 +70,13 @@ function server(opts: { subscribe?: boolean; secret?: boolean } = {}) {
           const beat = setInterval(() => c.enqueue(enc.encode(": heartbeat\n\n")), 15_000);
           const over = () => clearInterval(beat);
           init?.signal?.addEventListener("abort", over);
+          s.say.set(path, (type, data) => c.enqueue(enc.encode(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`)));
           s.ends.set(path, () => (over(), c.close()));
         },
       });
       return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     }
+    if (path === "/stream/alive") return s.alive.push(JSON.parse(String(init?.body))), s.onAlive();
     await s.slow();
     const failing = s.fail.get(path);
     if (failing) return failing();
@@ -402,6 +409,47 @@ describe("after close()", () => {
       await wait(600_000);
       expect([...s.sent, ...s.opens]).toEqual(sent);
     }
+  });
+});
+
+describe("a server that asks who is still there", () => {
+  const connect = async () => {
+    const h = server();
+    await Promise.all([h.ui.node.loadStatus(), h.ui.controller.loadStatus()]);
+    h.ui.node.connect();
+    h.ui.controller.connect();
+    const log = h.ui.subscribeLog(() => {});
+    await wait(20);
+    return { ...h, end: () => (log(), h.close()) };
+  };
+
+  it("is answered once on each stream, and told nothing unasked", async () => {
+    const { s, end } = await connect();
+    await wait(600_000);
+    expect(s.alive).toEqual([]);
+    for (const [i, path] of ["/node/stream", "/controller/stream", "/operation/log/stream"].entries()) {
+      s.say.get(path)!("stream_check", { id: `round-${i}` });
+      await wait(20);
+      expect(s.alive).toHaveLength(i + 1);
+      expect(s.alive.at(-1)).toEqual({ id: `round-${i}` });
+    }
+    await wait(600_000);
+    expect(s.alive).toHaveLength(3);
+    end();
+  });
+
+  it("is not answered again when the answer failed, whichever way", async () => {
+    const { s, ui, end } = await connect();
+    ui.client.setToken("old");
+    for (const fail of [() => problem(403, "forbidden"), gateway, () => { throw new TypeError("network"); }]) {
+      s.alive = [];
+      s.onAlive = fail;
+      s.say.get("/node/stream")!("stream_check", { id: "x" });
+      await wait(60_000);
+      expect(s.alive).toHaveLength(1);
+    }
+    expect(ui.node.live.state).toBe("open");
+    end();
   });
 });
 

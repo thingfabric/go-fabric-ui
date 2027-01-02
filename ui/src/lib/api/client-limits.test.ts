@@ -33,18 +33,22 @@ describe("a request that is never answered", () => {
     ["list", 30, false, (c) => c.fabrics()],
     ["list", 30, false, (c) => c.previewExposure([])],
     ["device_read", 120, false, (c) => c.nodeAcl(N)],
-    ["device_read", 420, false, (c) => c.nodeAcl(N, 300)],
+    ["device_read", 120, false, (c) => c.nodeAcl(N)],
     ["device_read", 120, false, (c) => c.readAttributes(N, [])],
     ["interview", 300, false, (c) => c.interviewNode(N)],
     ["short_write", 30, true, (c) => c.openWindow(300)],
     ["device_write", 120, true, (c) => c.invokeCommand(N, { endpoint: 1, cluster_hex: "0x0006", command_hex: "0x01" } as never)],
-    ["device_write", 1020, true, (c) => c.invokeCommand(N, { endpoint: 1, cluster_hex: "0x0006", command_hex: "0x01", wait_seconds: 900 } as never)],
+    ["device_write", 120, true, (c) => c.invokeCommand(N, { endpoint: 1, cluster_hex: "0x0006", command_hex: "0x01" })],
+    ["wake", 1050, true, (c) => c.invokeCommand(N, { endpoint: 1, cluster_hex: "0x0006", command_hex: "0x01" }, "w-1")],
     ["long_write", 150, true, (c) => c.applyExposure([])],
     ["long_write", 150, true, (c) => c.deleteNode("second")],
-    ["long_write", 450, true, (c) => c.decommissionNode(N, 300)],
+    ["long_write", 150, true, (c) => c.decommissionNode(N)],
+    ["wake", 1050, true, (c) => c.decommissionNode(N, "w-1")],
+    ["status", 15, false, (c) => c.cancelWakeOperation("w-1")],
     ["discovery", 25, false, (c) => c.discover({ timeout: 10 })],
     ["discovery", 75, false, (c) => c.discover()],
-    ["commission", 810, true, (c) => c.commission({ code: "x" } as never)],
+    // 3 minutes of search and 600 s for the device found (CommissionRequest.timeout_seconds).
+    ["commission", 930, true, (c) => c.commission({ code: "x" } as never)],
     ["commission", 210, true, (c) => c.commission({ code: "x", timeout_seconds: 60 } as never)],
     ["link_operation", 450, true, (c) => c.createLinks({ source: END, targets: [], plan: "", operation: "x", wait_seconds: 300 } as never)],
     ["link_operation", 270, true, (c) => c.removeLinks({ operation: "x" } as never)],
@@ -151,18 +155,20 @@ describe("the requests of contract 0.31.0", () => {
     ["a commissioning", (c) => c.commissioningOperation("a-1"), ["GET", "/controller/commission/operations/a-1", undefined]],
     ["cancel a commissioning", (c) => c.cancelCommissioning("a-1"), ["DELETE", "/controller/commission/operations/a-1", undefined]],
     ["link operations", (c) => c.linkOperations(), ["GET", "/controller/links/operations", undefined]],
-    ["no wait unasked", (c) => c.nodeBindings(N), ["GET", `${H}/bindings`, undefined]],
-    ["wait in the query", (c) => c.nodeBindings(N, 300), ["GET", `${H}/bindings?wait_seconds=300`, undefined]],
-    ["wait in the query, 0", (c) => c.nodeFabrics(N, 0), ["GET", `${H}/fabrics?wait_seconds=0`, undefined]],
-    ["remove a fabric", (c) => c.removeNodeFabric(N, 2, 60), ["DELETE", `${H}/fabrics/2?wait_seconds=60`, undefined]],
-    ["decommission", (c) => c.decommissionNode(N, 60), ["DELETE", `${H}?wait_seconds=60`, undefined]],
-    ["interview", (c) => c.interviewNode(N, 60), ["POST", `${H}/interview?wait_seconds=60`, undefined]],
-    ["close a window", (c) => c.closeNodeWindow(N, 60), ["POST", `${H}/window/close?wait_seconds=60`, undefined]],
-    ["open a window", (c) => c.openNodeWindow(N, 180, 60), ["POST", `${H}/window`, { timeout_seconds: 180, wait_seconds: 60 }]],
-    ["read", (c) => c.readAttributes(N, [], undefined, 60), ["POST", `${H}/attributes`, { paths: [], wait_seconds: 60 }]],
-    ["access list", (c) => c.setNodeAcl(N, [], 7, 60), ["PUT", `${H}/acl`, { entries: [], data_version: 7, wait_seconds: 60 }]],
-    ["bindings", (c) => c.setNodeBindings(N, 1, [], undefined, 60), ["PUT", `${H}/bindings`, { endpoint: 1, bindings: [], wait_seconds: 60 }]],
-    ["ICD unregister", (c) => c.unregisterNodeIcd(N, undefined, 60), ["POST", `${H}/icd/unregister`, { wait_seconds: 60 }]],
+    ["no operation unasked", (c) => c.closeNodeWindow(N), ["POST", `${H}/window/close`, undefined]],
+    ["remove a fabric", (c) => c.removeNodeFabric(N, 2, "w-1"), ["DELETE", `${H}/fabrics/2?wake_operation=w-1`, undefined]],
+    ["decommission", (c) => c.decommissionNode(N, "w-1"), ["DELETE", `${H}?wake_operation=w-1`, undefined]],
+    ["interview", (c) => c.interviewNode(N, "w-1"), ["POST", `${H}/interview?wake_operation=w-1`, undefined]],
+    ["close a window", (c) => c.closeNodeWindow(N, "w-1"), ["POST", `${H}/window/close?wake_operation=w-1`, undefined]],
+    ["open a window", (c) => c.openNodeWindow(N, 180, "w-1"), ["POST", `${H}/window?wake_operation=w-1`, { timeout_seconds: 180 }]],
+    ["write", (c) => c.writeAttribute(N, { endpoint: 1 } as never, "w-1"), ["PUT", `${H}/attributes?wake_operation=w-1`, { endpoint: 1 }]],
+    ["invoke", (c) => c.invokeCommand(N, { endpoint: 1 } as never, "w-1"), ["POST", `${H}/commands?wake_operation=w-1`, { endpoint: 1 }]],
+    ["access list", (c) => c.setNodeAcl(N, [], 7, "w-1"), ["PUT", `${H}/acl?wake_operation=w-1`, { entries: [], data_version: 7 }]],
+    ["bindings", (c) => c.setNodeBindings(N, 1, [], undefined, "w-1"), ["PUT", `${H}/bindings?wake_operation=w-1`, { endpoint: 1, bindings: [] }]],
+    ["ICD unregister", (c) => c.unregisterNodeIcd(N, undefined, "w-1"), ["POST", `${H}/icd/unregister?wake_operation=w-1`, {}]],
+    ["waiting requests", (c) => c.listWakeOperations(), ["GET", "/controller/wake/operations", undefined]],
+    ["a waiting request", (c) => c.getWakeOperation("w-1"), ["GET", "/controller/wake/operations/w-1", undefined]],
+    ["cancel a waiting request", (c) => c.cancelWakeOperation("w-1"), ["DELETE", "/controller/wake/operations/w-1", undefined]],
   ];
   it.each(cases)("%s", async (_name, ask, want) => {
     expect(await sent(ask)).toEqual(want);
@@ -170,6 +176,21 @@ describe("the requests of contract 0.31.0", () => {
 });
 
 describe("a check whose limit is below what the server takes", () => {
+  it("tells when its request is over, which the caller's signal still ends", async () => {
+    let signal: AbortSignal | null | undefined;
+    const ctrl = new AbortController();
+    const client = createClient("/api/v1", (_url, init) => ((signal = init?.signal), new Promise((_, no) => signal!.addEventListener("abort", () => no(new Error("aborted"))))));
+    const check = client.withSignal(ctrl.signal).checkUpdates().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(31_000);
+    let over = false;
+    void (await check as NoAnswerError).rest!.then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(over).toBe(false);
+    ctrl.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([signal?.aborted, over]).toEqual([true, true]);
+  });
+
   it("goes on at the server while the page has stopped waiting, and is ended past the server's own bound", async () => {
     let signal: AbortSignal | null | undefined;
     const client = createClient("/api/v1", (_url, init) => ((signal = init?.signal), never()));

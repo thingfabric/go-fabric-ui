@@ -167,6 +167,9 @@ export type LinkOperationList = S["LinkOperationList"];
 // The commissionings the server runs apart from their request (contract 0.31.0).
 export type CommissioningOperation = S["CommissioningOperation"];
 export type CommissioningOperationList = S["CommissioningOperationList"];
+// The requests the server holds for a sleeping device (contract 0.31.0).
+export type WakeOperation = components["schemas"]["WakeOperation"];
+export type WakeOperationList = components["schemas"]["WakeOperationList"];
 export type UpdateFailure = S["UpdateFailure"];
 export type PendingUpdate = S["PendingUpdate"];
 export type UpdateQueue = S["UpdateQueue"];
@@ -335,7 +338,8 @@ export type RequestKind =
   | "topology"
   | "diagnosis"
   | "ping"
-  | "update_check";
+  | "update_check"
+  | "wake";
 
 /** How long the client waits for an answer, in ms. The wait a request itself asks of the server comes on top (Call.extra). */
 const LIMITS: Record<RequestKind, number> = {
@@ -355,6 +359,8 @@ const LIMITS: Record<RequestKind, number> = {
   diagnosis: 30_000,
   ping: 15_000,
   update_check: 30_000,
+  // The device's check-in, and what the request takes then.
+  wake: 1_050_000,
 };
 
 /**
@@ -368,13 +374,13 @@ const HELD: Partial<Record<RequestKind, number>> = { update_check: 930_000 };
 const TIMER_MAX_MS = 2 ** 31 - 1;
 
 /** The kinds whose request may have changed something. */
-const WRITES: readonly RequestKind[] = ["short_write", "device_write", "long_write", "commission", "link_operation"];
+const WRITES: readonly RequestKind[] = ["short_write", "device_write", "long_write", "commission", "link_operation", "wake"];
 
 // What the server waits where the request names no time, in seconds: the
 // longest search (DiscoverFilter.timeout), a commissioning's search and
 // steps, a link operation's sleeping node (LinkRequest.wait_seconds).
 const DISCOVERY_SECONDS = 60;
-const COMMISSION_SECONDS = 660;
+const COMMISSION_SECONDS = 780;
 const LINK_WAIT_SECONDS = 120;
 
 export interface ClientOptions {
@@ -398,7 +404,13 @@ export class NoAnswerError extends Error {
   readonly path: string;
   /** Whether the request may have changed something. */
   readonly write: boolean;
-  constructor(reason: NoAnswerError["reason"], req: { kind: RequestKind; method: string; path: string; write: boolean }, options?: ErrorOptions) {
+  /** limit, where the request stays open so that the server's work goes on (update_check): settles when it is over. The caller's signal still ends it. */
+  readonly rest?: Promise<void>;
+  constructor(
+    reason: NoAnswerError["reason"],
+    req: { kind: RequestKind; method: string; path: string; write: boolean },
+    options?: ErrorOptions & { rest?: Promise<void> },
+  ) {
     super(`${req.method} ${req.path}: no answer (${reason})`, options);
     this.name = "NoAnswerError";
     this.reason = reason;
@@ -406,6 +418,7 @@ export class NoAnswerError extends Error {
     this.method = req.method;
     this.path = req.path;
     this.write = req.write;
+    this.rest = options?.rest;
   }
 }
 
@@ -452,6 +465,8 @@ export interface FabricClient {
    * subscribeStream, subscribeControllerStream and subscribeLogStream.
    */
   readonly openStream: EventSourceFactory;
+  /** Answers a stream_check (0.31.0; StreamOptions.onCheck). Never rejects and never repeats: the next check asks again. */
+  streamAlive(id: string): Promise<void>;
   /** The same client (token, limits, node); its requests end with the signal, as NoAnswerError "aborted", and with those it had. */
   withSignal(signal: AbortSignal): FabricClient;
   /** Calls fn with the go-fabric-ui version every status names (ui_version, 0.31.0), null when it names none. Returns the unsubscribe. */
@@ -540,11 +555,12 @@ export interface FabricClient {
   clusterModel(clusterHex: string, specificationVersion?: number): Promise<ClusterModel>;
   /** The events the controller received from the node, oldest first; nothing is read from the node. */
   controllerNodeEvents(id: string, window?: EventWindow): Promise<EventRecordList>;
-  // waitSeconds, here and below (0.31.0): how long the server waits for a
-  // sleeping device, 0 to 900. Only a server that answered `node_asleep`
-  // takes it; without it a read waits 15 s and everything else is refused
-  // at once.
-  decommissionNode(id: string, waitSeconds?: number): Promise<void>;
+  // wakeOperation, here and below (capabilities.wake_operations, 0.31.0): an
+  // id the caller draws. The server then waits up to 15 minutes for a
+  // sleeping device, as an operation that goes on without the request, and
+  // answers at its end. Without it a request to a sleeping device is refused
+  // at once (`node_asleep`). FabricUI.wake does all of it for a page.
+  decommissionNode(id: string, wakeOperation?: string): Promise<void>;
   /**
    * Drops a node whose decommissioning was interrupted, without reaching its
    * device; 409 for any other (0.27.0). withoutDevice: the user confirmed it
@@ -553,34 +569,34 @@ export interface FabricClient {
   forgetNode(id: string, opts?: { withoutDevice?: boolean }): Promise<void>;
   /** Take an interrupted decommissioning back; 409 without one (0.27.0). */
   keepNode(id: string): Promise<void>;
-  interviewNode(id: string, waitSeconds?: number): Promise<void>;
+  interviewNode(id: string, wakeOperation?: string): Promise<void>;
   /** Whether the node answers a Matter read of DataModelRevision, and how fast (admin; 0.5.0). */
   pingNode(id: string): Promise<PingResult>;
   enableNode(id: string): Promise<void>;
   disableNode(id: string): Promise<void>;
   setNodeAutoSubscribe(id: string, enabled: boolean): Promise<void>;
-  openNodeWindow(id: string, timeoutSeconds?: number, waitSeconds?: number): Promise<NodeWindow>;
-  closeNodeWindow(id: string, waitSeconds?: number): Promise<void>;
+  openNodeWindow(id: string, timeoutSeconds?: number, wakeOperation?: string): Promise<NodeWindow>;
+  closeNodeWindow(id: string, wakeOperation?: string): Promise<void>;
   /** The values as JSON; an integer beyond 2^53 in them is kept as its source text (json.ts), not rounded. */
-  readAttributes(id: string, paths: AttributePath[], fabricFiltered?: boolean, waitSeconds?: number): Promise<AttributeValueList>;
+  readAttributes(id: string, paths: AttributePath[], fabricFiltered?: boolean): Promise<AttributeValueList>;
   /** The value is written as given: a kept integer or a jsonText verbatim; a JS number beyond 2^53 is refused (RangeError). */
-  writeAttribute(id: string, req: WriteRequest): Promise<WriteResult>;
+  writeAttribute(id: string, req: WriteRequest, wakeOperation?: string): Promise<WriteResult>;
   /** The payload as writeAttribute's value; the response's integers as readAttributes'. */
-  invokeCommand(id: string, req: InvokeRequest): Promise<InvokeResult>;
-  nodeAcl(id: string, waitSeconds?: number): Promise<AclEntryList>;
+  invokeCommand(id: string, req: InvokeRequest, wakeOperation?: string): Promise<InvokeResult>;
+  nodeAcl(id: string): Promise<AclEntryList>;
   /**
    * Replaces the list. With dataVersion, the data_version entries were read
    * at, only while the node still has it (0.30.0): else 409 `conflict`.
    */
-  setNodeAcl(id: string, entries: AclEntryWrite[], dataVersion?: number, waitSeconds?: number): Promise<WriteResult>;
-  nodeBindings(id: string, waitSeconds?: number): Promise<BindingList>;
+  setNodeAcl(id: string, entries: AclEntryWrite[], dataVersion?: number, wakeOperation?: string): Promise<WriteResult>;
+  nodeBindings(id: string): Promise<BindingList>;
   /** Replaces the endpoint's list; dataVersion as in setNodeAcl, the endpoint's own. */
-  setNodeBindings(id: string, endpoint: number, bindings: BindingTarget[], dataVersion?: number, waitSeconds?: number): Promise<WriteResult>;
+  setNodeBindings(id: string, endpoint: number, bindings: BindingTarget[], dataVersion?: number, wakeOperation?: string): Promise<WriteResult>;
   nodeIcd(id: string): Promise<IcdState>;
   registerNodeIcd(id: string, allowMultiAdmin?: boolean): Promise<IcdState>;
-  unregisterNodeIcd(id: string, force?: boolean, waitSeconds?: number): Promise<IcdState>;
-  nodeFabrics(id: string, waitSeconds?: number): Promise<NodeFabricList>;
-  removeNodeFabric(id: string, fabricIndex: number, waitSeconds?: number): Promise<void>;
+  unregisterNodeIcd(id: string, force?: boolean, wakeOperation?: string): Promise<IcdState>;
+  nodeFabrics(id: string): Promise<NodeFabricList>;
+  removeNodeFabric(id: string, fabricIndex: number, wakeOperation?: string): Promise<void>;
   /**
    * Answers when the commissioning ends. On a server with
    * capabilities.commission_operations (0.31.0) it runs on without the
@@ -593,6 +609,12 @@ export interface FabricClient {
   commissioningOperation(commissioningId: string): Promise<CommissioningOperation>;
   /** Tells a running commissioning to end (0.31.0); 409 `conflict` once it cannot be taken back, 404 when none runs. */
   cancelCommissioning(commissioningId: string): Promise<void>;
+  /** The requests that wait for a sleeping device and the last ones that ended, running ones first (admin; 0.31.0). */
+  listWakeOperations(): Promise<WakeOperationList>;
+  /** Where one stands, or how it ended; 404: it never came, or its end is not known any more — whether it was sent is then not known. */
+  getWakeOperation(operation: string): Promise<WakeOperation>;
+  /** Takes one back: answered, nothing was sent and nothing will be; 409 `conflict`: it was sent already. Asked again it answers the same. */
+  cancelWakeOperation(operation: string): Promise<void>;
   discover(filter?: DiscoverFilter): Promise<DiscoveredList>;
   credentials(): Promise<CredentialList>;
   /** Stores a credential; for a Thread dataset the answer may carry the host's warning about it (0.28.0). */
@@ -827,9 +849,14 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort = () => {};
+    let held: ReturnType<typeof setTimeout> | undefined;
+    let over = () => {};
+    const unbind = () => {
+      for (const s of signals) s.removeEventListener("abort", onAbort);
+    };
     return new Promise<{ res: Response; text: string }>((resolve, reject) => {
-      const noAnswer = (reason: NoAnswerError["reason"], cause?: unknown) =>
-        reject(new NoAnswerError(reason, { kind, method, path, write: WRITES.includes(kind) }, { cause }));
+      const noAnswer = (reason: NoAnswerError["reason"], cause?: unknown, rest?: Promise<void>) =>
+        reject(new NoAnswerError(reason, { kind, method, path, write: WRITES.includes(kind) }, { cause, rest }));
       const giveUp = (reason: NoAnswerError["reason"], cause?: unknown) => {
         noAnswer(reason, cause);
         ctrl.abort();
@@ -838,12 +865,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       if (signals.some((s) => s.aborted)) return onAbort();
       for (const s of signals) s.addEventListener("abort", onAbort);
       const limit = limitOf(kind, opts.extra);
-      let held: ReturnType<typeof setTimeout> | undefined;
       const atLimit = () => {
         const more = (HELD[kind] ?? 0) - (limit ?? 0);
         if (more <= 0) return giveUp("limit");
-        noAnswer("limit");
         held = setTimeout(() => ctrl.abort(), more);
+        noAnswer("limit", undefined, new Promise((resolve) => (over = resolve)));
       };
       if (limit !== null) timer = setTimeout(atLimit, limit);
       void (async () => {
@@ -854,11 +880,13 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
           giveUp("network", err);
         } finally {
           clearTimeout(held);
+          unbind();
+          over();
         }
       })();
     }).finally(() => {
       clearTimeout(timer);
-      for (const s of signals) s.removeEventListener("abort", onAbort);
+      if (held === undefined) unbind();
     });
   }
   async function request<T>(method: string, path: string, opts: CallOpts = {}): Promise<T> {
@@ -986,6 +1014,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         for (const k of Object.keys(made) as (keyof FabricClient)[]) if (this[k] !== made[k]) Object.assign(view, { [k]: this[k] });
         return view;
       },
+      // retried: no reload of the token, no second request.
+      streamAlive: (id) => call<void>("POST", "/stream/alive", { body: { id } satisfies S["StreamCheck"], kind: "status", retried: true }).catch(() => undefined),
       status: () => statusWithToken<Status>(np + "/status", signals),
       fabrics: () => call("GET", np + "/fabrics"),
       removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`, { kind: "long_write" }),
@@ -1037,54 +1067,42 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       controllerClusterDetail: (id, endpoint, clusterHex) =>
         call("GET", `${node(id)}/endpoints/${endpoint}/clusters/${encodeURIComponent(clusterHex)}`, { keep: VALUE_KEYS }),
       controllerNodeEvents: (id, w) => call("GET", `${node(id)}/events${eventQuery(w)}`, { keep: VALUE_KEYS }),
-      decommissionNode: (id, wait) => call("DELETE", node(id) + waitQuery(wait), { kind: "long_write", extra: wait }),
+      decommissionNode: (id, op) => call("DELETE", node(id) + wakeQuery(op), { kind: op ? "wake" : "long_write" }),
       forgetNode: (id, opts) =>
         call("POST", node(id) + "/forget", { body: opts?.withoutDevice ? ({ confirm: FORGET_CONFIRMATION } satisfies S["ForgetRequest"]) : undefined, kind: "long_write" }),
       keepNode: (id) => call("POST", node(id) + "/keep", { kind: "long_write" }),
-      interviewNode: (id, wait) => call("POST", node(id) + "/interview" + waitQuery(wait), { kind: "interview", extra: wait }),
+      interviewNode: (id, op) => call("POST", node(id) + "/interview" + wakeQuery(op), { kind: op ? "wake" : "interview" }),
       pingNode: (id) => call("POST", node(id) + "/ping", { kind: "ping" }),
       enableNode: (id) => call("POST", node(id) + "/enable"),
       disableNode: (id) => call("POST", node(id) + "/disable"),
       setNodeAutoSubscribe: (id, enabled) => call("POST", node(id) + "/auto-subscribe", { body: { enabled } }),
       // A member that is undefined is not sent (stringifyJson).
-      openNodeWindow: (id, timeoutSeconds, wait) =>
-        call("POST", node(id) + "/window", {
-          body: { timeout_seconds: timeoutSeconds, wait_seconds: wait } satisfies S["NodeWindowRequest"],
-          kind: "device_write",
-          extra: wait,
-        }),
-      closeNodeWindow: (id, wait) => call("POST", node(id) + "/window/close" + waitQuery(wait), { kind: "device_write", extra: wait }),
-      readAttributes: (id, paths, fabricFiltered, wait) =>
-        call("POST", node(id) + "/attributes", {
-          body: { paths, fabric_filtered: fabricFiltered, wait_seconds: wait } satisfies S["ReadRequest"],
-          keep: VALUE_KEYS,
-          kind: "device_read",
-          extra: wait,
-        }),
-      writeAttribute: (id, req) => call("PUT", node(id) + "/attributes", { body: req, kind: "device_write", extra: req.wait_seconds }),
-      invokeCommand: (id, req) => call("POST", node(id) + "/commands", { body: req, keep: VALUE_KEYS, kind: "device_write", extra: req.wait_seconds }),
-      nodeAcl: (id, wait) => call("GET", node(id) + "/acl" + waitQuery(wait), { kind: "device_read", extra: wait }),
-      setNodeAcl: (id, entries, dataVersion, wait) =>
-        call("PUT", node(id) + "/acl", {
-          body: { entries, data_version: dataVersion, wait_seconds: wait } satisfies S["AclWriteRequest"],
-          kind: "device_write",
-          extra: wait,
-        }),
-      nodeBindings: (id, wait) => call("GET", node(id) + "/bindings" + waitQuery(wait), { kind: "device_read", extra: wait }),
-      setNodeBindings: (id, endpoint, bindings, dataVersion, wait) =>
-        call("PUT", node(id) + "/bindings", {
-          body: { endpoint, bindings, data_version: dataVersion, wait_seconds: wait } satisfies S["EndpointBindingsWrite"],
-          kind: "device_write",
-          extra: wait,
+      openNodeWindow: (id, timeoutSeconds, op) =>
+        call("POST", node(id) + "/window" + wakeQuery(op), { body: { timeout_seconds: timeoutSeconds } satisfies S["NodeWindowRequest"], kind: op ? "wake" : "device_write" }),
+      closeNodeWindow: (id, op) => call("POST", node(id) + "/window/close" + wakeQuery(op), { kind: op ? "wake" : "device_write" }),
+      readAttributes: (id, paths, fabricFiltered) =>
+        call("POST", node(id) + "/attributes", { body: { paths, fabric_filtered: fabricFiltered } satisfies S["ReadRequest"], keep: VALUE_KEYS, kind: "device_read" }),
+      writeAttribute: (id, req, op) => call("PUT", node(id) + "/attributes" + wakeQuery(op), { body: req, kind: op ? "wake" : "device_write" }),
+      invokeCommand: (id, req, op) => call("POST", node(id) + "/commands" + wakeQuery(op), { body: req, keep: VALUE_KEYS, kind: op ? "wake" : "device_write" }),
+      nodeAcl: (id) => call("GET", node(id) + "/acl", { kind: "device_read" }),
+      setNodeAcl: (id, entries, dataVersion, op) =>
+        call("PUT", node(id) + "/acl" + wakeQuery(op), { body: { entries, data_version: dataVersion } satisfies S["AclWriteRequest"], kind: op ? "wake" : "device_write" }),
+      nodeBindings: (id) => call("GET", node(id) + "/bindings", { kind: "device_read" }),
+      setNodeBindings: (id, endpoint, bindings, dataVersion, op) =>
+        call("PUT", node(id) + "/bindings" + wakeQuery(op), {
+          body: { endpoint, bindings, data_version: dataVersion } satisfies S["EndpointBindingsWrite"],
+          kind: op ? "wake" : "device_write",
         }),
       nodeIcd: (id) => call("GET", node(id) + "/icd", { kind: "device_read" }),
       registerNodeIcd: (id, allowMultiAdmin) =>
         call("POST", node(id) + "/icd/register", { body: { allow_multi_admin: allowMultiAdmin }, kind: "device_write" }),
-      unregisterNodeIcd: (id, force, wait) =>
-        call("POST", node(id) + "/icd/unregister", { body: { force, wait_seconds: wait } satisfies S["IcdUnregisterRequest"], kind: "device_write", extra: wait }),
-      nodeFabrics: (id, wait) => call("GET", node(id) + "/fabrics" + waitQuery(wait), { kind: "device_read", extra: wait }),
-      removeNodeFabric: (id, i, wait) =>
-        call("DELETE", `${node(id)}/fabrics/${encodeURIComponent(String(i))}${waitQuery(wait)}`, { kind: "device_write", extra: wait }),
+      unregisterNodeIcd: (id, force, op) =>
+        call("POST", node(id) + "/icd/unregister" + wakeQuery(op), { body: { force } satisfies S["IcdUnregisterRequest"], kind: op ? "wake" : "device_write" }),
+      nodeFabrics: (id) => call("GET", node(id) + "/fabrics", { kind: "device_read" }),
+      removeNodeFabric: (id, i, op) => call("DELETE", `${node(id)}/fabrics/${encodeURIComponent(String(i))}${wakeQuery(op)}`, { kind: op ? "wake" : "device_write" }),
+      listWakeOperations: () => call("GET", "/controller/wake/operations", { kind: "status" }),
+      getWakeOperation: (id) => call("GET", `/controller/wake/operations/${encodeURIComponent(id)}`, { kind: "status" }),
+      cancelWakeOperation: (id) => call("DELETE", `/controller/wake/operations/${encodeURIComponent(id)}`, { kind: "status" }),
       commission: (req) => call("POST", "/controller/commission", { body: req, kind: "commission", extra: req.timeout_seconds ?? COMMISSION_SECONDS }),
       commissioningOperations: () => call("GET", "/controller/commission/operations"),
       commissioningOperation: (id) => call("GET", `/controller/commission/operations/${encodeURIComponent(id)}`),
@@ -1190,8 +1208,8 @@ function reportQuery(q: Record<string, string | number | undefined>): string {
   return qs ? "?" + qs : "";
 }
 
-/** The query that lets a request wait for a sleeping device (0.31.0); empty without one. */
-const waitQuery = (wait?: number) => (wait === undefined ? "" : `?wait_seconds=${wait}`);
+/** The query that has a request wait for a sleeping device as an operation (0.31.0); empty without one. */
+const wakeQuery = (operation?: string) => (operation ? `?wake_operation=${encodeURIComponent(operation)}` : "");
 
 /** The path of a controller node. */
 function node(id: string): string {

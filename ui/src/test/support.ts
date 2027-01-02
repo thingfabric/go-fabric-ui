@@ -101,6 +101,13 @@ export function testUI(
   for (const [key, res] of Object.entries(opts.answers ?? {})) answer(key, res);
   const client = opts.client ?? createClient("/api/v1", ff.fetch);
   client.setToken("test-token");
+  // A view of the client keeps the methods a test has replaced.
+  const original = { ...client };
+  client.withSignal = (signal) => {
+    const view = original.withSignal(signal);
+    const replaced = Object.entries(client).filter(([k, v]) => k !== "withSignal" && v !== original[k as keyof FabricClient]);
+    return Object.assign(view, Object.fromEntries(replaced));
+  };
   const toastSpy = { info: vi.fn(), success: vi.fn(), error: vi.fn() };
   const confirmSpy = vi.fn(async () => opts.confirm ?? true);
   const ui = createFabricUI({

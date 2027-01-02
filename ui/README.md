@@ -151,7 +151,9 @@ import { subscribeStream } from "@thingfabric/fabric-ui/client";
 
 createFabricUI({ client, subscribe: (onEvent) => hub.on("fabric-ui", onEvent) });
 // or bridge the stream into the hub:
-const close = subscribeStream(client.streamUrl(), (ev) => hub.publish(ev.type, ev.data), client.openStream);
+const close = subscribeStream(client.streamUrl(), (ev) => hub.publish(ev.type, ev.data), client.openStream, {
+  onCheck: (id) => void client.streamAlive(id),
+});
 ```
 
 `ui.controller.connect()` opens `GET /controller/stream` the same way;
@@ -175,6 +177,15 @@ and 10 seconds, every 30 seconds for some minutes and every 5 minutes after
 that, and at once when the page is shown or the network is back. They open
 the stream again once the right, or the node, is back; where the server
 takes an admin secret the user is asked instead.
+
+When the server runs out of places for streams it asks the open ones who is
+still there, with the event `stream_check` (contract 0.31.0), and ends the
+oldest that do not answer within 4 seconds. The stores and the default
+`subscribeLog` answer. A host that reads a stream itself answers too:
+
+```ts
+subscribeStream(url, onEvent, client.openStream, { onCheck: (id) => void client.streamAlive(id) });
+```
 
 ### Connection state
 
@@ -245,9 +256,10 @@ again, and never repeat it unasked.
 | `long_write`, `commission`, `link_operation` | 150 s |
 | `interview` | 300 s |
 | `discovery` | 15 s |
+| `wake`, a request that waits for a sleeping device | 1050 s |
 
-A wait the request asks of the server comes on top: `wait_seconds`, the
-search's `timeout`, and a commissioning's search and steps (660 s where the
+A wait the request asks of the server comes on top: a link's `wait_seconds`, the
+search's `timeout`, and a commissioning's search and steps (780 s where the
 request names none). An `update_check` at its limit is no failure: the page
 stops waiting, the request stays open so that the check runs on, and
 `ui.controller.checking` stays true until it has ended.
@@ -255,6 +267,63 @@ stops waiting, the request stays open so that the check runs on, and
 (`Infinity`: none), `{ limits: false }` none at all.
 `client.withSignal(signal)` is the same client with requests that end with
 the signal, and with those it had.
+
+### Long requests
+
+Over HTTP/1.1 a browser has few connections to one origin (six in Chromium),
+and an open request or event stream keeps one. A context therefore means to
+keep at most two long requests open. One more closes the oldest whose work the
+server is known to go on with; its end is then reported all the same.
+
+| Counted | Closed |
+| --- | --- |
+| a request that waits for a sleeping device | once the server has shown its operation; never one that opens a commissioning window, as its codes go to nobody else |
+| a commissioning | once the server has shown its operation (contract 0.31.0) |
+| the set-up and the removal of links | once the server has shown its operation |
+| an update check | after the 30 s the page waits for it, from contract 0.31.0 on; before, never, as it ends with its request |
+| the watch of a link's try | never: nothing else tells its end; it takes a minute at most |
+
+Where none can be closed, no wait for a sleeping device is offered, and the
+notice says why. The others are sent all the same. After a closed request only
+the values of its answer are missing (`ui.wake.released(err)`). A request a
+host sends through the client itself is not counted. All tabs share the
+browser's connections, which a context cannot see; a host that serves its page
+over HTTP/2 is free of the limit.
+
+### Requests to a sleeping device
+
+The server refuses a request to a battery device between two check-ins
+(`node_asleep`, contract 0.31.0). The pages send through `ui.wake`, which
+offers to send it when the device wakes: the server then holds it for up to
+15 minutes, also when the page is left, and shows its end for 15 minutes more.
+The host renders the notice for it once, in the frame around the pages, so
+that the time left and the cancel stay in sight on every page:
+
+```svelte
+<script>
+  import { WakeNotice } from "@thingfabric/fabric-ui/kit";
+</script>
+<WakeNotice />
+```
+
+Without the notice, or on a server without `capabilities.wake_operations`,
+nothing is offered and the pages show the refusal. A host's own
+`subscribeController` passes `wake_progress` on as every event; without it the
+end is found by reading the list every 15 seconds.
+
+A page or a host sends one of its own so:
+
+```ts
+try {
+  await ui.wake.run({ kind: "invoke", node, what: "Unlock" }, (client, op) => client.invokeCommand(node, req, op));
+} catch (err) {
+  if (!ui.wake.told(err)) show(err); // told: the notice reports it
+}
+```
+
+`what` is shown as it is and names the request, never a value or a secret. An
+end that the server does not know any more is reported as not known, not as
+"nothing was sent".
 
 ### Unsaved input
 
@@ -302,7 +371,7 @@ What an administrator's requests put into the stores (pairing codes,
 fabrics, selection, nodes, credential names, updates, the log) goes as
 soon as a status no longer grants the right (`adminDenied` of `ui.node`
 and `ui.controller`), and the pages show their notice. Unsaved input and
-the operations begun here (a commissioning, links) are kept and not shown,
+the operations begun here (a commissioning, links, requests that wait) are kept and not shown,
 as the right may be missing for a moment only. The page learns of
 another user only with the next status, so a host that keeps one context
 across users — a module-level `createFabricUI` in an application with its

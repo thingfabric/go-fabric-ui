@@ -266,6 +266,12 @@ export interface StreamOptions {
   onDenied?: (code: string | undefined) => void;
   /** Called once when the server answers 404: what the stream is about is gone. The subscription ends, as after onDenied. */
   onGone?: () => void;
+  /**
+   * Called with the id of a stream_check (0.31.0): the server is short of
+   * places and keeps the one whose client answers within 4 s
+   * (FabricClient.streamAlive). A stream without an answer may be ended.
+   */
+  onCheck?: (id: string) => void;
   /** Called with every change of the connection's state. */
   onState?: (s: StreamState) => void;
   /** How long a source with heartbeats may be silent before it is closed and opened again: 30000 by default, 0 for any time. */
@@ -391,6 +397,12 @@ function openStream(
         deliver(type, msg);
       });
     }
+    src.addEventListener("stream_check", (msg) => {
+      if (es !== src) return;
+      prove();
+      const id = (parseData(msg)?.data as { id?: unknown } | null | undefined)?.id;
+      if (typeof id === "string") opts.onCheck?.(id);
+    });
     if (src.heartbeats) src.addEventListener("alive", () => es === src && prove());
     src.addEventListener("open", () => {
       if (es !== src) return;
@@ -540,6 +552,7 @@ export const CONTROLLER_STREAM_EVENTS = [
   "controller_diagnostic_event",
   "diagnostic_report",
   "link_progress",
+  "wake_progress",
 ] as const;
 
 export type ControllerStreamEventType = (typeof CONTROLLER_STREAM_EVENTS)[number];

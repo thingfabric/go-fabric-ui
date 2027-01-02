@@ -16,6 +16,7 @@ import { mayPass, repeat } from "./reads";
 import { createNodesStore, type NodesStore } from "./nodes-store.svelte";
 import { createUnsaved, type Unsaved } from "./unsaved.svelte";
 import { createVersion, type VersionState } from "./version.svelte";
+import { createWake, type Wake } from "./wake.svelte";
 
 export type { Toast } from "./store.svelte";
 
@@ -178,6 +179,12 @@ export interface FabricUI {
   /** The node list (GET /nodes) and the node registry's writes (0.6.0); shared by every node's context. */
   nodes: NodesStore;
   controller: ControllerStore;
+  /**
+   * The requests that wait for a sleeping device (contract 0.31.0). A page
+   * sends through it; the host renders one WakeNotice in its frame, without
+   * which no request is offered to wait.
+   */
+  wake: Wake;
   routes: Routes;
   /**
    * Subscribes to the log stream (GET /operation/log/stream); returns the
@@ -247,6 +254,7 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
   const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, unsaved, onNodesChanged: () => void nodes.load() });
   const controller = createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController });
   const confirm: Confirm = opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title));
+  const wake = createWake({ client: opts.client, controller, t });
   const version = createVersion();
   opts.client.onServerVersion?.(version.seen);
   function suspend() {
@@ -269,6 +277,7 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
     node,
     nodes,
     controller,
+    wake,
     routes: { ...defaultRoutes, ...opts.routes },
     subscribeLog: opts.subscribeLog ?? ((...to) => logSubscription(opts.client, ...to)),
     unsaved,
@@ -332,6 +341,7 @@ function logSubscription(...[client, onRecord, onDenied, onState, onRing]: [Fabr
     unsub = subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
       resyncOnFirstOpen: opened,
       onResync: () => void ring.now(),
+      onCheck: (id) => void client.streamAlive(id),
       onDenied: (code) => {
         over = true;
         onDenied?.(code ?? "forbidden");
