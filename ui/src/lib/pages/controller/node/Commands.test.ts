@@ -75,8 +75,9 @@ function show(page: Component<any>, opts: { model?: Answer; cluster?: Answer; in
     return reply(opts.invoke ?? { body: '{"status":0}' });
   });
   const ui = testUI({ client, confirm: opts.confirm });
-  render(Harness, { ui, page, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
-  return { ui, sent };
+  const pageProps = { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") };
+  render(Harness, { ui, page, pageProps });
+  return { ui, sent, pageProps };
 }
 
 const choose = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -471,5 +472,67 @@ describe("an attribute", () => {
     await fireEvent.click(screen.getByText("controller.attributes.write"));
     await waitFor(() => expect(ui.confirmSpy).toHaveBeenCalledTimes(1));
     expect(sent.some((s) => s.method === "PUT")).toBe(false);
+  });
+});
+
+describe("a request that ended in success without an answer", () => {
+  async function typePin() {
+    await fireEvent.click(screen.getByLabelText('controller.form.include:{"field":"pinCode"}'));
+    await choose('controller.form.encoding_of:{"field":"pinCode"}', "text");
+    await type("pinCode", "4711");
+  }
+  async function unanswered(page: Component<any>, read?: string) {
+    const at = show(page, { read });
+    const ends: (() => void)[] = [];
+    fakeWake(at.ui).wake.run = (_, request, settle) => {
+      void request(at.ui.client, "op-1").catch(() => {});
+      ends.push(() => settle?.());
+      return new Promise<never>(() => {});
+    };
+    cleanup();
+    const open = () => render(Harness, { ui: at.ui, page, pageProps: at.pageProps });
+    open();
+    return { ...at, ends, open };
+  }
+
+  it.each([false, true])("is no unsaved command any more, and its secret is gone: left %s", async (left) => {
+    const { ui, ends, open } = await unanswered(Commands);
+    await pick("commands.command", "0x0001");
+    await typePin();
+    await sendIt();
+    await waitFor(() => expect(ends).toHaveLength(1));
+    if (left) cleanup();
+    expect(ui.unsaved.any()).toBe(true);
+    ends[0]();
+    expect(ui.unsaved.any()).toBe(false);
+    if (left) open();
+    await waitFor(() => expect(screen.queryByDisplayValue("4711")).toBeNull());
+  });
+
+  it("leaves the form of another command alone", async () => {
+    const { ui, ends } = await unanswered(Commands);
+    await pick("commands.command", "0x0001");
+    await typePin();
+    await sendIt();
+    await waitFor(() => expect(ends).toHaveLength(1));
+    await choose("controller.commands.command", "0x0002");
+    await type("node", "7");
+    ends[0]();
+    expect(ui.unsaved.any()).toBe(true);
+    expect(box("node")).toHaveValue("7");
+  });
+
+  it.each([false, true])("is no unsaved value any more: left %s", async (left) => {
+    const { ui, ends } = await unanswered(Attributes, "0");
+    await pick("attributes.name", "0x0000");
+    await fireEvent.click(screen.getByText("controller.attributes.read"));
+    await waitFor(() => expect(screen.getByLabelText("Mode")).toBeInTheDocument());
+    await choose("Mode", "1");
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(ends).toHaveLength(1));
+    if (left) cleanup();
+    expect(ui.unsaved.any()).toBe(true);
+    ends[0]();
+    expect(ui.unsaved.any()).toBe(false);
   });
 });

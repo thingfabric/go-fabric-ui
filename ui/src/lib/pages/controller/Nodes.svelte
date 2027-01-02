@@ -16,7 +16,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { wakeSubject } from "./wake-subject";
+  import { sendAwake, wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import { isNoAnswer, type ControllerNodeSummary } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
@@ -28,7 +28,7 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
   import Tabs from "../../kit/Tabs.svelte";
-  import { connectionLabel, connectionVariant, isAway, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
+  import { connectionLabel, connectionVariant, isAway, nameToType, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
   import Links from "./Links.svelte";
   import Network from "./Network.svelte";
@@ -108,12 +108,11 @@
     (follow ?? ((href: string) => location.assign(href)))(routes.controllerNode + n.node_id_hex);
   }
 
-  async function act(n: ControllerNodeSummary, run: () => Promise<unknown>, done: string) {
+  async function act(n: ControllerNodeSummary, run: () => Promise<{ waited: boolean } | void>, done: string) {
     if (busy.has(n.node_id_hex)) return;
     busy = new Set([...busy, n.node_id_hex]);
     try {
-      await run();
-      toast.success(t(done));
+      if (!(await run())?.waited) toast.success(t(done));
       await controller.loadNodes();
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
@@ -136,7 +135,7 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await act(n, () => wake.run(wakeSubject(t, "decommission", n), (c, op) => c.decommissionNode(n.node_id_hex, op)), "controller.nodes.removed");
+    if (ok) await act(n, () => sendAwake(wake, wakeSubject(t, "decommission", n), (c, op) => c.decommissionNode(n.node_id_hex, op)), "controller.nodes.removed");
   }
 
   // Any node can be dropped once the user confirmed it (0.31.0); offered
@@ -144,10 +143,15 @@
   // dead device counts as connecting again, so that is no reason against it.
   const forgettable = (n: ControllerNodeSummary) => controller.status?.capabilities.local_removal === true && isAway(n);
 
+  /** Whether the device came back while the question stood, by the server or else by the list. */
+  async function isBack(n: ControllerNodeSummary): Promise<boolean> {
+    const now = (await client.controllerNode(n.node_id_hex).catch(() => null))?.node ?? controller.nodes.find((x) => x.node_id_hex === n.node_id_hex);
+    return now !== undefined && !isAway(now);
+  }
+
   async function forget(n: ControllerNodeSummary) {
     const withoutDevice = !n.decommission_unfinished;
-    // What the list shows; a name of blanks cannot be typed.
-    const name = nodeName(n).trim() || `0x${n.node_id_hex}`;
+    const name = nameToType(n, controller.nodes);
     const text = t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) });
     const ok = await confirm({
       title: t(withoutDevice ? "controller.nodes.forget_local_confirm" : "controller.nodes.forget_confirm"),
@@ -156,7 +160,12 @@
       confirmLabel: t(withoutDevice ? "controller.nodes.forget_local" : "controller.nodes.forget"),
       ...(withoutDevice ? { typed: { text: name, label: t("controller.nodes.forget_local_typed", { name }) } } : {}),
     });
-    if (ok) await act(n, () => client.forgetNode(n.node_id_hex, withoutDevice ? { withoutDevice } : undefined), "controller.nodes.forgotten");
+    if (!ok) return;
+    if (withoutDevice && (await isBack(n))) {
+      toast.info(t("controller.nodes.forget_local_back", { name: nodeWithId(n) }));
+      return controller.loadNodes();
+    }
+    await act(n, () => client.forgetNode(n.node_id_hex, withoutDevice ? { withoutDevice } : undefined), "controller.nodes.forgotten");
   }
 
   const columns: DataColumn<ControllerNodeSummary>[] = $derived([
@@ -191,8 +200,8 @@
         <RenameNode
           scope="controller/nodes"
           node={renaming}
-          onDone={() => {
-            renaming = null;
+          onDone={(_, written) => {
+            if (renaming?.node_id_hex === written) renaming = null;
             void controller.loadNodes();
           }}
           onCancel={() => (renaming = null)}
@@ -261,7 +270,7 @@
                   <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
                     {t("controller.rename.action")}
                   </Button>
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => wake.run(wakeSubject(t, "interview", n), (c, op) => c.interviewNode(n.node_id_hex, op)), "controller.nodes.interviewed")}>
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => sendAwake(wake, wakeSubject(t, "interview", n), (c, op) => c.interviewNode(n.node_id_hex, op)), "controller.nodes.interviewed")}>
                     {t("controller.nodes.interview")}
                   </Button>
                   <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>

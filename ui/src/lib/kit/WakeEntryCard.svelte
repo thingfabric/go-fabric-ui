@@ -5,31 +5,38 @@
      state it belongs to; the focus then goes to the next state's. -->
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { useT } from "../context";
+  import { useFabricUI } from "../context";
   import type { WakeCancel, WakeEntry } from "../wake.svelte";
   import Button from "./Button.svelte";
   import Card from "./Card.svelte";
   import { durationText } from "./dates";
   import Spinner from "./Spinner.svelte";
 
-  let { entry }: { entry: WakeEntry } = $props();
-  const t = useT();
+  /** onDismissed: the card goes; before had the focus when the offer came. */
+  let { entry, onDismissed }: { entry: WakeEntry; onDismissed: (before: Element | null) => void } = $props();
+  const { t, controller } = useFabricUI();
 
   let frame = $state<HTMLElement | null>(null);
   let cancelling = $state(false);
   // What the last cancel was answered with.
   let answer = $state<WakeCancel | null>(null);
+  // It may have been sent without a word reaching this page.
+  const unsure = $derived(answer === "unknown" || controller.live.state === "lost");
 
   const what = $derived(entry.subject.what.replace(/\s+/g, " ").trim());
   const device = $derived(entry.subject.nodeName?.trim() || `0x${entry.subject.node}`);
 
   const TYPING = "input:not([disabled]), textarea:not([disabled]), select:not([disabled])";
+  let before: Element | null = null;
   onMount(() => {
     // The button that asked may be far below.
     if (!entry.own) return;
     frame?.scrollIntoView?.({ block: "nearest" });
     // The frame, not a button: an Enter still on its way sends nothing.
-    if (entry.state === "offered" && !document.activeElement?.matches(TYPING)) frame?.focus({ preventScroll: true });
+    if (entry.state !== "offered") return;
+    before = document.activeElement;
+    // A dialog keeps the focus: it has the keys.
+    if (!before?.matches(TYPING) && !document.querySelector('[aria-modal="true"]')) frame?.focus({ preventScroll: true });
   });
 
   let shown = untrack(() => entry.state);
@@ -41,6 +48,11 @@
     void tick().then(() => (held.querySelector<HTMLElement>("[data-next]") ?? held).focus());
   });
 
+  function dismiss() {
+    onDismissed(before);
+    entry.dismiss();
+  }
+
   async function cancel() {
     if (cancelling) return;
     cancelling = true;
@@ -51,14 +63,14 @@
 </script>
 
 <Card class="mb-3 p-3">
-  <div bind:this={frame} class="flex flex-wrap items-center gap-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ha-primary-color)]" role="group" aria-label={`${what}, ${device}`} tabindex="-1" data-testid="wake-entry">
+  <div bind:this={frame} class="flex flex-wrap items-center gap-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ha-primary-color)]" role="group" aria-label={`${what}, ${device}`} tabindex="-1" data-wake={entry.id} data-testid="wake-entry">
     <div class="min-w-0 flex-1 basis-64">
       <p class="break-words font-medium text-[var(--ha-primary-text-color)]">{what}, {device}</p>
       {#if entry.state === "offered"}
         <p class="text-[var(--ha-primary-text-color)]">{entry.refusal}</p>
         <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("wake.offer")}</p>
       {:else if entry.state === "waiting"}
-        <p class="text-[var(--ha-primary-text-color)]"><Spinner size={16} /> {t("wake.waiting")}</p>
+        <p class="text-[var(--ha-primary-text-color)]"><Spinner size={16} /> {t(unsure ? "wake.waiting_unsure" : "wake.waiting")}</p>
         {#if answer === "unknown"}<p class="text-[var(--fui-error-text)]">{t("wake.cancel_unknown")}</p>{/if}
         {#if entry.left !== null}
           <!-- Not read out every second. -->
@@ -72,12 +84,12 @@
     </div>
     {#if entry.state === "offered"}
       <Button size="sm" onclick={() => entry.wait()}>{t("wake.send")}</Button>
-      <Button size="sm" variant="outline" onclick={() => entry.dismiss()}>{t("wake.dont_send")}</Button>
+      <Button size="sm" variant="outline" onclick={dismiss}>{t("wake.dont_send")}</Button>
     {:else if entry.state === "waiting"}
       <!-- Not disabled while it cancels: that would drop the focus. -->
       <Button size="sm" variant="outline" data-next aria-disabled={cancelling} onclick={() => void cancel()}>{t("common.cancel")}</Button>
     {:else if entry.state === "ended"}
-      <Button size="sm" variant="outline" data-next onclick={() => entry.dismiss()}>{t("common.close")}</Button>
+      <Button size="sm" variant="outline" data-next onclick={dismiss}>{t("common.close")}</Button>
     {/if}
   </div>
 </Card>

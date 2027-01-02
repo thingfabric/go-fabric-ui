@@ -10,9 +10,9 @@
      somebody else changed the list, nothing is written and the page reads
      it again. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { isConflict, type BindingTarget, type ControllerNodeDetail, type EndpointBindings } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
@@ -27,7 +27,9 @@
   import { inOrder } from "../../../reads";
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
-  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  let { nodeId: shown, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, client, controller, unsaved, wake } = useFabricUI();
 
   let lists = $state<EndpointBindings[] | null>(null);
@@ -35,7 +37,6 @@
   // The new target's fields, by endpoint.
   type Fields = { target: string; endpoint: string; cluster: string };
   const typed = draft(unsaved, {
-    // svelte-ignore state_referenced_locally
     scope: controllerNodeScope(nodeId),
     key: "bindings",
     initial: (): Record<number, Fields> => ({}),
@@ -81,22 +82,22 @@
   // What a write's closed schema names; the node sets fabric_index.
   const writable = ({ node_id_hex, group, endpoint, cluster_hex }: BindingTarget): BindingTarget => ({ node_id_hex, group, endpoint, cluster_hex });
 
-  /** Writes the endpoint's list; true once the node took it. */
-  async function write(eb: EndpointBindings, bindings: BindingTarget[]): Promise<boolean> {
-    if (busy) return false;
+  /** Writes the endpoint's list; settle as for Wake.run. */
+  async function write(eb: EndpointBindings, bindings: BindingTarget[], settle?: () => void): Promise<void> {
+    if (busy) return;
     busy = true;
     conflict = null;
     try {
-      const res = await wake.run(wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op));
-      if (res.status === 0) toast.success(t("controller.bindings.saved"));
-      else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+      const { answer: res, waited } = await sendAwake(wake, wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op), settle);
+      if (!waited) {
+        if (res.status === 0) toast.success(t("controller.bindings.saved"));
+        else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+      }
       await load();
-      return res.status === 0;
     } catch (err) {
       if (!isConflict(err) || eb.data_version === undefined || !(await follow(eb.endpoint, eb.data_version))) {
         if (!wake.told(err)) toast.error(problemText(t, err));
       }
-      return false;
     } finally {
       busy = false;
     }
@@ -142,7 +143,9 @@
       b.cluster_hex = hexId(c);
     }
     // The fields keep what was typed until the node has it.
-    if ((await write(eb, [...eb.bindings, b])) && typed.value[eb.endpoint] === d) delete typed.value[eb.endpoint];
+    await write(eb, [...eb.bindings, b], () => {
+      if (typed.value[eb.endpoint] === d) delete typed.value[eb.endpoint];
+    });
   }
 
   function type(ep: number, key: keyof Fields, value: string) {

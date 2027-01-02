@@ -4,9 +4,9 @@
 <!-- Every fabric on the node, ours marked; removing another
      administrator's. Ours goes with decommissioning. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import type { ControllerNodeDetail, NodeFabric } from "../../../api/client";
   import type { DataColumn } from "../../../kit/data-table";
@@ -21,7 +21,9 @@
   import { followEpoch } from "../../follow.svelte";
   import { inOrder } from "../../../reads";
 
-  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  let { nodeId: shown, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, confirm, client, controller, wake } = useFabricUI();
 
   let fabrics = $state<NodeFabric[] | null>(null);
@@ -75,8 +77,8 @@
     });
     if (!ok) return;
     try {
-      await wake.run(wakeSubject(t, "fabric_remove", detail.node), (c, op) => c.removeNodeFabric(nodeId, f.fabric_index, op));
-      toast.success(t("controller.fabrics.removed"));
+      const { waited } = await sendAwake(wake, wakeSubject(t, "fabric_remove", detail.node), (c, op) => c.removeNodeFabric(nodeId, f.fabric_index, op));
+      if (!waited) toast.success(t("controller.fabrics.removed"));
       await load();
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));

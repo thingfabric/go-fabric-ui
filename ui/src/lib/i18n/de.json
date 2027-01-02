@@ -573,6 +573,7 @@
   "controller.nodes.forget_confirm": "Diesen Knoten vergessen?",
   "controller.nodes.forget_confirm_body": "{name} wird hier gelöscht, ohne das Gerät zu erreichen. Ein Gerät, das nur ausgeschaltet war, ist weiter in der Fabric und muss auf Werkseinstellungen zurückgesetzt werden.",
   "controller.nodes.forget_local": "Ohne das Gerät entfernen",
+  "controller.nodes.forget_local_back": "{name} ist wieder erreichbar. Es wurde hier nicht entfernt; zum Entfernen „Entfernen“ verwenden.",
   "controller.nodes.forget_local_confirm": "Diesen Knoten ohne das Gerät entfernen?",
   "controller.nodes.forget_local_hint": "Für ein Gerät, das defekt ist oder zurückgesetzt wurde und nie wieder antwortet.",
   "controller.nodes.forget_local_reconnecting": "Der Controller verbindet sich gerade neu mit diesem Gerät und kann es vielleicht noch erreichen. Dann ist „Entfernen“ der bessere Weg: Das Gerät verlässt die Fabric selbst.",
@@ -1480,7 +1481,9 @@
   "wake.kind.window_open": "Gerät teilen",
   "wake.kind.write": "Attribut schreiben {cluster} {member}",
   "wake.left": "noch {time}",
+  "wake.more": "{n} weitere beendete zeigen",
   "wake.no_room": "Das Gerät schläft. Es wurde nichts gesendet, und die Anfrage kann jetzt nicht warten: Zwei andere lange Anfragen sind offen. Bitte erneut versuchen, sobald eine beendet ist.",
+  "wake.node_gone": "Es wurde nichts gesendet: Das Gerät oder seine Anmeldung zum Aufwachen wurde hier entfernt.",
   "wake.nothing_sent": "Abgebrochen. Es wurde nichts gesendet.",
   "wake.offer": "Senden, sobald das Gerät aufwacht? Die Anfrage wartet dann höchstens 15 Minuten, auch nach dem Verlassen dieser Seite, und lässt sich abbrechen, bis sie gesendet ist.",
   "wake.rejected": "Das Gerät hat es mit dem Status {status} abgelehnt.",
@@ -1492,5 +1495,7 @@
   "wake.too_many": "Es warten schon zu viele Anfragen auf Geräte. Es wurde nichts gesendet.",
   "wake.unattended": "Die Seite, die angefragt hat, war nicht mehr da, und nur sie darf die Codes bekommen. Es wurde nichts gesendet.",
   "wake.unknown": "Es ist nicht bekannt, ob gesendet wurde. Bitte das Gerät prüfen.",
-  "wake.waiting": "Wartet, bis das Gerät aufwacht. Es wurde noch nichts gesendet."
+  "wake.waiting": "Wartet, bis das Gerät aufwacht. Es wurde noch nichts gesendet.",
+  "wake.waiting_unsure": "Wartet, bis das Gerät aufwacht.",
+  "wake.window_codes_lost": "Das Gerät wird geteilt, aber die Codes haben diese Seite nicht erreicht. Bitte das Teilen beenden und erneut teilen."
 }

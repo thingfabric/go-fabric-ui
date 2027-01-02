@@ -4,7 +4,7 @@
 // @vitest-environment happy-dom
 // The standalone shell's probes and streams.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { body as fixtureBody, fixtureFetch } from "../test/support";
 import App from "./App.svelte";
 import { secretKey } from "./secret";
@@ -812,4 +812,23 @@ it("has one notice for the requests that wait, on every page", async () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getAllByTestId("wake-notice")).toEqual([notice]);
   }
+});
+
+it("nothing behind a question can be reached, and the focus returns after it", async () => {
+  serve(["controller-status.200", "controller-nodes.200"]);
+  location.hash = "#/controller/nodes";
+  render(App);
+  const ask = within((await screen.findByText("Kitchen")).closest("tr")!).getByRole("button", { name: "Remove" });
+  const inert = () => ask.closest("[inert]") !== null;
+  expect(inert()).toBe(false);
+  ask.focus();
+  await fireEvent.click(ask);
+  const dialog = await screen.findByRole("alertdialog");
+  expect(inert()).toBe(true);
+  expect(dialog.closest("[inert]")).toBeNull();
+  // An inert element takes no focus.
+  const focus = vi.spyOn(ask, "focus").mockImplementation(() => void expect(inert()).toBe(false));
+  await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(focus).toHaveBeenCalledTimes(1));
+  expect(inert()).toBe(false);
 });

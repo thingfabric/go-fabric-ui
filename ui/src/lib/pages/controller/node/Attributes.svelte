@@ -10,9 +10,9 @@
      not describe. What was typed stays until the node took it; a secret read
      is not shown, and one written is not kept. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { ApiError, isConflict, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
   import { JsonText, jsonText, parseJson, stringifyJson } from "../../../api/json";
@@ -25,9 +25,11 @@
   import { hexId, nodeWithId, parseHexId } from "../format";
   import ValueInput from "./ValueInput.svelte";
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
-  import { asksFirst, clusterModel, FormError, fromValue, holdsSecret, isOpaque, newDraft, redact, TIMED_MS, toValue, type Draft } from "./model";
+  import { asksFirst, clusterModel, FormError, fromValue, holdsSecret, isOpaque, newDraft, redact, TIMED_MS, toValue, type Draft, type Structs } from "./model";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  let { nodeId: shown, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
   const { t, toast, confirm, client, unsaved, wake } = useFabricUI();
 
   const OTHER = "other";
@@ -38,7 +40,6 @@
   // The form as it stands, to tell whether it was changed since.
   const input = (v: Form) => JSON.stringify([v.edit, v.fields]);
   const form = draft<Form>(unsaved, {
-    // svelte-ignore state_referenced_locally
     scope: controllerNodeScope(nodeId),
     key: "attribute",
     initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", attribute: "", otherId: "0x0000", fields: null, asJson: false, edit: "", timed: false, from: "", base: "", version: null }),
@@ -70,7 +71,8 @@
   let readSeq = 0;
 
   const structs = $derived(model ?? { structs: [] });
-  const id = $derived(parseHexId(form.value.attribute === OTHER ? form.value.otherId : form.value.attribute));
+  const attributeOf = (v: Form) => parseHexId(v.attribute === OTHER ? v.otherId : v.attribute);
+  const id = $derived(attributeOf(form.value));
   const known = $derived(id === null ? undefined : model?.attributes.find((a) => a.id === id));
   const secret = $derived(known !== undefined && holdsSecret(known.value, structs));
   const hasValue = $derived(result?.text !== undefined);
@@ -153,11 +155,13 @@
     { value: OTHER, label: t("controller.attributes.other") },
   ]);
 
-  function path() {
-    const c = parseHexId(form.value.cluster);
-    if (c === null || id === null) return null;
-    return { endpoint: Number(form.value.endpoint), cluster_hex: hexId(c), attribute_hex: hexId(id) };
+  function pathOf(v: Form) {
+    const c = parseHexId(v.cluster);
+    const a = attributeOf(v);
+    if (c === null || a === null) return null;
+    return { endpoint: Number(v.endpoint), cluster_hex: hexId(c), attribute_hex: hexId(a) };
   }
+  const path = () => pathOf(form.value);
 
   // keep says, once the answer is there, whether the form stays as it is.
   async function read(keep: () => boolean = () => false) {
@@ -239,14 +243,18 @@
     form.value.asJson = false;
   }
 
-  // What the device took is no input any more, whatever the read after it
-  // answers: a secret goes, and what was typed meanwhile counts against it.
-  function settle(sent: string, value: unknown) {
+  // What the device took at the path at is no input any more, whatever a read
+  // after it answers: a secret goes, and what was typed meanwhile counts
+  // against it. attr and m: the attribute's model.
+  function settle(at: string, sent: string, value: unknown, attr: typeof known, m: Structs) {
+    if (JSON.stringify(pathOf(form.value)) !== at) return;
     const typed = input(form.value) !== sent;
-    if (secret && !typed) Object.assign(form.value, { fields: known && form.value.fields ? newDraft(known.value, structs) : null, edit: "" });
+    // The form shows a value that was read since.
+    if (typed && !form.changed) return;
+    if (!typed && attr && holdsSecret(attr.value, m)) Object.assign(form.value, { fields: form.value.fields ? newDraft(attr.value, m) : null, edit: "" });
     form.value.from = typed ? sent : input(form.value);
     const taken = value instanceof JsonText ? parseJson(value.rawJSON, true) : value;
-    form.value.base = stringifyJson(known ? redact(known.value, taken, structs) : taken, 2);
+    form.value.base = stringifyJson(attr ? redact(attr.value, taken, m) : taken, 2);
   }
 
   async function write() {
@@ -278,6 +286,7 @@
     conflict = false;
     const sent = input(form.value);
     const at = JSON.stringify(p);
+    const m = structs;
     const req = { ...p, value, ...(!attr && form.value.timed ? { timed_ms: TIMED_MS } : {}) };
     const subject = wakeSubject(t, "write", detail.node, { endpoint: p.endpoint, cluster: listed?.name ?? p.cluster_hex, member: attr?.name ?? p.attribute_hex });
     try {
@@ -285,13 +294,14 @@
       for (;;) {
         const version = form.value.version;
         try {
-          const res = await wake.run(subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op));
-          if (res.status === 0) toast.success(t("controller.attributes.written"));
-          else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+          const { answer: res, waited } = await sendAwake(wake, subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op), () => settle(at, sent, value, attr, m));
+          if (!waited) {
+            if (res.status === 0) toast.success(t("controller.attributes.written"));
+            else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+          }
           // The path may have changed while the write was on its way.
           if (mine !== readSeq || JSON.stringify(path()) !== at) return;
-          if (res.status === 0) settle(sent, value);
-          else refused = res.status;
+          if (res.status !== 0) refused = res.status;
           await read(() => res.status !== 0 || form.changed);
           return;
         } catch (err) {

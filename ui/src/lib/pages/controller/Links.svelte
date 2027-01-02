@@ -12,7 +12,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkWizardHref, useFabricUI } from "../../context";
-  import { wakeSubject } from "./wake-subject";
+  import { sendAwake, wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import {
     ApiError,
@@ -168,7 +168,7 @@
   async function readAgain(id: string) {
     reading.add(id);
     try {
-      await wake.run({ ...wakeSubject(t, "interview", id), nodeName: nodeOf(id) }, (c, op) => c.interviewNode(id, op));
+      await sendAwake(wake, { ...wakeSubject(t, "interview", id), nodeName: nodeOf(id) }, (c, op) => c.interviewNode(id, op));
       await load();
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));

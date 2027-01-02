@@ -3,12 +3,13 @@
 
 // @vitest-environment happy-dom
 // The notice of the requests that wait for a sleeping device.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../test/Harness.svelte";
 import { fakeWake, wakeEntry } from "../../test/fake-wake.svelte";
 import { testUI } from "../../test/support";
 import { catalogs, createTranslator } from "../i18n";
+import type { LiveState } from "../store.svelte";
 import type { WakeCancel, WakeEntry } from "../wake.svelte";
 import { WakeNotice } from "./index";
 
@@ -21,7 +22,7 @@ async function show(...entries: WakeEntry[]) {
   const view = render(Harness, { ui, page: WakeNotice });
   fake.show(...entries);
   if (entries.length > 0) await screen.findAllByTestId("wake-entry");
-  return { ...fake, view };
+  return { ...fake, ui, view };
 }
 
 describe("WakeNotice", () => {
@@ -45,6 +46,17 @@ describe("WakeNotice", () => {
     expect(offer.wait).toHaveBeenCalledTimes(1);
     await fireEvent.click(button("Do not send"));
     expect(offer.dismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the focus in a dialog that is open", async () => {
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("aria-modal", "true");
+    const no = dialog.appendChild(document.createElement("button"));
+    no.focus();
+    await show(wakeEntry({ state: "offered", left: null }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement).toBe(no);
+    dialog.remove();
   });
 
   it("leaves the focus where somebody types", async () => {
@@ -115,6 +127,99 @@ describe("WakeNotice", () => {
     await fireEvent.click(screen.getAllByRole("button", { name: "Close" })[1]);
     expect(bad.dismiss).toHaveBeenCalledTimes(1);
     expect(ok.dismiss).not.toHaveBeenCalled();
+  });
+
+  it("does not claim that nothing was sent where nobody can know", async () => {
+    const ui = testUI({ t: createTranslator(() => "en") });
+    const live = { state: "open" as LiveState["state"], asOf: null };
+    ui.controller = new Proxy(ui.controller, { get: (c, k) => (k === "live" ? live : Reflect.get(c, k)) });
+    const fake = fakeWake(ui);
+    render(Harness, { ui, page: WakeNotice });
+    const entry = wakeEntry({ cancel: vi.fn(async (): Promise<WakeCancel> => "unknown") });
+    fake.show(entry);
+    const card = await screen.findByTestId("wake-entry");
+    expect(card).toHaveTextContent("Nothing has been sent yet");
+    await fireEvent.click(button("Cancel"));
+    await waitFor(() => expect(card).toHaveTextContent("Not known whether it was cancelled"));
+    expect(card).toHaveTextContent("Waiting for the device");
+    expect(card).not.toHaveTextContent("Nothing has been sent");
+    fake.show();
+    live.state = "lost";
+    await waitFor(() => expect(screen.queryByTestId("wake-entry")).toBeNull());
+    fake.show(entry);
+    expect(await screen.findByTestId("wake-entry")).not.toHaveTextContent("Nothing has been sent");
+  });
+
+  it("hands the focus on when an entry goes: to the next one, else to where it was", async () => {
+    const asked = document.body.appendChild(document.createElement("button"));
+    asked.focus();
+    const fake = await show();
+    const ended = (id: string) => wakeEntry({ id, state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } });
+    const offer = wakeEntry({ id: "b", state: "offered", left: null });
+    offer.dismiss = () => fake.show(ended("a"));
+    fake.show(ended("a"), offer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByTestId("wake-entry")[1]));
+    await fireEvent.click(button("Do not send"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-entry")));
+    fake.show();
+    asked.focus();
+    offer.dismiss = () => fake.show();
+    fake.show(offer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-entry")));
+    button("Do not send").focus();
+    await fireEvent.click(button("Do not send"));
+    await waitFor(() => expect(document.activeElement).toBe(asked));
+    asked.focus();
+    fake.show(offer);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-entry")));
+    asked.remove();
+    button("Do not send").focus();
+    await fireEvent.click(button("Do not send"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("wake-notice")));
+  });
+
+  describe("with many that ended", () => {
+    const ended = (id: string, own = false) => wakeEntry({ id, own, subject: { kind: "invoke", node: "0000000000000011", nodeName: "Door", what: id }, state: "ended", left: null, outcome: { ok: true, sent: true, text: "Done." } });
+    const names = () => screen.getAllByTestId("wake-entry").map((e) => e.textContent?.match(/\S+(?=, Door)/)?.[0]);
+    beforeEach(() => sessionStorage.clear());
+
+    it("shows the newest three, and the others on request; one that waits is never folded", async () => {
+      await show(wakeEntry({ id: "w", subject: { kind: "invoke", node: "1", nodeName: "Door", what: "w" } }), ended("a"), ended("b"), ended("c"), ended("d"), ended("e"));
+      expect(names()).toEqual(["w", "c", "d", "e"]);
+      const more = button("Show 2 more that have ended");
+      expect(more).toHaveAttribute("aria-expanded", "false");
+      await fireEvent.click(more);
+      expect(names()).toEqual(["w", "c", "d", "e", "a", "b"]);
+      expect(more).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("does not bring back after a reload what was closed, until the next sign-in", async () => {
+      const mine = ended("a", true);
+      const first = await show(mine, ended("b"));
+      await fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+      expect(mine.dismiss).toHaveBeenCalledTimes(1);
+      expect(Object.values({ ...sessionStorage }).join()).not.toMatch(/Door|0000000000000011/);
+      first.view.unmount();
+      await show(ended("a"), ended("b"));
+      expect(names()).toEqual(["b"]);
+      cleanup();
+      // The list still has one of them: only what it lost is forgotten.
+      await show(ended("a", true));
+      expect(names()).toEqual(["a"]);
+      cleanup();
+      const { ui } = await show(ended("b"));
+      ui.reset();
+      cleanup();
+      await show(ended("a"));
+      expect(names()).toEqual(["a"]);
+    });
+  });
+
+  it("stays in sight on a page that scrolls, below a dialog", async () => {
+    await show(wakeEntry());
+    const classes = screen.getByTestId("wake-notice").className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["sticky", "top-0", "overflow-y-auto"]));
+    expect(Number(classes.find((c) => c.startsWith("z-"))?.slice(2))).toBeLessThan(50);
   });
 });
 

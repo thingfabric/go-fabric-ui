@@ -12,7 +12,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { wakeSubject } from "./wake-subject";
+  import { sendAwake, wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import type { ControllerNodeSummary } from "../../api/client";
   import Button from "../../kit/Button.svelte";
@@ -24,8 +24,8 @@
 
   type Props = {
     node: Pick<ControllerNodeSummary, "node_id_hex" | "node_label" | "product_name">;
-    /** After a successful write, with the label written. */
-    onDone: (label: string) => void;
+    /** After a successful write, with the label and the node it was written to: the form may be another node's by then. */
+    onDone: (label: string, nodeIdHex: string) => void;
     onCancel: () => void;
     /** The page the dialog stands on, for the unsaved label; the node's own by default. */
     scope?: string;
@@ -58,13 +58,17 @@
     if (tooLong || saving) return;
     saving = true;
     refusal = null;
+    // The page may show another node by the time it is sent.
+    const id = node.node_id_hex;
     try {
       const label = typed.value.label;
-      const written = await wake.run({ ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, node.node_id_hex, label, op));
-      // Another visit to the page may have typed another name since.
-      if (typed.value.label === label) typed.clear();
-      toast.success(t("controller.rename.saved"));
-      onDone(written);
+      // Another name may have been typed since.
+      const settle = () => {
+        if (typed.value.label === label) typed.clear();
+      };
+      const { answer: written, waited } = await sendAwake(wake, { ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, id, label, op), settle);
+      if (!waited) toast.success(t("controller.rename.saved"));
+      onDone(written, id);
     } catch (err) {
       if (!wake.told(err)) refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : problemText(t, err);
     } finally {

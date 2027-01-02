@@ -44,7 +44,8 @@ listens closes. A dialog that does not is answered into nothing: the page
 takes the answer for no.
 
 A question may want a text typed before it is confirmed: "Remove without the
-device" asks for the device's name (`typed` of `ConfirmOptions`, v0.38.0).
+device" asks for the device's name, or its id where the name does not say
+which (`typed` of `ConfirmOptions`, v0.38.0).
 The host's dialog then shows a field with the label `typed.label`, offers its
 confirm button while `typedMatches(typed.text, input)` holds, and answers
 with the input itself; for no it answers `false`, as always. The package
@@ -320,6 +321,9 @@ that the time left and the cancel stay in sight on every page:
 </script>
 <WakeNotice />
 ```
+
+It sticks to the top of the element it stands in (`z-index` 30), so that
+element spans the pages, and a dialog of the host goes above it.
 
 Without the notice, or on a server without `capabilities.wake_operations`,
 nothing is offered and the pages show the refusal. A host's own

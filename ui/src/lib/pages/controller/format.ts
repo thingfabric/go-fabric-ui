@@ -6,6 +6,7 @@
 import { named } from "../../i18n";
 import type { ControllerNodeSummary } from "../../api/client";
 import type { Translate } from "../../i18n";
+import { typedMatches } from "../../context";
 import { withId } from "../../kit/utils";
 
 /** A node's name: its label, else its product, else its id. */
@@ -13,6 +14,19 @@ export function nodeName(
   n: Pick<ControllerNodeSummary, "node_label" | "product_name" | "node_id_hex">,
 ): string {
   return n.node_label || n.product_name || `0x${n.node_id_hex}`;
+}
+
+// Controls, format characters, and what Unicode draws as nothing.
+const UNSEEN = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/**
+ * What a user types to show which of all nodes n is meant: its name, or its id
+ * where another has the same name or the name has characters that do not show.
+ */
+export function nameToType(n: Parameters<typeof nodeName>[0], all: readonly Parameters<typeof nodeName>[0][]): string {
+  const name = nodeName(n).trim();
+  const same = all.some((x) => x.node_id_hex !== n.node_id_hex && typedMatches(name, nodeName(x)));
+  return !name || same || UNSEEN.test(name) ? `0x${n.node_id_hex}` : name;
 }
 
 /** A node in a question: its name, which the device chooses, and its id. */
