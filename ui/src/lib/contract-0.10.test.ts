@@ -14,6 +14,7 @@ import NodeHarness from "../test/NodeHarness.svelte";
 import { body, fixture, testUI } from "../test/support";
 import type { ControllerEvent, EventRecord, Status } from "./api/client";
 import { isValidPasscode } from "./api/client";
+import type { FabricUI } from "./context";
 import { lastNumber, mergeEvents, sinceAfter } from "./kit/events";
 import { windowSecondsLeft } from "./countdown";
 import Status_ from "./pages/node/Status.svelte";
@@ -180,16 +181,24 @@ describe("the fabric label", () => {
 });
 
 describe("the log without admin rights", () => {
-  it("says the log needs admin rights and closes its stream, the info and level stay", async () => {
+  it("says the log needs admin rights until the stream opens; the info and level stay", async () => {
     const close = vi.fn();
+    let onState: Parameters<FabricUI["subscribeLog"]>[2];
     const ui = testUI({
       fixtures: ["operation-info.200", "operation-log-level.200"],
       answers: { "GET /operation/log?limit=2000": { status: 403, body: { code: "forbidden", title: "Admin rights required", status: 403, type: "x" } } },
-      subscribeLog: () => close,
+      subscribeLog: (_record, _denied, state) => {
+        onState = state;
+        return close;
+      },
     });
     render(Harness, { ui, page: Operation });
     expect(await screen.findByTestId("operation-info")).toBeInTheDocument();
     expect(await screen.findByTestId("denied")).toHaveAttribute("data-code", "forbidden");
-    expect(close).toHaveBeenCalled();
+    // The subscription asks again by itself.
+    expect(close).not.toHaveBeenCalled();
+    onState?.({ state: "open", lastAlive: 1 });
+    await waitFor(() => expect(screen.queryByTestId("denied")).toBeNull());
+    expect(screen.getByTestId("operation-info")).toBeInTheDocument();
   });
 });
