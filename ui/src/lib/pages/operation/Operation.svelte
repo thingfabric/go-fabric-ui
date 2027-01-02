@@ -45,11 +45,11 @@
   let readAt = $state(0);
   let level = $state<LogLevelName>("info");
   let levels = $state<LogLevelName[]>([...LEVELS]);
+  // log is the newest KEEP_RECORDS; records are the ones shown, which stand
+  // still while paused. heldCount counts what came meanwhile.
+  let log: LogRecord[] = [];
   let records = $state.raw<LogRecord[]>([]);
   let paused = $state(false);
-  // held are the newest KEEP_RECORDS the stream delivered while paused;
-  // heldCount counts every one delivered.
-  let held: LogRecord[] = [];
   let heldCount = $state(0);
   let minLevel = $state<LogLevelName>("debug");
   let text = $state("");
@@ -71,10 +71,24 @@
     const got = batch;
     batch = [];
     if (got.length === 0) return;
-    if (paused) {
-      held = [...held, ...got].slice(-KEEP_RECORDS);
-      heldCount += got.length;
-    } else records = appendRecords(records, got);
+    streamed = streamed && [...streamed, ...got].slice(-KEEP_RECORDS);
+    show(appendRecords(log, got), got.length);
+  }
+  function show(next: LogRecord[], came: number) {
+    log = next.length > KEEP_RECORDS ? next.slice(-KEEP_RECORDS) : next;
+    if (paused) heldCount += came;
+    else records = log;
+  }
+  // What the open connection streamed while its ring is still awaited; null once that answered.
+  let streamed: LogRecord[] | null = [];
+  function takeRing(ring: LogRecord[]) {
+    if (adminDenied) return;
+    take();
+    const key = (r: LogRecord) => `${r.seq} ${r.time}`;
+    const had = new Set(log.map(key));
+    const next = mergeRecords(log, ring, streamed ?? []);
+    streamed = null;
+    show(next, next.filter((r) => !had.has(key(r))).length);
   }
   function dropBatch() {
     if (batchTimer) clearTimeout(batchTimer);
@@ -86,9 +100,9 @@
     loading = true;
     error = null;
     try {
-      const [log, apply] = await Promise.all([readLog(), readInfo()]);
+      const [ring, apply] = await Promise.all([readLog(), readInfo()]);
       apply();
-      if (log) records = mergeRecords(log.records, records);
+      if (ring) takeRing(ring);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 503 || err.status === 404)) unavailable = true;
       else error = problemText(t, err);
@@ -119,6 +133,9 @@
   function onStream(s: StreamState) {
     if (s.state !== "open") return;
     if (opened) {
+      // What the connection before delivered is no longer on its way.
+      take();
+      streamed = [];
       void readAgain();
       if (node.status !== null) void node.loadStatus();
       if (controller.status !== null) void controller.loadStatus();
@@ -130,10 +147,10 @@
   // then ends too, and the log section says why.
   async function readLog() {
     try {
-      const log = await client.logRecords({ limit: KEEP_RECORDS });
+      const { records: ring } = await client.logRecords({ limit: KEEP_RECORDS });
       if (adminDenied) return undefined;
       logDenied = null;
-      return log;
+      return ring;
     } catch (err) {
       const code = deniedCode(err);
       if (!code) throw err;
@@ -151,7 +168,8 @@
   function follow() {
     closeLog?.();
     opened = false;
-    closeLog = subscribeLog(append, (code) => (logDenied = code), onStream);
+    streamed = [];
+    closeLog = subscribeLog(append, (code) => (logDenied = code), onStream, takeRing);
   }
 
   // The records go with the admin right, and the stream opened with it
@@ -163,9 +181,8 @@
       untrack(() => {
         closeLog?.();
         closeLog = null;
-        records = [];
+        log = records = [];
         dropBatch();
-        held = [];
         heldCount = 0;
         logDenied ??= "forbidden";
       });
@@ -200,11 +217,9 @@
   function togglePause() {
     take();
     paused = !paused;
-    if (!paused && held.length > 0) {
-      records = mergeRecords(records, held);
-      held = [];
-      heldCount = 0;
-    }
+    if (paused) return;
+    records = log;
+    heldCount = 0;
   }
 
   async function changeLevel(next: string) {

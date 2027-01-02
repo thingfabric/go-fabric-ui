@@ -32,12 +32,12 @@ describe("Operation — paused backlog", () => {
       },
     });
     render(Harness, { ui, page: Operation });
-    const before = (await screen.findAllByTestId("log-record")).length;
+    await screen.findAllByTestId("log-record");
     await fireEvent.click(screen.getByText("operation.pause"));
     for (let seq = 5; seq < 5 + 50; seq++) push(rec(seq, `r${seq}`));
     await waitFor(() => expect(screen.getByTestId("paused")).toHaveTextContent('operation.paused_dropped:{"count":50,"kept":20}'));
     await fireEvent.click(screen.getByText("operation.resume"));
-    await waitFor(() => expect(screen.getAllByTestId("log-record")).toHaveLength(before + 20));
+    await waitFor(() => expect(screen.getAllByTestId("log-record")).toHaveLength(20));
     expect(screen.getByText("r54")).toBeInTheDocument();
     expect(screen.getByText("r35")).toBeInTheDocument();
     expect(screen.queryByText("r34")).toBeNull();
