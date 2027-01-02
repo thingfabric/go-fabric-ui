@@ -137,7 +137,11 @@ everything else is 0.5.0.
   `Create`.
 - **Errors**: a host error wrapping `fabricui.ErrNodeLimit` is 409
   `node_limit` with its text, one wrapping `fabricui.ErrDefaultNode` 409
-  `node_is_default`, any other 500 without its text. The handler answers
+  `node_is_default`, one of `Rename` or `Delete` wrapping
+  `fabricui.ErrNodeNotFound` 404 (0.31.0), any other 500 without its text.
+  Renames and deletions of one node run one after another: one that waited for
+  30 s is 503 (0.31.0), and one whose node was deleted meanwhile 404. The
+  handler answers
   409 `node_is_default` itself for a configured node (the default), and 404
   for a key the registry does not list. A key `Create` returns that the
   pattern refuses is 500.
@@ -768,8 +772,11 @@ here. Commission it again; a device that refuses has to be reset.
 The device is a node of this controller already (409, 0.31.0).
 
 ### problem-already_on_fabric
-The device is on this controller's fabric, but no node of it (409, 0.31.0). It
-needs a factory reset before it can be commissioned.
+The device holds this controller's fabric already (409, 0.31.0). It may be a
+node of the list; only when it is not, it needs a factory reset. The device
+said so itself (FabricConflict, `controller/commissioner/flow.go:730-731` at
+v0.52.0), and a listed node that advertises under another instance id is not
+recognised before (`controller/client/addresses.go:131-155`).
 
 ### problem-link_cancelled
 `cancelLinkOperation` ended the operation (409, 0.28.0).
@@ -1383,16 +1390,18 @@ Details the fixtures pin:
   code that does not parse is 400, no device answering is 404, a node
   that fails (PASE, attestation) is 502 with the node's error as detail.
   `timeout_seconds` (1–600) bounds the whole commissioning; without it
-  (0.11.0) a discovered device's commissioning is bounded at 600 s, and a
-  code keeps go-fabric's one-minute bound on the search for the device,
-  and the commissioning of a found device is bounded at 600 s after it
+  (0.11.0) a discovered device's commissioning is bounded at 600 s. For a
+  code the search for the device has its own bound, the host's
+  `PairOptions.SearchTimeout`, else go-fabric's 3 minutes
+  (`controller/controller.go:96-109`, `controller/pair_race.go:47-50` at
+  v0.52.0), and the commissioning of a found device is bounded at 600 s after it
   (0.12.0, go-fabric's `PairOptions.CommissionTimeout`; before, this route
   set no bound there). None of these bounds ends a commissioning once
   CommissioningComplete is started: go-fabric (v0.29.0 on) lets a context
   end a commissioning only until CommissioningComplete is started; from
   there each exchange's response timeout bounds it
-  (`controller/commissioner/commissioner.go:339-347`,
-  `controller/controller.go:1143-1146` at v0.30.0).
+  (`controller/commissioner/flow.go:393-406`,
+  `controller/controller.go:1551-1570` at v0.52.0).
   From 0.31.0 a commissioning is an operation that its request does not end.
   `GET …/commission/operations` lists those that run and the last ends (32,
   each for 15 minutes, not across a restart), and `/{commissioning_id}` one of
@@ -1439,13 +1448,16 @@ Details the fixtures pin:
 ## A device that sleeps (v0.31.0)
 
 A device with a long idle time that this controller is registered with reports
-awake every so often, up to an hour apart, and hears nothing in between.
-go-fabric holds a request for it until then
-(`controller/client/icd.go:303-314` at v0.52.0), which would run a command
-such as unlock long after the click. So a change is refused at once with 502
+awake every so often and hears nothing in between. The device decides
+how often; the specification allows up to 18 hours
+(`parity/schema.json:50411-50415` at v0.52.0). go-fabric holds a request for it
+until then (`controller/client/icd.go:285-314` at v0.52.0), which would run a
+command such as unlock long after the click. So a change is refused at once with 502
 `node_asleep`, and a read after 15 s. `wait_seconds` (0 to 900) sets another
 wait: in the body of a route that takes one, as a query parameter of the
-others. Nothing is sent before the device reports awake, and a request that
+others. It cannot cover a device that sleeps longer than that; such a request
+still ends with `node_asleep` unless the device happens to report in time.
+Nothing is sent before the device reports awake, and a request that
 ends while it waits sends nothing. A server that stops ends the wait with
 `node_asleep`. `asleep` on a node's summary, on a ping and on its node of the
 topology (`state` `idle`) says that such a device sleeps and missed no

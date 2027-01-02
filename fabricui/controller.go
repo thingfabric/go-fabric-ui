@@ -1005,10 +1005,16 @@ type PairOptions struct {
 	// (the device came from a DNS-SD discovery). The handler sets it to
 	// report commissioning_progress with ble (contract 0.7.1).
 	Transport func(ctx context.Context, d BLEDecision)
+	// Search, when set, is called once on the commissioning's goroutine,
+	// before the search for a code's device, with how long that search may
+	// take; it must not block. A source that names no bound has to end its
+	// search within CommissionTimeout. CommissionDiscovered searches for
+	// nothing and does not call it (contract 0.31.0).
+	Search func(ctx context.Context, bound time.Duration)
 	// CommissionTimeout, when positive, bounds the commissioning of a device
 	// once it is reached, apart from the search for it (go-fabric
 	// controller.PairOptions.CommissionTimeout, controller/controller.go:
-	// 1135-1149 at v0.24.1): the search keeps its own bound. The handler sets
+	// 1551-1570 at v0.52.0): the search keeps its own bound. The handler sets
 	// it to 600 s for a code without timeout_seconds; zero leaves the source's
 	// own default. The go-fabric adapter takes the smaller of it and a
 	// positive ControllerOptions.Pair.CommissionTimeout of the host, so a
@@ -1016,8 +1022,10 @@ type PairOptions struct {
 	CommissionTimeout time.Duration
 	// Committed, when set, is called once on the commissioning's goroutine
 	// as the device is asked to join for good (CommissioningComplete), before
-	// the Progress report of that step: from there no cancellation of the
-	// context ends the commissioning, and its outcome is the device's answer.
+	// the Progress report of that step: no cancellation of the context that
+	// comes later ends the commissioning, and its outcome is the device's
+	// answer. One that came earlier may still end it, before the device is
+	// asked.
 	// A source that has no such point leaves it out: the commissioning can
 	// then be cancelled to its end. It must not block (contract 0.31.0).
 	Committed func(ctx context.Context)
@@ -1371,9 +1379,9 @@ var (
 	// ErrAlreadyCommissioned: the device a commissioning found is a node of
 	// this controller (409, problem already_commissioned, contract 0.31.0).
 	ErrAlreadyCommissioned = errors.New("fabricui: the device is commissioned already")
-	// ErrAlreadyOnFabric: the device holds this controller's fabric and the
-	// controller has no node for it (409, problem already_on_fabric, contract
-	// 0.31.0).
+	// ErrAlreadyOnFabric: the device holds this controller's fabric already
+	// (409, problem already_on_fabric, contract 0.31.0). Whether the
+	// controller has a node of it is not said.
 	ErrAlreadyOnFabric = errors.New("fabricui: the device is on the fabric already")
 	// ErrConflict: the node or the controller's client refuses the action
 	// in its state (409, problem conflict).

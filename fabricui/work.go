@@ -250,6 +250,75 @@ func finishErr(ctx context.Context, h *handler, do func(context.Context) error) 
 	return err
 }
 
+// turnWait is how long work waits for the one before it.
+const turnWait = 30 * time.Second
+
+// inTurn is [finish] for work of which one at a time runs: who sends into turn
+// has it. The work's time begins when its turn has come; busy is the answer
+// when it does not come.
+func inTurn[T any](ctx context.Context, h *handler, turn chan struct{}, busy error, do func(context.Context) (T, error)) (T, error) {
+	var none T
+	w, err := h.begin(ctx, 0, stopFinish)
+	if err != nil {
+		return none, err
+	}
+	defer w.end()
+	return settle(w, func(ctx context.Context) (T, error) {
+		wait := time.NewTimer(turnWait)
+		defer wait.Stop()
+		stopped := stopping("nothing was written: the server is stopping")
+		select {
+		case turn <- struct{}{}:
+		case <-h.hostDone:
+			return none, stopped
+		case <-wait.C:
+			return none, busy
+		}
+		defer func() { <-turn }()
+		select {
+		case <-h.hostDone:
+			return none, stopped
+		default:
+		}
+		w.limit(detachedTimeout, errWorkBound)
+		return do(ctx)
+	})
+}
+
+// turns are turns by key. It holds those that are used.
+type turns struct {
+	mu sync.Mutex
+	by map[string]*keyedTurn
+}
+
+type keyedTurn struct {
+	turn  chan struct{}
+	users int
+}
+
+// of is key's turn; leave ends its use.
+func (t *turns) of(key string) (turn chan struct{}, leave func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := t.by[key]
+	if k == nil {
+		k = &keyedTurn{turn: make(chan struct{}, 1)}
+		if t.by == nil {
+			t.by = map[string]*keyedTurn{}
+		}
+		t.by[key] = k
+	}
+	k.users++
+	return k.turn, func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		k.users--
+		if k.users == 0 {
+			delete(t.by, key)
+		}
+	}
+}
+
 // The bounds of every [operations]: how many that ended are kept, and for how
 // long.
 const (

@@ -20,10 +20,6 @@ import (
 const (
 	// maxCommissionings is how many run at once.
 	maxCommissionings = 4
-	// commissionSearch is go-fabric's bound on the search for a code's device
-	// while the context has no deadline (controller/controller.go:1135-1149 at
-	// v0.24.1).
-	commissionSearch = time.Minute
 	// commissionGrace is what a commissioning has beyond its own bounds: what
 	// follows CommissioningComplete hears none of them.
 	commissionGrace = 2 * time.Minute
@@ -43,7 +39,7 @@ type commissioning struct {
 	ble      *bleDecision
 	node     *string
 	warnings []string
-	// problem is the document the request answered.
+	// problem is keptProblem of the document the request answered.
 	problem json.RawMessage
 }
 
@@ -134,7 +130,7 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 	if err := s.h.commissionings.begin(id, w.cancel, commissioning{}); err != nil {
 		return nil, err
 	}
-	bound := commissionSearch + defaultCommissionTimeout
+	bound := defaultCommissionTimeout
 	opts := pairOptionsOf(b)
 	runCtx, cancel := w.ctx, context.CancelFunc(func() {})
 	switch {
@@ -145,14 +141,16 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 		// go-fabric bounds a discovered device's commissioning by its context
 		// and the device's own budgets only, and by the context only until
 		// CommissioningComplete is started; from there each exchange's response
-		// timeout bounds it (controller/commissioner/commissioner.go:339-347 at
-		// v0.30.0).
-		bound = defaultCommissionTimeout
+		// timeout bounds it (controller/commissioner/flow.go:393-406 at v0.52.0).
 		runCtx, cancel = context.WithTimeout(w.ctx, bound)
 	default:
-		// A code's context has no deadline: go-fabric's Pair bounds its search
-		// for the device at one minute only then (go-fabric#554).
+		// The search for a code's device has a bound of the source's own, and
+		// the steps after it theirs: one deadline around both would take from
+		// the steps what the search took.
 		opts.CommissionTimeout = defaultCommissionTimeout
+		opts.Search = func(_ context.Context, search time.Duration) {
+			w.limit(search+defaultCommissionTimeout+commissionGrace, errWorkBound)
+		}
 	}
 	defer cancel()
 	w.limit(bound+commissionGrace, errWorkBound)
@@ -192,7 +190,7 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 	opts.Warning = func(_ context.Context, k PairWarning) { warnings = append(warnings, string(k)) }
 	publish(ctx, started(), nil)
 	fail := func(ctx context.Context, err error) {
-		doc := s.h.problemDocument(ctx, "/controller/commission", err)
+		doc := keptProblem(s.h.problemDocument(ctx, "/controller/commission", err))
 		d := controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))}
 		if report, ok := reportIDOf(err); ok {
 			d.ReportID = &report
@@ -292,7 +290,7 @@ func (s *controllerServer) commissioningError(ctx context.Context, err error) er
 	case errors.Is(err, ErrAlreadyCommissioned):
 		return own(http.StatusConflict, codeAlreadyCommissioned, "Already commissioned", "the node list shows the device already", "already_commissioned")
 	case errors.Is(err, ErrAlreadyOnFabric):
-		return own(http.StatusConflict, codeAlreadyOnFabric, "Already on the fabric", "the device is on this controller's fabric already and the node list does not show it; it needs a factory reset", "already_on_fabric")
+		return own(http.StatusConflict, codeAlreadyOnFabric, "Already on the fabric", "the device holds this controller's fabric already. It may be a node of the list; only when it is not, it needs a factory reset", "already_on_fabric")
 	case errors.Is(err, ErrConflict):
 		return own(http.StatusConflict, codeConflict, "The controller is busy with the device", err.Error(), "conflict")
 	}
@@ -309,6 +307,28 @@ func (h *handler) problemDocument(ctx context.Context, route string, err error) 
 	w := &capture{header: http.Header{}}
 	(&handler{log: slog.New(slog.DiscardHandler)}).controllerError(w, r, err)
 	return bytes.TrimSpace(w.body.Bytes())
+}
+
+// keptProblem is a problem document without its texts about this one failure:
+// a source's error text may repeat what the device sent, and the record
+// outlives the request that asked. The members of terms_required stay, which
+// the repetition needs.
+func keptProblem(doc json.RawMessage) json.RawMessage {
+	var p struct {
+		Type             string          `json:"type"`
+		Code             string          `json:"code"`
+		Title            string          `json:"title"`
+		Status           int             `json:"status"`
+		ReportID         string          `json:"report_id,omitempty"`
+		Version          *uint16         `json:"version,omitempty"`
+		Acknowledgements json.RawMessage `json:"acknowledgements,omitempty"`
+		Deadline         json.RawMessage `json:"deadline,omitempty"`
+	}
+	if json.Unmarshal(doc, &p) != nil {
+		return nil // problemDocument built none
+	}
+	kept, _ := json.Marshal(p) //nolint:errchkjson // strings, numbers and what was JSON
+	return kept
 }
 
 // capture is an answer kept in memory.

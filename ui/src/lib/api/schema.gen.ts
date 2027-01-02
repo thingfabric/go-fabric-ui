@@ -717,7 +717,9 @@ export interface paths {
          *     controllers lose the node), its store and its selection. 409
          *     `node_is_default` for the default node, which is the host's
          *     configuration; 404 for a key `GET /nodes` does not list; 503
-         *     without a registry. Every node's stream carries `nodes_changed`.
+         *     without a registry, or when another rename or deletion of the node
+         *     still runs after 30 s (0.31.0). Every node's stream carries
+         *     `nodes_changed`.
          */
         delete: operations["deleteNode"];
         options?: never;
@@ -740,7 +742,9 @@ export interface paths {
          * Rename a node of the host's node registry (0.6.0).
          * @description 409 `node_is_default` for the default node, which is the host's
          *     configuration; 404 for a key `GET /nodes` does not list; 503
-         *     without a registry. Every node's stream carries `nodes_changed`.
+         *     without a registry, or when another rename or deletion of the node
+         *     still runs after 30 s (0.31.0). Every node's stream carries
+         *     `nodes_changed`.
          */
         put: operations["renameNode"];
         post?: never;
@@ -4461,7 +4465,7 @@ export interface components {
             thread_id?: string;
             /** @description Never commission over Bluetooth LE, and the `commissioning_progress` event's `ble` reason is `network_only` (0.7.1). */
             network_only?: boolean;
-            /** @description The whole commissioning's bound, a device search included. Absent (0.11.0): a `discovered` device's commissioning is bounded at 600 s; a `code` keeps go-fabric's one-minute bound on the search for the device, and the commissioning of a found device is bounded at 600 s after it (0.12.0; before, it had no bound of this route's). None of these bounds ends a commissioning once CommissioningComplete is started (go-fabric v0.29.0 on: from there each exchange's response timeout bounds it). */
+            /** @description The whole commissioning's bound, a device search included. Absent (0.11.0): a `discovered` device's commissioning is bounded at 600 s; for a `code` the search for the device keeps its own bound (the host's, else go-fabric's 3 minutes), and the commissioning of a found device is bounded at 600 s after it (0.12.0; before, it had no bound of this route's). None of these bounds ends a commissioning once CommissioningComplete is started (go-fabric v0.29.0 on: from there each exchange's response timeout bounds it). */
             timeout_seconds?: number;
             terms_and_conditions?: components["schemas"]["TermsAcknowledgement"];
             /** @description The client's id for this commissioning, echoed as `commissioning_id` on its `commissioning_progress` events (0.10.0); absent: the server draws one. */
@@ -4490,7 +4494,7 @@ export interface components {
             node_id_hex?: string;
             /** @description succeeded. not_saved: the node works and its record could not be stored; it is gone after a restart unless the store works again. */
             warnings?: "not_saved"[];
-            /** @description failed: the problem the request answered, with its members (`report_id`, terms_required's `version` and `deadline`). */
+            /** @description failed: the problem the request answered, as `type`, `code`, `title`, `status`, `report_id` and terms_required's members. Without `detail`, which only the request's own answer carries. */
             problem?: components["schemas"]["Problem"];
         };
         CommissioningOperationList: {
@@ -8118,7 +8122,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            /** @description `conflict` (0.31.0): a commissioning with this `commissioning_id` runs or ended within the last 15 minutes, or the controller is busy with the same device. commissioning_too_many_operations, already_commissioned (the node is in the list), already_on_fabric (the device holds our fabric and needs a factory reset), commissioning_cancelled (0.31.0). terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it. */
+            /** @description `conflict` (0.31.0): a commissioning with this `commissioning_id` runs or ended within the last 15 minutes, or the controller is busy with the same device. commissioning_too_many_operations, already_commissioned (the node is in the list), already_on_fabric (the device holds this controller's fabric already; it may be a node of the list, and only when it is not, it needs a factory reset), commissioning_cancelled (0.31.0). terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it. */
             409: {
                 headers: {
                     [name: string]: unknown;

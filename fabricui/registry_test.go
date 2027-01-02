@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -708,6 +710,7 @@ type stepRegistry struct {
 	*memoryRegistry
 	create func(NodeSpec) error
 	delete func(key string) error
+	rename func(key string) error
 }
 
 func (r *stepRegistry) Create(ctx context.Context, s NodeSpec) (NodeEntry, error) {
@@ -720,19 +723,145 @@ func (r *stepRegistry) Create(ctx context.Context, s NodeSpec) (NodeEntry, error
 
 func (r *stepRegistry) Delete(_ context.Context, key string) error { return r.delete(key) }
 
-// Two administrators delete one node, or one renames what the other deleted:
-// the later one is told that the node is gone, not that the host failed.
-func TestRegistry_TheNodeIsGoneMeanwhile(t *testing.T) {
-	reg := &stepRegistry{memoryRegistry: newMemoryRegistry(0)}
-	reg.delete = func(key string) error {
-		_ = reg.memoryRegistry.Delete(t.Context(), key) // the other one's
-		return errors.New("no such node")
+func (r *stepRegistry) Rename(ctx context.Context, key, label string) error {
+	if r.rename != nil {
+		return r.rename(key)
 	}
-	_, mux := newTestHandler(t, testOptions{registry: reg})
-	do(t, mux, http.MethodPost, "/nodes", `{"label":"Garden"}`)
-	if rec := do(t, mux, http.MethodDelete, "/nodes/garden", ""); rec.Code != http.StatusNotFound || problemOf(t, rec).Code != codeNotFound {
-		t.Errorf("%d %s", rec.Code, rec.Body)
+	return r.memoryRegistry.Rename(ctx, key, label)
+}
+
+// gone reports whether the handler let the node go: none is cached, and the
+// one that was has ended its streams.
+func gone(h, old *handler, key string) bool {
+	h.regMu.Lock()
+	_, cached := h.regCache[key]
+	h.regMu.Unlock()
+	select {
+	case <-old.done:
+		return !cached
+	default:
+		return false
 	}
+}
+
+// A node that is gone after the call is let go, whatever the host answered. An
+// error is the call's failure and goes to the log, unless the host says that it
+// has no such node.
+func TestRegistry_GoneAfterTheCall(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		err    error
+		status int
+		logged bool
+	}{
+		{"removed, then failed", errors.New("store: disk full"), http.StatusInternalServerError, true},
+		{"removed by the host before", fmt.Errorf("registry: %w", ErrNodeNotFound), http.StatusNotFound, false},
+	} {
+		for _, request := range []struct{ method, path, body string }{
+			{http.MethodDelete, "/nodes/garden", ""},
+			{http.MethodPut, "/nodes/garden/label", `{"label":"Yard"}`},
+		} {
+			t.Run(c.name+", "+request.method, func(t *testing.T) {
+				reg := &stepRegistry{memoryRegistry: newMemoryRegistry(0)}
+				reg.delete = func(key string) error {
+					_ = reg.memoryRegistry.Delete(t.Context(), key)
+					return c.err
+				}
+				reg.rename = reg.delete
+				var log bytes.Buffer
+				h, mux := newTestHandler(t, testOptions{registry: reg, log: &log})
+				do(t, mux, http.MethodPost, "/nodes", `{"label":"Garden"}`)
+				old, ok := h.nodeHandler("garden")
+				if !ok {
+					t.Fatal("no handler")
+				}
+				events := &recorder{}
+				defer h.nodesHub.Subscribe(events.add)()
+				log.Reset()
+				rec := do(t, mux, request.method, request.path, request.body)
+				if rec.Code != c.status {
+					t.Errorf("%d %s, want %d", rec.Code, rec.Body, c.status)
+				}
+				if logged := strings.Contains(log.String(), c.err.Error()); logged != c.logged {
+					t.Errorf("logged %v: %q", logged, log.String())
+				}
+				if len(events.events) != 1 {
+					t.Errorf("%d nodes_changed, want 1", len(events.events))
+				}
+				if !gone(h, old, "garden") {
+					t.Error("the node's handler stays")
+				}
+			})
+		}
+	}
+}
+
+// One change of a node at a time: who comes while another administrator deletes
+// it is told that it is gone, and the host is not asked again.
+func TestRegistry_AnotherOneDeletesIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := &stepRegistry{memoryRegistry: newMemoryRegistry(0)}
+		calls := 0
+		reg.delete = func(key string) error {
+			calls++
+			time.Sleep(time.Second)
+			return reg.memoryRegistry.Delete(t.Context(), key)
+		}
+		reg.rename = func(string) error { calls++; return errors.New("no such node") }
+		_, mux := newTestHandler(t, testOptions{registry: reg})
+		do(t, mux, http.MethodPost, "/nodes", `{"label":"Garden"}`)
+		first := make(chan int, 1)
+		go func() { first <- do(t, mux, http.MethodDelete, "/nodes/garden", "").Code }()
+		synctest.Wait()
+		later := make(chan *httptest.ResponseRecorder, 2)
+		go func() { later <- do(t, mux, http.MethodDelete, "/nodes/garden", "") }()
+		go func() { later <- do(t, mux, http.MethodPut, "/nodes/garden/label", `{"label":"Yard"}`) }()
+		if code := <-first; code != http.StatusNoContent {
+			t.Errorf("the first: %d", code)
+		}
+		for range 2 {
+			if rec := <-later; rec.Code != http.StatusNotFound || problemOf(t, rec).Code != codeNotFound {
+				t.Errorf("a later one: %d %s", rec.Code, rec.Body)
+			}
+		}
+		if calls != 1 {
+			t.Errorf("the host was called %d times", calls)
+		}
+	})
+}
+
+// A host's call that hangs keeps the changes of its node waiting for a bounded
+// time, and those of no other node. Once it returns, the node is let go.
+func TestRegistry_AHangingDeletion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reg := &stepRegistry{memoryRegistry: newMemoryRegistry(0)}
+		hang := make(chan struct{})
+		reg.delete = func(key string) error {
+			if key == "garden" {
+				<-hang
+			}
+			return reg.memoryRegistry.Delete(t.Context(), key)
+		}
+		h, mux := newTestHandler(t, testOptions{registry: reg})
+		do(t, mux, http.MethodPost, "/nodes", `{"label":"Garden"}`)
+		do(t, mux, http.MethodPost, "/nodes", `{"label":"Shed"}`)
+		old, _ := h.nodeHandler("garden")
+		go do(t, mux, http.MethodDelete, "/nodes/garden", "")
+		synctest.Wait()
+		if rec := do(t, mux, http.MethodDelete, "/nodes/shed", ""); rec.Code != http.StatusNoContent {
+			t.Errorf("another node: %d %s", rec.Code, rec.Body)
+		}
+		at := time.Now()
+		if rec := do(t, mux, http.MethodDelete, "/nodes/garden", ""); rec.Code != http.StatusServiceUnavailable || time.Since(at) != turnWait {
+			t.Errorf("the same node: %d after %v, want 503 after %v: %s", rec.Code, time.Since(at), turnWait, rec.Body)
+		}
+		time.Sleep(detachedTimeout) // the first request's answer
+		close(hang)
+		synctest.Wait()
+		if !gone(h, old, "garden") || len(h.changing.by) != 0 {
+			t.Errorf("the late deletion left the handler, or %d turns", len(h.changing.by))
+		}
+	})
 }
 
 // A creation or a deletion that failed after the host wrote has changed the

@@ -362,6 +362,9 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 	if o.Transport != nil {
 		o.Transport(context.WithoutCancel(ctx), d)
 	}
+	if o.Search != nil {
+		o.Search(context.WithoutCancel(ctx), searchBound(opts.SearchTimeout))
+	}
 	n, err := s.commission(ctx, controller.ByCode(code), opts, o)
 	if err != nil {
 		return nil, err
@@ -371,6 +374,15 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 		return nil, fmt.Errorf("%w: the commissioned node has no peer address", fabricui.ErrNodeFailed)
 	}
 	return w, nil
+}
+
+// searchBound is how long go-fabric's Pair searches for a code's device with
+// the host template's SearchTimeout (controller/pair_race.go:47-50 at v0.52.0).
+func searchBound(template time.Duration) time.Duration {
+	if template > 0 {
+		return template
+	}
+	return controller.DefaultPairTimeout
 }
 
 // commissionBound is the commissioning's bound after the search: the smaller
@@ -408,10 +420,10 @@ const stepComplete = "GeneralCommissioning.Complete"
 
 // pairing is what one commissioning's steps say about its end.
 type pairing struct {
-	// asked is set once CommissioningComplete begins: go-fabric then hears no
-	// cancellation (completeCommissioning, controller/commissioner/
-	// flow.go:1652-1662 at v0.52.0). unanswered is set when it failed with
-	// anything but the device's refusal.
+	// asked is set by the Started report of step 20.1, which comes just before
+	// the cut-off (controller/commissioner/flow.go:334-338, :1663 at v0.52.0).
+	// unanswered is set when the command was sent and failed with anything but
+	// the device's refusal.
 	asked, unanswered atomic.Bool
 	// subscribing is set by step Subscribe 21.1: go-fabric reports it once the
 	// commissioning completed and the node starts (commissioner.SubscribeStep).
@@ -430,12 +442,21 @@ func (p *pairing) follow(progress func(context.Context, controller.PairingStep),
 			}
 		case st.Name == stepComplete && st.Phase == commissioner.StepFailed:
 			_, refused := errors.AsType[*commissioner.GeneralCommissioningError](st.Err)
-			p.unanswered.Store(!refused)
+			p.unanswered.Store(!refused && !endedBeforeCutOff(st.Err))
 		}
 		if progress != nil {
 			progress(ctx, st)
 		}
 	}
+}
+
+// endedBeforeCutOff reports whether err of step 20.1 is a cancellation or a
+// bound that came before CommissioningComplete was sent. From the cut-off on the
+// step hears neither: it runs without the caller's cancellation, and the end of
+// its own wait is an exchange.PeerUnresponsiveError (controller/commissioner/
+// flow.go:401-406, :1663-1664, overdue.go:35-45 at v0.52.0).
+func endedBeforeCutOff(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // commission runs controller.Controller.Pair on target and settles its end: a

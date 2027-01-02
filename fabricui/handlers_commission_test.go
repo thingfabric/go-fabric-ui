@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -206,17 +207,26 @@ func TestCommission_ServerStops(t *testing.T) {
 	})
 }
 
-// A commissioning that never returns to its source's bounds is ended, and the
-// bounds of the two ways to name a device stay what they were.
+// A commissioning that outlasts its bounds is ended. The search for a code's
+// device has the bound the source names; a source that names none searches
+// within the commissioning's.
 func TestCommission_Bound(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		_, mux := newTestHandler(t, testOptions{controller: &pairSource{MemoryController: NewMemoryController(), pair: untilEnded}})
-		at := time.Now()
-		rec := <-commissionAsync(t.Context(), mux, "run-00000001")
-		if want := commissionSearch + defaultCommissionTimeout + commissionGrace; rec.Code != http.StatusBadGateway || time.Since(at) != want {
-			t.Errorf("%d after %v, want 502 after %v: %s", rec.Code, time.Since(at), want, rec.Body)
-		}
-	})
+	for _, search := range []time.Duration{0, 3 * time.Minute, 20 * time.Minute} {
+		synctest.Test(t, func(t *testing.T) {
+			src := &pairSource{MemoryController: NewMemoryController(), pair: func(ctx context.Context, o PairOptions) error {
+				if search > 0 {
+					o.Search(ctx, search)
+				}
+				return untilEnded(ctx, o)
+			}}
+			_, mux := newTestHandler(t, testOptions{controller: src})
+			at := time.Now()
+			rec := <-commissionAsync(t.Context(), mux, "run-00000001")
+			if want := search + defaultCommissionTimeout + commissionGrace; rec.Code != http.StatusBadGateway || time.Since(at) != want {
+				t.Errorf("search %v: %d after %v, want 502 after %v: %s", search, rec.Code, time.Since(at), want, rec.Body)
+			}
+		})
+	}
 }
 
 // A source that panics leaves no commissioning that counts as running.
@@ -250,7 +260,7 @@ func TestCommission_TooMany(t *testing.T) {
 }
 
 // Each way a commissioning can end that a repetition does not mend has its own
-// code, its own word on the stream, and the same problem in the record.
+// code, its own word on the stream, and its problem in the record.
 func TestCommission_Outcomes(t *testing.T) {
 	for _, c := range []struct {
 		err          error
@@ -278,8 +288,15 @@ func TestCommission_Outcomes(t *testing.T) {
 		if got := progressOn(events); *got[len(got)-1].Detail != c.detail {
 			t.Errorf("%v: %s, want %s", c.err, wireOf(got[len(got)-1]), c.detail)
 		}
-		if op := commissioningAt(t, mux, "run-00000001"); string(normaliseJSON(t, op.Problem)) != string(normaliseJSON(t, rec.Body.Bytes())) {
-			t.Errorf("%v: recorded %s, answered %s", c.err, op.Problem, rec.Body)
+		// The record keeps what the problem is, not the source's text.
+		var want, got map[string]any
+		if err := errors.Join(json.Unmarshal(rec.Body.Bytes(), &want), json.Unmarshal(commissioningAt(t, mux, "run-00000001").Problem, &got)); err != nil {
+			t.Fatal(err)
+		}
+		delete(want, "detail")
+		delete(want, "instance")
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: recorded %v, answered %v", c.err, got, want)
 		}
 	}
 }
@@ -348,5 +365,16 @@ func TestCommission_UnconfirmedBeforeItsCause(t *testing.T) {
 				t.Errorf("cancelled %t: %d %s", cancelled, rec.Code, rec.Body)
 			}
 		})
+	}
+}
+
+// A device that holds the fabric may be a working node of the list: nobody is
+// told to reset it before looking there.
+func TestCommission_AlreadyOnFabricMayBeListed(t *testing.T) {
+	src := &pairSource{MemoryController: NewMemoryController(), pair: func(context.Context, PairOptions) error { return ErrAlreadyOnFabric }}
+	_, mux := newTestHandler(t, testOptions{controller: src})
+	const want = "the device holds this controller's fabric already. It may be a node of the list; only when it is not, it needs a factory reset"
+	if p := problemOf(t, <-commissionAsync(t.Context(), mux, "run-00000001")); p.Detail != want {
+		t.Errorf("detail %q", p.Detail)
 	}
 }

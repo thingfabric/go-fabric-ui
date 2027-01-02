@@ -11,6 +11,7 @@ package gofabric_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -131,6 +132,23 @@ func TestEndToEnd_WithdrawnConsentLeavesTheQueue(t *testing.T) {
 	withdraw(2)
 	if _, failed := queue(); failed != 0 {
 		t.Errorf("the withdrawn update is listed as %d failures", failed)
+	}
+}
+
+// A node that goes between the lookup and the withdrawal is no node, not a
+// withdrawal that found nothing to do.
+func TestEndToEnd_WithdrawOfANodeThatGoes(t *testing.T) {
+	s := newCtrlSiteWith(t, ctrlSiteOptions{ota: &controller.OTAConfig{}})
+	commissionSiteDevice(t, s)
+	err := gofabric.WithdrawAfter(s.src, s.src.Nodes()[0].ID(), 2, func() {
+		if err := s.site.Run(t.Context(), func(ctx context.Context) error {
+			return s.ctrl.Registry().Forget(ctx, s.ctrl.Registry().Commissioned()[0])
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !errors.Is(err, fabricui.ErrNodeNotFound) {
+		t.Errorf("withdrawn from a node that is gone: %v", err)
 	}
 }
 
