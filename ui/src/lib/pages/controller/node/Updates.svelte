@@ -7,13 +7,12 @@
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { problemText } from "../../problem";
-  import type { AvailableUpdate } from "../../../api/client";
+  import { isNoAnswer, type AvailableUpdate } from "../../../api/client";
   import { formatDate } from "../../../kit/dates";
-  import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
   import EmptyState from "../../../kit/EmptyState.svelte";
-  import { named } from "../../../i18n";
+  import UpdateState from "../UpdateState.svelte";
 
   let { nodeId }: { nodeId: string } = $props();
   const { t, toast, controller } = useFabricUI();
@@ -34,8 +33,6 @@
     void controller.loadUpdates().finally(() => (loaded = true));
   });
 
-  const queue = $derived((controller.updates?.queue ?? []).filter((u) => u.node_id_hex === nodeId));
-
   async function check() {
     busy = true;
     try {
@@ -44,7 +41,7 @@
       const failed = res.errors?.some((e) => e.node_id_hex === nodeId) ?? false;
       if (!mine && !failed) toast.info(t("controller.updates.none_available"));
     } catch (err) {
-      toast.error(problemText(t, err));
+      if (!(isNoAnswer(err) && err.reason === "limit")) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -69,22 +66,12 @@
   <Card class="p-4" data-testid="node-updates">
     {#if controller.updates === null}
       <p class="text-sm text-[var(--ha-secondary-text-color)]">{loaded ? t("controller.updates.queue_unknown") : t("common.loading")}</p>
-    {:else if queue.length === 0}
-      <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.updates.queue_empty")}</p>
     {:else}
-      <ul class="space-y-1 text-sm">
-        {#each queue as u, i (i)}
-          <li class="flex flex-wrap items-center gap-2">
-            <span>{t("controller.updates.version", { version: u.target_software_version })}</span>
-            <Badge>{named(t, `controller.updates.status.${u.status}`, u.status)}</Badge>
-            {#if u.progress_status}<span class="text-xs text-[var(--ha-secondary-text-color)]">{u.progress_status}</span>{/if}
-            {#if u.transferred !== undefined && u.length}<span class="text-xs">{controller.progressOf(nodeId)}%</span>{/if}
-          </li>
-        {/each}
-      </ul>
+      <UpdateState {nodeId} empty={t("controller.updates.queue_empty")} />
     {/if}
+    {#if controller.checking}<p class="mt-2 text-sm text-[var(--ha-secondary-text-color)]" role="status">{t("controller.updates.checking")}</p>{/if}
     <div class="mt-3 flex flex-wrap items-center gap-2">
-      <Button variant="outline" disabled={busy} onclick={() => void check()}>{t("controller.updates.check")}</Button>
+      <Button variant="outline" disabled={busy || controller.checking} onclick={() => void check()}>{t("controller.updates.check")}</Button>
       {#if found}
         <Button disabled={busy} onclick={() => void consent(found)}>{t("controller.updates.consent", { version: found.software_version_string || String(found.software_version) })}</Button>
       {/if}

@@ -16,7 +16,7 @@
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
   import { problemText } from "../problem";
-  import { ApiError, type AvailableUpdate, type ControllerNodeSummary, type StoredImage } from "../../api/client";
+  import { ApiError, isNoAnswer, type AvailableUpdate, type ControllerNodeSummary, type StoredImage } from "../../api/client";
   import { formatDate } from "../../kit/dates";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -29,11 +29,10 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import { formatBytes, hexId, nodeName } from "./format";
   import { named } from "../../i18n";
+  import UpdateState from "./UpdateState.svelte";
 
   const { t, toast, client, controller } = useFabricUI();
 
-  // A check or a consent runs: the buttons wait for it.
-  let checking = $state(false);
   // The nodes whose consent runs.
   let consenting = $state<Set<string>>(new Set());
 
@@ -83,14 +82,12 @@
   const versionText = (s: string | undefined, n: number) => s || String(n);
 
   async function checkAll() {
-    checking = true;
     try {
       const res = await controller.checkUpdates();
       if (res.updates.length === 0 && !res.errors?.length) toast.info(t("controller.updates.none_available"));
     } catch (err) {
-      toast.error(problemText(t, err));
-    } finally {
-      checking = false;
+      // The server goes on with the check: `checking` says so.
+      if (!(isNoAnswer(err) && err.reason === "limit")) toast.error(problemText(t, err));
     }
   }
 
@@ -146,8 +143,9 @@
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="text-lg font-semibold text-[var(--ha-primary-text-color)]">{t("controller.updates.title")}</h2>
-      <Button variant="outline" disabled={checking} onclick={() => void checkAll()}>{t("controller.updates.check_all")}</Button>
+      <Button variant="outline" disabled={controller.checking} onclick={() => void checkAll()}>{t("controller.updates.check_all")}</Button>
     </div>
+    {#if controller.checking}<p class="text-sm text-[var(--ha-secondary-text-color)]" role="status">{t("controller.updates.checking")}</p>{/if}
 
     {#if controller.nodesLoading && controller.nodes.length === 0}
       <LoadingState message={t("common.loading")} />
@@ -186,17 +184,7 @@
                 {/if}
               </span>
             {:else if col.key === "queue"}
-              {const q = $derived(queued(id))}
-              {#if q}
-                {const pct = $derived(controller.progressOf(id))}
-                <span class="inline-flex flex-wrap items-center gap-1">
-                  <Badge>{named(t, `controller.updates.status.${q.status}`, q.status)}</Badge>
-                  <span class="text-xs">{t("controller.updates.version", { version: q.target_software_version })}</span>
-                  {#if pct !== null}<span class="text-xs" data-testid="updates-row-progress">{pct}%</span>{/if}
-                </span>
-              {:else}
-                <span class="text-xs text-[var(--ha-secondary-text-color)]">—</span>
-              {/if}
+              <UpdateState nodeId={id} empty="—" />
             {:else if col.key === "action"}
               {const a = $derived(availableOf(id))}
               {#if a && !queued(id)}
