@@ -8362,6 +8362,20 @@ func (response SetFabricLabel500ApplicationProblemPlusJSONResponse) VisitSetFabr
 	return err
 }
 
+type SetFabricLabel503ApplicationProblemPlusJSONResponse Problem
+
+func (response SetFabricLabel503ApplicationProblemPlusJSONResponse) VisitSetFabricLabelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOnboardingInventoryRequestObject struct {
 }
 
@@ -9728,6 +9742,20 @@ func (response DecommissionNode502ApplicationProblemPlusJSONResponse) VisitDecom
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecommissionNode503ApplicationProblemPlusJSONResponse Problem
+
+func (response DecommissionNode503ApplicationProblemPlusJSONResponse) VisitDecommissionNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11638,6 +11666,20 @@ func (response ForgetNode500ApplicationProblemPlusJSONResponse) VisitForgetNodeR
 	return err
 }
 
+type ForgetNode503ApplicationProblemPlusJSONResponse Problem
+
+func (response ForgetNode503ApplicationProblemPlusJSONResponse) VisitForgetNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetNodeIcdRequestObject struct {
 	ID NodeID `json:"id"`
 }
@@ -12179,6 +12221,20 @@ func (response KeepNode500ApplicationProblemPlusJSONResponse) VisitKeepNodeRespo
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type KeepNode503ApplicationProblemPlusJSONResponse Problem
+
+func (response KeepNode503ApplicationProblemPlusJSONResponse) VisitKeepNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

@@ -50,7 +50,7 @@ func enabledCountOf(t *testing.T, mux http.Handler) *int {
 // and at most once a second; an apply counts at once.
 func TestStatus_EnabledCountSharesTheList(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := &countingProvider{memoryProvider: newMemoryProvider(), slow: time.Second}
+		p := &countingProvider{memoryProvider: newMemoryProvider(), slow: enabledCountWait / 2}
 		_, mux := newTestHandler(t, testOptions{node: sampleNode(), exposure: p})
 		var wg sync.WaitGroup
 		for range 20 {
@@ -86,19 +86,36 @@ func TestStatus_EnabledCountSharesTheList(t *testing.T) {
 // not fail their count, and one that waits leaves when its own client does.
 func TestStatus_EnabledCountOutlivesTheFirstClient(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := &countingProvider{memoryProvider: newMemoryProvider(), slow: time.Second}
-		c := &enabledCount{}
+		p := &countingProvider{memoryProvider: newMemoryProvider(), slow: enabledCountWait / 2}
+		h, _ := newTestHandler(t, testOptions{node: sampleNode(), exposure: p})
 		first, leave := context.WithCancel(t.Context())
-		go func() { _, _ = c.get(first, p) }()
+		go func() { _, _ = h.enabledCount(first) }()
 		synctest.Wait()
 		leave()
 		gone, cancel := context.WithCancel(t.Context())
 		cancel()
-		if _, err := c.get(gone, p); !errors.Is(err, context.Canceled) {
+		if _, err := h.enabledCount(gone); !errors.Is(err, context.Canceled) {
 			t.Errorf("a waiting request whose client left: %v", err)
 		}
-		if n, err := c.get(t.Context(), p); err != nil || n != 1 || p.lists.Load() != 1 {
+		if n, err := h.enabledCount(t.Context()); err != nil || n != 1 || p.lists.Load() != 1 {
 			t.Errorf("the other request: %d, %v after %d lists", n, err, p.lists.Load())
+		}
+	})
+}
+
+// A list that hangs takes the count from the status, not the status from the
+// page; its count serves the next one once it is there.
+func TestStatus_DoesNotWaitForAHungList(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &countingProvider{memoryProvider: newMemoryProvider(), slow: detachedTimeout / 2}
+		_, mux := newTestHandler(t, testOptions{node: sampleNode(), exposure: p})
+		at := time.Now()
+		if n := enabledCountOf(t, mux); n != nil || time.Since(at) != enabledCountWait {
+			t.Errorf("enabled_count %v after %v, want none after %v", n, time.Since(at), enabledCountWait)
+		}
+		time.Sleep(detachedTimeout/2 - enabledCountWait)
+		if n := enabledCountOf(t, mux); n == nil || *n != 1 || p.lists.Load() != 1 {
+			t.Errorf("once the list returned: %v after %d lists", n, p.lists.Load())
 		}
 	})
 }

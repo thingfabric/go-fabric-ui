@@ -592,13 +592,13 @@ func TestCommission_TermsAndSteps(t *testing.T) {
 		progress = append(progress, s)
 	}
 	want := []string{
-		"started", "Discovery 2.1 started", "Discovery 2.1 succeeded", "PASE 2.2 started", "PASE 2.2 succeeded",
+		"started", "Discovery 2.1 started", "Discovery 2.1 succeeded", "PASE 2.2 started", "PASE 2.2 succeeded", "started",
 		"Subscribe 21.1 started", "Subscribe 21.1 succeeded", "succeeded",
 	}
 	if !slices.Equal(progress, want) {
 		t.Fatalf("progress %v, want %v", progress, want)
 	}
-	if b := wireOf(rec.events[2].Data); b != `{"phase":"started","step":{"number":2,"sub":1,"name":"Discovery","phase":"started"}}` {
+	if b := wireOf(rec.events[2].Data); b != `{"phase":"started","step":{"number":2,"sub":1,"name":"Discovery","phase":"started"},"seq":3,"cancellable":true}` {
 		t.Fatalf("a step on the wire %s", b)
 	}
 	for _, body := range []string{
@@ -623,10 +623,10 @@ func TestCommission_BLEDecision(t *testing.T) {
 		body    string
 		wire    string
 	}{
-		{"no central", false, `{"code":"34970112332"}`, `{"phase":"started","ble":{"used":false,"reason":"no_central"}}`},
-		{"no network", true, `{"code":"34970112332"}`, `{"phase":"started","ble":{"used":false,"reason":"no_network"}}`},
-		{"named", true, `{"code":"34970112332","thread_id":"mesh"}`, `{"phase":"started","ble":{"used":true}}`},
-		{"network only", true, `{"code":"34970112332","thread_id":"mesh","network_only":true}`, `{"phase":"started","ble":{"used":false,"reason":"network_only"}}`},
+		{"no central", false, `{"code":"34970112332"}`, `{"phase":"started","ble":{"used":false,"reason":"no_central"},"seq":2,"cancellable":true}`},
+		{"no network", true, `{"code":"34970112332"}`, `{"phase":"started","ble":{"used":false,"reason":"no_network"},"seq":2,"cancellable":true}`},
+		{"named", true, `{"code":"34970112332","thread_id":"mesh"}`, `{"phase":"started","ble":{"used":true},"seq":2,"cancellable":true}`},
+		{"network only", true, `{"code":"34970112332","thread_id":"mesh","network_only":true}`, `{"phase":"started","ble":{"used":false,"reason":"network_only"},"seq":2,"cancellable":true}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h, mux, m := controllerHandler(t, nil)
@@ -652,7 +652,7 @@ func TestCommission_BLEDecision(t *testing.T) {
 				progress = append(progress, s)
 			}
 			want := []string{
-				"started", "started+ble", "Discovery 2.1 started", "Discovery 2.1 succeeded", "PASE 2.2 started", "PASE 2.2 succeeded",
+				"started", "started+ble", "Discovery 2.1 started", "Discovery 2.1 succeeded", "PASE 2.2 started", "PASE 2.2 succeeded", "started",
 				"Subscribe 21.1 started", "Subscribe 21.1 succeeded", "succeeded",
 			}
 			if !slices.Equal(progress, want) {

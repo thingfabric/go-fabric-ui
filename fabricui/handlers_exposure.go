@@ -218,9 +218,7 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	}
 	// The batch is written to its end, whether or not the client stays: a
 	// provider that is not atomic would stop in the middle of it.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	applied, err := h.exposure.Apply(ctx, updates)
+	applied, err := finish(r.Context(), h, func(ctx context.Context) (int, error) { return h.exposure.Apply(ctx, updates) })
 	if err != nil {
 		if applied > 0 {
 			// What was stored takes effect as a whole batch does; else an item
@@ -251,12 +249,10 @@ func (h *handler) selectionStored(ctx context.Context, updates []Update) (reasse
 	if reassemble == nil {
 		return nil
 	}
-	run, cancel := detached(ctx)
-	defer cancel()
-	if err := reassemble(run); err != nil {
+	if err := finishErr(ctx, h, reassemble); err != nil {
 		h.log.WarnContext(ctx, "fabricui.exposure.reassemble_failed", slog.String("error", err.Error()))
 		return ptr(false)
 	}
-	h.publish(run, Event{Type: EventEndpointsChanged, Data: struct{}{}})
+	h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	return ptr(true)
 }

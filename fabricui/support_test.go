@@ -162,6 +162,9 @@ type fakeNode struct {
 	removed      []datatype.FabricIndex
 	// afterRemove, when set, runs after each removal: a client that
 	// leaves mid-reset.
+	// deafRemove hears no cancellation, as go-fabric's RemoveFabric
+	// (node/node.go:2219-2221 at v0.52.0).
+	deafRemove  bool
 	afterRemove func()
 	// reopens makes the removal of the last fabric open the node's own
 	// window, as a node does that does not leave it to its host.
@@ -402,8 +405,7 @@ func (f *fakeNode) fabrics(context.Context) ([]node.FabricInfo, error) {
 }
 
 func (f *fakeNode) removeFabric(ctx context.Context, idx datatype.FabricIndex) error {
-	// go-fabric's RemoveFabric honours a cancelled context.
-	if err := ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil && !f.deafRemove {
 		return err
 	}
 	f.mu.Lock()

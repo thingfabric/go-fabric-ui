@@ -485,6 +485,9 @@ func (m *MemoryController) commission(ctx context.Context, o PairOptions, report
 	m.mu.Unlock()
 	report(memoryStepPASE, "started")
 	report(memoryStepPASE, "succeeded")
+	if o.Committed != nil {
+		o.Committed(context.WithoutCancel(ctx))
+	}
 	m.publish(ctx, ControllerEvent{Type: EventNodeAdded, Node: n.id})
 	report(memoryStepSubscribe, "started")
 	report(memoryStepSubscribe, "succeeded")

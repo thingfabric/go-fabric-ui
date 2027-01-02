@@ -10,6 +10,8 @@
   "response": {
     "status": 200,
     "body": {
+      "kind": "create",
+      "operation": "page-0001",
       "progress": {
         "node_id_hex": "0000000000000021",
         "operation": "page-0001",
@@ -17,6 +19,20 @@
         "seq": 3,
         "step": "write_binding"
       },
+      "source": {
+        "endpoint": 2,
+        "node_id_hex": "0000000000000021"
+      },
+      "started_at": "2026-12-24T10:00:00Z",
+      "targets": [
+        {
+          "clusters_hex": [
+            "0x0006"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022"
+        }
+      ],
       "wait": {
         "check_in": "2026-12-24T11:00:00Z",
         "deadline": "2026-12-24T10:02:00Z",

@@ -1657,6 +1657,7 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/forget:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -1687,6 +1688,7 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/keep:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -1706,6 +1708,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/onboarding-code:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -2819,6 +2822,7 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/updates:
     get:
       tags: [controller]

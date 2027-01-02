@@ -976,7 +976,26 @@ type PairOptions struct {
 	// positive ControllerOptions.Pair.CommissionTimeout of the host, so a
 	// host's shorter bound stays.
 	CommissionTimeout time.Duration
+	// Committed, when set, is called once on the commissioning's goroutine
+	// as the device is asked to join for good (CommissioningComplete), before
+	// the Progress report of that step: from there no cancellation of the
+	// context ends the commissioning, and its outcome is the device's answer.
+	// A source that has no such point leaves it out: the commissioning can
+	// then be cancelled to its end. It must not block (contract 0.31.0).
+	Committed func(ctx context.Context)
+	// Warning, when set, is called before a commissioning that succeeded
+	// returns, for what is wrong with it all the same (contract 0.31.0); it
+	// must not block.
+	Warning func(ctx context.Context, w PairWarning)
 }
+
+// PairWarning is what is wrong with a commissioning that succeeded (the
+// contract's CommissioningOperation.warnings).
+type PairWarning string
+
+// PairNotSaved: the node works, but the controller's store did not take its
+// record. It is gone after a restart unless the store takes it before.
+const PairNotSaved PairWarning = "not_saved"
 
 // BLEDecision is whether a commissioning from a code searches over
 // Bluetooth LE and, if not, why (contract 0.7.1, BLEDecision). It is the
@@ -1300,6 +1319,17 @@ var (
 	ErrInvalidArgument = errors.New("fabricui: invalid argument")
 	// ErrNoDevice: no device answered a commissioning's discovery (404).
 	ErrNoDevice = errors.New("fabricui: no device answered")
+	// ErrCommissioningUnconfirmed: the device was asked to join for good and
+	// did not answer, so it may have joined (502, problem
+	// commissioning_unconfirmed, contract 0.31.0).
+	ErrCommissioningUnconfirmed = errors.New("fabricui: the device did not confirm the commissioning")
+	// ErrAlreadyCommissioned: the device a commissioning found is a node of
+	// this controller (409, problem already_commissioned, contract 0.31.0).
+	ErrAlreadyCommissioned = errors.New("fabricui: the device is commissioned already")
+	// ErrAlreadyOnFabric: the device holds this controller's fabric and the
+	// controller has no node for it (409, problem already_on_fabric, contract
+	// 0.31.0).
+	ErrAlreadyOnFabric = errors.New("fabricui: the device is on the fabric already")
 	// ErrConflict: the node or the controller's client refuses the action
 	// in its state (409, problem conflict).
 	ErrConflict = errors.New("fabricui: conflict")

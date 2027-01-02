@@ -257,7 +257,7 @@ func (h *handler) registryError(w http.ResponseWriter, r *http.Request, title st
 	case errors.Is(err, ErrDefaultNode):
 		writeProblem(w, r, http.StatusConflict, codeNodeIsDefault, "Node is configuration", err.Error())
 	default:
-		h.serverError(w, r, title, err)
+		h.detachedError(w, r, title, err)
 	}
 }
 
@@ -288,7 +288,7 @@ func (h *handler) createNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	e, err := h.registry.Create(r.Context(), NodeSpec{Label: label})
+	e, err := finish(r.Context(), h, func(ctx context.Context) (NodeEntry, error) { return h.registry.Create(ctx, NodeSpec{Label: label}) })
 	if err != nil {
 		h.registryError(w, r, "Failed to create the node", err)
 		return
@@ -318,7 +318,7 @@ func (h *handler) renameNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.registry.Rename(r.Context(), key, label); err != nil {
+	if err := finishErr(r.Context(), h, func(ctx context.Context) error { return h.registry.Rename(ctx, key, label) }); err != nil {
 		h.registryError(w, r, "Failed to rename the node", err)
 		return
 	}
@@ -333,16 +333,8 @@ func (h *handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Detached: a client that leaves would stop the node's leave of its
-	// fabrics half-way.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	if err := h.registry.Delete(ctx, key); err != nil {
-		if errors.Is(err, ErrDefaultNode) || errors.Is(err, ErrNodeLimit) {
-			h.registryError(w, r, "Failed to delete the node", err)
-		} else {
-			h.detachedError(w, r, "Failed to delete the node", err)
-		}
+	if err := finishErr(r.Context(), h, func(ctx context.Context) error { return h.registry.Delete(ctx, key) }); err != nil {
+		h.registryError(w, r, "Failed to delete the node", err)
 		return
 	}
 	h.regMu.Lock()

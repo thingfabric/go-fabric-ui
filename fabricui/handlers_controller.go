@@ -447,6 +447,8 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		// diagnostic_reports (0.24.0).
 		DiagnosticReports: ptr(s.src.DiagnosticReports() != nil),
 		Links:             ptr(s.src.Links() != nil),
+		// A commissioning is an operation of its own (0.31.0).
+		CommissionOperations: ptr(true),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
@@ -813,12 +815,9 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	if err != nil {
 		return nil, err
 	}
-	// Detached, as the registry's Delete: a client that leaves between the
-	// node's RemoveFabric and its deletion would leave a record of a node that
-	// is no longer on the fabric.
-	dctx, cancel := detached(ctx)
-	defer cancel()
-	if err := s.src.Decommission(dctx, n.ID()); err != nil {
+	// A client that leaves between the node's RemoveFabric and its deletion
+	// would leave a record of a node that is no longer on the fabric.
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Decommission(ctx, n.ID()) }); err != nil {
 		return nil, err
 	}
 	return api.DecommissionNode204Response{}, nil
@@ -829,9 +828,7 @@ func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeReq
 	if err != nil {
 		return nil, err
 	}
-	dctx, cancel := detached(ctx)
-	defer cancel()
-	if err := s.src.Forget(dctx, n.ID()); err != nil {
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Forget(ctx, n.ID()) }); err != nil {
 		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.ForgetNode204Response{}, nil
@@ -842,9 +839,7 @@ func (s *controllerServer) KeepNode(ctx context.Context, req api.KeepNodeRequest
 	if err != nil {
 		return nil, err
 	}
-	dctx, cancel := detached(ctx)
-	defer cancel()
-	if err := n.KeepCommissioned(dctx); err != nil {
+	if err := finishErr(ctx, s.h, n.KeepCommissioned); err != nil {
 		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.KeepNode204Response{}, nil
@@ -1667,81 +1662,26 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 		(*b.Discovered.LongDiscriminator < 0 || *b.Discovered.LongDiscriminator > maxLongDiscriminator):
 		return nil, badRequest("discovered.long_discriminator: %d is not 0 to %d", *b.Discovered.LongDiscriminator, maxLongDiscriminator)
 	}
-	switch {
-	case b.TimeoutSeconds != nil:
-		if *b.TimeoutSeconds < 1 || *b.TimeoutSeconds > 600 {
-			return nil, badRequest("timeout_seconds: %d is not 1 to 600", *b.TimeoutSeconds)
-		}
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(*b.TimeoutSeconds)*time.Second)
-		defer cancel()
-	case !hasCode:
-		// A discovered device's commissioning is bounded at 600 s, the
-		// contract's maximum: go-fabric bounds it by ctx and the device's own
-		// budgets only, and by ctx only until CommissioningComplete is
-		// started; from there each exchange's response timeout bounds it
-		// (controller/commissioner/commissioner.go:339-347 at v0.30.0). A
-		// code's ctx is not: go-fabric's Pair bounds its search for the device
-		// at one minute only while ctx has no deadline; its commissioning gets
-		// the 600 s as PairOptions.CommissionTimeout below (go-fabric#554).
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultCommissionTimeout)
-		defer cancel()
+	if t := b.TimeoutSeconds; t != nil && (*t < 1 || *t > 600) {
+		return nil, badRequest("timeout_seconds: %d is not 1 to 600", *t)
 	}
-	opts := pairOptionsOf(b)
-	if hasCode && b.TimeoutSeconds == nil {
-		opts.CommissionTimeout = defaultCommissionTimeout
-	}
-	// Every progress event carries the commissioning's id: the client's, or
-	// one drawn here (contract 0.10.0).
-	cid := newCommissioningID()
-	if b.CommissioningID != nil {
-		cid = *b.CommissioningID
-	}
-	progress := func(ctx context.Context, d controllerEventData) {
-		d.CommissioningID = &cid
-		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventCommissioningProgress, Data: d})
-	}
-	// Each step the source reports is a started commissioning_progress
-	// with the step: a client that reads the phase alone sees "started".
-	opts.Progress = func(ctx context.Context, st PairingStep) {
-		progress(ctx, controllerEventData{Phase: ptr("started"), Step: pairingStepOf(st)})
-	}
-	// The source's BLE decision is a started commissioning_progress with
-	// ble, once, before the first step (contract 0.7.1): a reason word,
-	// nothing from the request.
-	opts.Transport = func(ctx context.Context, d BLEDecision) {
-		progress(ctx, controllerEventData{Phase: ptr("started"), BLE: &bleDecision{Used: d.Used, Reason: string(d.Reason)}})
-	}
-	progress(ctx, controllerEventData{Phase: ptr("started")})
-	var n ControllerNode
-	var err error
+	code := ""
 	if hasCode {
-		n, err = s.src.Pair(ctx, strings.TrimSpace(*b.Code), opts)
-	} else {
-		d := Discovered{InstanceName: b.Discovered.InstanceName}
-		if b.Discovered.LongDiscriminator != nil {
-			// 0 is a valid discriminator, told from "not sent" by the flag.
-			d.LongDiscriminator = uint16(*b.Discovered.LongDiscriminator) //nolint:gosec // range-checked above
-			d.HasLongDiscriminator = true
-		}
-		n, err = s.src.CommissionDiscovered(ctx, d, uint32(*b.Passcode), opts) //nolint:gosec // bounded above
+		code = strings.TrimSpace(*b.Code)
 	}
+	n, err := s.commissionNode(ctx, b, code)
 	if err != nil {
-		d := controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))}
-		if id, ok := reportIDOf(err); ok {
-			d.ReportID = &id
-		}
-		progress(ctx, d)
 		return nil, err
 	}
-	progress(ctx, controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID()))})
 	return api.CommissionNode200JSONResponse(nodeDetail(n)), nil
 }
 
 // progressDetail is a failed commissioning's kind for the stream — the
 // kind only, so no error text that might echo a code travels in an event.
 func progressDetail(err error) string {
+	if p, ok := errors.AsType[*commissioningProblem](err); ok {
+		return p.word
+	}
 	var terms *ErrTermsRequired
 	switch {
 	case errors.As(err, &terms):
@@ -1879,7 +1819,7 @@ func (s *controllerServer) SetCredential(ctx context.Context, req api.SetCredent
 		if b.Passphrase != nil {
 			pass = *b.Passphrase
 		}
-		err = c.SetWiFi(ctx, b.ID, *b.Ssid, pass)
+		err = finishErr(ctx, s.h, func(ctx context.Context) error { return c.SetWiFi(ctx, b.ID, *b.Ssid, pass) })
 	case api.CredentialRequestKindThread:
 		if b.DatasetHex == nil || *b.DatasetHex == "" {
 			return nil, badRequest("dataset_hex is required for a Thread dataset")
@@ -1888,7 +1828,7 @@ func (s *controllerServer) SetCredential(ctx context.Context, req api.SetCredent
 		if herr != nil {
 			return nil, badRequest("dataset_hex is not hex")
 		}
-		warning, serr := c.SetThread(ctx, b.ID, ds)
+		warning, serr := finish(ctx, s.h, func(ctx context.Context) (string, error) { return c.SetThread(ctx, b.ID, ds) })
 		if serr != nil {
 			return nil, declared(serr, kinds400)
 		}
@@ -1910,7 +1850,9 @@ func (s *controllerServer) RemoveCredential(ctx context.Context, req api.RemoveC
 	if !req.Params.Kind.Valid() {
 		return nil, badRequest("kind: %q is not wifi or thread", req.Params.Kind)
 	}
-	if err := c.Remove(ctx, CredentialKind(req.Params.Kind), req.Params.ID); err != nil {
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
+		return c.Remove(ctx, CredentialKind(req.Params.Kind), req.Params.ID)
+	}); err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}
 	return api.RemoveCredential204Response{}, nil
@@ -1931,7 +1873,7 @@ func (s *controllerServer) SetFabricLabel(ctx context.Context, req api.SetFabric
 		// Bytes, not characters (contract 0.10.0).
 		return nil, badRequest("label: longer than %d bytes", maxFabricLabel)
 	}
-	if err := s.src.SetFabricLabel(ctx, req.Body.Label); err != nil {
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.SetFabricLabel(ctx, req.Body.Label) }); err != nil {
 		if errors.Is(err, ErrConflict) {
 			// The host refuses the change, not a node (contract 0.15.0).
 			return nil, &apiProblem{http.StatusConflict, codeConflict, "Refused by the host", err.Error()}
@@ -2012,7 +1954,9 @@ func (s *controllerServer) ConsentUpdate(ctx context.Context, req api.ConsentUpd
 		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex64(id))
 	}
 	// The update event is the source's (ControllerEvent.UpdateKind).
-	if err := u.Consent(ctx, id, datatype.VendorID(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)); err != nil { //nolint:gosec // bounded above
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
+		return u.Consent(ctx, id, datatype.VendorID(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)) //nolint:gosec // bounded above
+	}); err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}
 	return api.ConsentUpdate204Response{}, nil
@@ -2249,6 +2193,11 @@ type controllerEventData struct {
 	CommissioningID *string `json:"commissioning_id,omitempty"`
 	// ReportID is contract 0.24.0's, on a failed commissioning_progress.
 	ReportID *string `json:"report_id,omitempty"`
+	// Seq and Cancellable are contract 0.31.0's, on every
+	// commissioning_progress; Warnings on a succeeded one.
+	Seq         *int     `json:"seq,omitempty"`
+	Cancellable *bool    `json:"cancellable,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 // invalidPasscodes are the setup passcodes a device may not use (Matter Core
@@ -2646,22 +2595,6 @@ func (s *controllerServer) ClearNodeOnboardingCode(ctx context.Context, req api.
 		return nil, onboardingError(err, id, false)
 	}
 	return api.ClearNodeOnboardingCode204Response{}, nil
-}
-
-func (s *controllerServer) ListCommissioningOperations(context.Context, api.ListCommissioningOperationsRequestObject) (api.ListCommissioningOperationsResponseObject, error) {
-	return nil, notImplemented(ErrNotImplemented)
-}
-
-func (s *controllerServer) GetCommissioningOperation(context.Context, api.GetCommissioningOperationRequestObject) (api.GetCommissioningOperationResponseObject, error) {
-	return nil, notImplemented(ErrNotImplemented)
-}
-
-func (s *controllerServer) CancelCommissioningOperation(context.Context, api.CancelCommissioningOperationRequestObject) (api.CancelCommissioningOperationResponseObject, error) {
-	return nil, notImplemented(ErrNotImplemented)
-}
-
-func (s *controllerServer) ListLinkOperations(context.Context, api.ListLinkOperationsRequestObject) (api.ListLinkOperationsResponseObject, error) {
-	return nil, notImplemented(ErrNotImplemented)
 }
 
 func (s *controllerServer) WithdrawUpdateConsent(context.Context, api.WithdrawUpdateConsentRequestObject) (api.WithdrawUpdateConsentResponseObject, error) {

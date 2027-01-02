@@ -1,0 +1,25 @@
+{
+  "route": "POST /controller/commission",
+  "request": {
+    "method": "POST",
+    "path": "/controller/commission",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "code": "34970112332",
+      "commissioning_id": "run-00000001"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "already_commissioned",
+      "detail": "the node list shows the device already",
+      "instance": "/api/v1/controller/commission",
+      "status": 409,
+      "title": "Already commissioned",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-already_commissioned"
+    }
+  }
+}

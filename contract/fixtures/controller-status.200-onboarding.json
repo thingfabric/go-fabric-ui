@@ -13,6 +13,7 @@
       "admin": true,
       "capabilities": {
         "ble": false,
+        "commission_operations": true,
         "credentials": true,
         "diagnostic_reports": true,
         "diagnostics": true,
