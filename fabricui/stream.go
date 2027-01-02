@@ -18,8 +18,9 @@ import (
 // event that finds the buffer full ends the stream once the buffered ones
 // are written: the client reconnects and reads again what it shows. Dropping
 // events instead, the oldest or the newest, would leave a client with a stale
-// view and no sign of it.
-const streamBuffer = 64
+// view and no sign of it. It holds what a bridge of a few hundred devices says
+// when all of them become reachable in one loop.
+const streamBuffer = 1024
 
 // streamRetryAfter is the Retry-After, in seconds, of a stream refused at
 // Options.MaxStreams.

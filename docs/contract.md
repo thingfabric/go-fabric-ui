@@ -310,7 +310,7 @@ Details the fixtures pin:
   whose attributes a controller's write, a command or the host changed,
   `{endpoint, cluster_hex, attributes[]}` with the attribute ids in hex
   and never a value — a page refetches what it shows. A burst of changes
-  is a burst of events. A stream that falls 64 events behind (0.30.0, every
+  is a burst of events. A stream that falls 1024 events behind (0.30.0; 64 before 0.31.0; every
   stream of both families and the log's) ends once the buffered events are
   written: what arrived has no hole, and the client reconnects and reads
   again what it shows. `health_sample` (0.5.0) is every verdict of the node's health
