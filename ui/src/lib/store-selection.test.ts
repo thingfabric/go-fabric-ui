@@ -122,6 +122,52 @@ describe("a save that takes its time", () => {
   });
 });
 
+describe("the next user on the same page", () => {
+  async function left() {
+    const x = await host();
+    x.node.markDirty(x.at("a"), { enabled: true, name: "typed by A" });
+    let refuse!: (e: unknown) => void;
+    const apply = x.h.apply;
+    x.h.apply = () => new Promise((_, no) => (refuse = no));
+    const saved = x.node.saveBulk();
+    await Promise.resolve();
+    const queued = x.node.saveBulk();
+    x.ui.reset();
+    x.h.apply = apply;
+    await x.node.loadStatus();
+    await x.node.loadExposure();
+    return { ...x, saved, queued, fail: () => refuse(refusal(500, "internal")) };
+  }
+
+  it("gets nothing the one before typed by a change, or by taking it back", async () => {
+    const { node, at } = await left();
+    node.markDirty(at("a"), { enabled: true });
+    expect.soft(node.pending.get("a")).toEqual({ key: "a", enabled: true, seen: { enabled: false, name: "a" } });
+    node.markDirty(at("a"), { enabled: false });
+    expect(node.hasDirty).toBe(false);
+  });
+
+  it("gets nothing of it by the save that fails, and the save asked for after that one sends nothing", async () => {
+    const { node, at, saved, queued, fail, h } = await left();
+    node.markDirty(at("a"), { enabled: true });
+    fail();
+    await expect(saved).rejects.toThrow();
+    expect.soft(node.pending.get("a")).toEqual({ key: "a", enabled: true, seen: { enabled: false, name: "a" } });
+    expect.soft(await queued).toBe(0);
+    expect(h.saves).toHaveLength(1);
+    await node.saveBulk();
+    expect(h.saves[1]).toEqual([{ key: "a", enabled: true }]);
+  });
+
+  it("does not wait for the save of the one before", async () => {
+    const { node, at, h } = await left();
+    expect(node.saving).toBe(false);
+    node.markDirty(at("b"), { enabled: true });
+    expect(await node.saveBulk()).toBe(1);
+    expect(h.saves[1].map((u) => u.key)).toEqual(["b"]);
+  });
+});
+
 describe("another browser", () => {
   it("is not overwritten where the user changed only the name", async () => {
     const { node, h, at } = await host();

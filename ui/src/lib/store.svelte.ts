@@ -347,6 +347,10 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   function reset() {
     suspend();
     exposureAsked = false;
+    user++;
+    inFlight = new Map();
+    lastSave = Promise.resolve();
+    saving = false;
     pendingDraft.clear();
   }
 
@@ -528,13 +532,17 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // One save at a time, also over a page that was left and opened again: the
   // next one sends what is pending once the one before it has ended.
   let lastSave: Promise<unknown> = Promise.resolve();
+  // Moves with the user (reset): a save is its user's from the click on.
+  let user = 0;
   function saveBulk(): Promise<number> {
-    const run = lastSave.then(save);
+    const by = user;
+    const run = lastSave.then(() => save(by));
     lastSave = run.catch(() => undefined);
     return run;
   }
 
-  async function save(): Promise<number> {
+  async function save(by: number): Promise<number> {
+    if (by !== user) return 0;
     const updates = sendable();
     if (updates.length === 0) return 0;
     const mine = adminGen;
@@ -543,10 +551,11 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     try {
       const res = await conditionally(
         client.applyExposureResult(wire(updates)).catch((err: unknown) => {
-          unsent(updates);
+          if (by === user) unsent(updates);
           throw err;
         }),
       );
+      if (by !== user) return res.applied;
       // What was changed while the save ran is another object and stays.
       const left = new Map(pendingDraft.value);
       for (const u of updates) if (left.get(u.key) === u) left.delete(u.key);
@@ -557,6 +566,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       await loadExposure();
       return res.applied;
     } catch (err) {
+      if (by !== user) throw err;
       inFlight = new Map();
       if (mine === adminGen && !(isConflict(err) && (err as ApiError).problem?.items)) {
         // Part of it may stand: the host's 500 says so (Problem.applied), a
@@ -567,7 +577,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
       }
       throw err;
     } finally {
-      saving = false;
+      if (by === user) saving = false;
     }
   }
 
