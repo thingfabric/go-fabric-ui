@@ -8118,7 +8118,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            /** @description `conflict` (0.31.0): a commissioning with this `commissioning_id` runs or ended within the last 15 minutes, or the controller is busy with the same device. commissioning_too_many_operations, already_commissioned (the node is in the list), already_on_fabric (the device holds our fabric and needs a factory reset), commissioning_cancelled (0.31.0). terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it. */
+            /** @description `conflict` (0.31.0): a commissioning with this `commissioning_id` runs or ended within the last 15 minutes, or the controller is busy with the same device. commissioning_too_many_operations, already_commissioned (the node is in the list), already_on_fabric (the device holds this controller's fabric already; it may be a node of the list, and only when it is not, it needs a factory reset), commissioning_cancelled (0.31.0). terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it. */
             409: {
                 headers: {
                     [name: string]: unknown;

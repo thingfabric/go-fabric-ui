@@ -768,8 +768,11 @@ here. Commission it again; a device that refuses has to be reset.
 The device is a node of this controller already (409, 0.31.0).
 
 ### problem-already_on_fabric
-The device is on this controller's fabric, but no node of it (409, 0.31.0). It
-needs a factory reset before it can be commissioned.
+The device holds this controller's fabric already (409, 0.31.0). It may be a
+node of the list; only when it is not, it needs a factory reset. The device
+said so itself (FabricConflict, `controller/commissioner/flow.go:730-731` at
+v0.52.0), and a listed node that advertises under another instance id is not
+recognised before (`controller/client/addresses.go:131-155`).
 
 ### problem-link_cancelled
 `cancelLinkOperation` ended the operation (409, 0.28.0).

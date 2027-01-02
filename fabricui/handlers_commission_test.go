@@ -359,3 +359,14 @@ func TestCommission_UnconfirmedBeforeItsCause(t *testing.T) {
 		})
 	}
 }
+
+// A device that holds the fabric may be a working node of the list: nobody is
+// told to reset it before looking there.
+func TestCommission_AlreadyOnFabricMayBeListed(t *testing.T) {
+	src := &pairSource{MemoryController: NewMemoryController(), pair: func(context.Context, PairOptions) error { return ErrAlreadyOnFabric }}
+	_, mux := newTestHandler(t, testOptions{controller: src})
+	const want = "the device holds this controller's fabric already. It may be a node of the list; only when it is not, it needs a factory reset"
+	if p := problemOf(t, <-commissionAsync(t.Context(), mux, "run-00000001")); p.Detail != want {
+		t.Errorf("detail %q", p.Detail)
+	}
+}

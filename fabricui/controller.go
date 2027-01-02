@@ -1377,9 +1377,9 @@ var (
 	// ErrAlreadyCommissioned: the device a commissioning found is a node of
 	// this controller (409, problem already_commissioned, contract 0.31.0).
 	ErrAlreadyCommissioned = errors.New("fabricui: the device is commissioned already")
-	// ErrAlreadyOnFabric: the device holds this controller's fabric and the
-	// controller has no node for it (409, problem already_on_fabric, contract
-	// 0.31.0).
+	// ErrAlreadyOnFabric: the device holds this controller's fabric already
+	// (409, problem already_on_fabric, contract 0.31.0). Whether the
+	// controller has a node of it is not said.
 	ErrAlreadyOnFabric = errors.New("fabricui: the device is on the fabric already")
 	// ErrConflict: the node or the controller's client refuses the action
 	// in its state (409, problem conflict).

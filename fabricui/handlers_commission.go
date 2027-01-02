@@ -290,7 +290,7 @@ func (s *controllerServer) commissioningError(ctx context.Context, err error) er
 	case errors.Is(err, ErrAlreadyCommissioned):
 		return own(http.StatusConflict, codeAlreadyCommissioned, "Already commissioned", "the node list shows the device already", "already_commissioned")
 	case errors.Is(err, ErrAlreadyOnFabric):
-		return own(http.StatusConflict, codeAlreadyOnFabric, "Already on the fabric", "the device is on this controller's fabric already and the node list does not show it; it needs a factory reset", "already_on_fabric")
+		return own(http.StatusConflict, codeAlreadyOnFabric, "Already on the fabric", "the device holds this controller's fabric already. It may be a node of the list; only when it is not, it needs a factory reset", "already_on_fabric")
 	case errors.Is(err, ErrConflict):
 		return own(http.StatusConflict, codeConflict, "The controller is busy with the device", err.Error(), "conflict")
 	}
