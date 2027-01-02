@@ -14,17 +14,21 @@ import {
   type UpdateCheckError,
   type BLEDecision,
   type ControllerNodeSummary,
+  type CommissioningOperation,
   type ControllerStatus,
   type Credential,
   type FabricClient,
+  isNoAnswer,
   type LinkProgress,
   type PairingStep,
+  type Problem,
   type UpdateQueue,
 } from "./api/client";
 import { subscribeControllerStream, type ControllerStreamEvent, type StreamState } from "./api/stream";
+import { ASK_AGAIN_MS, createLive, createReader, pageHidden, type LiveState } from "./live.svelte";
 import { pace } from "./pace";
-import { inOrder } from "./reads";
-import { isAdminStatus, type LiveState, type Toast } from "./store.svelte";
+import { inOrder, mayPass, repeat } from "./reads";
+import { isAdminStatus, type Toast } from "./store.svelte";
 import type { Translate } from "./i18n";
 
 export type CommissionPhase = "idle" | "started" | "succeeded" | "failed";
@@ -41,6 +45,12 @@ export interface CommissionProgress {
   ble: BLEDecision | null;
   /** The diagnostic report a failed commissioning left (0.24.0); null without one. */
   reportId: string | null;
+  /** Whether it can still be cancelled (0.31.0); false where the server does not say. */
+  cancellable: boolean;
+  /** What a success warns of (0.31.0). */
+  warnings: string[];
+  /** The problem a failed commissioning's request answered; null until the answer or the operation is read. */
+  problem: Problem | null;
 }
 
 export interface ControllerStoreDeps {
@@ -50,21 +60,35 @@ export interface ControllerStoreDeps {
   subscribe?: (onEvent: (ev: ControllerStreamEvent) => void, onResync?: () => void, onState?: (s: StreamState) => void) => () => void;
 }
 
-/** The session storage's records of the link pages (pages/controller/links), which a reload picks up; they go with the admin right. */
-export const linkRunKey = (baseUrl: string) => `fabric-ui.link-operation:${baseUrl}`;
-export const linkRemovalKey = (baseUrl: string) => `fabric-ui.link-removal:${baseUrl}`;
+/**
+ * The session storage's records of the operations a reload picks up. Two
+ * controllers behind one proxy share an origin and so a storage: the key is
+ * the address the API resolves to.
+ */
+const recordKey = (what: string, baseUrl: string) =>
+  `fabric-ui.${what}:${typeof document === "undefined" ? baseUrl : new URL(baseUrl, document.baseURI).href}`;
+export const linkRunKey = (baseUrl: string) => recordKey("link-operation", baseUrl);
+export const linkRemovalKey = (baseUrl: string) => recordKey("link-removal", baseUrl);
+export const commissionRunKey = (baseUrl: string) => recordKey("commissioning", baseUrl);
 
-const IDLE: CommissionProgress = { phase: "idle", detail: null, nodeIdHex: null, steps: [], ble: null, reportId: null };
+const IDLE: CommissionProgress = { phase: "idle", detail: null, nodeIdHex: null, steps: [], ble: null, reportId: null, cancellable: false, warnings: [], problem: null };
 
 /** How often events may make the store read a list again, and a page that follows an epoch. */
 const RELOAD_MS = 1000;
+
+/** steps with step in its last phase. */
+function withStep(steps: PairingStep[], step: PairingStep): PairingStep[] {
+  const open = (s: PairingStep) => s.phase === "started" && s.number === step.number && s.sub === step.sub && s.name === step.name;
+  return step.phase !== "started" && steps.some(open) ? steps.map((s) => (open(s) ? step : s)) : [...steps, step];
+}
 
 /** A node id as the events and lists carry it: 16 hex digits, upper case. */
 const nodeKey = (nodeIdHex: string) => nodeIdHex.toUpperCase().padStart(16, "0");
 
 export function createControllerStore(client: FabricClient, deps: ControllerStoreDeps) {
   let status = $state<ControllerStatus | null>(null);
-  const live = $state<LiveState>({ state: "unknown", asOf: null });
+  const live = createLive();
+  const reader = createReader(client);
   // null until probed; false when the host serves no controller (404).
   let present = $state<boolean | null>(null);
   let statusError = $state<string | null>(null);
@@ -74,12 +98,21 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   let streamDenied = $state<string | null>(null);
   // Set by reset() until the next status stands, as the node store's.
   let signedOut = $state(false);
-  // The id of the commissioning this page runs: progress events of
-  // another commissioning are not shown.
-  let runId: string | null = null;
+  // The commissionings by id, each on its own: two browsers may pair at
+  // once. An event of a server before 0.10.0 has no id ("").
+  let commissionings = $state.raw<Record<string, CommissionProgress>>({});
+  // The number of each one's last event; a gap hides some.
+  const seqs = new Map<string, number>();
+  // The commissioning begun here, and the one shown without one.
+  let runId = $state<string | null>(null);
+  let shownId = $state<string | null>(null);
+  const progress = (): CommissionProgress => commissioningOf(runId ?? shownId ?? "") ?? IDLE;
   let nodes = $state<ControllerNodeSummary[]>([]);
   let nodesLoading = $state(false);
   let nodesError = $state<string | null>(null);
+  // The pages asked for it: a gap reads it again, also when the first read failed.
+  let credentialsAsked = false;
+  let updatesAsked = false;
   let credentials = $state<Credential[]>([]);
   let credentialsError = $state<string | null>(null);
   // The queue and, from contract 0.21.0, the updates the controller found
@@ -91,7 +124,9 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // node with a found update (FoundUpdate.check_error), so a node without
   // one shows the failure until the next check or a reload.
   let checkErrors = $state<UpdateCheckError[]>([]);
-  let progress = $state<CommissionProgress>({ ...IDLE });
+  let updatesError = $state<string | null>(null);
+  // An update check runs on the server, its request open or given up.
+  let checking = $state(false);
   // Bumped on every event about a node, so an open node page reloads.
   let revision = $state(0);
   let changed = $state<string | null>(null);
@@ -118,16 +153,23 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   // The pages that follow a link operation; each gets every event, in order.
   const linkListeners = new Set<(p: LinkProgress) => void>();
   const resyncListeners = new Set<() => void>();
-  const rightGoneListeners = new Set<() => void>();
+  const resetListeners = new Set<() => void>();
+  const commissioningListeners = new Set<(id: string, gap: boolean) => void>();
 
   let unsub: (() => void) | null = null;
+  // The server refused the stream: unsub closes nothing.
+  let streamOver = false;
+  // The server takes the host's admin secret: the user is asked, not the server again.
+  let adminSecret = false;
+  // The right went since the stream was subscribed: what it showed has to be read again.
+  let rightMissed = false;
   // connect() was called and disconnect() was not: a status that grants the
   // right opens the stream.
   let wanted = false;
   // Whether the stream was connected before: connecting again resyncs.
   let connectedBefore = false;
   const reload = pace(RELOAD_MS, () => Promise.all([loadNodes(), loadStatus()]));
-  const updatesReload = pace(RELOAD_MS, () => loadUpdates());
+  const updatesReload = pace(RELOAD_MS, () => fetchUpdates());
   const graphPace = pace(RELOAD_MS, () => graphEpoch++);
   const diagnosticPace = pace(RELOAD_MS, () => diagnosticEpoch++);
 
@@ -145,81 +187,109 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   /** Reads the status; a 404 marks the family absent, not an error. */
   async function loadStatus() {
+    await fetchStatus();
+  }
+
+  // The loaders answer whether the server did: false is worth another try.
+  async function fetchStatus(): Promise<boolean> {
     const turn = statusReads.next();
     statusError = null;
     try {
-      const s = await client.controllerStatus();
-      if (!turn.take()) return;
+      const s = await reader.read((c) => c.controllerStatus());
+      if (!turn.take()) return true;
       const wasAdmin = isAdmin();
+      adminSecret = s.admin_secret === true;
       status = s;
       present = true;
       statusDenied = null;
       signedOut = false;
-      if (!isAdmin()) return rightGone();
-      // A stream refused 403, or closed with the right, is over; a status
-      // that grants the right again opens it again.
-      if (wanted && !deps.subscribe && (!unsub || (streamDenied !== null && !wasAdmin))) {
-        disconnect();
-        connect();
-      }
+      if (isAdmin()) rightBack(wasAdmin);
+      else rightGone();
+      return true;
     } catch (err) {
-      if (!turn.newest) return;
-      if (err instanceof ApiError && err.status === 404) {
-        present = false;
-        status = null;
-        return;
+      // Once the controller answered, only its own 404 says that there is
+      // none: a proxy answers one for a host that is away.
+      const absent = err instanceof ApiError && err.status === 404 && (!!err.problem || present !== true);
+      const denied = deniedCode(err) ?? null;
+      if ((turn.newest || denied !== null) && turn.take()) {
+        if (absent) {
+          present = false;
+          status = null;
+          return true;
+        }
+        statusError = message(err);
+        // Any other failure says nothing about the controller: what was read stays.
+        if (denied !== null) {
+          statusDenied = denied;
+          status = null;
+          signedOut = false;
+          rightGone();
+        }
       }
-      statusError = message(err);
-      statusDenied = deniedCode(err) ?? null;
-      if (statusDenied !== null) {
-        status = null;
-        signedOut = false;
-        rightGone();
-      }
+      return absent || !mayPass(err);
     }
   }
 
   // Drops what only an administrator's requests put here: the nodes, the
-  // credentials' names, the updates, a commissioning's progress and the
-  // link pages' operations. An answer still on its way is dropped too.
+  // credentials' names, the updates and the commissionings but the one begun
+  // here, which stays unseen. An answer still on its way is dropped too.
   function dropAdminData() {
     nodesReads.drop();
     credentialsReads.drop();
     updatesReads.drop();
     rightGen++;
-    nodesLoading = false;
-    nodesError = credentialsError = null;
+    nodesLoading = checking = false;
+    nodesError = credentialsError = updatesError = null;
     if (nodes.length > 0) nodes = [];
     if (credentials.length > 0) credentials = [];
     updates = null;
     if (checkErrors.length > 0) checkErrors = [];
-    runId = changed = null;
-    progress = { ...IDLE };
+    changed = shownId = null;
+    keepCommissionings((id) => id === runId);
     reload.stop();
     updatesReload.stop();
-    for (const fn of [...rightGoneListeners]) fn();
-    try {
-      sessionStorage.removeItem(linkRunKey(client.baseUrl));
-      sessionStorage.removeItem(linkRemovalKey(client.baseUrl));
-    } catch {
-      // Without a session storage nothing was kept.
-    }
   }
 
   // The right ended: its data goes, and the stream opened with it closes —
   // the server tests the right once, at the open.
   function rightGone() {
     dropAdminData();
-    if (deps.subscribe || streamDenied !== null) return;
-    unsub?.();
-    unsub = null;
+    rightMissed = true;
+    askAgain.later();
+    if (deps.subscribe || streamOver) return;
+    closeStream();
+    live.closed();
   }
 
+  // What went with the right is read again: by the new stream's resync, or
+  // here where the channel is the host's.
+  function rightBack(wasAdmin: boolean) {
+    if (!wanted || wasAdmin || !(rightMissed || streamOver || !unsub)) return;
+    rightMissed = false;
+    if (deps.subscribe && unsub) return resync();
+    closeStream();
+    openStream();
+  }
+
+  // As the node store's askAgain: a refusal need not last.
+  const askAgain = repeat(async () => {
+    if (!wanted || adminSecret || signedOut || present === false) return true;
+    if (pageHidden()) return false;
+    await fetchStatus();
+    if (statusError !== null || !isAdmin()) return false;
+    if (!streamOver) return true;
+    closeStream();
+    openStream();
+    // The stream's open ends it.
+    return false;
+  }, ASK_AGAIN_MS);
+
   /**
-   * Forgets everything read and closes the stream, as the node store's
-   * reset; that the host serves a controller (present) stays.
+   * The session ended, as the node store's suspend: forgets everything read
+   * and closes the stream. That the host serves a controller (present) stays,
+   * and so do the operations begun here, unseen until the right is back.
    */
-  function reset() {
+  function suspend() {
     disconnect();
     clearTimers();
     dropAdminData();
@@ -227,58 +297,103 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     status = null;
     statusError = statusDenied = streamDenied = null;
     signedOut = true;
+    rightMissed = false;
   }
 
-  /** Calls fn when the admin right ended or the host reset the store, until the returned function is called. */
-  function onRightGone(fn: () => void): () => void {
-    rightGoneListeners.add(fn);
-    return () => rightGoneListeners.delete(fn);
+  /** The user signed out: suspend, and the operations begun here are forgotten too; the server goes on with them. */
+  function reset() {
+    suspend();
+    credentialsAsked = updatesAsked = false;
+    runId = null;
+    keepCommissionings(() => false);
+    for (const fn of [...resetListeners]) fn();
+    try {
+      for (const key of [linkRunKey, linkRemovalKey, commissionRunKey]) sessionStorage.removeItem(key(client.baseUrl));
+    } catch {
+      // Without a session storage nothing was kept.
+    }
   }
 
-  async function loadNodes() {
+  /** Calls fn when the user signed out (reset), until the returned function is called. */
+  function onReset(fn: () => void): () => void {
+    resetListeners.add(fn);
+    return () => resetListeners.delete(fn);
+  }
+
+  const loadNodes = async () => void (await fetchNodes());
+  async function fetchNodes(): Promise<boolean> {
     const turn = nodesReads.next();
     nodesLoading = true;
     nodesError = null;
     try {
-      const list = (await client.controllerNodes()).nodes;
+      const list = (await reader.read((c) => c.controllerNodes())).nodes;
       if (turn.take()) nodes = list;
+      return true;
     } catch (err) {
       if (turn.newest) nodesError = message(err);
+      return !mayPass(err);
     } finally {
       if (turn.newest) nodesLoading = false;
     }
   }
 
-  async function loadCredentials() {
+  const loadCredentials = async () => void (await fetchCredentials());
+  async function fetchCredentials(): Promise<boolean> {
+    credentialsAsked = true;
     const turn = credentialsReads.next();
     credentialsError = null;
     try {
-      const list = (await client.credentials()).credentials;
+      const list = (await reader.read((c) => c.credentials())).credentials;
       if (turn.take()) credentials = list;
+      return true;
     } catch (err) {
       if (turn.newest) credentialsError = message(err);
+      return !mayPass(err);
     }
   }
 
+  // For a page that asks: a failure is said at once. One of a read an event
+  // or a gap caused is updatesError only.
   async function loadUpdates() {
+    await fetchUpdates();
+    if (updatesError !== null) deps.toast.error(updatesError);
+  }
+
+  async function fetchUpdates(): Promise<boolean> {
+    updatesAsked = true;
     const turn = updatesReads.next();
     try {
-      const q = await client.updates();
-      if (turn.take()) updates = q;
+      const q = await reader.read((c) => c.updates());
+      if (turn.take()) {
+        updates = q;
+        updatesError = null;
+      }
+      return true;
     } catch (err) {
-      if (turn.newest) deps.toast.error(message(err));
+      if (turn.newest) updatesError = message(err);
+      return !mayPass(err);
     }
   }
 
   /**
    * Runs the update check of every node (the "check now" trigger) and
    * reloads the server's state, which the check moved; the answer's errors
-   * are kept as checkErrors. A failed check throws and keeps both.
+   * are kept as checkErrors. A failed check throws and keeps both. So does
+   * one that takes longer than the request waits (NoAnswerError, reason
+   * limit), which is no failure: checking stays until the check has ended.
    */
   async function checkUpdates(): Promise<AvailableUpdateList> {
     const mine = rightGen;
-    const res = await client.checkUpdates();
+    checking = true;
+    let res: AvailableUpdateList;
+    try {
+      res = await client.checkUpdates();
+    } catch (err) {
+      if (mine === rightGen && !(isNoAnswer(err) && err.reason === "limit")) checking = false;
+      throw err;
+    }
     if (mine !== rightGen) return res;
+    checking = false;
     checkErrors = res.errors ?? [];
     await loadUpdates();
     return res;
@@ -304,6 +419,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     await loadUpdates();
   }
 
+  /** Withdraws the consent to a node's update (capabilities.update_withdrawal, 0.31.0) and reloads the queue; a refusal throws. */
+  async function withdrawUpdate(nodeIdHex: string, targetSoftwareVersion: number): Promise<void> {
+    await client.withdrawUpdateConsent(nodeIdHex, targetSoftwareVersion);
+    await loadUpdates();
+  }
+
   /**
    * The node's transfer progress in percent, from its queue entry's
    * transferred / length; null without a running transfer. The one place
@@ -321,35 +442,31 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     if (adminDenied()) return;
     switch (ev.type) {
       case "commissioning_progress": {
-        // Another commissioning's progress (one started elsewhere) is not this run's.
-        if (runId !== null && ev.data.commissioning_id !== undefined && ev.data.commissioning_id !== runId) break;
-        const step = ev.data.step;
-        const ble = ev.data.ble;
-        if (ble) {
-          // The BLE decision is reported under the phase started (0.7.1),
-          // before the first step: it is kept, the phase stays.
-          progress = { ...progress, phase: progress.phase === "idle" ? "started" : progress.phase, ble };
-          break;
+        const d = ev.data;
+        const id = d.commissioning_id ?? runId ?? "";
+        const last = seqs.get(id) ?? 0;
+        if (d.seq !== undefined && d.seq <= last) break;
+        const held = commissionings[id];
+        // A step and the BLE decision (0.7.1) are reported under the phase
+        // started: they join what is there, the phase stays. The
+        // commissioning's own started begins anew, unless it tells that it
+        // cannot be taken back any more (0.31.0).
+        const part = d.step !== undefined || d.ble !== undefined;
+        const phase = (d.phase ?? "started") as CommissionPhase;
+        const fresh = !held || (phase === "started" && !part && d.cancellable !== false && (d.seq ?? 1) <= 1);
+        const next: CommissionProgress = { ...(fresh ? IDLE : held) };
+        if (d.ble) next.ble = d.ble;
+        if (d.step) next.steps = withStep(next.steps, d.step);
+        if (next.phase === "idle" || !part) next.phase = part ? "started" : phase;
+        next.cancellable = d.cancellable ?? false;
+        if (!part) {
+          next.detail = d.detail ?? null;
+          next.nodeIdHex = d.node_id_hex ?? null;
+          next.reportId = d.report_id ?? null;
+          next.warnings = d.warnings ?? [];
         }
-        if (step) {
-          // A step is reported under the phase started (0.7.0): it joins
-          // the list, the commissioning's own phase stays.
-          progress = { ...progress, phase: progress.phase === "idle" ? "started" : progress.phase, steps: [...progress.steps, step] };
-          break;
-        }
-        const phase = (ev.data.phase ?? "started") as CommissionPhase;
-        // The commissioning's own started begins a new list of steps and
-        // clears the last decision.
-        const fresh = phase === "started";
-        progress = {
-          phase,
-          detail: ev.data.detail ?? null,
-          nodeIdHex: ev.data.node_id_hex ?? null,
-          steps: fresh ? [] : progress.steps,
-          ble: fresh ? null : progress.ble,
-          reportId: ev.data.report_id ?? null,
-        };
-        if (phase === "succeeded") reload.moved();
+        if (d.seq !== undefined) seqs.set(id, d.seq);
+        setCommissioning(id, next, d.seq !== undefined && d.seq > last + 1);
         break;
       }
       case "update":
@@ -373,6 +490,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
         // The source's update events carry their kind (0.7.0): a finished
         // or failed update is worth a toast; every other kind reloads the
         // queue.
+        if (ev.data.update_kind === "check_finished") checking = false;
         if (ev.data.update_kind === "done") deps.toast.success(deps.t("controller.updates.event_done", { version: ev.data.update_version ?? "" }));
         if (ev.data.update_kind === "failed") deps.toast.error(deps.t("controller.updates.event_failed", { error: ev.data.update_error ?? "" }));
         // The node runs another version now: the node list carries it.
@@ -431,30 +549,94 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     return () => resyncListeners.delete(fn);
   }
 
-  function resetProgress() {
-    progress = { ...IDLE };
+  /** The commissioning with this id as its events and its operation tell it; undefined while nothing is known of it. */
+  function commissioningOf(id: string): CommissionProgress | undefined {
+    return adminDenied() ? undefined : commissionings[id];
+  }
+
+  function setCommissioning(id: string, p: CommissionProgress, gap = false) {
+    const before = commissionings[id]?.phase;
+    // Without one begun here, the one shown stays until it has ended.
+    if (id !== runId && (shownId === null || commissionings[shownId]?.phase !== "started")) shownId = id;
+    commissionings = { ...commissionings, [id]: p };
+    keepCommissionings((k, v) => k === id || k === runId || k === shownId || v.phase === "started");
+    if (p.phase === "succeeded" && before !== "succeeded") reload.moved();
+    for (const fn of [...commissioningListeners]) fn(id, gap);
+  }
+
+  function keepCommissionings(keep: (id: string, p: CommissionProgress) => boolean) {
+    const left = Object.entries(commissionings).filter(([id, p]) => keep(id, p));
+    if (left.length === Object.keys(commissionings).length) return;
+    commissionings = Object.fromEntries(left);
+    for (const id of [...seqs.keys()]) if (!(id in commissionings)) seqs.delete(id);
+  }
+
+  /** Takes what the server says of a commissioning (0.31.0), unless its events tell more already. */
+  function applyCommissioning(op: CommissioningOperation) {
+    const held = commissionings[op.commissioning_id];
+    if (held && op.seq < (seqs.get(op.commissioning_id) ?? 0)) return;
+    seqs.set(op.commissioning_id, op.seq);
+    setCommissioning(op.commissioning_id, {
+      phase: op.phase,
+      detail: held?.detail ?? null,
+      nodeIdHex: op.node_id_hex ?? null,
+      steps: op.steps,
+      ble: op.ble ?? null,
+      reportId: op.problem?.report_id ?? null,
+      cancellable: op.cancellable,
+      warnings: op.warnings ?? [],
+      problem: op.problem ?? null,
+    });
+  }
+
+  /** The request of a commissioning answered: how it ended, with what the events do not carry. */
+  function endCommissioning(id: string, end: { nodeIdHex: string } | { problem: Problem }) {
+    const held = commissionings[id] ?? IDLE;
+    setCommissioning(
+      id,
+      "problem" in end
+        ? { ...held, phase: "failed", cancellable: false, problem: end.problem, reportId: end.problem.report_id ?? held.reportId }
+        : { ...held, phase: "succeeded", cancellable: false, nodeIdHex: end.nodeIdHex },
+    );
   }
 
   /**
-   * Starts a commissioning run here: draws its id, which the request
-   * carries as commissioning_id and its progress events echo, and clears
-   * the progress shown.
+   * Calls fn with the id of a commissioning that moved, and whether events of
+   * it were missed, until the returned function is called.
    */
-  function beginCommissioning(): string {
-    runId = newCommissioningId();
-    progress = { ...IDLE };
-    return runId;
+  function onCommissioning(fn: (id: string, gap: boolean) => void): () => void {
+    commissioningListeners.add(fn);
+    return () => commissioningListeners.delete(fn);
+  }
+
+  /** Shows no commissioning until the next one moves. */
+  function resetProgress() {
+    runId = shownId = null;
+    keepCommissionings(() => false);
+  }
+
+  /**
+   * Shows the commissioning begun here: with the id given, or a new one,
+   * which the request carries as commissioning_id and its events echo.
+   */
+  function beginCommissioning(id = newCommissioningId()): string {
+    runId = id;
+    shownId = null;
+    keepCommissionings((k) => k === id);
+    return id;
   }
 
   // After a gap in the stream the state may be stale: reload what the
-  // events would have moved.
+  // events would have moved, until the server answers.
   function resync() {
-    void loadStatus();
-    // The node list and the queue are an admin's (0.10.0).
-    if (adminDenied()) return;
-    for (const fn of [...resyncListeners]) fn();
-    void loadNodes();
-    if (updates !== null) void loadUpdates();
+    missed();
+    void catchUp.now();
+  }
+
+  // The pages and the operations read again what they show.
+  function missed() {
+    checking = false;
+    if (!adminDenied()) for (const fn of [...resyncListeners]) fn();
     gapEpoch++;
     revision++;
     nodeSetEpoch++;
@@ -464,42 +646,86 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     reportEpoch++;
   }
 
-  function connect() {
-    wanted = true;
-    if (unsub) return;
+  let caughtUp = true;
+  const catchUp = repeat(async () => {
+    const done = live.missed();
+    const again = !caughtUp;
+    caughtUp = false;
+    // The lists are an admin's (0.10.0).
+    const read = (ask: () => Promise<boolean>, asked = true) => (asked && !adminDenied() ? ask() : true);
+    const reads = await Promise.all([fetchStatus(), read(fetchNodes), read(fetchUpdates, updatesAsked), read(fetchCredentials, credentialsAsked)]);
+    const ok = reads.every(Boolean);
+    done(ok);
+    if (!ok) return false;
+    caughtUp = true;
+    // What failed here failed in the pages, too.
+    if (again) missed();
+    return true;
+  });
+
+  function onState(s: StreamState) {
+    live.channel(s, !deps.subscribe);
+    if (s.state === "open") {
+      streamDenied = null;
+      if (isAdmin() || status === null) askAgain.stop();
+    } else catchUp.stop();
+    if (s.state === "lost") reader.renew();
+  }
+
+  // The stream is an admin's (0.10.0). The refusal reloads the status: a
+  // session that lost its rights turns to the denied notice.
+  function onStreamDenied(code: string | undefined) {
+    streamOver = true;
+    streamDenied = code ?? "forbidden";
+    void loadStatus();
+    askAgain.later();
+  }
+
+  function openStream() {
+    streamOver = false;
     if (deps.subscribe) {
       // A host's own subscription: reload now when connecting again.
-      unsub = deps.subscribe(applyEvent, resync);
+      unsub = deps.subscribe(applyEvent, resync, onState);
       if (connectedBefore) resync();
     } else {
       // Connecting again, the reload waits for the new stream's open, so
-      // no event falls between the reload and the subscription. The stream is
-      // an admin's (0.10.0): without admin rights none is opened.
-      if (adminDenied()) {
-        // After a reset the status says who is there now; it opens the stream.
-        if (signedOut) void loadStatus();
-        return;
-      }
-      streamDenied = null;
+      // no event falls between the reload and the subscription.
       unsub = subscribeControllerStream(client.controllerStreamUrl(), applyEvent, client.openStream, {
         onResync: resync,
         resyncOnFirstOpen: connectedBefore,
-        // The refusal reloads the status: a session that lost its rights
-        // turns to the denied notice.
-        onDenied: (code) => {
-          streamDenied = code ?? "forbidden";
-          void loadStatus();
-        },
+        onDenied: onStreamDenied,
+        onState,
       });
     }
     connectedBefore = true;
   }
 
+  function closeStream() {
+    unsub?.();
+    unsub = null;
+    catchUp.stop();
+  }
+
+  function connect() {
+    wanted = true;
+    if (unsub) return;
+    if (!deps.subscribe && adminDenied()) {
+      // Without admin rights no stream is opened; the status says who is
+      // there now, and opens it.
+      if (signedOut) void loadStatus();
+      else askAgain.later();
+      return;
+    }
+    openStream();
+    if (adminDenied()) askAgain.later();
+  }
+
   /** Closes the stream only; connect() opens it again and reloads (the shell, while another family is shown). */
   function disconnect() {
     wanted = false;
-    unsub?.();
-    unsub = null;
+    closeStream();
+    askAgain.stop();
+    live.closed();
   }
 
   function clearTimers() {
@@ -514,12 +740,12 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
   return {
     get status() { return status; },
     /** Whether what the store holds is live, as the node store's. */
-    get live() { return live; },
+    get live(): LiveState { return live.state; },
     get present() { return present; },
     get statusError() { return statusError; },
     /** The 403 problem code of the last status read, or null (0.10.0). */
     get statusDenied() { return statusDenied; },
-    /** The 403 problem code the stream was refused with, or null; the stream is not reopened then (0.10.0). */
+    /** The 403 problem code the stream was refused with, or null (0.10.0); the store opens it again by itself. */
     get streamDenied() { return streamDenied; },
     /**
      * Whether the status grants admin rights (the token of token mode, or
@@ -538,9 +764,18 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get updates() { return updates; },
     /** The nodes whose check failed in the check this page ran last (0.21.0; the controller keeps a failure only beside a found update). */
     get checkErrors() { return checkErrors; },
+    /** Why the last read of updates failed, or null; what was read before stays. */
+    get updatesError() { return updatesError; },
+    /** Whether an update check this page asked for still runs on the server. */
+    get checking() { return checking; },
     foundFor,
     checkErrorFor,
-    get progress() { return progress; },
+    /** The commissioning begun here, else the one under way; phase idle without one. */
+    get progress() { return progress(); },
+    commissioningOf,
+    applyCommissioning,
+    endCommissioning,
+    onCommissioning,
     /**
      * Moves on every event about the node and after a gap in the stream;
      * the node's page reloads when it does.
@@ -564,13 +799,14 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     get linkEpoch() { return linkEpoch; },
     onLinkProgress,
     onResync,
-    onRightGone,
+    onReset,
     loadStatus,
     loadNodes,
     loadCredentials,
     loadUpdates,
     checkUpdates,
     consentUpdate,
+    withdrawUpdate,
     progressOf,
     applyEvent,
     resetProgress,
@@ -578,6 +814,7 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
     connect,
     disconnect,
     resync,
+    suspend,
     reset,
     close,
   };

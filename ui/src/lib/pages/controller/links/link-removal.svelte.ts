@@ -54,7 +54,7 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
     rest = rest.slice(1);
     if (rest.length > 0) {
       partly = true;
-      if (found) {
+      if (found || controller.adminDenied) {
         offered = true;
         op.clear();
         keep({ operation: "", rest, partly, started: Date.now() });
@@ -90,9 +90,11 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
   }
   resume();
 
-  // What is left names nodes, and none of it may be sent any more: it goes
-  // with the admin right. The request the server has goes on there.
-  controller.onRightGone(close);
+  // What is left names nodes: without the admin right it is not shown, and
+  // the rest is offered, not sent. It goes with the user; the request the
+  // server has goes on there.
+  controller.onReset(close);
+  const shown = () => !controller.adminDenied;
 
   function close() {
     rest = [];
@@ -103,14 +105,14 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
 
   return {
     /** Something is shown: a removal that runs, failed, whose end is not known, or whose rest is offered. */
-    get active() { return offered || op.operation !== null; },
+    get active() { return shown() && (offered || op.operation !== null); },
     /** What is left of a removal a reload came into waits for "remove again". */
-    get offered() { return offered; },
+    get offered() { return shown() && offered; },
     get ends() { return ends; },
-    get running() { return op.operation !== null && op.phase === "running"; },
+    get running() { return shown() && op.operation !== null && op.phase === "running"; },
     get phase() { return op.phase; },
-    get rows() { return op.rows; },
-    get failure() { return op.failure; },
+    get rows() { return shown() ? op.rows : []; },
+    get failure() { return shown() ? op.failure : null; },
     get cancelling() { return op.cancelling; },
     get lost() { return op.lost; },
     get partly() { return partly; },
