@@ -33,7 +33,7 @@ const (
 
 var (
 	errWakesFull = &apiProblem{http.StatusConflict, codeWakeTooMany, "Too many requests wait", fmt.Sprintf("%d requests wait for devices already; wait until one has ended, or cancel one", wakesRunning)}
-	errWakeSent  = &apiProblem{http.StatusConflict, codeConflict, "Too late to cancel", "the request was sent already; its operation tells how it ended"}
+	errWakeSent  = &apiProblem{http.StatusConflict, codeConflict, "Too late to cancel", "the request may have been sent already; its operation tells how it ends"}
 )
 
 // errWakeCancelled is the cause of a wait that cancelWakeOperation ended, and

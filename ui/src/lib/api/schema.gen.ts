@@ -2313,8 +2313,8 @@ export interface paths {
          * Cancel a waiting request (0.31.0).
          * @description 204: nothing was sent and nothing will be. The cancel came before the
          *     device was asked, and the request answers `wake_cancelled`, or the
-         *     operation had ended unsent. 409 `conflict`: it was sent already; the
-         *     operation's end tells the result. The answer is the same however often
+         *     operation had ended unsent. 409 `conflict`: it may have been sent
+         *     already; the operation's end tells the result. The answer is the same however often
          *     it is asked while the operation is kept. 404: not known.
          */
         delete: operations["cancelWakeOperation"];
@@ -4572,9 +4572,9 @@ export interface components {
             ended_at?: string;
             /** @enum {string} */
             phase: "started" | "succeeded" | "failed";
-            /** @description True while it waits; false from the moment the device is asked, and after the end. */
+            /** @description True while it waits; false from the moment the device may have been asked, and after the end. */
             cancellable: boolean;
-            /** @description False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest. */
+            /** @description False: nothing was sent, and once ended nothing will be. True: the device may have been asked; `phase` tells the rest. An icd_unregister that failed then may still happen when the device next wakes. */
             sent: boolean;
             /** @description Ended: the HTTP status its request answered, or would have. */
             status?: number;

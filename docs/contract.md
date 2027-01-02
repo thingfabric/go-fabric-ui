@@ -1521,10 +1521,16 @@ an operation, also when the device is awake:
   the operation's id and its problem's `report_id`. `im_status` says whether the
   device accepted it.
 - `DELETE /controller/wake/operations/{operation}` decides. 204: nothing was
-  sent and nothing will be. 409: it was sent already, and the operation's end
-  tells how it went. One lock has both the cancel and the send, so there is no
-  third case, and the answer stays the same when it is asked again. `sent`
-  means that the device was asked, not that it has answered.
+  sent and nothing will be. 409: it is past the point where that can be
+  promised, and the operation's end tells how it went. One lock has both the
+  cancel and the decision to send, so there is no third case, and the answer
+  stays the same when it is asked again. `sent` means that the device may have
+  been asked, not that it has got the request or answered.
+- An unregistration (`icd_unregister`, or the route without the id) that failed
+  once it was sent may still happen: go-fabric holds it for the device's next
+  check-in when the device fell asleep again, and the end of the request does
+  not end that (`controller/client/icd.go:547`, `:567-574` and `:941` at
+  v0.52.0).
 - One request waits for a device at a time (409 `wake_node_busy` with the id of
   the one that waits), and 16 in all.
 - Forgetting the node or its registration for check-ins, and decommissioning

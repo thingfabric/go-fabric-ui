@@ -132,9 +132,9 @@ tags:
       A device that sleeps between its check-ins (a long idle time ICD
       this controller is registered with) takes a request only while it is
       awake. 502 `node_asleep` (0.31.0), with `node_id_hex` and
-      `next_check_in`, says that it sleeps and nothing was sent. A read
-      waits 15 s for it. A request that changes the device waits only as an
-      operation, with `wake_operation`: for 900 s, visible to every
+      `next_check_in`, says that it sleeps; nothing was sent, unless it
+      fell asleep again after that (`detail`). A read waits 15 s for it. A
+      request that changes the device waits only as an operation, with `wake_operation`: for 900 s, visible to every
       administrator in `/controller/wake/operations`, and cancelled there
       until the device is asked. One such operation runs per node
       (`wake_node_busy`), 16 in all (`wake_too_many_operations`).
@@ -2650,8 +2650,8 @@ paths:
       description: |
         204: nothing was sent and nothing will be. The cancel came before the
         device was asked, and the request answers `wake_cancelled`, or the
-        operation had ended unsent. 409 `conflict`: it was sent already; the
-        operation's end tells the result. The answer is the same however often
+        operation had ended unsent. 409 `conflict`: it may have been sent
+        already; the operation's end tells the result. The answer is the same however often
         it is asked while the operation is kept. 404: not known.
       responses:
         "204": { description: Nothing was sent. }
@@ -5073,8 +5073,8 @@ components:
         left_seconds: { type: integer, minimum: 0, description: "While it waits: the seconds until it gives up, at the time of this answer. Absent once sent or ended." }
         ended_at: { type: string, format: date-time, description: Absent while it runs. }
         phase: { type: string, enum: [started, succeeded, failed] }
-        cancellable: { type: boolean, description: "True while it waits; false from the moment the device is asked, and after the end." }
-        sent: { type: boolean, description: "False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest." }
+        cancellable: { type: boolean, description: "True while it waits; false from the moment the device may have been asked, and after the end." }
+        sent: { type: boolean, description: "False: nothing was sent, and once ended nothing will be. True: the device may have been asked; `phase` tells the rest. An icd_unregister that failed then may still happen when the device next wakes." }
         status: { type: integer, description: "Ended: the HTTP status its request answered, or would have." }
         im_status: { type: integer, description: "Ended, invoke, write, acl and bindings: the interaction status of the answer. Not 0: the node refused, also when `phase` is succeeded." }
         cluster_status: { type: integer, description: "Ended: as the answer's, where it has one." }
