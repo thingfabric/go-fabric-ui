@@ -1022,8 +1022,10 @@ type PairOptions struct {
 	CommissionTimeout time.Duration
 	// Committed, when set, is called once on the commissioning's goroutine
 	// as the device is asked to join for good (CommissioningComplete), before
-	// the Progress report of that step: from there no cancellation of the
-	// context ends the commissioning, and its outcome is the device's answer.
+	// the Progress report of that step: no cancellation of the context that
+	// comes later ends the commissioning, and its outcome is the device's
+	// answer. One that came earlier may still end it, before the device is
+	// asked.
 	// A source that has no such point leaves it out: the commissioning can
 	// then be cancelled to its end. It must not block (contract 0.31.0).
 	Committed func(ctx context.Context)

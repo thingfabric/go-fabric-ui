@@ -109,6 +109,40 @@ func TestPair_Unconfirmed(t *testing.T) {
 	}
 }
 
+// A cancellation that arrives as the last step starts, before its command is
+// sent, is a cancellation: the device was never asked to join for good. One
+// that comes after the command changes nothing. Which of the two it is here,
+// the device tells: go-fabric's search passes a cancellation on from a
+// goroutine of its own, which the hook gives time.
+func TestPair_CancelledBeforeTheLastCommand(t *testing.T) {
+	t.Parallel()
+	r := newPairRig(t)
+	err := r.run(3*time.Minute, func(ctx context.Context) error {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		_, err := r.src.Pair(ctx, r.code(), fabricui.PairOptions{Committed: func(context.Context) { cancel(); time.Sleep(50 * time.Millisecond) }})
+		return err
+	})
+	f, ferr := r.dev.Node().FabricInfos(t.Context())
+	if ferr != nil {
+		t.Fatal(ferr)
+	}
+	if joined := len(f) == 1; joined != (err == nil) || !joined && (!errors.Is(err, context.Canceled) || errors.Is(err, fabricui.ErrCommissioningUnconfirmed)) {
+		t.Errorf("the device holds %d fabrics, error %v", len(f), err)
+	}
+}
+
+// The commissioning's own bound that ends there is no unconfirmed one either.
+func TestPair_BoundBeforeTheLastCommand(t *testing.T) {
+	t.Parallel()
+	r := newPairRig(t)
+	const bound = time.Minute
+	_, err := r.pair(r.code(), fabricui.PairOptions{CommissionTimeout: bound, Committed: func(context.Context) { r.site.Fake().Advance(bound) }})
+	if !errors.Is(err, fabricui.ErrNodeFailed) || !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, fabricui.ErrCommissioningUnconfirmed) {
+		t.Errorf("error %v", err)
+	}
+}
+
 // A node whose record the store did not take is commissioned, and says that
 // it is not saved.
 func TestPair_NotSaved(t *testing.T) {
