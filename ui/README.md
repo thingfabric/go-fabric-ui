@@ -71,11 +71,13 @@ the prefix `controllerNode` link them. `ui.controller.loadStatus()` sets
 `Operation` (v0.5.0): the daemon's version, log level and log, beside both
 families (routes key `operation`); it answers its empty state when the host
 serves no operations port (503). It reads the log stream through the
-context's `subscribeLog` (default `subscribeLogStream` on
-`client.logStreamUrl()`); its optional second argument, `onDenied(code)`,
-tells the page a refused stream ended (v0.12.0). A host's own `subscribeLog`
-delivers the ring's records again after a gap in its stream, as the default
-does; the page drops the ones it has. `NodeEcosystemHints` is the pairing hints card
+context's `subscribeLog(onRecord, onDenied, onState, onRing)` (default
+`subscribeLogStream` on `client.logStreamUrl()`): `onDenied(code)` says that
+the stream was refused, which the default opens again after a while;
+`onState` is the connection's state, and `onRing` takes the ring's records
+after a gap as one list (v0.38.0). A host's own `subscribeLog` hands the
+ring's records on after a gap in its stream, as the default does; the page
+drops the ones it has. `NodeEcosystemHints` is the pairing hints card
 `NodePair` renders below its flow.
 
 Several device nodes (v0.5.0): `client.nodes()` lists them, the default
@@ -90,7 +92,9 @@ The node registry (v0.6.0): the context's `nodes` store holds the list
 (`create(label)`, `rename(key, label)`, `remove(key)`, each reloading the
 list; the client's `createNode`, `renameNode`, `deleteNode`). A node
 context's stream reloads it on `nodes_changed` (pass `onNodesChanged` to a
-`createNodeStore` of your own). `NodeStatus` shows the node's
+`createNodeStore` of your own, and the context's `unsaved`). A list that
+could not be read keeps what it held, sets `error` and is asked for again
+(v0.38.0). `NodeStatus` shows the node's
 configuration block (`Status.config`) and, for a managed node, the rename
 and delete card with the ecosystem hint for several nodes.
 
@@ -164,8 +168,52 @@ without admin rights receives (`nodes_changed`, `window_opened`,
 client of the host's own; either sends `X-Fabric-UI: 1`
 (`REQUEST_HEADER`) and, to a base of the page's own origin, the admin
 token. A host's own client or factory sends the same header on every
-request. A stream refused with 403 is not reopened (`onDenied` says
-why); a 503 `too_many_streams` is reopened after its `Retry-After`.
+request. A 503 `too_many_streams` is opened again after its `Retry-After`.
+A subscription the server refuses with 403 (`onDenied`) or answers with 404
+(`onGone`, v0.38.0) has ended. The stores then ask for the status after 5,
+10 and every 30 seconds while the page is visible, and open the stream again
+once the right, or the node, is back; where the server takes an admin secret
+the user is asked instead.
+
+### Connection state
+
+From v0.38.0 a stream read through `fetch` that says nothing for 30 seconds,
+heartbeats included, counts as dead and is opened again (`silenceMs` of the
+`subscribe*` options; 0 turns it off). The browser's `EventSource` hides the
+heartbeats and is not watched.
+
+`ui.node.live` and `ui.controller.live` say what that means for what is
+shown, as `{ state, asOf }`:
+
+| `state` | What is shown |
+| --- | --- |
+| `unknown` | nothing is known of the connection: no stream is open, or the host's channel does not say |
+| `connecting` | the stream is being opened, or what was missed is being read |
+| `open` | current: what was missed has been read |
+| `lost` | as of `asOf` (ms since the epoch, or null); reads are repeated until the server answers |
+
+A host with a channel of its own reports its state through the third
+argument of `subscribe` and `subscribeController`, and calls the second when
+it is open again after a gap:
+
+```ts
+createFabricUI({
+  client,
+  subscribe(onEvent, onResync, onState) {
+    return hub.on("fabric-ui", {
+      event: onEvent,
+      open: () => {
+        onState?.({ state: "open", lastAlive: Date.now() });
+        onResync?.(); // what was missed is read again
+      },
+      lost: (lastMessageAt) => onState?.({ state: "lost", lastAlive: lastMessageAt }),
+    });
+  },
+});
+```
+
+A channel that never calls `onState` stays `unknown`, and no notice is
+shown. One that reports it has to notice a silent connection itself.
 
 ### Requests
 
@@ -179,25 +227,94 @@ admin rights most routes answer 403 `forbidden` (contract 0.10.0): the
 shell shows the node family's status and pairing only, and a page whose
 routes are refused shows a notice (`DeniedState`) instead of an error.
 
+Every request ends (v0.38.0). Without an answer it rejects with a
+`NoAnswerError` (`isNoAnswer(err)`), whose `reason` is `limit`, `network` or
+`aborted`. Its `write` says that the request may have changed something: read
+again, and never repeat it unasked.
+
+| Kind | Limit |
+| --- | --- |
+| `status`, `ping` | 15 s |
+| `list`, `short_write`, `diagnosis`, `update_check` | 30 s |
+| `link_plan`, `topology` | 45 s |
+| `link_check` | 75 s |
+| `device_read`, `device_write` | 120 s |
+| `long_write`, `commission`, `link_operation` | 150 s |
+| `interview` | 300 s |
+| `discovery` | 15 s |
+
+A wait the request asks of the server comes on top: `wait_seconds`, the
+search's `timeout`, and a commissioning's search and steps (660 s where the
+request names none). An `update_check` at its limit is no failure: the check
+runs on, and `ui.controller.checking` stays true until it has ended.
+`createClient(base, fetch, { limits: { list: 10_000 } })` sets limits,
+`{ limits: false }` none. `client.withSignal(signal)` is the same client
+with requests that end with the signal.
+
+### Unsaved input
+
+What the user typed and no request has sent yet is in `ui.unsaved`
+(v0.38.0), not in the page: a page that is hidden, refused or replaced by an
+error loses none of it. `any(scope?)` says whether there is some (reactive),
+`names(scope?)` what, in the page's language and never a secret, and
+`discard(scope?)` drops it. It is in memory only.
+
+The pages own no `beforeunload` and no router. The standalone shell asks
+before a change of the page and before the window goes; a host with a router
+of its own asks in its guard:
+
+```ts
+router.beforeEach(async (to) => {
+  if (!leavesFabricPages(to) || !ui.unsaved.any()) return true;
+  if (!(await confirmStore.ask({ title: "Leave?", body: ui.unsaved.names().join(", ") }))) return false;
+  ui.unsaved.discard();
+  return true;
+});
+window.addEventListener("beforeunload", (e) => {
+  if (ui.unsaved.any()) e.preventDefault();
+});
+```
+
+A host with a `createNodeStore` of its own per node passes it
+`unsaved: ui.unsaved`; the store holds the pending selection there.
+
+### Version notice
+
+An open page outlives an update of its server. `ui.version` compares the
+package's version (`UI_VERSION`) with the `ui_version` of each status
+(contract 0.31.0): `{ page, server, relation }`, where `relation` is
+`unknown` (a server before 0.31.0), `current`, `behind` (the server is newer
+by at most one minor version), `stale` (by more, or by a major version) or
+`ahead` (the server is older). `ui.reload()` asks once if there is unsaved
+input and then calls the option `reload`, by default `location.reload()`. A
+host whose page is more than these pages passes its own.
+
 ### Sign-out
 
 What an administrator's requests put into the stores (pairing codes,
 fabrics, selection, nodes, credential names, updates, the log) goes as
 soon as a status no longer grants the right (`adminDenied` of `ui.node`
-and `ui.controller`), and the pages show their notice. The page learns of
+and `ui.controller`), and the pages show their notice. Unsaved input and
+the operations begun here (a commissioning, links) are kept and not shown,
+as the right may be missing for a moment only. The page learns of
 another user only with the next status, so a host that keeps one context
 across users — a module-level `createFabricUI` in an application with its
 own login — calls `ui.reset()` at every sign-out:
 
 ```ts
 function onLogout() {
-  ui.reset(); // empties the stores, forgets the token, closes the streams
+  ui.reset(); // empties the stores, forgets the token and the unsaved input, closes the streams
 }
 ```
 
+A session that ended by itself, for a user who will sign in again, is
+`ui.suspend()` (v0.38.0): as `reset()`, but it keeps the unsaved input and
+the ids of running operations. For another user call `reset()`.
+
 After the next sign-in `ui.node.loadStatus()` (and
 `ui.controller.loadStatus()`), or `connect()`, starts again. A host with a
-`createNodeStore` of its own per node calls that store's `reset()` too. A
+`createNodeStore` of its own per node calls that store's `reset()` or
+`suspend()` too. A
 context built per login needs only `close()`.
 
 ## Licence
