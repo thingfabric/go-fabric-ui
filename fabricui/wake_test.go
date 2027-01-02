@@ -803,6 +803,17 @@ func TestWake_TheTimeAfterTheSend(t *testing.T) {
 	}
 }
 
+// Dropping the registration here does not wait, so an operation for it is
+// refused and not left unknown.
+func TestWake_ForceIsNoOperation(t *testing.T) {
+	src := newWakeSource()
+	_, mux := newTestHandler(t, testOptions{noNode: true, controller: src})
+	rec := do(t, mux, http.MethodPost, sleeper+"/icd/unregister?wake_operation=op-00001", `{"force":true}`)
+	if rec.Code != http.StatusBadRequest || src.sent.Load() != 0 {
+		t.Errorf("%d %s, %d done", rec.Code, rec.Body, src.sent.Load())
+	}
+}
+
 // A source that panics, and a request that could never be sent, leave no
 // operation that runs for ever.
 func TestWake_LeavesNoneRunning(t *testing.T) {

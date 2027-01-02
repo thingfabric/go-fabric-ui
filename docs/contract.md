@@ -1530,8 +1530,8 @@ an operation, also when the device is awake:
   sent already is left to end.
 - A server that stops ends the wait with 503; nothing is sent then, and nothing
   after the next start.
-- `POST …/icd/unregister` with `force` does not reach the device. It waits for
-  nothing and is no operation.
+- `POST …/icd/unregister` with `force` does not reach the device, so there is
+  nothing to wait for: with `wake_operation` it is 400.
 
 `capabilities.wake_operations` says that a server takes the id. A 404 for an
 operation whose request got no answer means that it is not known whether it was

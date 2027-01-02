@@ -2329,6 +2329,9 @@ paths:
       operationId: unregisterNodeIcd
       x-admin: true
       summary: Unregister this controller; with force, forget the registration without the node.
+      description: |
+        With `force` the device is not asked, so `wake_operation` beside it is
+        400 (0.31.0).
       parameters:
         - $ref: "#/components/parameters/WakeOperation"
       requestBody:

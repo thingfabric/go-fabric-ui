@@ -1597,6 +1597,9 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 		return nil, badRequest("the node has no ICD Management")
 	}
 	force := req.Body != nil && req.Body.Force != nil && *req.Body.Force
+	if force && req.Params.WakeOperationParameter != nil {
+		return nil, badRequest("wake_operation: force does not reach the node, so there is nothing to wait for")
+	}
 	unregister := func(ctx context.Context) error { return n.UnregisterICD(ctx, force) }
 	if force {
 		// Forgetting the registration here does not reach the node, so there

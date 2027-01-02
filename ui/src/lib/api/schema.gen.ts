@@ -2065,7 +2065,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Unregister this controller; with force, forget the registration without the node. */
+        /**
+         * Unregister this controller; with force, forget the registration without the node.
+         * @description With `force` the device is not asked, so `wake_operation` beside it is
+         *     400 (0.31.0).
+         */
         post: operations["unregisterNodeIcd"];
         delete?: never;
         options?: never;
