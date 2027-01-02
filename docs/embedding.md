@@ -59,7 +59,7 @@ valid prefix and serves no page.
 | `Warnings` | The host's findings about its own configuration, shown on the status and selection pages. |
 | `AllowedHosts` | The DNS names besides loopback names and IP addresses under which the handler answers (0.10.0); host names only, no scheme, port, path, wildcard or white space. Any other `Host` is 403 `host_not_allowed`. The check sees the `Host` the proxy sends: a proxy that replaces it makes the check constant (stated from 0.11.0). See [Behind an Ingress](#behind-an-ingress). |
 | `AllowHost` | Admits a request whose `Host` the names do not (0.10.0), asked once per request; nil admits by name only. It answers from what only the host's proxy produces, never from `Host` or anything else the browser chooses. Every name it admits passes, reads and writes: the Host check is then the proxy's (its authentication, its server names); see [Behind an Ingress](#behind-an-ingress). |
-| `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more takes the place of the oldest stream with the same rights that is two minutes old (0.31.0), else it answers 503 `too_many_streams` with `Retry-After: 5`. Requests without admin rights hold at most half of them, rounded down and at least one, so an administrator's node, controller and log streams open however many readers there are; with a limit of 1 there is no such share. In token mode with a drawn token every reader can take the token, and the share separates nobody. |
+| `MaxStreams` | The event streams the handler serves at once, every kind and node together (0.10.0); 0 is `DefaultMaxStreams` (64), negative an error. One more answers 503 `too_many_streams` with `Retry-After: 5`, and a place whose client no longer answers is given away by then (0.31.0, see [A browser that vanishes](#a-browser-that-vanishes)). Requests without admin rights hold at most half of them, rounded down and at least one, so an administrator's node, controller and log streams open however many readers there are; with a limit of 1 there is no such share. In token mode with a drawn token every reader can take the token, and the share separates nobody. |
 | `Done` | Closing it ends every open stream and removes its observers (0.10.0); a host closes it from its server's shutdown hook. It also ends the work that runs without its request: link operations (0.28.0), commissionings, writes and an update check (0.31.0); see [the order of a stop](#the-order-of-a-stop). |
 | `Counters` | The host's own counters (0.8.0), shown on the status page and served to a scraper on `GET /node/status`. |
 | `HostSecrets` | Values of the host an administrator needs and nobody else may read (0.17.0, #100), such as an API token the host created. See [Host secrets](#host-secrets). |
@@ -309,8 +309,20 @@ without a link under "Clean up".
 
 A phone that leaves the network closes no connection, and the kernel takes the
 stream's heartbeats for it until it gives up: on Linux after about a quarter of
-an hour. The handler gives the place of such a stream to a new one only at
-`MaxStreams`. A host ends the connection earlier, and frees its own limits with
+an hour. The handler notices it only at `MaxStreams`: there it asks the clients
+of the streams with the same rights with the event `stream_check`, and the
+places of those that do not answer within 4 s go to new ones, the oldest
+first ([contract](contract.md#a-client-that-no-longer-answers-v0310)). The
+package's pages answer. Three cases count as no answer, and only at the limit:
+
+- a page of 0.30.0, or a client of its own such as `curl`, which does not know
+  the event. Its stream can end although it lives, one per refused stream and
+  check, and it connects again;
+- a host that reads these streams itself and does not answer the event;
+- a proxy that buffers the stream, so that the event arrives late. The pages
+  take such a stream for a dead one anyway, since its heartbeats are late too.
+
+A host ends the connection earlier, and frees its own limits with
 it, with a user timeout on its listener:
 
 ```go

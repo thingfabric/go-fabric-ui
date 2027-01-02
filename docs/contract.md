@@ -189,6 +189,7 @@ It never carries the passcode — that stays with the admin route `GET
 | `/operation/log/level` | PUT | yes | 200, 400, 403, 413, 415, 500, 503 | `Operations.SetLogLevel` with `{level}` |
 | `/operation/log` | GET | yes | 200, 400, 403, 503 | `Operations.Log(since, limit)`: `{records: [{seq, time, level, msg, attrs}]}`, oldest first; `limit` 1..2000, default 200 |
 | `/operation/log/stream` | GET | yes | 200 (`text/event-stream`), 403, 503 | `Operations.ObserveLog`: `event: log_record` with a `LogRecord`, a comment line every 15 s, ended for a client 64 records behind (0.30.0), which reads `/operation/log` for what it missed |
+| `/stream/alive` | POST | no | 204, 400, 403, 413, 415 | The answer to a stream's `stream_check`, the same document (0.31.0); 204 for an id nobody asked with too. 403: an origin the handler does not admit |
 
 The levels are slog's four, lower-case: `debug`, `info`, `warn`, `error`;
 a level between two names reads as the lower one. Every route answers 503
@@ -343,11 +344,10 @@ Details the fixtures pin:
   without admin rights (0.10.0) receives `nodes_changed`, `window_opened`
   and `window_closed` only, and no event of `Options.Events`
   ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`,
-  or beyond half of it for a request without admin rights (0.30.0),
-  takes the place of the oldest stream with the same rights that is two
-  minutes old (0.31.0): that one ends, and a living client connects again.
-  Without such a one the answer is 503 `too_many_streams` with
-  `Retry-After: 5`. Closing `Options.Done` ends every open stream.
+  or beyond half of it for a request without admin rights (0.30.0), is 503
+  `too_many_streams` with `Retry-After: 5`. The clients of the streams with
+  the same rights are then asked whether they still answer (0.31.0,
+  [A client that no longer answers](#a-client-that-no-longer-answers-v0310)). Closing `Options.Done` ends every open stream.
   `x-events` in the contract names the event types of each stream (0.31.0).
 
 ## The endpoint detail and the event log (0.4.1)
@@ -649,7 +649,8 @@ without `Content-Type` (415, 0.10.0).
 ### problem-too_many_streams
 The handler serves `Options.MaxStreams` event streams already, or half of
 them to requests without admin rights and this request is one (503,
-0.10.0), and none of them is two minutes old (0.31.0); `Retry-After: 5`.
+0.10.0); `Retry-After: 5`. When one of those streams belongs to a client that
+no longer answers, a later try gets its place (0.31.0).
 
 ### problem-too_many_attempts
 With the host's admin secret (0.18.0): the request carries
@@ -1444,6 +1445,24 @@ Details the fixtures pin:
   dataset that is not well formed could hold bytes of its key. `PUT` of a
   dataset answers 200 with an optional `warning`, the host's doubt about
   what it stored; a Wi-Fi credential stays 204.
+
+## A client that no longer answers (v0.31.0)
+
+A browser that vanished without closing its connection keeps its stream's
+place until the kernel gives up on it, and nothing on the connection tells it
+from a browser on a quiet node. So when a stream finds no place, the server
+asks the clients of the streams with the same rights: each gets the event
+`stream_check` with an id of its own, `{"id": …}`, and answers it once with the
+same document at `POST /stream/alive`. That route needs no right and always
+answers 204, so it tells nothing of an id; a body over 64 bytes is 413.
+
+After 4 s the oldest of the streams whose clients did not answer end, as many
+as streams were refused meanwhile and never more. A stream whose client
+answers stays, whatever its age. The refused stream is served at the time its
+`Retry-After` names. The clients of a class are asked at most once in 30 s.
+
+A client that does not know the event ignores it and counts as one that does
+not answer: at the limit its stream can end, and it connects again.
 
 ## A device that sleeps (v0.31.0)
 

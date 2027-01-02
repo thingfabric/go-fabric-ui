@@ -414,9 +414,10 @@ type Options struct {
 	// (docs/embedding.md, Behind an Ingress). Nil admits by name only.
 	AllowHost func(r *http.Request) bool
 	// MaxStreams caps the event streams this handler serves at once, every
-	// kind and node together; one more takes the place of the oldest with the
-	// same rights once that is two minutes old, else it answers 503 with
-	// Retry-After.
+	// kind and node together; one more answers 503 with Retry-After, and the
+	// clients of the streams with the same rights are asked whether they still
+	// answer (the event stream_check), at most once in 30 s. The oldest of
+	// those that do not give their places away.
 	// Requests without admin rights get at most half of them (at least
 	// one), so an administrator's streams open beside theirs. Zero is
 	// [DefaultMaxStreams]; a negative value is an error.

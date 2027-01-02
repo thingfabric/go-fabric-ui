@@ -57,7 +57,17 @@ const (
 	// controller keeps from now on (contract 0.24.0): its head, as the
 	// report list carries it.
 	EventDiagnosticReport = "diagnostic_report"
+	// EventStreamCheck asks one stream's client whether it still answers
+	// (contract 0.31.0, [StreamCheckEvent]). It is the stream's own, never
+	// the hub's: every kind of stream carries it at [Options].MaxStreams.
+	EventStreamCheck = "stream_check"
 )
+
+// StreamCheckEvent is the payload of stream_check. Its client answers once
+// with the same document at POST /stream/alive.
+type StreamCheckEvent struct {
+	ID string `json:"id"`
+}
 
 // nodeStreamEvents is every event type of the node stream and whether a
 // request without admin rights receives it (contract x-non-admin-events,
@@ -67,6 +77,7 @@ var nodeStreamEvents = map[string]bool{
 	EventNodesChanged:          true,
 	EventWindowOpened:          true,
 	EventWindowClosed:          true,
+	EventStreamCheck:           true,
 	EventFabricAdded:           false,
 	EventFabricRemoved:         false,
 	EventFabricUpdated:         false,

@@ -636,6 +636,7 @@ func (h *handler) routes() (api http.Handler, patterns []string) {
 		handle(rt.method+" "+h.prefix+"/nodes"+rt.path, h.adminOnlyBecause(func(w http.ResponseWriter, r *http.Request) { rt.serve(h, w, r) },
 			"this route creates, renames or deletes a node"))
 	}
+	read("POST "+h.prefix+"/stream/alive", h.streamAlive)
 	read("GET "+h.prefix+"/operation/info", h.operationInfo)
 	read("GET "+h.prefix+"/operation/log/level", h.logLevel)
 	handle("PUT "+h.prefix+"/operation/log/level", h.adminOnlyBecause(h.setLogLevel, "this route changes the daemon's log level"))
