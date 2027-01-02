@@ -84,8 +84,14 @@ export interface Wake {
    * the promise stays open while the user is asked and the request waits;
    * request is then called once more, with the id for the client's method.
    * It uses the client it is given: the caller's own may end with its page.
+   *
+   * settle is called once, when the device has done it (its status is 0):
+   * before the promise resolves, and also where the answer never comes and
+   * the operation tells the end, whichever page is open then. It acts on what
+   * outlives the page, such as a draft. It is not called after a failure, an
+   * unknown end, a reset or a reload.
    */
-  run<T>(subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<T>;
+  run<T>(subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>, settle?: () => void): Promise<T>;
   /** Whether the notice reports what err is about, so the page has nothing to show. */
   told(err: unknown): boolean;
   /**
