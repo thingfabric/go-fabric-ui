@@ -854,13 +854,28 @@ func TestWakeFixtures(t *testing.T) {
 		runFixture(t, mux, "controller-wake-cancel.204")
 		<-window
 		runFixture(t, mux, "controller-wake-cancel.404")
-		// The fixture's own request is cancelled while it waits.
+		// The fixtures' own requests end while they wait.
 		h.ctrlHub.Subscribe(func(_ context.Context, ev Event) {
-			if d, ok := ev.Data.(controllerEventData); ok && ev.Type == EventWakeProgress && *d.WakeOperation == "op-cancelled" && *d.Seq == 1 {
+			d, ok := ev.Data.(controllerEventData)
+			if !ok || ev.Type != EventWakeProgress || *d.Seq != 1 {
+				return
+			}
+			switch *d.WakeOperation {
+			case "op-cancelled":
 				go cancelWake(t, mux, "op-cancelled")
+			case "op-gone":
+				go func() { _ = h.wakes.stop("op-gone", errWakeNodeGone) }()
 			}
 		})
 		runFixture(t, mux, "controller-node.409-wake-cancelled")
+		runFixture(t, mux, "controller-node.409-wake-node-gone")
+		ctx, leave := context.WithCancel(t.Context())
+		window = waiting(ctx, mux, http.MethodPost, sleeper+"/window", `{}`, "op-unattended")
+		synctest.Wait()
+		leave()
+		src.wake()
+		<-window
+		runFixture(t, mux, "controller-wake-operation.200-unattended")
 	})
 }
 

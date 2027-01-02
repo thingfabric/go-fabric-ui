@@ -759,10 +759,17 @@ request waits (502, 0.31.0). Nothing was sent to it. `node_id_hex` names it,
 [A device that sleeps](#a-device-that-sleeps-v0310).
 
 ### problem-wake_cancelled
-The request ended while it waited for a sleeping device, and nothing was sent
-(409, 0.31.0): `cancelWakeOperation` ended it, or the client that asked for a
-commissioning window had left when the device woke, so its codes would have
-reached nobody.
+`cancelWakeOperation` ended the request while it waited for a sleeping device;
+nothing was sent (409, 0.31.0).
+
+### problem-wake_unattended
+The client that asked for a commissioning window had left when the device woke,
+so the window's codes would have reached nobody (409, 0.31.0). Nothing was
+sent. The one that asked does not read this; the operation has it.
+
+### problem-wake_node_gone
+The node was removed here, or its check-in registration ended, while the
+request waited for it (409, 0.31.0). Nothing was sent.
 
 ### problem-wake_node_busy
 Another request waits for the device (409, 0.31.0); nothing was started.
@@ -1191,7 +1198,7 @@ release 0.37.0 shipped it. New are `ui_version` on both statuses;
 and `POST /stream/alive`; `confirm` of `forgetNode`;
 `data_version` of a targeted read and write; `wake_operation`, `asleep` and
 `next_check_in`; the events `wake_progress` and `stream_check`; `queued_at` and `failures` of the update queue, and the update
-kind `status`; nine problem codes; and `x-events`. `ui_version` is the version
+kind `status`; eleven problem codes; and `x-events`. `ui_version` is the version
 of this module, not the host's, and comes without admin rights too: a page that
 stayed open through an update finds by it that it is old.
 

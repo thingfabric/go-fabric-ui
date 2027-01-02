@@ -41,7 +41,11 @@ var (
 var errWakeCancelled = &apiProblem{http.StatusConflict, codeWakeCancelled, "Cancelled", "the request was cancelled while it waited for the device; nothing was sent"}
 
 // errWakeUnattended is the end of a window_open whose client left.
-var errWakeUnattended = &apiProblem{http.StatusConflict, codeWakeCancelled, "Nobody was left to take the codes", "the client that asked for the window had left when the device woke; nothing was sent"}
+var errWakeUnattended = &apiProblem{http.StatusConflict, codeWakeUnattended, "Nobody was left to take the codes", "the client that asked for the window had left when the device woke; nothing was sent"}
+
+// errWakeNodeGone is the end of a wait for a node that is no longer one to wait
+// for.
+var errWakeNodeGone = &apiProblem{http.StatusConflict, codeWakeNodeGone, "The device is no longer waited for", "the node was removed, or its registration for check-ins ended, while the request waited; nothing was sent"}
 
 // errWakeStopped is the end of a wait at the server's stop.
 var errWakeStopped = stopping("nothing was sent: the server is stopping")
@@ -460,6 +464,8 @@ func wakeDetail(err error) string {
 		return "cancelled"
 	case errors.Is(err, errWakeUnattended):
 		return "unattended"
+	case errors.Is(err, errWakeNodeGone):
+		return "node_gone"
 	case errors.Is(err, errWakeStopped), errors.Is(err, errUnfinished):
 		return "stopping"
 	case errors.Is(err, ErrNodeAsleep):
