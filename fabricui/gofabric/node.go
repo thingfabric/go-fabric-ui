@@ -152,7 +152,11 @@ func (w *node) Asleep() (nextCheckIn time.Time, asleep bool) {
 }
 
 // AwaitAwake waits with client.Node.AwaitAwake, which sends nothing
-// (controller/client/interact.go:115-121 at v0.52.0).
+// (controller/client/interact.go:115-121 at v0.52.0). That ends without an
+// error too when the registration ends, the node is removed or the device turns
+// into one that does not sleep: whoever waits goes on
+// (icd/peer_wakefulness.go:286-289, 346-354 and 374-383). Of these only the
+// last can hear a request, so the node is looked at again.
 func (w *node) AwaitAwake(ctx context.Context, wait time.Duration) error {
 	d := w.n.Delivery(ctx)
 	if d.Kind != client.DeliverHeld {
@@ -161,7 +165,18 @@ func (w *node) AwaitAwake(ctx context.Context, wait time.Duration) error {
 	if wait <= 0 {
 		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: d.CheckIn}
 	}
-	return w.error(ctx, w.n.AwaitAwake(client.WithICDAwaitTimeout(ctx, wait)))
+	if err := w.n.AwaitAwake(client.WithICDAwaitTimeout(ctx, wait)); err != nil {
+		return w.error(ctx, err)
+	}
+	if d := w.n.Delivery(ctx); d.Kind == client.DeliverHeld {
+		// It woke and fell asleep again.
+		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: d.CheckIn}
+	}
+	// The last look: the wakefulness goes with the registration.
+	if c := w.n.ICD(); c == nil || c.Wakefulness() == nil || !w.n.IsCommissioned() {
+		return fabricui.ErrNodeNotAwaited
+	}
+	return nil
 }
 
 // dozeWait is what is left of a request's wait once AwaitAwake returned: a

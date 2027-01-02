@@ -852,7 +852,10 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	// A client that leaves between the node's RemoveFabric and its deletion
 	// would leave a record of a node that is no longer on the fabric.
 	if err := whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeDecommission}, func(ctx context.Context) error {
-		return finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Decommission(ctx, n.ID()) })
+		return finishErr(ctx, s.h, func(ctx context.Context) error {
+			s.endWaits(n.ID()) // another request's; this one is held, if it waited
+			return s.src.Decommission(ctx, n.ID())
+		})
 	}); err != nil {
 		return nil, err
 	}
@@ -875,7 +878,12 @@ func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeReq
 		}
 		o.WithoutDevice = true
 	}
-	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Forget(ctx, n.ID(), o) }); err != nil {
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
+		if o.WithoutDevice || n.DecommissionUnfinished() { // else the source refuses
+			s.endWaits(n.ID())
+		}
+		return s.src.Forget(ctx, n.ID(), o)
+	}); err != nil {
 		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.ForgetNode204Response{}, nil
@@ -1589,10 +1597,14 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 		return nil, badRequest("the node has no ICD Management")
 	}
 	force := req.Body != nil && req.Body.Force != nil && *req.Body.Force
+	if force && req.Params.WakeOperationParameter != nil {
+		return nil, badRequest("wake_operation: force does not reach the node, so there is nothing to wait for")
+	}
 	unregister := func(ctx context.Context) error { return n.UnregisterICD(ctx, force) }
 	if force {
 		// Forgetting the registration here does not reach the node, so there
-		// is nothing to wait for.
+		// is nothing to wait for, and nothing to wait with for another request.
+		s.endWaits(n.ID())
 		err = unregister(ctx)
 	} else {
 		err = whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeICDUnregister}, unregister)

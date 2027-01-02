@@ -130,12 +130,17 @@ func (c *streamCount) ask(admin bool) {
 }
 
 // settle ends a check: of the clients that did not answer, the oldest give
-// their places away, as many as newcomers still lack one.
+// their places away, as many as newcomers still lack one. Of the readers' only
+// one does in a check: their half is small, and a client that could not answer
+// in time keeps its stream more often.
 func (c *streamCount) settle(admin bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch := c.checks(admin)
 	lacking := ch.wanted - max(c.free(admin), 0)
+	if !admin {
+		lacking = min(lacking, 1)
+	}
 	ch.running = false
 	c.open = slices.DeleteFunc(c.open, func(p *streamPlace) bool {
 		if p.admin != admin {

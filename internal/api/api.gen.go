@@ -976,7 +976,9 @@ const (
 	ProblemCodeUnsupportedMediaType           ProblemCode = "unsupported_media_type"
 	ProblemCodeWakeCancelled                  ProblemCode = "wake_cancelled"
 	ProblemCodeWakeNodeBusy                   ProblemCode = "wake_node_busy"
+	ProblemCodeWakeNodeGone                   ProblemCode = "wake_node_gone"
 	ProblemCodeWakeTooManyOperations          ProblemCode = "wake_too_many_operations"
+	ProblemCodeWakeUnattended                 ProblemCode = "wake_unattended"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -1064,7 +1066,11 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeWakeNodeBusy:
 		return true
+	case ProblemCodeWakeNodeGone:
+		return true
 	case ProblemCodeWakeTooManyOperations:
+		return true
+	case ProblemCodeWakeUnattended:
 		return true
 	default:
 		return false
@@ -3931,7 +3937,7 @@ type VerdictState string
 
 // WakeOperation A request that waits for a sleeping device, or ended (0.31.0). Never the request's payload (a command's fields, a written value, entries), never the answer's body (a response, a window's codes), never a problem's `detail`.
 type WakeOperation struct {
-	// Cancellable True while it waits; false from the moment the device is asked, and after the end.
+	// Cancellable True while it waits; false from the moment the device may have been asked, and after the end.
 	Cancellable bool `json:"cancellable"`
 
 	// ClusterHex invoke, write.
@@ -3961,7 +3967,7 @@ type WakeOperation struct {
 	// Problem failed: `type`, `code`, `title`, `status`, `report_id`, `node_id_hex` and `next_check_in` of the problem the request answered.
 	Problem *Problem `json:"problem,omitempty"`
 
-	// Sent False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest.
+	// Sent False: nothing was sent, and once ended nothing will be. True: the device may have been asked; `phase` tells the rest. An icd_unregister that failed then may still happen when the device next wakes.
 	Sent bool `json:"sent"`
 
 	// Seq The number of its last wake_progress event.

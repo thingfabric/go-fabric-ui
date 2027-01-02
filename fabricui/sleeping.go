@@ -33,7 +33,7 @@ const (
 
 var (
 	errWakesFull = &apiProblem{http.StatusConflict, codeWakeTooMany, "Too many requests wait", fmt.Sprintf("%d requests wait for devices already; wait until one has ended, or cancel one", wakesRunning)}
-	errWakeSent  = &apiProblem{http.StatusConflict, codeConflict, "Too late to cancel", "the request was sent already; its operation tells how it ended"}
+	errWakeSent  = &apiProblem{http.StatusConflict, codeConflict, "Too late to cancel", "the request may have been sent already; its operation tells how it ends"}
 )
 
 // errWakeCancelled is the cause of a wait that cancelWakeOperation ended, and
@@ -41,7 +41,11 @@ var (
 var errWakeCancelled = &apiProblem{http.StatusConflict, codeWakeCancelled, "Cancelled", "the request was cancelled while it waited for the device; nothing was sent"}
 
 // errWakeUnattended is the end of a window_open whose client left.
-var errWakeUnattended = &apiProblem{http.StatusConflict, codeWakeCancelled, "Nobody was left to take the codes", "the client that asked for the window had left when the device woke; nothing was sent"}
+var errWakeUnattended = &apiProblem{http.StatusConflict, codeWakeUnattended, "Nobody was left to take the codes", "the client that asked for the window had left when the device woke; nothing was sent"}
+
+// errWakeNodeGone is the end of a wait for a node that is no longer one to wait
+// for.
+var errWakeNodeGone = &apiProblem{http.StatusConflict, codeWakeNodeGone, "The device is no longer waited for", "the node was removed, or its registration for check-ins ended, while the request waited; nothing was sent"}
 
 // errWakeStopped is the end of a wait at the server's stop.
 var errWakeStopped = stopping("nothing was sent: the server is stopping")
@@ -71,6 +75,15 @@ func (k wakeKind) answers() int {
 	default:
 		return http.StatusOK
 	}
+}
+
+// bound is the time the device has to answer once it is asked: as long as the
+// pages wait for a request of the kind that did not wait for it.
+func (k wakeKind) bound() time.Duration {
+	if k == wakeInterview {
+		return 5 * time.Minute // it reads the whole node
+	}
+	return detachedTimeout
 }
 
 // wakeSubject names a request by its target: never a value it carries.
@@ -218,6 +231,13 @@ func writeWakeNodeBusy(w http.ResponseWriter, r *http.Request, e *wakeNodeBusy) 
 	}{newProblem(r, http.StatusConflict, codeWakeNodeBusy, "A request waits for the device", "another request waits for the device to wake; wait until it has ended, or cancel it"), e.operation})
 }
 
+// endWaits ends what waits for the node, unsent. It is called before the source
+// ends what the wait rests on, the node or its registration for check-ins: a
+// source may end the wait then as if the node had woken.
+func (s *controllerServer) endWaits(node datatype.NodeID) {
+	s.h.wakes.stopWhere(func(st wakeState) bool { return st.node == node }, errWakeNodeGone)
+}
+
 // awake returns once n can hear a request, for at most wait: nothing for one
 // that changes the node, since a command such as unlock must not run long
 // after the click. Nothing was sent when it fails. The server's stop ends the
@@ -228,10 +248,28 @@ func (s *controllerServer) awake(ctx context.Context, n ControllerNode, wait tim
 	err := n.AwaitAwake(waiting, wait)
 	if err != nil && isStopping(waiting) {
 		next, _ := n.Asleep()
-		return &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
+		err = &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
 	}
-	return err
+	return awaited(err)
 }
+
+// awaited is AwaitAwake's error for the request that waited.
+func awaited(err error) error {
+	switch {
+	case errors.Is(err, ErrNodeNotAwaited):
+		return errWakeNodeGone
+	case errors.Is(err, ErrNodeAsleep):
+		return &unsentError{err}
+	default:
+		return err
+	}
+}
+
+// unsentError is the [NodeAsleepError] of a wait, before anything was sent. The
+// same error of the request itself does not tell that.
+type unsentError struct{ error }
+
+func (e *unsentError) Unwrap() error { return e.error }
 
 // whenAwake is send, a request that changes n, once n can hear it. Without an
 // id it is refused at once while n sleeps, and send runs in ctx. With one it is
@@ -284,7 +322,7 @@ func whenAwake[T any](ctx context.Context, s *controllerServer, n ControllerNode
 		}()
 		res, err := none, o.wait(ctx, waiting, n)
 		if err == nil {
-			w.limit(detachedTimeout, errWorkBound)
+			w.limit(subj.kind.bound(), errWorkBound)
 			res, err = send(workCtx)
 			err = sentError(workCtx, err)
 		}
@@ -341,10 +379,14 @@ func (o *wakeRun) started(ctx context.Context) {
 // wait returns nil when the request is to be sent, and only then: the node is
 // awake, whoever would get a window's codes is there, and nothing ended the
 // wait. asker is the request's context.
+//
+// What this handler does to the node stops the wait under hold's lock
+// (endWaits). What is done to it elsewhere is the source's to notice: between
+// its last look and hold, a node that goes is missed.
 func (o *wakeRun) wait(asker, waiting context.Context, n ControllerNode) error {
 	err := n.AwaitAwake(waiting, wakeWait)
 	if err != nil && waiting.Err() == nil {
-		return err
+		return awaited(err)
 	}
 	if err == nil {
 		if o.subj.kind == wakeWindowOpen && asker.Err() != nil {
@@ -361,7 +403,7 @@ func (o *wakeRun) wait(asker, waiting context.Context, n ControllerNode) error {
 		return errWakeStopped
 	case errors.Is(cause, errWorkBound):
 		next, _ := n.Asleep()
-		return &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
+		return awaited(&NodeAsleepError{Node: n.ID(), NextCheckIn: next})
 	default:
 		return cause
 	}
@@ -426,7 +468,11 @@ type asleepBody struct {
 }
 
 func writeNodeAsleep(w http.ResponseWriter, r *http.Request, err error) {
-	p := asleepBody{problem: newProblem(r, http.StatusBadGateway, codeNodeAsleep, "The device is asleep", "the device did not wake in time; nothing was sent")}
+	detail := "the device fell asleep again before it had answered; whether the request reached it is not known"
+	if _, ok := errors.AsType[*unsentError](err); ok {
+		detail = "the device did not wake in time; nothing was sent"
+	}
+	p := asleepBody{problem: newProblem(r, http.StatusBadGateway, codeNodeAsleep, "The device is asleep", detail)}
 	if e, ok := errors.AsType[*NodeAsleepError](err); ok {
 		p.NodeIDHex, p.NextCheckIn = hex64(e.Node), optTime(e.NextCheckIn)
 	}
@@ -451,6 +497,8 @@ func wakeDetail(err error) string {
 		return "cancelled"
 	case errors.Is(err, errWakeUnattended):
 		return "unattended"
+	case errors.Is(err, errWakeNodeGone):
+		return "node_gone"
 	case errors.Is(err, errWakeStopped), errors.Is(err, errUnfinished):
 		return "stopping"
 	case errors.Is(err, ErrNodeAsleep):

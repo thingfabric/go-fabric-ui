@@ -300,9 +300,13 @@ type ControllerNode interface {
 	// connected is then no failure. nextCheckIn is when it should report
 	// awake, the zero time when nothing tells (contract 0.31.0).
 	Asleep() (nextCheckIn time.Time, asleep bool)
-	// AwaitAwake returns once a request would reach the node now, for at most
-	// wait; a node that sleeps on is a [*NodeAsleepError], and wait 0 does not
-	// wait for one. It ends with ctx. The handler calls it before a request
+	// AwaitAwake returns once a request would go out to the node now, for at
+	// most wait: the node reported awake, or is no longer one that sleeps. A
+	// node that sleeps on is a [*NodeAsleepError], and wait 0 does not wait for
+	// one. A node that was removed while it waited, or whose registration for
+	// check-ins ended, is [ErrNodeNotAwaited] and never nil: go-fabric ends a
+	// wait then as it does when the node wakes (icd/peer_wakefulness.go:346-354
+	// and 374-383 at v0.52.0). It ends with ctx. The handler calls it before a request
 	// that the node must be awake for, so the methods below need not wait and
 	// must not hold a request for a node that sleeps: one sent hours after the
 	// user asked is not what they asked for (contract 0.31.0).
@@ -931,7 +935,7 @@ type NodeAsleepError struct {
 }
 
 func (e *NodeAsleepError) Error() string {
-	return fmt.Sprintf("node %016X is asleep; nothing was sent", uint64(e.Node))
+	return fmt.Sprintf("node %016X is asleep", uint64(e.Node))
 }
 
 func (e *NodeAsleepError) Unwrap() error { return ErrNodeAsleep }
@@ -1365,6 +1369,9 @@ type ControllerEvent struct {
 
 // The errors a ControllerSource reports and the routes map to problems.
 var (
+	// ErrNodeNotAwaited is a wait for a sleeping node that lost what it waited
+	// for (ControllerNode.AwaitAwake): 409 wake_node_gone.
+	ErrNodeNotAwaited = errors.New("fabricui: the node is no longer waited for")
 	// ErrNodeNotFound: no commissioned node with the id (404).
 	ErrNodeNotFound = errors.New("fabricui: no such node")
 	// ErrInvalidArgument: the request does not fit (400), for a pairing

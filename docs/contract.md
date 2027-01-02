@@ -754,15 +754,24 @@ report the room, so this is known only from the write.
 
 ### problem-node_asleep
 The device sleeps between its check-ins and did not wake in the time the
-request waits (502, 0.31.0). Nothing was sent to it. `node_id_hex` names it,
+request waits (502, 0.31.0). Nothing was sent to it, unless it woke and fell
+asleep again before it had answered: `detail` says so then, and `sent` of an
+operation is true. `node_id_hex` names it,
 `next_check_in` says when it should report awake, when that is known. See
 [A device that sleeps](#a-device-that-sleeps-v0310).
 
 ### problem-wake_cancelled
-The request ended while it waited for a sleeping device, and nothing was sent
-(409, 0.31.0): `cancelWakeOperation` ended it, or the client that asked for a
-commissioning window had left when the device woke, so its codes would have
-reached nobody.
+`cancelWakeOperation` ended the request while it waited for a sleeping device;
+nothing was sent (409, 0.31.0).
+
+### problem-wake_unattended
+The client that asked for a commissioning window had left when the device woke,
+so the window's codes would have reached nobody (409, 0.31.0). Nothing was
+sent. The one that asked does not read this; the operation has it.
+
+### problem-wake_node_gone
+The node was removed here, or its check-in registration ended, while the
+request waited for it (409, 0.31.0). Nothing was sent.
 
 ### problem-wake_node_busy
 Another request waits for the device (409, 0.31.0); nothing was started.
@@ -1191,7 +1200,7 @@ release 0.37.0 shipped it. New are `ui_version` on both statuses;
 and `POST /stream/alive`; `confirm` of `forgetNode`;
 `data_version` of a targeted read and write; `wake_operation`, `asleep` and
 `next_check_in`; the events `wake_progress` and `stream_check`; `queued_at` and `failures` of the update queue, and the update
-kind `status`; nine problem codes; and `x-events`. `ui_version` is the version
+kind `status`; eleven problem codes; and `x-events`. `ui_version` is the version
 of this module, not the host's, and comes without admin rights too: a page that
 stayed open through an update finds by it that it is old.
 
@@ -1473,7 +1482,8 @@ same document at `POST /stream/alive`. That route needs no right and always
 answers 204, so it tells nothing of an id; a body over 64 bytes is 413.
 
 After 4 s the oldest of the streams whose clients did not answer end, as many
-as streams were refused meanwhile and never more. A stream whose client
+as streams were refused meanwhile and never more; of the streams without admin
+rights one in a check. A stream whose client
 answers stays, whatever its age. The refused stream is served at the time its
 `Retry-After` names. The clients of a class are asked at most once in 30 s.
 
@@ -1497,7 +1507,8 @@ A change waits for the device when the request says so, with an id of its own in
 the query: `wake_operation`, 1 to 64 of A-Z, a-z, 0-9, `_` and `-`. It is then
 an operation, also when the device is awake:
 
-- It waits up to 900 s and is sent when the device reports awake. The request
+- It waits up to 900 s and is sent when the device reports awake. The device
+  then has two minutes to answer, five for an interview. The request
   answers at the end, as it does without the id, and its end does not end the
   operation. A commissioning window is the exception: it is opened only while
   the client that asked is still there, since its codes go to no one else.
@@ -1510,16 +1521,25 @@ an operation, also when the device is awake:
   the operation's id and its problem's `report_id`. `im_status` says whether the
   device accepted it.
 - `DELETE /controller/wake/operations/{operation}` decides. 204: nothing was
-  sent and nothing will be. 409: it was sent already, and the operation's end
-  tells how it went. One lock has both the cancel and the send, so there is no
-  third case, and the answer stays the same when it is asked again. `sent`
-  means that the device was asked, not that it has answered.
+  sent and nothing will be. 409: it is past the point where that can be
+  promised, and the operation's end tells how it went. One lock has both the
+  cancel and the decision to send, so there is no third case, and the answer
+  stays the same when it is asked again. `sent` means that the device may have
+  been asked, not that it has got the request or answered.
+- An unregistration (`icd_unregister`, or the route without the id) that failed
+  once it was sent may still happen: go-fabric holds it for the device's next
+  check-in when the device fell asleep again, and the end of the request does
+  not end that (`controller/client/icd.go:547`, `:567-574` and `:941` at
+  v0.52.0).
 - One request waits for a device at a time (409 `wake_node_busy` with the id of
   the one that waits), and 16 in all.
+- Forgetting the node or its registration for check-ins, and decommissioning
+  it, ends a wait for it with 409 `wake_node_gone`; nothing is sent. What was
+  sent already is left to end.
 - A server that stops ends the wait with 503; nothing is sent then, and nothing
   after the next start.
-- `POST …/icd/unregister` with `force` does not reach the device. It waits for
-  nothing and is no operation.
+- `POST …/icd/unregister` with `force` does not reach the device, so there is
+  nothing to wait for: with `wake_operation` it is 400.
 
 `capabilities.wake_operations` says that a server takes the id. A 404 for an
 operation whose request got no answer means that it is not known whether it was

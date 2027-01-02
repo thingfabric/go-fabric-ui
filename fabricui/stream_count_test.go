@@ -129,26 +129,34 @@ func TestStreamCount_ASilentOneGivesWay(t *testing.T) {
 	})
 }
 
-// Of several silent streams the oldest give way, as many as newcomers wait:
-// none when a place became free meanwhile. The other class keeps its own.
+// Of several silent streams the oldest give way, as many as newcomers wait,
+// of the readers' one in a check: none when a place became free meanwhile. The
+// other class keeps its own.
 func TestStreamCount_NoMoreGiveWayThanNewcomersWait(t *testing.T) {
 	for _, c := range []struct {
 		name          string
+		admin         bool
 		newcomers     int
 		leaves        bool
 		first, second bool
 	}{
-		{"one newcomer", 1, false, true, false},
-		{"two newcomers", 2, false, true, true},
-		{"one newcomer, one leaves", 1, true, false, false},
+		{"one administrator", true, 1, false, true, false},
+		{"two administrators", true, 2, false, true, true},
+		{"one administrator, one leaves", true, 1, true, false, false},
+		{"one reader", false, 1, false, true, false},
+		{"three readers", false, 3, false, true, false},
+		{"one reader, one leaves", false, 1, true, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := &streamCount{max: 6}
-				admin := s.acquire(true)
-				first, second, third := s.acquire(false), s.acquire(false), s.acquire(false)
+				if c.admin {
+					s.max = 4 // one reader's beside three
+				}
+				other := s.acquire(!c.admin)
+				first, second, third := s.acquire(c.admin), s.acquire(c.admin), s.acquire(c.admin)
 				for range c.newcomers {
-					if s.acquire(false) != nil {
+					if s.acquire(c.admin) != nil {
 						t.Fatal("a place at once")
 					}
 				}
@@ -157,8 +165,8 @@ func TestStreamCount_NoMoreGiveWayThanNewcomersWait(t *testing.T) {
 				}
 				time.Sleep(checkWindow)
 				synctest.Wait()
-				if ended(first) != c.first || ended(second) != c.second || ended(third) || ended(admin) {
-					t.Errorf("ended: %t %t %t, administrator %t", ended(first), ended(second), ended(third), ended(admin))
+				if ended(first) != c.first || ended(second) != c.second || ended(third) || ended(other) {
+					t.Errorf("ended: %t %t %t, the other class's %t", ended(first), ended(second), ended(third), ended(other))
 				}
 			})
 		})

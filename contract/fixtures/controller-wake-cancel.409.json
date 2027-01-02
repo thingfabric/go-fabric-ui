@@ -11,7 +11,7 @@
     "status": 409,
     "body": {
       "code": "conflict",
-      "detail": "the request was sent already; its operation tells how it ended",
+      "detail": "the request may have been sent already; its operation tells how it ends",
       "instance": "/api/v1/controller/wake/operations/op-sent",
       "status": 409,
       "title": "Too late to cancel",

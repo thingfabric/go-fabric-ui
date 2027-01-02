@@ -2065,7 +2065,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Unregister this controller; with force, forget the registration without the node. */
+        /**
+         * Unregister this controller; with force, forget the registration without the node.
+         * @description With `force` the device is not asked, so `wake_operation` beside it is
+         *     400 (0.31.0).
+         */
         post: operations["unregisterNodeIcd"];
         delete?: never;
         options?: never;
@@ -2309,8 +2313,8 @@ export interface paths {
          * Cancel a waiting request (0.31.0).
          * @description 204: nothing was sent and nothing will be. The cancel came before the
          *     device was asked, and the request answers `wake_cancelled`, or the
-         *     operation had ended unsent. 409 `conflict`: it was sent already; the
-         *     operation's end tells the result. The answer is the same however often
+         *     operation had ended unsent. 409 `conflict`: it may have been sent
+         *     already; the operation's end tells the result. The answer is the same however often
          *     it is asked while the operation is kept. 404: not known.
          */
         delete: operations["cancelWakeOperation"];
@@ -2855,7 +2859,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations" | "commissioning_unconfirmed" | "commissioning_cancelled" | "commissioning_too_many_operations" | "already_commissioned" | "already_on_fabric" | "node_asleep" | "wake_cancelled" | "wake_node_busy" | "wake_too_many_operations";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations" | "commissioning_unconfirmed" | "commissioning_cancelled" | "commissioning_too_many_operations" | "already_commissioned" | "already_on_fabric" | "node_asleep" | "wake_cancelled" | "wake_unattended" | "wake_node_gone" | "wake_node_busy" | "wake_too_many_operations";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -4568,9 +4572,9 @@ export interface components {
             ended_at?: string;
             /** @enum {string} */
             phase: "started" | "succeeded" | "failed";
-            /** @description True while it waits; false from the moment the device is asked, and after the end. */
+            /** @description True while it waits; false from the moment the device may have been asked, and after the end. */
             cancellable: boolean;
-            /** @description False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest. */
+            /** @description False: nothing was sent, and once ended nothing will be. True: the device may have been asked; `phase` tells the rest. An icd_unregister that failed then may still happen when the device next wakes. */
             sent: boolean;
             /** @description Ended: the HTTP status its request answered, or would have. */
             status?: number;
@@ -5185,7 +5189,7 @@ export interface components {
              * @enum {string}
              */
             phase?: "started" | "succeeded" | "failed";
-            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. wake_progress failed (0.31.0): cancelled, asleep, unattended (the client that asked for the window's codes had left), stopping, conflict, invalid_argument, timeout, node_failed or failed. */
+            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. wake_progress failed (0.31.0): cancelled, asleep, unattended (the client that asked for the window's codes had left), node_gone (the node was removed here, or is no longer one to wait for), stopping, conflict, invalid_argument, timeout, node_failed or failed. */
             detail?: string;
             step?: components["schemas"]["PairingStep"];
             ble?: components["schemas"]["BLEDecision"];
