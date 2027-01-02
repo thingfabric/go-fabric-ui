@@ -86,7 +86,8 @@
   });
   let previewItems = $state<Item[] | null>(null);
   let previewing = $state(false);
-  let saving = $state(false);
+  // Also one begun on an earlier visit of the page.
+  const saving = $derived(node.saving);
 
   const schema = $derived(node.schema);
 
@@ -251,9 +252,7 @@
     }
   }
 
-  // Nothing changes while it writes: a success clears every pending change.
   async function apply() {
-    saving = true;
     try {
       const applied = await node.saveBulk();
       previewItems = null;
@@ -261,10 +260,15 @@
       if (node.exposureNotInEffect) toast.error(t("node.selection.not_in_effect"));
       else toast.success(t("node.selection.saved_toast", { count: applied }));
     } catch (err) {
-      toast.error(problemText(t, err));
-    } finally {
-      saving = false;
+      // What is shown has changed: it is previewed anew.
+      previewItems = null;
+      if (node.conflicts.length === 0) toast.error(problemText(t, err));
     }
+  }
+
+  function takeOut(key: string) {
+    node.discardChange(key);
+    previewItems = null;
   }
 
   function discard() {
@@ -331,6 +335,9 @@
           <span class="ml-1 text-xs text-[var(--fui-primary-text)]">{t("common.modified")}</span>
         {/if}
       </button>
+      {#if node.pending.has(item.key)}
+        <Button size="sm" variant="ghost" disabled={saving} aria-label={t("node.selection.take_out_label", { name: current(item).name })} onclick={() => takeOut(item.key)}>{t("node.selection.take_out")}</Button>
+      {/if}
     {:else}
       <span class="text-[var(--ha-primary-text-color)]">{current(item).name}</span>
     {/if}
@@ -362,6 +369,26 @@
   <ErrorState message={node.exposureError} onRetry={() => void node.loadExposure()} />
 {:else if schema}
   <HostWarnings warnings={node.status?.warnings ?? []} collapsed />
+  {#if node.stranded.length > 0 && isAdmin}
+    <Card class="mb-3 p-3" data-testid="selection-stranded">
+      <h3 class="text-sm font-medium text-[var(--ha-primary-text-color)]">{t("node.selection.stranded")}</h3>
+      <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("node.selection.stranded_hint")}</p>
+      <ul class="mt-2 space-y-1">
+        {#each node.stranded as s, i (i)}
+          <li class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="min-w-0 break-words text-[var(--ha-primary-text-color)]">{s.update.name ?? s.name}</span>
+            <Badge variant="warning">{t(s.reason === "gone" ? "node.selection.gone" : "node.selection.unmappable")}</Badge>
+            <Button size="sm" variant="ghost" disabled={saving} aria-label={t("node.selection.take_out_label", { name: s.update.name ?? s.name })} onclick={() => takeOut(s.key)}>{t("node.selection.take_out")}</Button>
+          </li>
+        {/each}
+      </ul>
+    </Card>
+  {/if}
+  {#if node.conflicts.length > 0 && isAdmin}
+    <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="selection-conflict">
+      {t("node.selection.conflict", { names: node.conflicts.map((k) => before(k)?.name ?? k).join(", ") })}
+    </p>
+  {/if}
   {#if node.exposureNotInEffect}
     <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="note" data-testid="selection-not-in-effect">
       {t("node.selection.not_in_effect")}

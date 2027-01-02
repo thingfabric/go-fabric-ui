@@ -342,9 +342,66 @@ describe("Selection — Apply writes what a preview showed", () => {
     await settle();
     expect(screen.getByText("node.selection.discard").closest("button")).toBeDisabled();
     expect(screen.getByText("node.selection.back").closest("button")).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Kitchen lamp|one/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^(Kitchen lamp|one)/ })).toBeDisabled();
     for (const box of screen.getAllByLabelText("node.selection.select_row")) expect(box).toBeDisabled();
     release();
     await waitFor(() => expect(ui.node.hasDirty).toBe(false));
+  });
+});
+
+describe("Selection — changes that cannot be applied as they are", () => {
+  const list = (change: (l: ItemList) => void) => {
+    const l = body<ItemList>("node-exposure.200");
+    change(l);
+    return { status: 200, body: l };
+  };
+
+  it("lists one of an item that is gone or no longer mappable, and takes it out alone", async () => {
+    const ui = renderSel();
+    await screen.findByText("Kitchen lamp");
+    ui.node.markDirty(ui.node.items[0], { enabled: true });
+    ui.node.markDirty(ui.node.items[1], { enabled: false });
+    ui.answer(
+      "GET /node/exposure",
+      list((l) => {
+        l.items = l.items.slice(1);
+        l.items[0].verdict.state = "unmappable";
+      }),
+    );
+    await ui.node.loadExposure();
+    const card = await screen.findByTestId("selection-stranded");
+    expect(card).toHaveTextContent("Kitchen lamp node.selection.gone");
+    expect(card).toHaveTextContent("Hall sensor node.selection.unmappable");
+    await fireEvent.click(within(card).getByRole("button", { name: /take_out_label.*Kitchen lamp/ }));
+    await waitFor(() => expect(card).not.toHaveTextContent("Kitchen lamp"));
+    expect([...ui.node.pending.keys()]).toEqual(["sensor-2"]);
+  });
+
+  it("takes one row's change back and keeps the others", async () => {
+    const ui = renderSel();
+    await screen.findByText("Kitchen lamp");
+    ui.node.markDirty(ui.node.items[0], { enabled: true });
+    ui.node.markDirty(ui.node.items[1], { enabled: false });
+    await fireEvent.click(await screen.findByRole("button", { name: /take_out_label.*Kitchen lamp/ }));
+    await waitFor(() => expect([...ui.node.pending.keys()]).toEqual(["sensor-2"]));
+  });
+
+  it("names what somebody else changed meanwhile, and previews anew", async () => {
+    const now = body<ItemList>("node-exposure.200").items[0];
+    now.name = "Renamed elsewhere";
+    const ui = renderSel({
+      answers: {
+        "GET /node/exposure": list((l) => Object.assign(l, { conditional: true })),
+        "POST /node/exposure/preview": { status: 200, body: { items: [now] } },
+        "PUT /node/exposure": { status: 409, body: { code: "conflict", title: "changed", status: 409, type: "x", items: [now] } },
+      },
+    });
+    await screen.findByText("Kitchen lamp");
+    ui.node.markDirty(ui.node.items[0], { enabled: true });
+    await fireEvent.click(await screen.findByText("node.selection.preview"));
+    await fireEvent.click(await screen.findByText("node.selection.apply"));
+    expect(await screen.findByTestId("selection-conflict")).toHaveTextContent("Renamed elsewhere");
+    await waitFor(() => expect(screen.queryByTestId("preview")).toBeNull());
+    expect(ui.node.hasDirty).toBe(true);
   });
 });
