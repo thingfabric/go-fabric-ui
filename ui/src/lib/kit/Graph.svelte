@@ -17,6 +17,7 @@
   import Button from "./Button.svelte";
   import { KIND_SHAPE, layoutGraph } from "./graph-layout";
   import { cn } from "./utils";
+  import { named } from "../i18n";
 
   type Props = {
     graph: TopologyGraph;
@@ -71,15 +72,15 @@
   // A link's title: its strength, LQI, RSSI and caption.
   function edgeTitle(e: TopologyEdge | undefined): string | undefined {
     if (e?.kind !== "link") return undefined;
-    const parts = [t(`graph.strength.${e.strength ?? "unknown"}`)];
+    const parts = [named(t, `graph.strength.${e.strength ?? "unknown"}`, e.strength ?? "")];
     if (e.lqi !== undefined) parts.push(`LQI ${e.lqi}`);
     if (e.rssi !== undefined) parts.push(`RSSI ${e.rssi} dBm`);
     if (e.label) parts.push(e.label);
     return parts.join(" · ");
   }
 
-  const kindName = (k: string) => t(`graph.kind.${k}`);
-  const stateName = (s: string) => t(`graph.state.${s}`);
+  const kindName = (k: string) => named(t, `graph.kind.${k}`, k);
+  const stateName = (s: string) => named(t, `graph.state.${s}`, s);
   // A detail key the catalogue does not name shows as written.
   function detailName(key: string): string {
     const k = `graph.detail.${key}`;

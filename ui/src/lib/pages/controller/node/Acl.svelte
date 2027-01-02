@@ -27,6 +27,7 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import Select from "../../../kit/Select.svelte";
   import { hexId, MAX_ENDPOINT, nodeWithId, parseHexId, parseUint16 } from "../format";
+  import { named } from "../../../i18n";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client, controller } = useFabricUI();
@@ -211,8 +212,8 @@
         <ul class="divide-y divide-[var(--ha-divider-color)]" data-testid="acl-entries">
           {#each entries as e, i (i)}
             <li class="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <Badge variant={e.privilege === "administer" ? "warning" : "default"}>{t(`controller.acl.privilege.${e.privilege}`)}</Badge>
-              <Badge variant="muted">{t(`controller.acl.mode.${e.auth_mode}`)}</Badge>
+              <Badge variant={e.privilege === "administer" ? "warning" : "default"}>{named(t, `controller.acl.privilege.${e.privilege}`, e.privilege)}</Badge>
+              <Badge variant="muted">{named(t, `controller.acl.mode.${e.auth_mode}`, e.auth_mode)}</Badge>
               <span class="font-mono text-xs">{e.subjects_hex.length ? e.subjects_hex.map((s) => "0x" + s).join(", ") : t("controller.acl.any_subject")}</span>
               <span class="text-xs text-[var(--ha-secondary-text-color)]">
                 {e.targets.length

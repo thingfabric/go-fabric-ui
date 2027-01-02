@@ -16,6 +16,7 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { formatDate } from "../../../kit/dates";
   import { nodeWithId } from "../format";
+  import { named } from "../../../i18n";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client } = useFabricUI();
@@ -89,7 +90,7 @@
   <Card class="p-4" data-testid="node-icd">
     <div class="flex flex-wrap gap-1">
       <Badge variant={icd.registered ? "success" : "muted"}>{icd.registered ? t("controller.icd.registered") : t("controller.icd.unregistered")}</Badge>
-      {#if icd.operating_mode}<Badge>{t(`controller.icd.mode.${icd.operating_mode}`)}</Badge>{/if}
+      {#if icd.operating_mode}<Badge>{named(t, `controller.icd.mode.${icd.operating_mode}`, icd.operating_mode)}</Badge>{/if}
       {#if icd.lit_supported}<Badge variant="muted">{t("controller.icd.lit_supported")}</Badge>{/if}
       {#if icd.awake}<Badge variant="success">{t("controller.icd.awake")}</Badge>{/if}
       {#if icd.available === false}<Badge variant="warning">{t("controller.icd.unavailable")}</Badge>{/if}

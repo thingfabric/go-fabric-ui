@@ -45,6 +45,7 @@
   import { formatDate } from "../../kit/dates";
   import ReportActions from "../reports/ReportActions.svelte";
   import ReportView from "../reports/ReportView.svelte";
+  import { named } from "../../i18n";
 
   const { t, toast, client, controller, routes } = useFabricUI();
 
@@ -108,7 +109,7 @@
     { value: "", label: t("controller.commission.network_none") },
     ...controller.credentials.map((c) => ({
       value: `${c.kind}:${c.id}`,
-      label: `${t(`controller.credential.kind_${c.kind}`)} · ${c.name}${c.default ? ` (${t("controller.credential.default")})` : ""}`,
+      label: `${named(t, `controller.credential.kind_${c.kind}`, c.kind)} · ${c.name}${c.default ? ` (${t("controller.credential.default")})` : ""}`,
     })),
   ]);
   const bleHint = $derived(!!controller.status?.capabilities.ble && network === "" && !networkOnly && controller.credentials.length > 0);
@@ -324,7 +325,7 @@
       {/if}
       {#if ble}
         <p class="mt-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="commission-ble">
-          {ble.used ? t("controller.commission.ble_used") : t(`controller.commission.ble_skipped.${ble.reason ?? "no_central"}`)}
+          {ble.used ? t("controller.commission.ble_used") : named(t, `controller.commission.ble_skipped.${ble.reason ?? "no_central"}`, ble.reason ?? "")}
         </p>
       {/if}
       {#if failedReport}
@@ -343,7 +344,7 @@
             <li class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-[var(--ha-secondary-text-color)]">{step.number}.{step.sub}</span>
               <span class="text-[var(--ha-primary-text-color)]">{step.name}</span>
-              <Badge variant={stepVariant(step.phase)}>{t(`controller.commission.step.${step.phase}`)}</Badge>
+              <Badge variant={stepVariant(step.phase)}>{named(t, `controller.commission.step.${step.phase}`, step.phase)}</Badge>
             </li>
           {/each}
         </ol>

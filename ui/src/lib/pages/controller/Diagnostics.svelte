@@ -34,6 +34,7 @@
   import Select from "../../kit/Select.svelte";
   import ReportsCard from "../reports/ReportsCard.svelte";
   import { runChoices } from "../reports/report";
+  import { named } from "../../i18n";
 
   const { t, client, controller, routes } = useFabricUI();
 
@@ -249,7 +250,7 @@
       <ul class="mt-2 space-y-2">
         {#each [...errorFindings, ...warningFindings] as finding, i (i)}
           <li class="flex flex-wrap items-start gap-2 text-sm" data-testid="finding">
-            <Badge variant={finding.severity === "error" ? "danger" : "warning"}>{t(`node.diag.severity.${finding.severity}`)}</Badge>
+            <Badge variant={finding.severity === "error" ? "danger" : "warning"}>{named(t, `node.diag.severity.${finding.severity}`, finding.severity)}</Badge>
             <span class="min-w-[16rem] flex-1 text-[var(--ha-primary-text-color)]">{finding.message}</span>
           </li>
         {/each}
@@ -306,7 +307,7 @@
           {#each events as event, i (i)}
             <li class="flex gap-3 text-sm" data-testid="event">
               <span class="shrink-0 font-mono text-xs text-[var(--ha-secondary-text-color)]">{formatDate(t, event.at, "time")}</span>
-              <span class="shrink-0 rounded px-1.5 py-0.5 text-xs {eventClass(event.severity)}">{t(`node.diag.kind_${event.kind}`)}</span>
+              <span class="shrink-0 rounded px-1.5 py-0.5 text-xs {eventClass(event.severity)}">{named(t, `node.diag.kind_${event.kind}`, event.kind)}</span>
               <span class="text-[var(--ha-primary-text-color)]">{event.message}</span>
             </li>
           {/each}

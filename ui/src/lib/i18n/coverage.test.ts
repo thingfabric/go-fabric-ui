@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { catalogKeys, catalogs, createTranslator, detectLocale, englishFromSource, format } from "./index";
+import { catalogKeys, catalogs, createTranslator, detectLocale, englishFromSource, format, named } from "./index";
+import { linkRefusal } from "../pages/controller/link-words";
 import {
   DENIED_CODES,
   type AclEntry,
@@ -87,7 +88,7 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
     "thread_sleepy_end_device",
   ],
   "controller.inventory.mismatch_": of<NonNullable<Problem["field"]>>({ vendor: true, product: true, discriminator: true }),
-  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true }),
+  "controller.settings.cap.": of<keyof ControllerCapabilities>({ ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true, commission_operations: true, local_removal: true, update_withdrawal: true }),
   "controller.updates.status.": of<PendingUpdate["status"]>({ queued: true, in_progress: true, stalled: true }),
   "controller.updates.mode.": of<StoredImage["mode"]>({ prod: true, test: true, local: true }),
   "events.priority.": of<EventRecord["priority"]>({ debug: true, info: true, critical: true }),
@@ -213,7 +214,7 @@ describe("catalogues", () => {
     const icdModes: Record<NonNullable<IcdState["operating_mode"]>, true> = { sit: true, lit: true };
     const updates: Record<PendingUpdate["status"], true> = { queued: true, in_progress: true, stalled: true };
     const credentials: Record<Credential["kind"], true> = { wifi: true, thread: true };
-    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true };
+    const caps: Record<keyof ControllerCapabilities, true> = { ota: true, credentials: true, ble: true, diagnostics: true, onboarding_codes: true, update_images: true, diagnostic_reports: true, links: true, commission_operations: true, local_removal: true, update_withdrawal: true };
     const imageModes: Record<StoredImage["mode"], true> = { prod: true, test: true, local: true };
     const phases: Record<PairingStep["phase"], true> = { started: true, succeeded: true, failed: true, skipped: true };
     const keys = [
@@ -254,6 +255,13 @@ describe("translator", () => {
     expect(t("node.tab.pair")).toBe("Pair");
     expect(t("node.status.fabrics", { count: 2 })).toBe("2 fabrics");
     expect(format("{a} {b}", { a: 1 })).toBe("1 {b}");
+  });
+
+  it("says a server's value by the catalogue, and one it does not know as it came", () => {
+    const t = createTranslator(() => "de");
+    expect(named(t, "controller.connection.connected", "connected")).toBe("Verbunden");
+    expect(named(t, "controller.connection.future_value", "future_value")).toBe("future_value");
+    expect(linkRefusal(t, [], { code: "link_future", detail: "the server's words" })).toBe("the server's words");
   });
 
   it("detects German from the first browser language only", () => {

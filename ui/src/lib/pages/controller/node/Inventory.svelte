@@ -20,6 +20,7 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import TagChips from "../../../kit/TagChips.svelte";
   import BridgedIdentity from "../../../kit/BridgedIdentity.svelte";
+  import { named } from "../../../i18n";
 
   let { nodeId, detail, focus }: { nodeId: string; detail: ControllerNodeDetail; focus?: number } = $props();
   const { t, client } = useFabricUI();
@@ -115,7 +116,7 @@
             {/if}
             {#if ep.conformance}
               <Badge variant={conformanceVariant(ep.conformance.status)} title={ep.conformance.unjudged.length ? t("controller.inventory.unjudged", { clusters: ep.conformance.unjudged.map((c) => c.name ?? c.id_hex).join(", ") }) : undefined}>
-                {t(`controller.inventory.conformance.${ep.conformance.status}`)}
+                {named(t, `controller.inventory.conformance.${ep.conformance.status}`, ep.conformance.status)}
               </Badge>
             {/if}
           {/if}

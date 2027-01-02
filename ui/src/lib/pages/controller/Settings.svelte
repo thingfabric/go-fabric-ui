@@ -21,6 +21,7 @@
   import Select from "../../kit/Select.svelte";
   import { withId } from "../../kit/utils";
   import { vendorLabel } from "./format";
+  import { named } from "../../i18n";
 
   const { t, toast, confirm, client, controller } = useFabricUI();
 
@@ -177,7 +178,7 @@
               {/if}
               </span>
             {:else if col.key === "kind"}
-              <Badge variant="muted">{t(`controller.credential.kind_${c.kind}`)}</Badge>
+              <Badge variant="muted">{named(t, `controller.credential.kind_${c.kind}`, c.kind)}</Badge>
             {:else if col.key === "id"}
               <span class="font-mono text-xs">{c.id}</span>
             {:else if col.key === "action"}
@@ -225,7 +226,7 @@
         <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.settings.nodes")}</dt><dd>{s.node_count}</dd>
         <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.settings.capabilities")}</dt>
         <dd class="flex flex-wrap gap-1">
-          {#each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links"] as const).filter((k) => s.capabilities[k]) as k (k)}<Badge variant="muted">{t(`controller.settings.cap.${k}`)}</Badge>{/each}
+          {#each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links", "commission_operations", "local_removal", "update_withdrawal"] as const).filter((k) => s.capabilities[k]) as k (k)}<Badge variant="muted">{t(`controller.settings.cap.${k}`)}</Badge>{/each}
         </dd>
       </dl>
     </Card>

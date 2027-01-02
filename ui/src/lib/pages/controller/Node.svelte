@@ -39,6 +39,7 @@
   import Icd from "./node/Icd.svelte";
   import Fabrics from "./node/Fabrics.svelte";
   import Updates from "./node/Updates.svelte";
+  import { named } from "../../i18n";
 
   let { nodeId, tab = "overview", endpoint }: { nodeId: string; tab?: string; endpoint?: number } = $props();
 
@@ -154,7 +155,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="text-lg font-medium text-[var(--ha-primary-text-color)]" data-testid="node-title">{nodeName(detail.node)}</h2>
       {#if detail.node.link_source}
-        <Badge variant={detail.node.link_source === "capable" ? "default" : "muted"} title={t(`controller.links.badge.${detail.node.link_source}_hint`)}>{t(`controller.links.badge.${detail.node.link_source}`)}</Badge>
+        <Badge variant={detail.node.link_source === "capable" ? "default" : "muted"} title={named(t, `controller.links.badge.${detail.node.link_source}_hint`, "")}>{named(t, `controller.links.badge.${detail.node.link_source}`, detail.node.link_source)}</Badge>
       {/if}
       {#if !renaming}
         <Button size="sm" variant="ghost" onclick={() => (renaming = true)} data-testid="node-rename">{t("controller.rename.action")}</Button>

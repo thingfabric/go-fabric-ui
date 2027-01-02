@@ -16,6 +16,7 @@
   import type { RunFailure } from "./link-operation.svelte";
   import { changeDetail, changeSentence, planSentences, type Names } from "./link-text";
   import { planDifference, toTargets, type Chosen } from "./wizard";
+  import { named } from "../../../i18n";
 
   type Props = {
     source: LinkEnd;
@@ -60,7 +61,7 @@
         {#each plan.warnings as w, i (i)}
           <li class="flex items-start gap-2 rounded-lg border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]">
             <Icon name="mdi:information-outline" size={18} class="mt-0.5 shrink-0 text-[var(--fui-warning-text)]" aria-label="" />
-            <span class="min-w-0">{t(`controller.links.warn.${w.code}`, { node: names.node(w.node_id_hex) })}</span>
+            <span class="min-w-0">{named(t, `controller.links.warn.${w.code}`, w.code, { node: names.node(w.node_id_hex) })}</span>
           </li>
         {/each}
       </ul>

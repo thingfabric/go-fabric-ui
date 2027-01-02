@@ -3,6 +3,7 @@
 
 // Helpers the controller pages share: a node's display name, the badge of
 // a connection state, ids as the contract carries them.
+import { named } from "../../i18n";
 import type { ConnectionState, ControllerNodeSummary } from "../../api/client";
 import type { Translate } from "../../i18n";
 import { withId } from "../../kit/utils";
@@ -57,7 +58,7 @@ export function connectionVariant(s: ConnectionState): BadgeVariant {
 
 /** A connection state's label. */
 export function connectionLabel(t: Translate, s: ConnectionState): string {
-  return t(`controller.connection.${s}`);
+  return named(t, `controller.connection.${s}`, s);
 }
 
 /** A 32-bit id as "0x0006", the contract's hex form. */

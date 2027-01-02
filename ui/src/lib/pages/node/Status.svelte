@@ -42,6 +42,7 @@
   import NodeConfig from "./NodeConfig.svelte";
   import NodeManage from "./NodeManage.svelte";
   import { levelOrigin } from "./surface";
+  import { named } from "../../i18n";
 
   const { t, node, routes } = useFabricUI();
 
@@ -169,7 +170,7 @@
     {/if}
     {#if s.boot_reason !== undefined}
       <p class="mt-1 text-xs text-[var(--ha-secondary-text-color)]" data-testid="node-boot-reason">
-        {t("node.status.boot_reason", { reason: t(`node.status.boot_reason.${s.boot_reason}`) })}
+        {t("node.status.boot_reason", { reason: named(t, `node.status.boot_reason.${s.boot_reason}`, String(s.boot_reason)) })}
       </p>
     {/if}
   </Card>

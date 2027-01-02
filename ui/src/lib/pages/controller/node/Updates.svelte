@@ -13,6 +13,7 @@
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
   import EmptyState from "../../../kit/EmptyState.svelte";
+  import { named } from "../../../i18n";
 
   let { nodeId }: { nodeId: string } = $props();
   const { t, toast, controller } = useFabricUI();
@@ -75,7 +76,7 @@
         {#each queue as u, i (i)}
           <li class="flex flex-wrap items-center gap-2">
             <span>{t("controller.updates.version", { version: u.target_software_version })}</span>
-            <Badge>{t(`controller.updates.status.${u.status}`)}</Badge>
+            <Badge>{named(t, `controller.updates.status.${u.status}`, u.status)}</Badge>
             {#if u.progress_status}<span class="text-xs text-[var(--ha-secondary-text-color)]">{u.progress_status}</span>{/if}
             {#if u.transferred !== undefined && u.length}<span class="text-xs">{controller.progressOf(nodeId)}%</span>{/if}
           </li>

@@ -28,6 +28,7 @@
   import ErrorState from "../../kit/ErrorState.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import { formatBytes, hexId, nodeName } from "./format";
+  import { named } from "../../i18n";
 
   const { t, toast, client, controller } = useFabricUI();
 
@@ -189,7 +190,7 @@
               {#if q}
                 {const pct = $derived(controller.progressOf(id))}
                 <span class="inline-flex flex-wrap items-center gap-1">
-                  <Badge>{t(`controller.updates.status.${q.status}`)}</Badge>
+                  <Badge>{named(t, `controller.updates.status.${q.status}`, q.status)}</Badge>
                   <span class="text-xs">{t("controller.updates.version", { version: q.target_software_version })}</span>
                   {#if pct !== null}<span class="text-xs" data-testid="updates-row-progress">{pct}%</span>{/if}
                 </span>
@@ -228,7 +229,7 @@
                 {:else if col.key === "version"}
                   <span class="font-mono text-xs">{versionText(im.software_version_string, im.software_version)}</span>
                 {:else if col.key === "mode"}
-                  <Badge variant={modeVariant(im.mode)}>{t(`controller.updates.mode.${im.mode}`)}</Badge>
+                  <Badge variant={modeVariant(im.mode)}>{named(t, `controller.updates.mode.${im.mode}`, im.mode)}</Badge>
                 {:else if col.key === "size"}
                   {formatBytes(im.size)}
                 {:else if col.key === "range"}

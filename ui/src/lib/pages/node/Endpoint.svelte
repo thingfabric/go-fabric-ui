@@ -28,6 +28,7 @@
   import TagChips from "../../kit/TagChips.svelte";
   import BridgedIdentity from "../../kit/BridgedIdentity.svelte";
   import { hexId, noReason, reasonText } from "./surface";
+  import { named } from "../../i18n";
 
   let { endpoint }: { endpoint: number } = $props();
   const { t, client, node, routes } = useFabricUI();
@@ -148,7 +149,7 @@
   };
   const deviceTypeLabel = (id: string) => detail?.device_types.find((d) => d.id === Number(id))?.name ?? hexId(id);
   const element = (d: SurfaceDecision) => {
-    const own = `${t(`node.surface.kind.${d.kind}`)} ${d.kind === "device-type" ? deviceTypeLabel(d.id) : d.kind === "cluster" ? clusterLabel(d.id) : hexId(d.id)}`;
+    const own = `${named(t, `node.surface.kind.${d.kind}`, d.kind)} ${d.kind === "device-type" ? deviceTypeLabel(d.id) : d.kind === "cluster" ? clusterLabel(d.id) : hexId(d.id)}`;
     return d.kind === "device-type" || d.kind === "cluster" ? own : `${own} · ${clusterLabel(d.cluster)}`;
   };
 </script>
@@ -241,7 +242,7 @@
         <ul class="mt-2 space-y-1 text-sm">
           {#each decisions as dec, i (i)}
             <li class="flex flex-wrap items-center gap-2" data-testid="endpoint-decision">
-              <Badge variant={verdictVariant(dec.verdict)}>{t(`node.surface.verdict.${dec.verdict}`)}</Badge>
+              <Badge variant={verdictVariant(dec.verdict)}>{named(t, `node.surface.verdict.${dec.verdict}`, dec.verdict)}</Badge>
               {#if dec.mandatory}<Badge variant="muted">{t("node.surface.mandatory")}</Badge>{/if}
               <span>{element(dec)}</span>
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">{dec.policy}</span>

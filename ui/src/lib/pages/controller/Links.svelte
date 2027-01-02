@@ -32,6 +32,7 @@
   import { durationText, focusLost, functionLabel, linkEndName, linkNodeName, linkRefusal } from "./link-words";
   import { nothingChanged } from "./links/link-operation.svelte";
   import { linkRemovalOf, type Removal } from "./links/link-removal.svelte";
+  import { named } from "../../i18n";
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
 
@@ -262,7 +263,7 @@
   const left = $derived(current?.until === undefined ? null : Math.max(0, Math.ceil((current.until - Math.max(now, current.since)) / 1000)));
   const stepText = $derived.by(() => {
     if (removal.cancelling) return t("controller.links.progress.cancelling");
-    return current ? t(`controller.links.progress.${current.step}`, { node: nodeOf(current.node_id_hex) }) : t("controller.links.progress.started");
+    return current ? named(t, `controller.links.progress.${current.step}`, current.step, { node: nodeOf(current.node_id_hex) }) : t("controller.links.progress.started");
   });
   const checkIn = $derived(current?.check_in ? new Date(current.check_in).toLocaleTimeString(t("common.locale"), { hour: "2-digit", minute: "2-digit" }) : null);
   const busy = $derived(removal.running);
@@ -287,7 +288,7 @@
         <ul>
           {#each clusters as c, i (i)}
             <li>
-              {c.cluster_hex ? `${c.name ?? ""} ${c.cluster_hex}`.trim() : t("controller.links.details.whole_endpoint")}{c.state ? ` · ${t(`controller.links.state.${c.state}`)}` : ""}
+              {c.cluster_hex ? `${c.name ?? ""} ${c.cluster_hex}`.trim() : t("controller.links.details.whole_endpoint")}{c.state ? ` · ${named(t, `controller.links.state.${c.state}`, c.state)}` : ""}
             </li>
           {/each}
         </ul>
@@ -355,7 +356,7 @@
                 <div class="min-w-0 flex-1 pt-1">
                   <div class="flex flex-wrap items-center gap-2">
                     <h3 class="min-w-0 break-words text-sm font-medium text-[var(--ha-primary-text-color)]">{text}</h3>
-                    <Badge variant={stateVariant[l.state]}>{t(`controller.links.state.${l.state}`)}</Badge>
+                    <Badge variant={stateVariant[l.state]}>{named(t, `controller.links.state.${l.state}`, l.state)}</Badge>
                   </div>
                   {@render chips(l.clusters)}
                   {#if l.state !== "ok"}
@@ -392,7 +393,7 @@
                   <div class="min-w-0 flex-1 pt-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <h4 class="min-w-0 break-words text-sm font-medium text-[var(--ha-primary-text-color)]">{text}</h4>
-                      <Badge variant={grantVariant[g.state]}>{t(`controller.links.grant_state.${g.state}`)}</Badge>
+                      <Badge variant={grantVariant[g.state]}>{named(t, `controller.links.grant_state.${g.state}`, g.state)}</Badge>
                     </div>
                     {@render chips(g.clusters)}
                     <p class="mt-2 text-sm text-[var(--ha-secondary-text-color)]">{grantHint(g)}</p>

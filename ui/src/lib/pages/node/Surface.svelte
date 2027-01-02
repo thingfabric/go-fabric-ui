@@ -24,6 +24,7 @@
   import Select from "../../kit/Select.svelte";
   import { hexId, levelOrigin, noReason, reasonText, shortDigest, stateText } from "./surface";
   import { formatDate } from "../../kit/dates";
+  import { named } from "../../i18n";
 
   const { t, client, node } = useFabricUI();
 
@@ -101,7 +102,7 @@
 
   const verdictVariant = (v: string): "muted" | "warning" | "danger" => (v === "refuse" ? "danger" : v === "warn" || v === "remove" ? "warning" : "muted");
   const element = (e: { kind: string; id: string; cluster: string }) => {
-    const own = `${t(`node.surface.kind.${e.kind}`)} ${e.kind === "device-type" ? deviceTypeLabel(e.id) : e.kind === "cluster" ? clusterLabel(e.id) : hexId(e.id)}`;
+    const own = `${named(t, `node.surface.kind.${e.kind}`, e.kind)} ${e.kind === "device-type" ? deviceTypeLabel(e.id) : e.kind === "cluster" ? clusterLabel(e.id) : hexId(e.id)}`;
     return e.kind === "device-type" || e.kind === "cluster" ? own : `${own} · ${clusterLabel(e.cluster)}`;
   };
 
@@ -182,7 +183,7 @@
 
 {#snippet decisionCell(d: DecisionRow, col: DataColumn<DecisionRow>)}
   {#if col.key === "verdict"}
-    <Badge variant={verdictVariant(d.verdict)}>{t(`node.surface.verdict.${d.verdict}`)}</Badge>
+    <Badge variant={verdictVariant(d.verdict)}>{named(t, `node.surface.verdict.${d.verdict}`, d.verdict)}</Badge>
     {#if d.mandatory}<Badge variant="muted">{t("node.surface.mandatory")}</Badge>{/if}
   {:else if col.key === "policy"}
     <span class="font-mono text-xs">{d.policy}</span>

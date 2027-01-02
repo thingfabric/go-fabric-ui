@@ -32,6 +32,7 @@
   import Links from "./Links.svelte";
   import Network from "./Network.svelte";
   import RenameNode from "./RenameNode.svelte";
+  import { named } from "../../i18n";
 
   type Props = { tab?: string; follow?: (href: string) => void };
   let { tab = "list", follow }: Props = $props();
@@ -206,7 +207,7 @@
             {#if col.key === "name"}
               <span class="inline-flex flex-wrap items-center gap-1 text-[var(--ha-primary-text-color)]">
                 {nodeName(n)}
-                {#if n.link_source}<Badge variant={n.link_source === "capable" ? "default" : "muted"} title={t(`controller.links.badge.${n.link_source}_hint`)}>{t(`controller.links.badge.${n.link_source}`)}</Badge>{/if}
+                {#if n.link_source}<Badge variant={n.link_source === "capable" ? "default" : "muted"} title={named(t, `controller.links.badge.${n.link_source}_hint`, "")}>{named(t, `controller.links.badge.${n.link_source}`, n.link_source)}</Badge>{/if}
                 {#if n.icd}<Badge variant="muted">{t("controller.nodes.icd")}</Badge>{/if}
                 {#if n.disabled}<Badge variant="warning">{t("controller.nodes.disabled")}</Badge>{/if}
                 {#if n.decommission_unfinished}<Badge variant="warning" title={t("controller.nodes.unfinished_hint")}>{t("controller.nodes.unfinished")}</Badge>{/if}
