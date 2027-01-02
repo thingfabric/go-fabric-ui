@@ -37,6 +37,16 @@ describe("unsaved input", () => {
     expect([u.any(), b.value]).toEqual([false, "B"]);
   });
 
+  it("is all dropped without a scope, what does not count as unsaved too", () => {
+    const u = createUnsaved();
+    const onItsWay = draft(u, { scope: "s", key: "code", initial: () => "", changed: () => false, name: () => "code" });
+    onItsWay.value = "34970112332";
+    u.discard("s");
+    expect(onItsWay.value).toBe("34970112332");
+    u.discard();
+    expect(onItsWay.value).toBe("");
+  });
+
   it("is reactive, for a change inside the value too", () => {
     const u = createUnsaved();
     const seen: boolean[] = [];

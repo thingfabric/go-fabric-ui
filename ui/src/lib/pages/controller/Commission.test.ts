@@ -385,6 +385,18 @@ describe("Commission — apart from its request", () => {
     expect(screen.queryByTestId("commission-progress")).toBeNull();
   });
 
+  it("leaves no code to the next user when somebody signs out while it runs", async () => {
+    const { ui, view, answer } = await begin();
+    view.unmount();
+    ui.reset();
+    answer(502, { type: "about:blank", title: "gone", status: 502, code: "internal" });
+    await new Promise((r) => setTimeout(r, 20));
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Commission });
+    expect(code().value).toBe("");
+    expect(ui.unsaved.any()).toBe(false);
+  });
+
   it("is cancelled where the server can, and no longer once it cannot be taken back", async () => {
     const { ui, ff, id, answer } = await begin();
     expect(screen.queryByText("common.cancel")).toBeNull();

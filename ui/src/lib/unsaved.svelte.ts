@@ -14,7 +14,11 @@ export interface Unsaved {
   any(scope?: string): boolean;
   /** What is unsaved, in the page's language; never a secret. */
   names(scope?: string): string[];
-  /** Drops the input; a page that shows it starts from what it read. */
+  /**
+   * Drops the input; a page that shows it starts from what it read. Without
+   * a scope everything held goes, also what does not count as unsaved, such
+   * as a code on its way.
+   */
   discard(scope?: string): void;
 }
 
@@ -79,7 +83,7 @@ class Register implements Unsaved {
     return this.of(scope).map((e) => e.spec.name(e.value));
   }
   discard(scope?: string): void {
-    untrack(() => this.of(scope)).forEach((e) => e.clear());
+    untrack(() => (scope === undefined ? [...this.entries.values()] : this.of(scope))).forEach((e) => e.clear());
   }
   draft<T>(spec: DraftSpec<T>): Draft<T> {
     return untrack(() => {
