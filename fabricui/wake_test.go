@@ -388,7 +388,9 @@ func TestWake_CancelRacesTheWake(t *testing.T) {
 			t.Fatalf("round %d: sent %t, %d reached the node", round, op.Sent, n)
 		}
 	}
-	t.Logf("the cancel was first in %d of 1000 rounds", cancelled)
+	if cancelled == 0 || cancelled == 1000 {
+		t.Errorf("the cancel was first in %d of 1000 rounds: they did not race", cancelled)
+	}
 }
 
 // The client goes while its request waits: it is sent all the same, but for an
