@@ -66,7 +66,10 @@ const (
 	codeAlreadyCommissioned      = "already_commissioned"
 	codeAlreadyOnFabric          = "already_on_fabric"
 	// codeNodeAsleep is 502 for a node that sleeps (contract 0.31.0).
-	codeNodeAsleep = "node_asleep"
+	codeNodeAsleep    = "node_asleep"
+	codeWakeCancelled = "wake_cancelled"
+	codeWakeNodeBusy  = "wake_node_busy"
+	codeWakeTooMany   = "wake_too_many_operations"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract
@@ -215,12 +218,12 @@ func (h *handler) serverError(w http.ResponseWriter, r *http.Request, title stri
 	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
 		// The client left before the answer: nothing failed on our side, and
 		// nobody reads the 500.
-		h.log.DebugContext(r.Context(), "fabricui.request.abandoned", slog.String("error", err.Error()),
+		h.log.DebugContext(r.Context(), "fabricui.request.abandoned", slog.String("error", logText(err)),
 			slog.String("method", r.Method), slog.String("path", r.URL.Path))
 		writeProblem(w, r, http.StatusInternalServerError, codeInternal, title, "")
 		return
 	}
-	h.log.ErrorContext(r.Context(), title, slog.String("error", err.Error()),
+	h.log.ErrorContext(r.Context(), title, slog.String("error", logText(err)),
 		slog.String("method", r.Method), slog.String("path", r.URL.Path))
 	writeProblem(w, r, http.StatusInternalServerError, codeInternal, title, "")
 }

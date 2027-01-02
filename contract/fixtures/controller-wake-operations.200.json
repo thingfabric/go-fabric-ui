@@ -1,0 +1,67 @@
+{
+  "route": "GET /controller/wake/operations",
+  "request": {
+    "method": "GET",
+    "path": "/controller/wake/operations",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "operations": [
+        {
+          "cancellable": true,
+          "kind": "window_open",
+          "left_seconds": 870,
+          "node_id_hex": "0000000000000012",
+          "phase": "started",
+          "sent": false,
+          "seq": 1,
+          "started_at": "2026-12-24T10:02:00Z",
+          "wake_operation": "op-waiting"
+        },
+        {
+          "cancellable": false,
+          "cluster_hex": "0x0003",
+          "ended_at": "2026-12-24T10:01:00Z",
+          "endpoint": 0,
+          "kind": "invoke",
+          "member_hex": "0x0000",
+          "node_id_hex": "0000000000000012",
+          "phase": "failed",
+          "problem": {
+            "code": "node_asleep",
+            "next_check_in": "2026-10-20T09:00:00Z",
+            "node_id_hex": "0000000000000012",
+            "status": 502,
+            "title": "The device is asleep",
+            "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-node_asleep"
+          },
+          "sent": false,
+          "seq": 2,
+          "started_at": "2026-12-24T10:01:00Z",
+          "status": 502,
+          "wake_operation": "op-expired"
+        },
+        {
+          "cancellable": false,
+          "cluster_hex": "0x0003",
+          "ended_at": "2026-12-24T10:00:00Z",
+          "endpoint": 0,
+          "im_status": 129,
+          "kind": "invoke",
+          "member_hex": "0x0000",
+          "node_id_hex": "0000000000000012",
+          "phase": "succeeded",
+          "sent": true,
+          "seq": 3,
+          "started_at": "2026-12-24T10:00:00Z",
+          "status": 200,
+          "wake_operation": "op-sent"
+        }
+      ]
+    }
+  }
+}

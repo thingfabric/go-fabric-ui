@@ -1,0 +1,24 @@
+{
+  "route": "GET /controller/wake/operations/{operation}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/wake/operations/op-waiting",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cancellable": true,
+      "kind": "window_open",
+      "left_seconds": 870,
+      "node_id_hex": "0000000000000012",
+      "phase": "started",
+      "sent": false,
+      "seq": 1,
+      "started_at": "2026-12-24T10:02:00Z",
+      "wake_operation": "op-waiting"
+    }
+  }
+}

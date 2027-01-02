@@ -974,6 +974,9 @@ const (
 	ProblemCodeTooManyAttempts                ProblemCode = "too_many_attempts"
 	ProblemCodeTooManyStreams                 ProblemCode = "too_many_streams"
 	ProblemCodeUnsupportedMediaType           ProblemCode = "unsupported_media_type"
+	ProblemCodeWakeCancelled                  ProblemCode = "wake_cancelled"
+	ProblemCodeWakeNodeBusy                   ProblemCode = "wake_node_busy"
+	ProblemCodeWakeTooManyOperations          ProblemCode = "wake_too_many_operations"
 )
 
 // Valid indicates whether the value is a known member of the ProblemCode enum.
@@ -1056,6 +1059,12 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeTooManyStreams:
 		return true
 	case ProblemCodeUnsupportedMediaType:
+		return true
+	case ProblemCodeWakeCancelled:
+		return true
+	case ProblemCodeWakeNodeBusy:
+		return true
+	case ProblemCodeWakeTooManyOperations:
 		return true
 	default:
 		return false
@@ -1449,6 +1458,69 @@ func (e VerdictState) Valid() bool {
 	}
 }
 
+// Defines values for WakeOperationKind.
+const (
+	WakeOperationKindACL           WakeOperationKind = "acl"
+	WakeOperationKindBindings      WakeOperationKind = "bindings"
+	WakeOperationKindDecommission  WakeOperationKind = "decommission"
+	WakeOperationKindFabricRemove  WakeOperationKind = "fabric_remove"
+	WakeOperationKindIcdUnregister WakeOperationKind = "icd_unregister"
+	WakeOperationKindInterview     WakeOperationKind = "interview"
+	WakeOperationKindInvoke        WakeOperationKind = "invoke"
+	WakeOperationKindWindowClose   WakeOperationKind = "window_close"
+	WakeOperationKindWindowOpen    WakeOperationKind = "window_open"
+	WakeOperationKindWrite         WakeOperationKind = "write"
+)
+
+// Valid indicates whether the value is a known member of the WakeOperationKind enum.
+func (e WakeOperationKind) Valid() bool {
+	switch e {
+	case WakeOperationKindACL:
+		return true
+	case WakeOperationKindBindings:
+		return true
+	case WakeOperationKindDecommission:
+		return true
+	case WakeOperationKindFabricRemove:
+		return true
+	case WakeOperationKindIcdUnregister:
+		return true
+	case WakeOperationKindInterview:
+		return true
+	case WakeOperationKindInvoke:
+		return true
+	case WakeOperationKindWindowClose:
+		return true
+	case WakeOperationKindWindowOpen:
+		return true
+	case WakeOperationKindWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WakeOperationPhase.
+const (
+	WakeOperationPhaseFailed    WakeOperationPhase = "failed"
+	WakeOperationPhaseStarted   WakeOperationPhase = "started"
+	WakeOperationPhaseSucceeded WakeOperationPhase = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WakeOperationPhase enum.
+func (e WakeOperationPhase) Valid() bool {
+	switch e {
+	case WakeOperationPhaseFailed:
+		return true
+	case WakeOperationPhaseStarted:
+		return true
+	case WakeOperationPhaseSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReportFormat.
 const (
 	ReportFormatJSON     ReportFormat = "json"
@@ -1635,9 +1707,6 @@ type ACLWriteRequest struct {
 	// DataVersion The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally.
 	DataVersion *int64          `json:"data_version,omitempty"`
 	Entries     []ACLEntryWrite `json:"entries"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // AttributePath defines model for AttributePath.
@@ -1956,6 +2025,9 @@ type ControllerCapabilities struct {
 
 	// UpdateWithdrawal `withdrawUpdateConsent` answers (0.31.0).
 	UpdateWithdrawal *bool `json:"update_withdrawal,omitempty"`
+
+	// WakeOperations `wake_operation` is taken and the `/controller/wake/operations` routes answer (0.31.0).
+	WakeOperations *bool `json:"wake_operations,omitempty"`
 }
 
 // ControllerDiagnostics The controller's sessions and peers (0.9.0, go-fabric `diag.SessionDiagnostics`).
@@ -2331,9 +2403,6 @@ type EndpointBindingsWrite struct {
 	// DataVersion The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally.
 	DataVersion *int64 `json:"data_version,omitempty"`
 	Endpoint    int    `json:"endpoint"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // EndpointDetail One endpoint with its inventory (contract 0.4.0), one shape for both
@@ -2504,9 +2573,6 @@ type IcdStateOperatingMode string
 type IcdUnregisterRequest struct {
 	// Force Forget the registration without asking the node.
 	Force *bool `json:"force,omitempty"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // InvokeRequest defines model for InvokeRequest.
@@ -2518,9 +2584,6 @@ type InvokeRequest struct {
 	// Payload The command's fields by name; absent or null is the empty payload.
 	Payload *json.RawMessage `json:"payload,omitempty"`
 	TimedMs *int             `json:"timed_ms,omitempty"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // InvokeResult defines model for InvokeResult.
@@ -3234,9 +3297,6 @@ type NodeWindow struct {
 type NodeWindowRequest struct {
 	// TimeoutSeconds How long the window stays open; 0 or absent is the node's default (900 s).
 	TimeoutSeconds *int `json:"timeout_seconds,omitempty"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // Occupancy defines model for Occupancy.
@@ -3444,6 +3504,9 @@ type Problem struct {
 
 	// Version terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version).
 	Version *int `json:"version,omitempty"`
+
+	// WakeOperation wake_node_busy (0.31.0): the operation that waits for the node.
+	WakeOperation *string `json:"wake_operation,omitempty"`
 }
 
 // ProblemCode defines model for Problem.Code.
@@ -3457,9 +3520,6 @@ type ReadRequest struct {
 	// FabricFiltered Read fabric-scoped lists filtered to our fabric; absent is true.
 	FabricFiltered *bool           `json:"fabric_filtered,omitempty"`
 	Paths          []AttributePath `json:"paths"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // ReportDiagnosis What go-fabric's classifier read from the report: a stable code, who acts on it, its English default sentence, the guided steps with stable ids, the evidence; empty when nothing needs explaining.
@@ -3869,6 +3929,61 @@ type Verdict struct {
 // VerdictState defines model for Verdict.State.
 type VerdictState string
 
+// WakeOperation A request that waits for a sleeping device, or ended (0.31.0). Never the request's payload (a command's fields, a written value, entries), never the answer's body (a response, a window's codes), never a problem's `detail`.
+type WakeOperation struct {
+	// Cancellable True while it waits; false from the moment the device is asked, and after the end.
+	Cancellable bool `json:"cancellable"`
+
+	// ClusterHex invoke, write.
+	ClusterHex *string `json:"cluster_hex,omitempty"`
+
+	// ClusterStatus Ended: as the answer's, where it has one.
+	ClusterStatus *int `json:"cluster_status,omitempty"`
+
+	// EndedAt Absent while it runs.
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// Endpoint invoke, write, bindings.
+	Endpoint *int `json:"endpoint,omitempty"`
+
+	// ImStatus Ended, invoke, write, acl and bindings: the interaction status of the answer. Not 0: the node refused, also when `phase` is succeeded.
+	ImStatus *int              `json:"im_status,omitempty"`
+	Kind     WakeOperationKind `json:"kind"`
+
+	// LeftSeconds While it waits: the seconds until it gives up, at the time of this answer. Absent once sent or ended.
+	LeftSeconds *int `json:"left_seconds,omitempty"`
+
+	// MemberHex invoke: the command; write: the attribute.
+	MemberHex *string            `json:"member_hex,omitempty"`
+	NodeIDHex string             `json:"node_id_hex"`
+	Phase     WakeOperationPhase `json:"phase"`
+
+	// Problem failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered.
+	Problem *Problem `json:"problem,omitempty"`
+
+	// Sent False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest.
+	Sent bool `json:"sent"`
+
+	// Seq The number of its last wake_progress event.
+	Seq       int       `json:"seq"`
+	StartedAt time.Time `json:"started_at"`
+
+	// Status Ended: the HTTP status its request answered, or would have.
+	Status        *int   `json:"status,omitempty"`
+	WakeOperation string `json:"wake_operation"`
+}
+
+// WakeOperationKind defines model for WakeOperation.Kind.
+type WakeOperationKind string
+
+// WakeOperationPhase defines model for WakeOperation.Phase.
+type WakeOperationPhase string
+
+// WakeOperationList defines model for WakeOperationList.
+type WakeOperationList struct {
+	Operations []WakeOperation `json:"operations"`
+}
+
 // WriteRequest defines model for WriteRequest.
 type WriteRequest struct {
 	AttributeHex string `json:"attribute_hex"`
@@ -3883,9 +3998,6 @@ type WriteRequest struct {
 
 	// Value The value as JSON, in the shape a read answers.
 	Value json.RawMessage `json:"value"`
-
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *int `json:"wait_seconds,omitempty"`
 }
 
 // WriteResult defines model for WriteResult.
@@ -3926,8 +4038,8 @@ type ReportKind = string
 // ReportVariant defines model for ReportVariant.
 type ReportVariant string
 
-// WaitSeconds defines model for WaitSeconds.
-type WaitSeconds = int
+// WakeOperationParameter defines model for WakeOperation.
+type WakeOperationParameter = string
 
 // StreamUnavailable defines model for StreamUnavailable.
 type StreamUnavailable = Problem
@@ -3988,20 +4100,32 @@ type GetClusterModelParams struct {
 
 // DecommissionNodeParams defines parameters for DecommissionNode.
 type DecommissionNodeParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
 }
 
-// GetNodeACLParams defines parameters for GetNodeACL.
-type GetNodeACLParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
+// SetNodeACLParams defines parameters for SetNodeACL.
+type SetNodeACLParams struct {
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
 }
 
-// GetNodeBindingsParams defines parameters for GetNodeBindings.
-type GetNodeBindingsParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
+// WriteNodeAttributeParams defines parameters for WriteNodeAttribute.
+type WriteNodeAttributeParams struct {
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
+}
+
+// SetNodeBindingsParams defines parameters for SetNodeBindings.
+type SetNodeBindingsParams struct {
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
+}
+
+// InvokeNodeCommandParams defines parameters for InvokeNodeCommand.
+type InvokeNodeCommandParams struct {
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
 }
 
 // ListNodeEventsParams defines parameters for ListNodeEvents.
@@ -4016,28 +4140,34 @@ type ListNodeEventsParams struct {
 	Limit *EventLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
-// ListNodeFabricsParams defines parameters for ListNodeFabrics.
-type ListNodeFabricsParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
-}
-
 // RemoveNodeFabricParams defines parameters for RemoveNodeFabric.
 type RemoveNodeFabricParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
+}
+
+// UnregisterNodeIcdParams defines parameters for UnregisterNodeIcd.
+type UnregisterNodeIcdParams struct {
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
 }
 
 // InterviewNodeParams defines parameters for InterviewNode.
 type InterviewNodeParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
+}
+
+// OpenNodeWindowParams defines parameters for OpenNodeWindow.
+type OpenNodeWindowParams struct {
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
 }
 
 // CloseNodeWindowParams defines parameters for CloseNodeWindow.
 type CloseNodeWindowParams struct {
-	// WaitSeconds How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
-	WaitSeconds *WaitSeconds `form:"wait_seconds,omitempty" json:"wait_seconds,omitempty"`
+	// WakeOperationParameter 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent.
+	WakeOperationParameter *WakeOperationParameter `form:"wake_operation,omitempty" json:"wake_operation,omitempty"`
 }
 
 // GetControllerTopologyParams defines parameters for GetControllerTopology.
@@ -5099,28 +5229,28 @@ type ServerInterface interface {
 	GetControllerNode(w http.ResponseWriter, r *http.Request, id NodeID)
 	// GetNodeACL The node's access control entries of our fabric.
 	// (GET /controller/nodes/{id}/acl)
-	GetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID, params GetNodeACLParams)
+	GetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID)
 	// SetNodeACL Replace our fabric's access control entries on the node.
 	// (PUT /controller/nodes/{id}/acl)
-	SetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID)
+	SetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID, params SetNodeACLParams)
 	// ReadNodeAttributes Read concrete attribute paths from the node.
 	// (POST /controller/nodes/{id}/attributes)
 	ReadNodeAttributes(w http.ResponseWriter, r *http.Request, id NodeID)
 	// WriteNodeAttribute Write one attribute.
 	// (PUT /controller/nodes/{id}/attributes)
-	WriteNodeAttribute(w http.ResponseWriter, r *http.Request, id NodeID)
+	WriteNodeAttribute(w http.ResponseWriter, r *http.Request, id NodeID, params WriteNodeAttributeParams)
 	// SetNodeAutoSubscribe Turn the node's default subscription on or off.
 	// (POST /controller/nodes/{id}/auto-subscribe)
 	SetNodeAutoSubscribe(w http.ResponseWriter, r *http.Request, id NodeID)
 	// GetNodeBindings The binding targets of every endpoint with a Binding cluster.
 	// (GET /controller/nodes/{id}/bindings)
-	GetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID, params GetNodeBindingsParams)
+	GetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID)
 	// SetNodeBindings Replace our fabric's binding targets on one endpoint.
 	// (PUT /controller/nodes/{id}/bindings)
-	SetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID)
+	SetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID, params SetNodeBindingsParams)
 	// InvokeNodeCommand Invoke one command.
 	// (POST /controller/nodes/{id}/commands)
-	InvokeNodeCommand(w http.ResponseWriter, r *http.Request, id NodeID)
+	InvokeNodeCommand(w http.ResponseWriter, r *http.Request, id NodeID, params InvokeNodeCommandParams)
 	// DisableNode Disable the node — no connection, no subscription, kept on the fabric.
 	// (POST /controller/nodes/{id}/disable)
 	DisableNode(w http.ResponseWriter, r *http.Request, id NodeID)
@@ -5138,7 +5268,7 @@ type ServerInterface interface {
 	ListNodeEvents(w http.ResponseWriter, r *http.Request, id NodeID, params ListNodeEventsParams)
 	// ListNodeFabrics Every fabric on the node, ours marked.
 	// (GET /controller/nodes/{id}/fabrics)
-	ListNodeFabrics(w http.ResponseWriter, r *http.Request, id NodeID, params ListNodeFabricsParams)
+	ListNodeFabrics(w http.ResponseWriter, r *http.Request, id NodeID)
 	// RemoveNodeFabric Remove another administrator's fabric from the node (RemoveFabric).
 	// (DELETE /controller/nodes/{id}/fabrics/{index})
 	RemoveNodeFabric(w http.ResponseWriter, r *http.Request, id NodeID, index int, params RemoveNodeFabricParams)
@@ -5153,7 +5283,7 @@ type ServerInterface interface {
 	RegisterNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID)
 	// UnregisterNodeIcd Unregister this controller; with force, forget the registration without the node.
 	// (POST /controller/nodes/{id}/icd/unregister)
-	UnregisterNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID)
+	UnregisterNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID, params UnregisterNodeIcdParams)
 	// InterviewNode Read the whole node again, without data version filters.
 	// (POST /controller/nodes/{id}/interview)
 	InterviewNode(w http.ResponseWriter, r *http.Request, id NodeID, params InterviewNodeParams)
@@ -5171,7 +5301,7 @@ type ServerInterface interface {
 	PingNode(w http.ResponseWriter, r *http.Request, id NodeID)
 	// OpenNodeWindow Open an enhanced commissioning window on the node for another administrator.
 	// (POST /controller/nodes/{id}/window)
-	OpenNodeWindow(w http.ResponseWriter, r *http.Request, id NodeID)
+	OpenNodeWindow(w http.ResponseWriter, r *http.Request, id NodeID, params OpenNodeWindowParams)
 	// CloseNodeWindow Revoke the node's commissioning window.
 	// (POST /controller/nodes/{id}/window/close)
 	CloseNodeWindow(w http.ResponseWriter, r *http.Request, id NodeID, params CloseNodeWindowParams)
@@ -5199,6 +5329,15 @@ type ServerInterface interface {
 	// ListUpdateImages The update images the controller's OTA provider has stored (0.19.0). Read-only.
 	// (GET /controller/updates/images)
 	ListUpdateImages(w http.ResponseWriter, r *http.Request)
+	// ListWakeOperations The requests that wait for a sleeping device, and the last ones that ended (0.31.0).
+	// (GET /controller/wake/operations)
+	ListWakeOperations(w http.ResponseWriter, r *http.Request)
+	// CancelWakeOperation Cancel a waiting request (0.31.0).
+	// (DELETE /controller/wake/operations/{operation})
+	CancelWakeOperation(w http.ResponseWriter, r *http.Request, operation string)
+	// GetWakeOperation Where a waiting request stands, or how it ended (0.31.0).
+	// (GET /controller/wake/operations/{operation})
+	GetWakeOperation(w http.ResponseWriter, r *http.Request, operation string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -5832,15 +5971,15 @@ func (siw *ServerInterfaceWrapper) DecommissionNode(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params DecommissionNodeParams
 
-	// ------------- Optional query parameter "wait_seconds" -------------
+	// ------------- Optional query parameter "wake_operation" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
 		}
 		return
 	}
@@ -5897,24 +6036,8 @@ func (siw *ServerInterfaceWrapper) GetNodeACL(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetNodeACLParams
-
-	// ------------- Optional query parameter "wait_seconds" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetNodeACL(w, r, id, params)
+		siw.Handler.GetNodeACL(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5939,8 +6062,24 @@ func (siw *ServerInterfaceWrapper) SetNodeACL(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetNodeACLParams
+
+	// ------------- Optional query parameter "wake_operation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetNodeACL(w, r, id)
+		siw.Handler.SetNodeACL(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5991,8 +6130,24 @@ func (siw *ServerInterfaceWrapper) WriteNodeAttribute(w http.ResponseWriter, r *
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WriteNodeAttributeParams
+
+	// ------------- Optional query parameter "wake_operation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.WriteNodeAttribute(w, r, id)
+		siw.Handler.WriteNodeAttribute(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6043,24 +6198,8 @@ func (siw *ServerInterfaceWrapper) GetNodeBindings(w http.ResponseWriter, r *htt
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetNodeBindingsParams
-
-	// ------------- Optional query parameter "wait_seconds" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetNodeBindings(w, r, id, params)
+		siw.Handler.GetNodeBindings(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6085,8 +6224,24 @@ func (siw *ServerInterfaceWrapper) SetNodeBindings(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetNodeBindingsParams
+
+	// ------------- Optional query parameter "wake_operation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.SetNodeBindings(w, r, id)
+		siw.Handler.SetNodeBindings(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6111,8 +6266,24 @@ func (siw *ServerInterfaceWrapper) InvokeNodeCommand(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params InvokeNodeCommandParams
+
+	// ------------- Optional query parameter "wake_operation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.InvokeNodeCommand(w, r, id)
+		siw.Handler.InvokeNodeCommand(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6336,24 +6507,8 @@ func (siw *ServerInterfaceWrapper) ListNodeFabrics(w http.ResponseWriter, r *htt
 		return
 	}
 
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListNodeFabricsParams
-
-	// ------------- Optional query parameter "wait_seconds" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
-		}
-		return
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListNodeFabrics(w, r, id, params)
+		siw.Handler.ListNodeFabrics(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6390,15 +6545,15 @@ func (siw *ServerInterfaceWrapper) RemoveNodeFabric(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params RemoveNodeFabricParams
 
-	// ------------- Optional query parameter "wait_seconds" -------------
+	// ------------- Optional query parameter "wake_operation" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
 		}
 		return
 	}
@@ -6507,8 +6662,24 @@ func (siw *ServerInterfaceWrapper) UnregisterNodeIcd(w http.ResponseWriter, r *h
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UnregisterNodeIcdParams
+
+	// ------------- Optional query parameter "wake_operation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnregisterNodeIcd(w, r, id)
+		siw.Handler.UnregisterNodeIcd(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6536,15 +6707,15 @@ func (siw *ServerInterfaceWrapper) InterviewNode(w http.ResponseWriter, r *http.
 	// Parameter object where we will unmarshal all parameters from the context
 	var params InterviewNodeParams
 
-	// ------------- Optional query parameter "wait_seconds" -------------
+	// ------------- Optional query parameter "wake_operation" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
 		}
 		return
 	}
@@ -6679,8 +6850,24 @@ func (siw *ServerInterfaceWrapper) OpenNodeWindow(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenNodeWindowParams
+
+	// ------------- Optional query parameter "wake_operation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.OpenNodeWindow(w, r, id)
+		siw.Handler.OpenNodeWindow(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6708,15 +6895,15 @@ func (siw *ServerInterfaceWrapper) CloseNodeWindow(w http.ResponseWriter, r *htt
 	// Parameter object where we will unmarshal all parameters from the context
 	var params CloseNodeWindowParams
 
-	// ------------- Optional query parameter "wait_seconds" -------------
+	// ------------- Optional query parameter "wake_operation" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait_seconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wake_operation", r.URL.Query(), &params.WakeOperationParameter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait_seconds"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wake_operation"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait_seconds", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wake_operation", Err: err})
 		}
 		return
 	}
@@ -6854,6 +7041,72 @@ func (siw *ServerInterfaceWrapper) ListUpdateImages(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListUpdateImages(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWakeOperations operation middleware
+func (siw *ServerInterfaceWrapper) ListWakeOperations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWakeOperations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelWakeOperation operation middleware
+func (siw *ServerInterfaceWrapper) CancelWakeOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operation" -------------
+	var operation string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operation", r.PathValue("operation"), &operation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelWakeOperation(w, r, operation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetWakeOperation operation middleware
+func (siw *ServerInterfaceWrapper) GetWakeOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operation" -------------
+	var operation string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operation", r.PathValue("operation"), &operation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWakeOperation(w, r, operation)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7022,6 +7275,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/discovery", wrapper.DiscoverDevices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/links", wrapper.ListLinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links", wrapper.CreateLinks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/wake/operations", wrapper.ListWakeOperations)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/controller/wake/operations/{operation}", wrapper.CancelWakeOperation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/wake/operations/{operation}", wrapper.GetWakeOperation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/controller/links/endpoints", wrapper.ListLinkEndpoints)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/plan", wrapper.PlanLinks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/controller/links/remove", wrapper.RemoveLinks)
@@ -9841,8 +10097,7 @@ func (response GetControllerNode500ApplicationProblemPlusJSONResponse) VisitGetC
 }
 
 type GetNodeACLRequestObject struct {
-	ID     NodeID `json:"id"`
-	Params GetNodeACLParams
+	ID NodeID `json:"id"`
 }
 
 type GetNodeACLResponseObject interface {
@@ -9950,8 +10205,9 @@ func (response GetNodeACL502ApplicationProblemPlusJSONResponse) VisitGetNodeACLR
 }
 
 type SetNodeACLRequestObject struct {
-	ID   NodeID `json:"id"`
-	Body *SetNodeACLJSONRequestBody
+	ID     NodeID `json:"id"`
+	Params SetNodeACLParams
+	Body   *SetNodeACLJSONRequestBody
 }
 
 type SetNodeACLResponseObject interface {
@@ -10082,6 +10338,20 @@ func (response SetNodeACL502ApplicationProblemPlusJSONResponse) VisitSetNodeACLR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetNodeACL503ApplicationProblemPlusJSONResponse Problem
+
+func (response SetNodeACL503ApplicationProblemPlusJSONResponse) VisitSetNodeACLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10224,8 +10494,9 @@ func (response ReadNodeAttributes502ApplicationProblemPlusJSONResponse) VisitRea
 }
 
 type WriteNodeAttributeRequestObject struct {
-	ID   NodeID `json:"id"`
-	Body *WriteNodeAttributeJSONRequestBody
+	ID     NodeID `json:"id"`
+	Params WriteNodeAttributeParams
+	Body   *WriteNodeAttributeJSONRequestBody
 }
 
 type WriteNodeAttributeResponseObject interface {
@@ -10356,6 +10627,20 @@ func (response WriteNodeAttribute502ApplicationProblemPlusJSONResponse) VisitWri
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WriteNodeAttribute503ApplicationProblemPlusJSONResponse Problem
+
+func (response WriteNodeAttribute503ApplicationProblemPlusJSONResponse) VisitWriteNodeAttributeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10492,8 +10777,7 @@ func (response SetNodeAutoSubscribe502ApplicationProblemPlusJSONResponse) VisitS
 }
 
 type GetNodeBindingsRequestObject struct {
-	ID     NodeID `json:"id"`
-	Params GetNodeBindingsParams
+	ID NodeID `json:"id"`
 }
 
 type GetNodeBindingsResponseObject interface {
@@ -10601,8 +10885,9 @@ func (response GetNodeBindings502ApplicationProblemPlusJSONResponse) VisitGetNod
 }
 
 type SetNodeBindingsRequestObject struct {
-	ID   NodeID `json:"id"`
-	Body *SetNodeBindingsJSONRequestBody
+	ID     NodeID `json:"id"`
+	Params SetNodeBindingsParams
+	Body   *SetNodeBindingsJSONRequestBody
 }
 
 type SetNodeBindingsResponseObject interface {
@@ -10737,9 +11022,24 @@ func (response SetNodeBindings502ApplicationProblemPlusJSONResponse) VisitSetNod
 	return err
 }
 
+type SetNodeBindings503ApplicationProblemPlusJSONResponse Problem
+
+func (response SetNodeBindings503ApplicationProblemPlusJSONResponse) VisitSetNodeBindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type InvokeNodeCommandRequestObject struct {
-	ID   NodeID `json:"id"`
-	Body *InvokeNodeCommandJSONRequestBody
+	ID     NodeID `json:"id"`
+	Params InvokeNodeCommandParams
+	Body   *InvokeNodeCommandJSONRequestBody
 }
 
 type InvokeNodeCommandResponseObject interface {
@@ -10870,6 +11170,20 @@ func (response InvokeNodeCommand502ApplicationProblemPlusJSONResponse) VisitInvo
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvokeNodeCommand503ApplicationProblemPlusJSONResponse Problem
+
+func (response InvokeNodeCommand503ApplicationProblemPlusJSONResponse) VisitInvokeNodeCommandResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11337,8 +11651,7 @@ func (response ListNodeEvents500ApplicationProblemPlusJSONResponse) VisitListNod
 }
 
 type ListNodeFabricsRequestObject struct {
-	ID     NodeID `json:"id"`
-	Params ListNodeFabricsParams
+	ID NodeID `json:"id"`
 }
 
 type ListNodeFabricsResponseObject interface {
@@ -11545,6 +11858,20 @@ func (response RemoveNodeFabric502ApplicationProblemPlusJSONResponse) VisitRemov
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveNodeFabric503ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveNodeFabric503ApplicationProblemPlusJSONResponse) VisitRemoveNodeFabricResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11898,8 +12225,9 @@ func (response RegisterNodeIcd502ApplicationProblemPlusJSONResponse) VisitRegist
 }
 
 type UnregisterNodeIcdRequestObject struct {
-	ID   NodeID `json:"id"`
-	Body *UnregisterNodeIcdJSONRequestBody
+	ID     NodeID `json:"id"`
+	Params UnregisterNodeIcdParams
+	Body   *UnregisterNodeIcdJSONRequestBody
 }
 
 type UnregisterNodeIcdResponseObject interface {
@@ -12034,6 +12362,20 @@ func (response UnregisterNodeIcd502ApplicationProblemPlusJSONResponse) VisitUnre
 	return err
 }
 
+type UnregisterNodeIcd503ApplicationProblemPlusJSONResponse Problem
+
+func (response UnregisterNodeIcd503ApplicationProblemPlusJSONResponse) VisitUnregisterNodeIcdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type InterviewNodeRequestObject struct {
 	ID     NodeID `json:"id"`
 	Params InterviewNodeParams
@@ -12133,6 +12475,20 @@ func (response InterviewNode502ApplicationProblemPlusJSONResponse) VisitIntervie
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InterviewNode503ApplicationProblemPlusJSONResponse Problem
+
+func (response InterviewNode503ApplicationProblemPlusJSONResponse) VisitInterviewNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12573,8 +12929,9 @@ func (response PingNode502ApplicationProblemPlusJSONResponse) VisitPingNodeRespo
 }
 
 type OpenNodeWindowRequestObject struct {
-	ID   NodeID `json:"id"`
-	Body *OpenNodeWindowJSONRequestBody
+	ID     NodeID `json:"id"`
+	Params OpenNodeWindowParams
+	Body   *OpenNodeWindowJSONRequestBody
 }
 
 type OpenNodeWindowResponseObject interface {
@@ -12709,6 +13066,20 @@ func (response OpenNodeWindow502ApplicationProblemPlusJSONResponse) VisitOpenNod
 	return err
 }
 
+type OpenNodeWindow503ApplicationProblemPlusJSONResponse Problem
+
+func (response OpenNodeWindow503ApplicationProblemPlusJSONResponse) VisitOpenNodeWindowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloseNodeWindowRequestObject struct {
 	ID     NodeID `json:"id"`
 	Params CloseNodeWindowParams
@@ -12808,6 +13179,20 @@ func (response CloseNodeWindow502ApplicationProblemPlusJSONResponse) VisitCloseN
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseNodeWindow503ApplicationProblemPlusJSONResponse Problem
+
+func (response CloseNodeWindow503ApplicationProblemPlusJSONResponse) VisitCloseNodeWindowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -13475,6 +13860,225 @@ func (response ListUpdateImages501ApplicationProblemPlusJSONResponse) VisitListU
 	return err
 }
 
+type ListWakeOperationsRequestObject struct {
+}
+
+type ListWakeOperationsResponseObject interface {
+	VisitListWakeOperationsResponse(w http.ResponseWriter) error
+}
+
+type ListWakeOperations200JSONResponse WakeOperationList
+
+func (response ListWakeOperations200JSONResponse) VisitListWakeOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWakeOperations403ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListWakeOperations403ApplicationProblemPlusJSONResponse) VisitListWakeOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWakeOperations500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWakeOperations500ApplicationProblemPlusJSONResponse) VisitListWakeOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelWakeOperationRequestObject struct {
+	Operation string `json:"operation"`
+}
+
+type CancelWakeOperationResponseObject interface {
+	VisitCancelWakeOperationResponse(w http.ResponseWriter) error
+}
+
+type CancelWakeOperation204Response struct {
+}
+
+func (response CancelWakeOperation204Response) VisitCancelWakeOperationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CancelWakeOperation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CancelWakeOperation400ApplicationProblemPlusJSONResponse) VisitCancelWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelWakeOperation403ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelWakeOperation403ApplicationProblemPlusJSONResponse) VisitCancelWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelWakeOperation404ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelWakeOperation404ApplicationProblemPlusJSONResponse) VisitCancelWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelWakeOperation409ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelWakeOperation409ApplicationProblemPlusJSONResponse) VisitCancelWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelWakeOperation500ApplicationProblemPlusJSONResponse Problem
+
+func (response CancelWakeOperation500ApplicationProblemPlusJSONResponse) VisitCancelWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWakeOperationRequestObject struct {
+	Operation string `json:"operation"`
+}
+
+type GetWakeOperationResponseObject interface {
+	VisitGetWakeOperationResponse(w http.ResponseWriter) error
+}
+
+type GetWakeOperation200JSONResponse WakeOperation
+
+func (response GetWakeOperation200JSONResponse) VisitGetWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWakeOperation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWakeOperation400ApplicationProblemPlusJSONResponse) VisitGetWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWakeOperation403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWakeOperation403ApplicationProblemPlusJSONResponse) VisitGetWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWakeOperation404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWakeOperation404ApplicationProblemPlusJSONResponse) VisitGetWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWakeOperation500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWakeOperation500ApplicationProblemPlusJSONResponse) VisitGetWakeOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// CommissionNode Commission a device from a code or QR payload, or a discovered device and its passcode.
@@ -13666,6 +14270,15 @@ type StrictServerInterface interface {
 	// ListUpdateImages The update images the controller's OTA provider has stored (0.19.0). Read-only.
 	// (GET /controller/updates/images)
 	ListUpdateImages(ctx context.Context, request ListUpdateImagesRequestObject) (ListUpdateImagesResponseObject, error)
+	// ListWakeOperations The requests that wait for a sleeping device, and the last ones that ended (0.31.0).
+	// (GET /controller/wake/operations)
+	ListWakeOperations(ctx context.Context, request ListWakeOperationsRequestObject) (ListWakeOperationsResponseObject, error)
+	// CancelWakeOperation Cancel a waiting request (0.31.0).
+	// (DELETE /controller/wake/operations/{operation})
+	CancelWakeOperation(ctx context.Context, request CancelWakeOperationRequestObject) (CancelWakeOperationResponseObject, error)
+	// GetWakeOperation Where a waiting request stands, or how it ended (0.31.0).
+	// (GET /controller/wake/operations/{operation})
+	GetWakeOperation(ctx context.Context, request GetWakeOperationRequestObject) (GetWakeOperationResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -14488,11 +15101,10 @@ func (sh *strictHandler) GetControllerNode(w http.ResponseWriter, r *http.Reques
 }
 
 // GetNodeACL operation middleware
-func (sh *strictHandler) GetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID, params GetNodeACLParams) {
+func (sh *strictHandler) GetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID) {
 	var request GetNodeACLRequestObject
 
 	request.ID = id
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetNodeACL(ctx, request.(GetNodeACLRequestObject))
@@ -14515,10 +15127,11 @@ func (sh *strictHandler) GetNodeACL(w http.ResponseWriter, r *http.Request, id N
 }
 
 // SetNodeACL operation middleware
-func (sh *strictHandler) SetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID) {
+func (sh *strictHandler) SetNodeACL(w http.ResponseWriter, r *http.Request, id NodeID, params SetNodeACLParams) {
 	var request SetNodeACLRequestObject
 
 	request.ID = id
+	request.Params = params
 
 	var body SetNodeACLJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -14581,10 +15194,11 @@ func (sh *strictHandler) ReadNodeAttributes(w http.ResponseWriter, r *http.Reque
 }
 
 // WriteNodeAttribute operation middleware
-func (sh *strictHandler) WriteNodeAttribute(w http.ResponseWriter, r *http.Request, id NodeID) {
+func (sh *strictHandler) WriteNodeAttribute(w http.ResponseWriter, r *http.Request, id NodeID, params WriteNodeAttributeParams) {
 	var request WriteNodeAttributeRequestObject
 
 	request.ID = id
+	request.Params = params
 
 	var body WriteNodeAttributeJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -14647,11 +15261,10 @@ func (sh *strictHandler) SetNodeAutoSubscribe(w http.ResponseWriter, r *http.Req
 }
 
 // GetNodeBindings operation middleware
-func (sh *strictHandler) GetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID, params GetNodeBindingsParams) {
+func (sh *strictHandler) GetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID) {
 	var request GetNodeBindingsRequestObject
 
 	request.ID = id
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetNodeBindings(ctx, request.(GetNodeBindingsRequestObject))
@@ -14674,10 +15287,11 @@ func (sh *strictHandler) GetNodeBindings(w http.ResponseWriter, r *http.Request,
 }
 
 // SetNodeBindings operation middleware
-func (sh *strictHandler) SetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID) {
+func (sh *strictHandler) SetNodeBindings(w http.ResponseWriter, r *http.Request, id NodeID, params SetNodeBindingsParams) {
 	var request SetNodeBindingsRequestObject
 
 	request.ID = id
+	request.Params = params
 
 	var body SetNodeBindingsJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -14707,10 +15321,11 @@ func (sh *strictHandler) SetNodeBindings(w http.ResponseWriter, r *http.Request,
 }
 
 // InvokeNodeCommand operation middleware
-func (sh *strictHandler) InvokeNodeCommand(w http.ResponseWriter, r *http.Request, id NodeID) {
+func (sh *strictHandler) InvokeNodeCommand(w http.ResponseWriter, r *http.Request, id NodeID, params InvokeNodeCommandParams) {
 	var request InvokeNodeCommandRequestObject
 
 	request.ID = id
+	request.Params = params
 
 	var body InvokeNodeCommandJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -14874,11 +15489,10 @@ func (sh *strictHandler) ListNodeEvents(w http.ResponseWriter, r *http.Request, 
 }
 
 // ListNodeFabrics operation middleware
-func (sh *strictHandler) ListNodeFabrics(w http.ResponseWriter, r *http.Request, id NodeID, params ListNodeFabricsParams) {
+func (sh *strictHandler) ListNodeFabrics(w http.ResponseWriter, r *http.Request, id NodeID) {
 	var request ListNodeFabricsRequestObject
 
 	request.ID = id
-	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListNodeFabrics(ctx, request.(ListNodeFabricsRequestObject))
@@ -15027,10 +15641,11 @@ func (sh *strictHandler) RegisterNodeIcd(w http.ResponseWriter, r *http.Request,
 }
 
 // UnregisterNodeIcd operation middleware
-func (sh *strictHandler) UnregisterNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID) {
+func (sh *strictHandler) UnregisterNodeIcd(w http.ResponseWriter, r *http.Request, id NodeID, params UnregisterNodeIcdParams) {
 	var request UnregisterNodeIcdRequestObject
 
 	request.ID = id
+	request.Params = params
 
 	var body UnregisterNodeIcdJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -15201,10 +15816,11 @@ func (sh *strictHandler) PingNode(w http.ResponseWriter, r *http.Request, id Nod
 }
 
 // OpenNodeWindow operation middleware
-func (sh *strictHandler) OpenNodeWindow(w http.ResponseWriter, r *http.Request, id NodeID) {
+func (sh *strictHandler) OpenNodeWindow(w http.ResponseWriter, r *http.Request, id NodeID, params OpenNodeWindowParams) {
 	var request OpenNodeWindowRequestObject
 
 	request.ID = id
+	request.Params = params
 
 	var body OpenNodeWindowJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -15464,6 +16080,82 @@ func (sh *strictHandler) ListUpdateImages(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUpdateImagesResponseObject); ok {
 		if err := validResponse.VisitListUpdateImagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWakeOperations operation middleware
+func (sh *strictHandler) ListWakeOperations(w http.ResponseWriter, r *http.Request) {
+	var request ListWakeOperationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWakeOperations(ctx, request.(ListWakeOperationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWakeOperations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWakeOperationsResponseObject); ok {
+		if err := validResponse.VisitListWakeOperationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelWakeOperation operation middleware
+func (sh *strictHandler) CancelWakeOperation(w http.ResponseWriter, r *http.Request, operation string) {
+	var request CancelWakeOperationRequestObject
+
+	request.Operation = operation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelWakeOperation(ctx, request.(CancelWakeOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelWakeOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelWakeOperationResponseObject); ok {
+		if err := validResponse.VisitCancelWakeOperationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWakeOperation operation middleware
+func (sh *strictHandler) GetWakeOperation(w http.ResponseWriter, r *http.Request, operation string) {
+	var request GetWakeOperationRequestObject
+
+	request.Operation = operation
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWakeOperation(ctx, request.(GetWakeOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWakeOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWakeOperationResponseObject); ok {
+		if err := validResponse.VisitGetWakeOperationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

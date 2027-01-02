@@ -6,7 +6,6 @@ package fabricui
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -135,30 +134,16 @@ func TestSleeping_RoutesAnswerNodeAsleep(t *testing.T) {
 	}
 }
 
-// wait_seconds is the request's own wait, which the client's leaving and the
-// server's stop end; what was asked is not sent then.
-func TestSleeping_WaitOnRequest(t *testing.T) {
-	const command = `{"endpoint":0,"cluster_hex":"3","command_hex":"0","wait_seconds":%d}`
+// The server's stop ends a read's wait as its end does.
+func TestSleeping_AReadAtTheStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		done := make(chan struct{})
 		h, mux := newTestHandler(t, testOptions{noNode: true, controller: sleepySource{NewMemoryController(), t}})
 		h.hostDone = done
-		for _, bad := range []int{-1, 901} {
-			if rec := do(t, mux, http.MethodPost, sleeper+"/commands", fmt.Sprintf(command, bad)); rec.Code != http.StatusBadRequest {
-				t.Errorf("wait_seconds %d: %d, want 400", bad, rec.Code)
-			}
-		}
-		if rec := do(t, mux, http.MethodGet, sleeper+"/acl?wait_seconds=901", ""); rec.Code != http.StatusBadRequest {
-			t.Errorf("wait_seconds 901 of a read: %d, want 400", rec.Code)
-		}
 		start := time.Now()
-		if rec := do(t, mux, http.MethodPost, sleeper+"/commands", fmt.Sprintf(command, 90)); rec.Code != http.StatusBadGateway || time.Since(start) != 90*time.Second {
-			t.Errorf("%d after %v, want 502 after 90 s", rec.Code, time.Since(start))
-		}
-		start = time.Now()
-		time.AfterFunc(time.Minute, func() { close(done) })
-		rec := do(t, mux, http.MethodPost, sleeper+"/commands", fmt.Sprintf(command, 900))
-		if rec.Code != http.StatusBadGateway || problemOf(t, rec).Code != codeNodeAsleep || time.Since(start) != time.Minute {
+		time.AfterFunc(time.Second, func() { close(done) })
+		rec := do(t, mux, http.MethodGet, sleeper+"/acl", "")
+		if rec.Code != http.StatusBadGateway || problemOf(t, rec).Code != codeNodeAsleep || time.Since(start) != time.Second {
 			t.Errorf("%d %s after %v, want node_asleep at the stop", rec.Code, rec.Body, time.Since(start))
 		}
 	})

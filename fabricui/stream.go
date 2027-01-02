@@ -154,6 +154,12 @@ func (h *handler) serveSSE(ctx context.Context, w http.ResponseWriter, admin boo
 		case <-place.taken:
 			h.log.DebugContext(ctx, "fabricui.stream.place_taken", "open", time.Since(place.since))
 			return
+		case id := <-place.check:
+			data, _ := json.Marshal(StreamCheckEvent{ID: id}) //nolint:errchkjson // one string
+			writable()
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", EventStreamCheck, data); err != nil {
+				return
+			}
 		case <-h.hostDone:
 			// The host shuts down (Options.Done).
 			return

@@ -15,8 +15,9 @@ import (
 	"thingfabric.dev/go-fabric-ui/fabricui"
 )
 
-// A write for a sleeping device is refused at once, waits for the device when
-// the request says so, and is never sent once its request is gone.
+// A write for a sleeping device is refused at once. As an operation it waits
+// for the device: one that was cancelled is never sent, one whose browser left
+// is.
 func TestEndToEnd_SleepingDevice(t *testing.T) {
 	s := newSleepingLinkSite(t, ctrlSiteOptions{})
 	n := "/controller/nodes/" + s.sw
@@ -28,17 +29,30 @@ func TestEndToEnd_SleepingDevice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write := func(label, wait string) string {
-		return fmt.Sprintf(`{"endpoint":0,"cluster_hex":"28","attribute_hex":"5","value":%q%s}`, label, wait)
+	write := func(label string) string {
+		return fmt.Sprintf(`{"endpoint":0,"cluster_hex":"28","attribute_hex":"5","value":%q}`, label)
+	}
+	var node fabricui.ControllerNode
+	for _, c := range s.src.Nodes() {
+		if c.ID() == s.swID {
+			node = c
+		}
+	}
+	wakes := func() {
+		t.Helper()
+		if err := s.site.Run(ctx, func(ctx context.Context) error { return node.AwaitAwake(ctx, 15*time.Minute) }); err != nil {
+			t.Fatalf("the switch did not check in: %v", err)
+		}
 	}
 	label := func() string {
 		t.Helper()
+		wakes()
 		var got struct {
 			Values []struct {
 				Value string `json:"value"`
 			} `json:"values"`
 		}
-		s.json(http.MethodPost, n+"/attributes", `{"paths":[{"endpoint":0,"cluster_hex":"28","attribute_hex":"5"}],"wait_seconds":300}`, http.StatusOK, &got)
+		s.json(http.MethodPost, n+"/attributes", `{"paths":[{"endpoint":0,"cluster_hex":"28","attribute_hex":"5"}]}`, http.StatusOK, &got)
 		if len(got.Values) != 1 {
 			t.Fatalf("read %+v", got)
 		}
@@ -49,7 +63,7 @@ func TestEndToEnd_SleepingDevice(t *testing.T) {
 	sleeps()
 	clock := s.site.Clock()
 	start := clock.Now()
-	status, out := s.call(http.MethodPut, n+"/attributes", write("at once", ""))
+	status, out := s.call(http.MethodPut, n+"/attributes", write("at once"))
 	if status != http.StatusBadGateway || !strings.Contains(string(out), `"code":"node_asleep"`) || !strings.Contains(string(out), `"node_id_hex":"`+s.sw+`"`) {
 		t.Fatalf("a write to a sleeping device: %d %s", status, out)
 	}
@@ -74,52 +88,96 @@ func TestEndToEnd_SleepingDevice(t *testing.T) {
 		}
 	}
 
-	// The browser leaves while its write waits.
-	var node fabricui.ControllerNode
-	for _, c := range s.src.Nodes() {
-		if c.ID() == s.swID {
-			node = c
-		}
+	// start sends a write that waits, and returns once the operation does; the
+	// clock stands still meanwhile, so the device sleeps on.
+	type operation struct {
+		Phase  string `json:"phase"`
+		Sent   bool   `json:"sent"`
+		Status int    `json:"im_status"`
 	}
-	sleeps()
-	gone, leave := context.WithCancel(ctx)
-	defer leave()
-	answered := make(chan struct{})
-	go func() {
-		defer close(answered)
-		req, err := http.NewRequestWithContext(gone, http.MethodPut, s.srv.URL+fabricui.DefaultPrefix+n+"/attributes", strings.NewReader(write("gone", `,"wait_seconds":900`)))
-		if err != nil {
-			t.Error(err)
-			return
+	const operations = "/controller/wake/operations/"
+	stands := func(id string) (op operation, known bool) {
+		t.Helper()
+		status, out := s.call(http.MethodGet, operations+id, "")
+		if status == http.StatusNotFound {
+			return op, false
 		}
-		req.Header.Set(fabricui.TokenHeader, s.token)
-		req.Header.Set("Content-Type", "application/json")
-		if resp, err := s.srv.Client().Do(req); err == nil {
+		if err := json.Unmarshal(out, &op); err != nil || status != http.StatusOK {
+			t.Fatalf("%s: %d %s", id, status, out)
+		}
+		return op, true
+	}
+	begin := func(ctx context.Context, id, label string) (answer chan int) {
+		t.Helper()
+		answer = make(chan int, 1)
+		go func() {
+			req, err := http.NewRequestWithContext(ctx, http.MethodPut, s.srv.URL+fabricui.DefaultPrefix+n+"/attributes?wake_operation="+id, strings.NewReader(write(label)))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			req.Header.Set(fabricui.TokenHeader, s.token)
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := s.srv.Client().Do(req)
+			if err != nil {
+				answer <- 0
+				return
+			}
 			defer resp.Body.Close()
-			t.Errorf("the write was answered %d before its browser left", resp.StatusCode)
+			answer <- resp.StatusCode
+		}()
+		for {
+			if op, known := stands(id); known {
+				if op.Phase != "started" || op.Sent {
+					t.Fatalf("%s while the device sleeps: %+v", id, op)
+				}
+				return answer
+			}
+			select {
+			case status := <-answer:
+				t.Fatalf("%s: answered %d before it waited", id, status)
+			case <-time.After(10 * time.Millisecond):
+			}
 		}
-	}()
-	select {
-	case <-answered:
-		return
-	case <-time.After(300 * time.Millisecond): // the clock stands still: the device sleeps on
 	}
-	leave()
-	<-answered
-	if err := s.site.Run(ctx, func(ctx context.Context) error { return node.AwaitAwake(ctx, 15*time.Minute) }); err != nil {
-		t.Fatalf("the switch did not check in: %v", err)
+
+	sleeps()
+	answer := begin(ctx, "cancelled-1", "cancelled")
+	if status, out := s.call(http.MethodDelete, operations+"cancelled-1", ""); status != http.StatusNoContent {
+		t.Fatalf("cancel: %d %s", status, out)
 	}
+	if status := <-answer; status != http.StatusConflict {
+		t.Errorf("the cancelled write: %d", status)
+	}
+	wakes()
 	if err := s.site.Advance(ctx, 2*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if got := label(); got != before {
-		t.Fatalf("the label is %q after the browser left, want %q", got, before)
+		t.Fatalf("the label is %q after the cancel, want %q", got, before)
 	}
 
 	sleeps()
-	var st json.RawMessage
-	s.json(http.MethodPut, n+"/attributes", write("when it wakes", `,"wait_seconds":900`), http.StatusOK, &st)
+	gone, leave := context.WithCancel(ctx)
+	defer leave()
+	answer = begin(gone, "left-1", "when it wakes")
+	leave()
+	if status := <-answer; status != 0 {
+		t.Errorf("the write was answered %d before its browser left", status)
+	}
+	if err := s.site.Eventually(ctx, "the write's end", func() bool {
+		op, _ := stands("left-1")
+		return op.Phase != "started"
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if op, _ := stands("left-1"); op.Phase != "succeeded" || !op.Sent || op.Status != 0 {
+		t.Errorf("the write ended %+v", op)
+	}
+	if status, out := s.call(http.MethodDelete, operations+"left-1", ""); status != http.StatusConflict {
+		t.Errorf("cancel of what was sent: %d %s", status, out)
+	}
 	if got := label(); got != "when it wakes" {
-		t.Fatalf("the label is %q (%s)", got, st)
+		t.Fatalf("the label is %q", got)
 	}
 }

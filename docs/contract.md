@@ -189,6 +189,7 @@ It never carries the passcode — that stays with the admin route `GET
 | `/operation/log/level` | PUT | yes | 200, 400, 403, 413, 415, 500, 503 | `Operations.SetLogLevel` with `{level}` |
 | `/operation/log` | GET | yes | 200, 400, 403, 503 | `Operations.Log(since, limit)`: `{records: [{seq, time, level, msg, attrs}]}`, oldest first; `limit` 1..2000, default 200 |
 | `/operation/log/stream` | GET | yes | 200 (`text/event-stream`), 403, 503 | `Operations.ObserveLog`: `event: log_record` with a `LogRecord`, a comment line every 15 s, ended for a client 64 records behind (0.30.0), which reads `/operation/log` for what it missed |
+| `/stream/alive` | POST | no | 204, 400, 403, 413, 415 | The answer to a stream's `stream_check`, the same document (0.31.0); 204 for an id nobody asked with too. 403: an origin the handler does not admit |
 
 The levels are slog's four, lower-case: `debug`, `info`, `warn`, `error`;
 a level between two names reads as the lower one. Every route answers 503
@@ -343,11 +344,10 @@ Details the fixtures pin:
   without admin rights (0.10.0) receives `nodes_changed`, `window_opened`
   and `window_closed` only, and no event of `Options.Events`
   ([Admin rights](#admin-rights)). A stream beyond `Options.MaxStreams`,
-  or beyond half of it for a request without admin rights (0.30.0),
-  takes the place of the oldest stream with the same rights that is two
-  minutes old (0.31.0): that one ends, and a living client connects again.
-  Without such a one the answer is 503 `too_many_streams` with
-  `Retry-After: 5`. Closing `Options.Done` ends every open stream.
+  or beyond half of it for a request without admin rights (0.30.0), is 503
+  `too_many_streams` with `Retry-After: 5`. The clients of the streams with
+  the same rights are then asked whether they still answer (0.31.0,
+  [A client that no longer answers](#a-client-that-no-longer-answers-v0310)). Closing `Options.Done` ends every open stream.
   `x-events` in the contract names the event types of each stream (0.31.0).
 
 ## The endpoint detail and the event log (0.4.1)
@@ -649,7 +649,8 @@ without `Content-Type` (415, 0.10.0).
 ### problem-too_many_streams
 The handler serves `Options.MaxStreams` event streams already, or half of
 them to requests without admin rights and this request is one (503,
-0.10.0), and none of them is two minutes old (0.31.0); `Retry-After: 5`.
+0.10.0); `Retry-After: 5`. When one of those streams belongs to a client that
+no longer answers, a later try gets its place (0.31.0).
 
 ### problem-too_many_attempts
 With the host's admin secret (0.18.0): the request carries
@@ -752,10 +753,23 @@ The source has no room for the Bindings (409, 0.28.0). A device does not
 report the room, so this is known only from the write.
 
 ### problem-node_asleep
-The device sleeps between its check-ins and did not wake within
-`wait_seconds` (502, 0.31.0). Nothing was sent to it. `node_id_hex` names it,
+The device sleeps between its check-ins and did not wake in the time the
+request waits (502, 0.31.0). Nothing was sent to it. `node_id_hex` names it,
 `next_check_in` says when it should report awake, when that is known. See
 [A device that sleeps](#a-device-that-sleeps-v0310).
+
+### problem-wake_cancelled
+The request ended while it waited for a sleeping device, and nothing was sent
+(409, 0.31.0): `cancelWakeOperation` ended it, or the client that asked for a
+commissioning window had left when the device woke, so its codes would have
+reached nobody.
+
+### problem-wake_node_busy
+Another request waits for the device (409, 0.31.0); nothing was started.
+`wake_operation` is its id. Wait until it has ended, or cancel it.
+
+### problem-wake_too_many_operations
+16 requests wait for devices (409, 0.31.0); nothing was started.
 
 ### problem-commissioning_unconfirmed
 The device took the last step of its commissioning and its answer did not
@@ -1172,11 +1186,12 @@ Contract 0.31.0 is additive over 0.30.0, which `contract/previous/` holds as
 release 0.37.0 shipped it. New are `ui_version` on both statuses;
 `Update.seen`, `ItemList.conditional` and the 409 of the selection routes;
 `applied`, `reassembled` and `Status.reassemble_failed`; the routes
-`/controller/commission/operations…`, `GET /controller/links/operations` and
-`POST /controller/updates/consent/withdraw`; `confirm` of `forgetNode`;
-`data_version` of a targeted read and write; `wait_seconds`, `asleep` and
-`next_check_in`; `queued_at` and `failures` of the update queue, and the update
-kind `status`; six problem codes; and `x-events`. `ui_version` is the version
+`/controller/commission/operations…`, `/controller/wake/operations…`,
+`GET /controller/links/operations`, `POST /controller/updates/consent/withdraw`
+and `POST /stream/alive`; `confirm` of `forgetNode`;
+`data_version` of a targeted read and write; `wake_operation`, `asleep` and
+`next_check_in`; the events `wake_progress` and `stream_check`; `queued_at` and `failures` of the update queue, and the update
+kind `status`; nine problem codes; and `x-events`. `ui_version` is the version
 of this module, not the host's, and comes without admin rights too: a page that
 stayed open through an update finds by it that it is old.
 
@@ -1233,6 +1248,8 @@ hand-written.
 | `/controller/commission` | POST | yes | 200, 400, 403, 404, 409 (0.8.0), 413, 415, 500, 502, 503 |
 | `/controller/commission/operations` | GET | yes | 200, 403, 500 — served from 0.31.0 |
 | `/controller/commission/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 409 (DELETE), 500 — served from 0.31.0 |
+| `/controller/wake/operations` | GET | yes | 200, 403, 500 — served from 0.31.0 |
+| `/controller/wake/operations/{operation}` | GET / DELETE | yes | 200 / 204, 400, 403, 404, 409 (DELETE), 500 — served from 0.31.0 |
 | `/controller/discovery` | GET | yes | 200, 400, 403, 500, 502 |
 | `/controller/credentials` | GET | yes | 200, 403, 500, 503 |
 | `/controller/credentials` | PUT / DELETE | yes | 200 (PUT of a Thread dataset, 0.28.0), 204, 400, 403, 404 (DELETE), 413 and 415 (PUT), 500, 503 |
@@ -1445,6 +1462,24 @@ Details the fixtures pin:
   dataset answers 200 with an optional `warning`, the host's doubt about
   what it stored; a Wi-Fi credential stays 204.
 
+## A client that no longer answers (v0.31.0)
+
+A browser that vanished without closing its connection keeps its stream's
+place until the kernel gives up on it, and nothing on the connection tells it
+from a browser on a quiet node. So when a stream finds no place, the server
+asks the clients of the streams with the same rights: each gets the event
+`stream_check` with an id of its own, `{"id": …}`, and answers it once with the
+same document at `POST /stream/alive`. That route needs no right and always
+answers 204, so it tells nothing of an id; a body over 64 bytes is 413.
+
+After 4 s the oldest of the streams whose clients did not answer end, as many
+as streams were refused meanwhile and never more. A stream whose client
+answers stays, whatever its age. The refused stream is served at the time its
+`Retry-After` names. The clients of a class are asked at most once in 30 s.
+
+A client that does not know the event ignores it and counts as one that does
+not answer: at the limit its stream can end, and it connects again.
+
 ## A device that sleeps (v0.31.0)
 
 A device with a long idle time that this controller is registered with reports
@@ -1452,17 +1487,42 @@ awake every so often and hears nothing in between. The device decides
 how often; the specification allows up to 18 hours
 (`parity/schema.json:50411-50415` at v0.52.0). go-fabric holds a request for it
 until then (`controller/client/icd.go:285-314` at v0.52.0), which would run a
-command such as unlock long after the click. So a change is refused at once with 502
-`node_asleep`, and a read after 15 s. `wait_seconds` (0 to 900) sets another
-wait: in the body of a route that takes one, as a query parameter of the
-others. It cannot cover a device that sleeps longer than that; such a request
-still ends with `node_asleep` unless the device happens to report in time.
-Nothing is sent before the device reports awake, and a request that
-ends while it waits sends nothing. A server that stops ends the wait with
-`node_asleep`. `asleep` on a node's summary, on a ping and on its node of the
-topology (`state` `idle`) says that such a device sleeps and missed no
-check-in, so that it does not answer is no failure. The link operations keep
-their own `wait_seconds` and code.
+command such as unlock long after the click. So a change is refused at once
+with 502 `node_asleep`, and a read after 15 s. `asleep` on a node's summary, on
+a ping and on its node of the topology (`state` `idle`) says that such a device
+sleeps and missed no check-in, so that it does not answer is no failure. The
+link operations keep their own `wait_seconds` and code.
+
+A change waits for the device when the request says so, with an id of its own in
+the query: `wake_operation`, 1 to 64 of A-Z, a-z, 0-9, `_` and `-`. It is then
+an operation, also when the device is awake:
+
+- It waits up to 900 s and is sent when the device reports awake. The request
+  answers at the end, as it does without the id, and its end does not end the
+  operation. A commissioning window is the exception: it is opened only while
+  the client that asked is still there, since its codes go to no one else.
+- `GET /controller/wake/operations` lists those that run and the last that
+  ended (32, each for 15 minutes, not across a restart), `/{operation}` is one
+  of them, and `wake_progress` reports the start, the send and the end. They
+  name the request by its kind and the ids of its target. What it carries, what
+  the device answered and the text of an error are in none of them, and in no
+  log line: they go to the request that asked. `im_status` says whether the
+  device accepted it.
+- `DELETE /controller/wake/operations/{operation}` decides. 204: nothing was
+  sent and nothing will be. 409: it was sent already, and the operation's end
+  tells how it went. One lock has both the cancel and the send, so there is no
+  third case, and the answer stays the same when it is asked again. `sent`
+  means that the device was asked, not that it has answered.
+- One request waits for a device at a time (409 `wake_node_busy` with the id of
+  the one that waits), and 16 in all.
+- A server that stops ends the wait with 503; nothing is sent then, and nothing
+  after the next start.
+- `POST …/icd/unregister` with `force` does not reach the device. It waits for
+  nothing and is no operation.
+
+`capabilities.wake_operations` says that a server takes the id. A 404 for an
+operation whose request got no answer means that it is not known whether it was
+sent.
 
 ## Controller diagnostics (v0.9.0)
 

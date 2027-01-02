@@ -212,7 +212,7 @@ func TestController_BadRequests(t *testing.T) {
 	// a commission with a timeout and network, a re-enabled node.
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodPut, "/controller/credentials", `{"kind":"thread","id":"t","dataset_hex":"0304414243"}`},
-		{http.MethodPost, "/controller/nodes/12/icd/unregister", `{"force":false,"wait_seconds":1}`},
+		{http.MethodPost, "/controller/nodes/12/icd/unregister?wake_operation=op-1", `{"force":false}`},
 		{http.MethodPost, "/controller/commission", `{"code":"34970112332","wifi_id":"home","thread_id":"mesh","network_only":true,"timeout_seconds":30}`},
 		{http.MethodPost, "/controller/nodes/11/disable", ""},
 		{http.MethodPost, "/controller/nodes/11/enable", ""},

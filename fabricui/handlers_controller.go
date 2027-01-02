@@ -84,6 +84,9 @@ var controllerAdmin = map[string]bool{
 	"GET /controller/commission/operations":                            true,
 	"GET /controller/commission/operations/{operation}":                true,
 	"DELETE /controller/commission/operations/{operation}":             true,
+	"GET /controller/wake/operations":                                  true,
+	"GET /controller/wake/operations/{operation}":                      true,
+	"DELETE /controller/wake/operations/{operation}":                   true,
 	"GET /controller/links/operations":                                 true,
 	"POST /controller/updates/consent/withdraw":                        true,
 	"GET /controller/discovery":                                        true,
@@ -264,7 +267,10 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 		h.writeLinkProblem(w, r, p)
 		return
 	}
-	var terms *ErrTermsRequired
+	var (
+		terms *ErrTermsRequired
+		busy  *wakeNodeBusy
+	)
 	switch {
 	case errors.As(err, &terms):
 		writeTermsRequired(w, r, terms)
@@ -285,11 +291,13 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 		writeProblem(w, r, http.StatusConflict, codeICDMultiAdmin, "Other administrators may not support LIT", err.Error())
 	case errors.Is(err, ErrConflict):
 		writeProblem(w, r, http.StatusConflict, codeConflict, "Refused by the node", err.Error())
+	case errors.As(err, &busy):
+		writeWakeNodeBusy(w, r, busy)
 	case errors.Is(err, ErrNodeAsleep):
 		// Before ErrNodeFailed, which it wraps.
 		writeNodeAsleep(w, r, err)
 	case errors.Is(err, ErrNodeFailed), errors.Is(err, context.DeadlineExceeded):
-		h.log.WarnContext(r.Context(), "fabricui.controller.node_failed", slog.String("path", r.URL.Path), slog.String("error", err.Error()))
+		h.log.WarnContext(r.Context(), "fabricui.controller.node_failed", slog.String("path", r.URL.Path), slog.String("error", logText(err)))
 		writeProblem(w, r, http.StatusBadGateway, codeNodeError, "The node failed", err.Error())
 	default:
 		h.serverError(w, r, "Controller failed", err)
@@ -454,7 +462,8 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		CommissionOperations: ptr(true),
 		UpdateWithdrawal:     optTrue(s.src.SoftwareUpdates() != nil),
 		// forgetNode takes confirm (0.31.0).
-		LocalRemoval: ptr(true),
+		LocalRemoval:   ptr(true),
+		WakeOperations: ptr(true),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
@@ -824,12 +833,11 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
-		return nil, err
-	}
 	// A client that leaves between the node's RemoveFabric and its deletion
 	// would leave a record of a node that is no longer on the fabric.
-	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Decommission(ctx, n.ID()) }); err != nil {
+	if err := whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeDecommission}, func(ctx context.Context) error {
+		return finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Decommission(ctx, n.ID()) })
+	}); err != nil {
 		return nil, err
 	}
 	return api.DecommissionNode204Response{}, nil
@@ -915,10 +923,7 @@ func (s *controllerServer) InterviewNode(ctx context.Context, req api.InterviewN
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
-		return nil, err
-	}
-	if err := n.Interview(ctx); err != nil {
+	if err := whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeInterview}, n.Interview); err != nil {
 		return nil, err
 	}
 	return api.InterviewNode204Response{}, nil
@@ -975,14 +980,9 @@ func (s *controllerServer) OpenNodeWindow(ctx context.Context, req api.OpenNodeW
 		}
 		timeout = time.Duration(t) * time.Second
 	}
-	var wait *int
-	if req.Body != nil {
-		wait = req.Body.WaitSeconds
-	}
-	if err := s.awake(ctx, n, wait, 0); err != nil {
-		return nil, err
-	}
-	w, err := n.OpenCommissioningWindow(ctx, timeout)
+	w, err := whenAwake(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeWindowOpen}, func(ctx context.Context) (WindowInfo, error) {
+		return n.OpenCommissioningWindow(ctx, timeout)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -999,10 +999,7 @@ func (s *controllerServer) CloseNodeWindow(ctx context.Context, req api.CloseNod
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
-		return nil, err
-	}
-	if err := n.RevokeCommissioningWindow(ctx); err != nil {
+	if err := whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeWindowClose}, n.RevokeCommissioningWindow); err != nil {
 		return nil, err
 	}
 	return api.CloseNodeWindow204Response{}, nil
@@ -1045,7 +1042,7 @@ func (s *controllerServer) ReadNodeAttributes(ctx context.Context, req api.ReadN
 		}
 		paths = append(paths, ap)
 	}
-	if err := s.awake(ctx, n, req.Body.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	filtered := req.Body.FabricFiltered == nil || *req.Body.FabricFiltered
@@ -1091,10 +1088,14 @@ func (s *controllerServer) WriteNodeAttribute(ctx context.Context, req api.Write
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+	version, err := dataVersionOf(b.DataVersion)
+	if err != nil {
 		return nil, err
 	}
-	st, err := writeAt(ctx, n, path, b.Value, WriteOptions{Timed: timed}, b.DataVersion)
+	subj := wakeSubject{kind: wakeWrite, endpoint: &path.Endpoint, cluster: ptr(hexID(path.Cluster)), member: ptr(hexID(path.Attribute))}
+	st, err := whenAwake(ctx, s, n, req.Params.WakeOperationParameter, subj, func(ctx context.Context) (WriteStatus, error) {
+		return writeAt(ctx, n, path, b.Value, WriteOptions{Timed: timed, DataVersion: version})
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1130,10 +1131,10 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 	if b.Payload != nil {
 		payload = *b.Payload
 	}
-	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
-		return nil, err
-	}
-	res, err := n.Invoke(ctx, CommandPath{Endpoint: ep, Cluster: c, Command: cmd}, payload, timed)
+	subj := wakeSubject{kind: wakeInvoke, endpoint: &ep, cluster: ptr(hexID(c)), member: ptr(hexID(cmd))}
+	res, err := whenAwake(ctx, s, n, req.Params.WakeOperationParameter, subj, func(ctx context.Context) (InvokeResult, error) {
+		return n.Invoke(ctx, CommandPath{Endpoint: ep, Cluster: c, Command: cmd}, payload, timed)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1189,25 +1190,25 @@ func versionOut(v *datatype.DataVersion) *int64 {
 	return ptr(int64(*v))
 }
 
-// writeList is writeAt for a whole list.
-func writeList(ctx context.Context, n ControllerNode, path AttributePath, list any, version *int64) (WriteStatus, error) {
-	return writeAt(ctx, n, path, list, WriteOptions{}, version)
+// dataVersionOf is a request's data_version.
+func dataVersionOf(v *int64) (*datatype.DataVersion, error) {
+	if v == nil {
+		return nil, nil //nolint:nilnil // absent
+	}
+	if *v < 0 || *v > math.MaxUint32 {
+		return nil, badRequest("data_version: %d is outside 0..%d", *v, uint32(math.MaxUint32))
+	}
+	return ptr(datatype.DataVersion(*v)), nil
 }
 
-// writeAt writes a value, with version only while the cluster still has it. A
-// version that moved on is ErrConflict rather than a status in the answer: the
-// node did not judge the value, someone else changed the cluster since the
-// caller read it.
-func writeAt(ctx context.Context, n ControllerNode, path AttributePath, value any, opts WriteOptions, version *int64) (WriteStatus, error) {
-	if version != nil {
-		if *version < 0 || *version > math.MaxUint32 {
-			return WriteStatus{}, badRequest("data_version: %d is outside 0..%d", *version, uint32(math.MaxUint32))
-		}
-		opts.DataVersion = ptr(datatype.DataVersion(*version))
-	}
+// writeAt writes a value, with opts.DataVersion only while the cluster still
+// has it. A version that moved on is ErrConflict rather than a status in the
+// answer: the node did not judge the value, someone else changed the cluster
+// since the caller read it.
+func writeAt(ctx context.Context, n ControllerNode, path AttributePath, value any, opts WriteOptions) (WriteStatus, error) {
 	st, err := n.Write(ctx, path, value, opts)
-	if err == nil && version != nil && st.Status == uint8(contract.StatusDataVersionMismatch) {
-		return st, fmt.Errorf("%w: the cluster changed since data_version %d; read it again", ErrConflict, *version)
+	if err == nil && opts.DataVersion != nil && st.Status == uint8(contract.StatusDataVersionMismatch) {
+		return st, fmt.Errorf("%w: the cluster changed since data_version %d; read it again", ErrConflict, *opts.DataVersion)
 	}
 	return st, err
 }
@@ -1255,7 +1256,7 @@ func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLReq
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	acl, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, true)
@@ -1367,10 +1368,13 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		}
 		entries = append(entries, entry)
 	}
-	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+	version, err := dataVersionOf(req.Body.DataVersion)
+	if err != nil {
 		return nil, err
 	}
-	st, err := writeList(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, req.Body.DataVersion)
+	st, err := whenAwake(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeACL}, func(ctx context.Context) (WriteStatus, error) {
+		return writeAt(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, WriteOptions{DataVersion: version})
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1407,7 +1411,7 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 	if len(paths) == 0 {
 		return out, nil
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	// The read is chunked at maxReadPaths, as a targeted read is bounded.
@@ -1503,10 +1507,13 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 		}
 		targets = append(targets, t)
 	}
-	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+	version, err := dataVersionOf(req.Body.DataVersion)
+	if err != nil {
 		return nil, err
 	}
-	st, err := writeList(ctx, n, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, req.Body.DataVersion)
+	st, err := whenAwake(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeBindings, endpoint: &ep}, func(ctx context.Context) (WriteStatus, error) {
+		return writeAt(ctx, n, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, WriteOptions{DataVersion: version})
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1566,17 +1573,15 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 		return nil, badRequest("the node has no ICD Management")
 	}
 	force := req.Body != nil && req.Body.Force != nil && *req.Body.Force
-	if !force {
-		// Forgetting the registration here does not reach the node.
-		var wait *int
-		if req.Body != nil {
-			wait = req.Body.WaitSeconds
-		}
-		if err := s.awake(ctx, n, wait, 0); err != nil {
-			return nil, err
-		}
+	unregister := func(ctx context.Context) error { return n.UnregisterICD(ctx, force) }
+	if force {
+		// Forgetting the registration here does not reach the node, so there
+		// is nothing to wait for.
+		err = unregister(ctx)
+	} else {
+		err = whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeICDUnregister}, unregister)
 	}
-	if err := n.UnregisterICD(ctx, force); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	return api.UnregisterNodeIcd200JSONResponse(icdState(n)), nil
@@ -1614,7 +1619,7 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 	if err != nil {
 		return nil, err
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+	if err := s.awake(ctx, n, readWake); err != nil {
 		return nil, err
 	}
 	v, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeFabrics}, false)
@@ -1648,43 +1653,50 @@ func (s *controllerServer) RemoveNodeFabric(ctx context.Context, req api.RemoveN
 	if req.Index < 1 || req.Index > 254 {
 		return nil, badRequest("index: %d is not a fabric index (1 to 254)", req.Index)
 	}
-	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+	if err := whenAwakeErr(ctx, s, n, req.Params.WakeOperationParameter, wakeSubject{kind: wakeFabricRemove}, func(ctx context.Context) error {
+		return s.removeFabric(ctx, n, req.Index)
+	}); err != nil {
 		return nil, err
 	}
+	return api.RemoveNodeFabric204Response{}, nil
+}
+
+// removeFabric removes another controller's fabric from the node.
+func (s *controllerServer) removeFabric(ctx context.Context, n ControllerNode, index int) error {
 	own, err := s.ownIndex(ctx, n)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if req.Index == int(own) {
-		return nil, badRequest("fabric %d is this controller's; decommission the node instead", req.Index)
+	if index == int(own) {
+		return badRequest("fabric %d is this controller's; decommission the node instead", index)
 	}
-	payload := json.RawMessage(`{"fabricIndex":` + strconv.Itoa(req.Index) + `}`)
+	payload := json.RawMessage(`{"fabricIndex":` + strconv.Itoa(index) + `}`)
 	res, err := n.Invoke(ctx, CommandPath{Endpoint: 0, Cluster: clusterOperationalCredentials, Command: commandRemoveFabric}, payload, 0)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var noc struct {
 		StatusCode uint8 `json:"statusCode"`
 	}
 	if res.Status != 0 {
-		return nil, fmt.Errorf("%w: RemoveFabric answered status %#x", ErrNodeFailed, res.Status)
+		return fmt.Errorf("%w: RemoveFabric answered status %#x", ErrNodeFailed, res.Status)
 	}
 	if res.HasResponse {
 		// A NOCResponse the adapter could not decode (Response nil) has no
 		// status to judge: no success.
 		if err := json.Unmarshal(res.Response, &noc); err != nil {
-			return nil, fmt.Errorf("%w: RemoveFabric answered a NOCResponse that does not decode", ErrNodeFailed)
+			return fmt.Errorf("%w: RemoveFabric answered a NOCResponse that does not decode", ErrNodeFailed)
 		}
 		switch noc.StatusCode {
 		case 0:
 		case nocInvalidFabricIndex:
 			// The node holds no such fabric: 404 (contract 0.11.0).
-			return nil, &apiProblem{http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", req.Index)}
+			return &apiProblem{http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", index)}
 		default:
-			return nil, fmt.Errorf("%w: RemoveFabric answered NOCResponse status %d", ErrNodeFailed, noc.StatusCode)
+			return fmt.Errorf("%w: RemoveFabric answered NOCResponse status %d", ErrNodeFailed, noc.StatusCode)
 		}
 	}
-	return api.RemoveNodeFabric204Response{}, nil
+	return nil
 }
 
 // nocInvalidFabricIndex is the NOCResponse status InvalidFabricIndex
@@ -2310,10 +2322,17 @@ type controllerEventData struct {
 	// ReportID is contract 0.24.0's, on a failed commissioning_progress.
 	ReportID *string `json:"report_id,omitempty"`
 	// Seq and Cancellable are contract 0.31.0's, on every
-	// commissioning_progress; Warnings on a succeeded one.
+	// commissioning_progress and wake_progress; Warnings on a succeeded
+	// commissioning.
 	Seq         *int     `json:"seq,omitempty"`
 	Cancellable *bool    `json:"cancellable,omitempty"`
 	Warnings    []string `json:"warnings,omitempty"`
+	// WakeOperation, Kind and Sent are contract 0.31.0's, on every
+	// wake_progress; LeftSeconds on the first.
+	WakeOperation *string   `json:"wake_operation,omitempty"`
+	Kind          *wakeKind `json:"kind,omitempty"`
+	Sent          *bool     `json:"sent,omitempty"`
+	LeftSeconds   *int      `json:"left_seconds,omitempty"`
 }
 
 // invalidPasscodes are the setup passcodes a device may not use (Matter Core

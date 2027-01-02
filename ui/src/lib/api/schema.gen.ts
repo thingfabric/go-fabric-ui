@@ -637,7 +637,8 @@ export interface paths {
          *     session_opened reported.
          *     A comment line arrives every 15 s. No payload carries a passcode.
          *     A request without admin rights receives `nodes_changed`,
-         *     `window_opened` and `window_closed` only (`x-non-admin-events`, 0.10.0);
+         *     `window_opened` and `window_closed` (`x-non-admin-events`, 0.10.0) and
+         *     `stream_check` only;
          *     a host's own events reach admin requests only.
          *     The stream is served while the node is pending (0.23.0) and ends
          *     when the node's state moves (pending to running, running to
@@ -647,9 +648,11 @@ export interface paths {
          *     set one (0.26.0).
          *     The stream of a client that falls 1024 events behind ends too
          *     (0.30.0), so no event is lost unnoticed: the client reconnects and
-         *     reads again what it shows. At the limit of open streams the oldest
-         *     one of the same class that is open for more than two minutes ends
-         *     in favour of a new one (0.31.0).
+         *     reads again what it shows. `stream_check` (0.31.0, `StreamCheck`)
+         *     comes only while every place of the request's class is taken and
+         *     another stream wants one: the client answers it once, with
+         *     `POST /stream/alive`, and keeps its place. Of the clients that do
+         *     not answer within 4 s the oldest give theirs away: their streams end.
          *     A 404 `not_found` of `/nodes/{node}/stream` is final: the node is
          *     gone, and the page reads `GET /nodes`. `nodes_changed` also follows
          *     a creation or deletion that failed after the host wrote (0.31.0).
@@ -1415,11 +1418,37 @@ export interface paths {
          *     `GET /operation/log` first and appends from here; the stream of a
          *     client that falls 64 records behind ends, as the other streams do
          *     (0.30.0), and `seq` says which records to read. A
-         *     comment line arrives every 15 s.
+         *     comment line arrives every 15 s. `stream_check` (0.31.0) is as on
+         *     `GET /node/stream`.
          */
         get: operations["logStream"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stream/alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A client's answer to `stream_check` (0.31.0).
+         * @description At `Options.MaxStreams` the server asks the open streams of the
+         *     newcomer's class with a `stream_check` event, each with an id of its
+         *     own. A stream whose client answers within 4 s keeps its place; of the
+         *     others the oldest give theirs to newcomers. Open: every reader has a
+         *     stream. Always 204, whether or not the id was known. The body is at
+         *     most 64 bytes.
+         */
+        post: operations["answerStreamCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2240,6 +2269,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/wake/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The requests that wait for a sleeping device, and the last ones that ended (0.31.0). */
+        get: operations["listWakeOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/wake/operations/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The request's `wake_operation`. */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Where a waiting request stands, or how it ended (0.31.0).
+         * @description Kept as link operations are: the last 32 that ended, 15 minutes each,
+         *     not across a restart. 404: it never reached the server, or its end is
+         *     not known any more; whether it was sent is then not known.
+         */
+        get: operations["getWakeOperation"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a waiting request (0.31.0).
+         * @description 204: nothing was sent and nothing will be. The cancel came before the
+         *     device was asked, and the request answers `wake_cancelled`, or the
+         *     operation had ended unsent. 409 `conflict`: it was sent already; the
+         *     operation's end tells the result. The answer is the same however often
+         *     it is asked while the operation is kept. 404: not known.
+         */
+        delete: operations["cancelWakeOperation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/links/endpoints": {
         parameters: {
             query?: never;
@@ -2736,8 +2815,11 @@ export interface paths {
          * @description `event:` is one of node_added, node_updated, node_removed,
          *     connection, subscription, commissioning_progress, update,
          *     topology_changed, controller_diagnostic_event, diagnostic_report,
-         *     link_progress; link_progress (0.28.0) carries a `LinkProgress`: the
+         *     link_progress, wake_progress, stream_check; link_progress (0.28.0) carries a `LinkProgress`: the
          *     start, the steps and the end of every createLinks and removeLinks;
+         *     wake_progress (0.31.0) is a request that waits for a sleeping device:
+         *     its start, the moment the device is asked, absent when it ends
+         *     before, and its end;
          *     diagnostic_report (0.24.0) carries a `DiagnosticReportSummary`:
          *     every report the controller keeps from now on (go-fabric
          *     `Controller.OnDiagnosticReport`), absent when the source keeps no
@@ -2773,7 +2855,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations" | "commissioning_unconfirmed" | "commissioning_cancelled" | "commissioning_too_many_operations" | "already_commissioned" | "already_on_fabric" | "node_asleep";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations" | "commissioning_unconfirmed" | "commissioning_cancelled" | "commissioning_too_many_operations" | "already_commissioned" | "already_on_fabric" | "node_asleep" | "wake_cancelled" | "wake_node_busy" | "wake_too_many_operations";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -2807,6 +2889,8 @@ export interface components {
             applied?: number;
             /** @description With `applied` (0.31.0): false, the stored part is not in effect; true, it is. */
             reassembled?: boolean;
+            /** @description wake_node_busy (0.31.0): the operation that waits for the node. */
+            wake_operation?: string;
             /**
              * Format: date-time
              * @description node_asleep (0.31.0): when the device is expected to report awake, as `IcdState.next_check_in`; absent when nothing tells.
@@ -3732,6 +3816,8 @@ export interface components {
             commission_operations?: boolean;
             /** @description `forgetNode` takes `confirm` (0.31.0). */
             local_removal?: boolean;
+            /** @description `wake_operation` is taken and the `/controller/wake/operations` routes answer (0.31.0). */
+            wake_operations?: boolean;
             /** @description `withdrawUpdateConsent` answers (0.31.0). */
             update_withdrawal?: boolean;
         };
@@ -4242,8 +4328,6 @@ export interface components {
         NodeWindowRequest: {
             /** @description How long the window stays open; 0 or absent is the node's default (900 s). */
             timeout_seconds?: number;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         NodeWindow: {
             manual_code: string;
@@ -4265,8 +4349,6 @@ export interface components {
             paths: components["schemas"]["AttributePath"][];
             /** @description Read fabric-scoped lists filtered to our fabric; absent is true. */
             fabric_filtered?: boolean;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         AttributeValue: {
             endpoint: number;
@@ -4295,8 +4377,6 @@ export interface components {
             timed_ms?: number;
             /** @description The `data_version` the value was read at (0.31.0): 409 `conflict` when the cluster changed since, and nothing is written. Absent writes unconditionally. */
             data_version?: number;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         WriteResult: {
             /** @description The node's status; 0 is success. */
@@ -4310,8 +4390,6 @@ export interface components {
             /** @description The command's fields by name; absent or null is the empty payload. */
             payload?: unknown;
             timed_ms?: number;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         InvokeResult: {
             /** @description The node's status; 0 is success. */
@@ -4374,8 +4452,6 @@ export interface components {
             entries: components["schemas"]["AclEntryWrite"][];
             /** @description The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally. */
             data_version?: number;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         BindingTarget: {
             /** @description A unicast target's node; with `endpoint`. */
@@ -4405,8 +4481,6 @@ export interface components {
             bindings: components["schemas"]["BindingTarget"][];
             /** @description The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally. */
             data_version?: number;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         BindingList: {
             endpoints: components["schemas"]["EndpointBindings"][];
@@ -4431,8 +4505,6 @@ export interface components {
         IcdUnregisterRequest: {
             /** @description Forget the registration without asking the node. */
             force?: boolean;
-            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-            wait_seconds?: number;
         };
         NodeFabric: {
             fabric_index: number;
@@ -4471,6 +4543,47 @@ export interface components {
             /** @description The client's id for this commissioning, echoed as `commissioning_id` on its `commissioning_progress` events (0.10.0); absent: the server draws one. */
             commissioning_id?: string;
         };
+        /** @description A request that waits for a sleeping device, or ended (0.31.0). Never the request's payload (a command's fields, a written value, entries), never the answer's body (a response, a window's codes), never a problem's `detail`. */
+        WakeOperation: {
+            wake_operation: string;
+            /** @description The number of its last wake_progress event. */
+            seq: number;
+            /** @enum {string} */
+            kind: "invoke" | "write" | "acl" | "bindings" | "decommission" | "interview" | "window_open" | "window_close" | "fabric_remove" | "icd_unregister";
+            node_id_hex: string;
+            /** @description invoke, write, bindings. */
+            endpoint?: number;
+            /** @description invoke, write. */
+            cluster_hex?: string;
+            /** @description invoke: the command; write: the attribute. */
+            member_hex?: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @description While it waits: the seconds until it gives up, at the time of this answer. Absent once sent or ended. */
+            left_seconds?: number;
+            /**
+             * Format: date-time
+             * @description Absent while it runs.
+             */
+            ended_at?: string;
+            /** @enum {string} */
+            phase: "started" | "succeeded" | "failed";
+            /** @description True while it waits; false from the moment the device is asked, and after the end. */
+            cancellable: boolean;
+            /** @description False: nothing was sent, and once ended nothing will be. True: the device was asked; `phase` tells the rest. */
+            sent: boolean;
+            /** @description Ended: the HTTP status its request answered, or would have. */
+            status?: number;
+            /** @description Ended, invoke, write, acl and bindings: the interaction status of the answer. Not 0: the node refused, also when `phase` is succeeded. */
+            im_status?: number;
+            /** @description Ended: as the answer's, where it has one. */
+            cluster_status?: number;
+            /** @description failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered. */
+            problem?: components["schemas"]["Problem"];
+        };
+        WakeOperationList: {
+            operations: components["schemas"]["WakeOperation"][];
+        };
         /** @description A commissioning that runs or ended (0.31.0). Never the code, a passcode or a credential. */
         CommissioningOperation: {
             commissioning_id: string;
@@ -4499,6 +4612,11 @@ export interface components {
         };
         CommissioningOperationList: {
             operations: components["schemas"]["CommissioningOperation"][];
+        };
+        /** @description The payload of the event `stream_check` and its answer (0.31.0). */
+        StreamCheck: {
+            /** @description Drawn for one stream and one check. */
+            id: string;
         };
         /** @description The Terms and Conditions acknowledgement the commissioning sends with GeneralCommissioning's SetTCAcknowledgements (0.7.0; go-fabric commissioner.Options.TermsAndConditions, chip-tool's --tc-acknowledgements-version and --tc-acknowledgements). A device that requires terms fails the commissioning without one, or with one below its version, with 409 terms_required (0.8.0; before 0.8.0 a 502 at CommissioningComplete); absent sends none. */
         TermsAcknowledgement: {
@@ -5063,11 +5181,11 @@ export interface components {
             /** @description subscription: whether the default subscription is up. */
             active?: boolean;
             /**
-             * @description commissioning_progress: the commissioning's phase.
+             * @description commissioning_progress: the commissioning's phase; wake_progress: the operation's.
              * @enum {string}
              */
             phase?: "started" | "succeeded" | "failed";
-            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. */
+            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. wake_progress failed (0.31.0): cancelled, asleep, unattended (the client that asked for the window's codes had left), stopping, conflict, invalid_argument, timeout, node_failed or failed. */
             detail?: string;
             step?: components["schemas"]["PairingStep"];
             ble?: components["schemas"]["BLEDecision"];
@@ -5097,10 +5215,18 @@ export interface components {
              * @description update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown.
              */
             update_length?: number;
-            /** @description commissioning_progress (0.31.0): the event's number within the commissioning, from 1 without a gap. */
+            /** @description commissioning_progress (0.31.0): and wake_progress: the event's number within the operation, from 1 without a gap. */
             seq?: number;
-            /** @description commissioning_progress (0.31.0): whether the commissioning can still be cancelled. A started event with false tells that CommissioningComplete begins; every later one carries false too. */
+            /** @description commissioning_progress (0.31.0): whether the commissioning can still be cancelled. A started event with false tells that CommissioningComplete begins; every later one carries false too. wake_progress: as `WakeOperation.cancellable`. */
             cancellable?: boolean;
+            /** @description wake_progress (0.31.0): the operation's id. */
+            wake_operation?: string;
+            /** @description wake_progress: as `WakeOperation.kind`. */
+            kind?: string;
+            /** @description wake_progress: as `WakeOperation.sent`. */
+            sent?: boolean;
+            /** @description wake_progress, the first event: as `WakeOperation.left_seconds`. */
+            left_seconds?: number;
             /** @description commissioning_progress succeeded (0.31.0): as `CommissioningOperation.warnings`. */
             warnings?: "not_saved"[];
         };
@@ -5318,7 +5444,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), and none of them is open for more than two minutes (0.31.0), with `Retry-After`; else the problem the operation names. */
+        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`. The server then asks those streams whether their clients still answer (`stream_check`, 0.31.0), at most once in 30 s, and a later try takes the place of one that does not; else the problem the operation names. */
         StreamUnavailable: {
             headers: {
                 /** @description Seconds after which to try again; present with `too_many_streams`. */
@@ -5353,8 +5479,8 @@ export interface components {
         NodeID: string;
         /** @description The endpoint number; 65535 is no endpoint (0.10.0). */
         EndpointNumber: number;
-        /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-        WaitSeconds: number;
+        /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+        WakeOperation: string;
         /** @description The lowest event number returned (inclusive); absent is every event the log holds. A page passes the last number it has plus one to fetch only the newer ones. */
         EventSince: number;
         /** @description `since` in decimal as a string, exact beyond 2^53 (0.10.0); when present it is used and `since` ignored. */
@@ -7108,6 +7234,32 @@ export interface operations {
             503: components["responses"]["StreamUnavailable"];
         };
     };
+    answerStreamCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamCheck"];
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+        };
+    };
     getControllerStatus: {
         parameters: {
             query?: never;
@@ -7205,8 +7357,8 @@ export interface operations {
     decommissionNode: {
         parameters: {
             query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
             };
             header?: never;
             path: {
@@ -7482,8 +7634,8 @@ export interface operations {
     interviewNode: {
         parameters: {
             query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
             };
             header?: never;
             path: {
@@ -7507,6 +7659,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     pingNode: {
@@ -7627,7 +7780,10 @@ export interface operations {
     };
     openNodeWindow: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7658,13 +7814,14 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     closeNodeWindow: {
         parameters: {
             query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
             };
             header?: never;
             path: {
@@ -7688,11 +7845,15 @@ export interface operations {
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     writeNodeAttribute: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7723,6 +7884,7 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     readNodeAttributes: {
@@ -7762,7 +7924,10 @@ export interface operations {
     };
     invokeNodeCommand: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7793,14 +7958,12 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getNodeAcl: {
         parameters: {
-            query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
-            };
+            query?: never;
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7829,7 +7992,10 @@ export interface operations {
     };
     setNodeAcl: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7860,14 +8026,12 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getNodeBindings: {
         parameters: {
-            query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
-            };
+            query?: never;
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7896,7 +8060,10 @@ export interface operations {
     };
     setNodeBindings: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7927,6 +8094,7 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getNodeIcd: {
@@ -8001,7 +8169,10 @@ export interface operations {
     };
     unregisterNodeIcd: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -8032,14 +8203,12 @@ export interface operations {
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listNodeFabrics: {
         parameters: {
-            query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
-            };
+            query?: never;
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -8069,8 +8238,8 @@ export interface operations {
     removeNodeFabric: {
         parameters: {
             query?: {
-                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
-                wait_seconds?: components["parameters"]["WaitSeconds"];
+                /** @description 0.31.0. With it the request waits up to 900 s for a sleeping device to report awake and is sent then, as an operation under this id that runs on without the request (`/controller/wake/operations`). The request still answers at the end, as without it. Absent: a request to a sleeping device is refused at once with `node_asleep`; nothing is sent. */
+                wake_operation?: components["parameters"]["WakeOperation"];
             };
             header?: never;
             path: {
@@ -8095,6 +8264,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     commissionNode: {
@@ -8307,6 +8477,81 @@ export interface operations {
             501: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    listWakeOperations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Running ones first, then ended ones, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WakeOperationList"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getWakeOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The request's `wake_operation`. */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WakeOperation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    cancelWakeOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The request's `wake_operation`. */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing was sent. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     listLinkEndpoints: {

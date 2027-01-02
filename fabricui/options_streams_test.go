@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
@@ -108,66 +107,6 @@ func TestStreamCount_Share(t *testing.T) {
 		if c.count() != 0 {
 			t.Errorf("max %d: %d open after every release", limit, c.count())
 		}
-	}
-}
-
-// At the limit the oldest stream with the same rights gives way once it is
-// settled, so browsers that vanished do not lock out new ones; a younger one
-// keeps its place.
-func TestStreamCount_ASettledStreamGivesWay(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		gone := func(p *streamPlace) bool {
-			select {
-			case <-p.taken:
-				return true
-			default:
-				return false
-			}
-		}
-		c := &streamCount{max: 4}
-		admin := c.acquire(true)
-		time.Sleep(time.Second)
-		first := c.acquire(false)
-		time.Sleep(time.Second)
-		second := c.acquire(false)
-		if c.acquire(false) != nil {
-			t.Error("a young stream gave its place away")
-		}
-		time.Sleep(settledStream - time.Second)
-		third := c.acquire(false)
-		if third == nil || !gone(first) || gone(second) || gone(admin) {
-			t.Fatalf("at the readers' share: place %t, first gone %t, second gone %t, administrator gone %t", third != nil, gone(first), gone(second), gone(admin))
-		}
-		c.release(first) // its handler returns; the place is the third's
-		if c.count() != 3 {
-			t.Errorf("%d streams hold a place, want 3", c.count())
-		}
-		for range 2 {
-			if c.acquire(true) == nil {
-				t.Error("an administrator got no place")
-			}
-		}
-		if !gone(admin) || gone(second) || gone(third) {
-			t.Error("an administrator's stream took a reader's place, or none")
-		}
-	})
-}
-
-// The stream whose place was taken ends for its client, who connects again.
-func TestStreams_ThePlaceTakenEndsTheStream(t *testing.T) {
-	h, mux := newTestHandler(t, testOptions{})
-	h.streams.max = 1
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)                                   // after the streams' bodies close
-	old := openStream(t.Context(), t, srv, "/node/stream") //nolint:bodyclose // openStream's cleanup closes it
-	h.streams.mu.Lock()
-	h.streams.open[0].since = time.Now().Add(-settledStream)
-	h.streams.mu.Unlock()
-	if res := openStream(t.Context(), t, srv, "/node/stream"); res.StatusCode != http.StatusOK { //nolint:bodyclose // openStream's cleanup closes it
-		t.Fatalf("the new stream: %d", res.StatusCode)
-	}
-	if _, err := io.ReadAll(old.Body); err != nil {
-		t.Errorf("the old stream did not end cleanly: %v", err)
 	}
 }
 
