@@ -23,6 +23,7 @@
   "common.seconds_short": "{n} s",
   "common.stream_denied": "Live-Aktualisierung beendet: Der Server hat den Ereignisstrom abgelehnt. Lade die Seite neu, um es erneut zu versuchen.",
   "connection.lost": "Nicht verbunden, Stand {time}",
+  "connection.lost_unknown": "Nicht verbunden",
   "controller.acl.add": "Eintrag hinzufügen",
   "controller.acl.add_entry": "Hinzufügen",
   "controller.acl.any_subject": "jedes Subjekt",

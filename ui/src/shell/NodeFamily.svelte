@@ -7,6 +7,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { useFabricUI } from "../lib/context";
+  import ConnectionNotice from "../lib/kit/ConnectionNotice.svelte";
   import Tabs from "../lib/kit/Tabs.svelte";
   import NodeEndpoint from "../lib/pages/node/Endpoint.svelte";
   import type { Route } from "./route";
@@ -39,6 +40,7 @@
     {t("common.stream_denied")}
   </p>
 {/if}
+<ConnectionNotice live={node.live} class="mb-3" />
 <Tabs items={tabs} active={page} />
 <div class="mt-4">
   {#if route.endpoint !== undefined && page === "endpoints"}

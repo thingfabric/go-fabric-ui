@@ -23,6 +23,7 @@
   "common.seconds_short": "{n} s",
   "common.stream_denied": "Live updates stopped: the server refused the event stream. Reload the page to try again.",
   "connection.lost": "Not connected, as of {time}",
+  "connection.lost_unknown": "Not connected",
   "controller.acl.add": "Add an entry",
   "controller.acl.add_entry": "Add",
   "controller.acl.any_subject": "every subject",

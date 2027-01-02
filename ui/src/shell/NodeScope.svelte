@@ -31,6 +31,10 @@
         node.reset();
         parent.reset();
       },
+      suspend() {
+        node.reset();
+        parent.suspend();
+      },
       routes: routesForNode(parent.routes, key),
     });
   }

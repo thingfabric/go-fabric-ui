@@ -466,3 +466,53 @@ describe("the host's admin secret (0.18.0)", () => {
     }
   });
 });
+
+describe("unsaved input", () => {
+  const go = (hash: string) => {
+    location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
+  const unload = () => {
+    const e = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  async function typeLabel() {
+    location.hash = "#/controller/settings";
+    serve(["controller-status.200", "controller-nodes.200", "controller-credentials.200"]);
+    render(App);
+    const field = (await screen.findByLabelText("Fabric label")) as HTMLInputElement;
+    expect(unload()).toBe(false);
+    await fireEvent.input(field, { target: { value: "Attic" } });
+    return field;
+  }
+
+  it("is asked for before the page changes: Stay keeps page and input, the other answer drops it", async () => {
+    const field = await typeLabel();
+    await waitFor(() => expect(unload()).toBe(true));
+    go("#/controller/commission");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Not saved yet: a name.");
+    expect(field.isConnected).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.getByLabelText("Fabric label")).toHaveValue("Attic");
+    go("#/controller/settings");
+    go("#/controller/commission");
+    const yes = await screen.findByRole("button", { name: "Discard and go on" });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await fireEvent.click(yes);
+    await waitFor(() => expect(screen.queryByLabelText("Fabric label")).toBeNull());
+    await waitFor(() => expect(unload()).toBe(false));
+  });
+});
+
+describe("a keyed route before the node list is read", () => {
+  it("does not show the default node in its place, and keeps the address", async () => {
+    location.hash = "#/node/second/status";
+    serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? new Response("<html>502</html>", { status: 502 }) : undefined));
+    render(App);
+    expect(await screen.findByText(/^Error/)).toBeInTheDocument();
+    expect(screen.queryByTestId("node-status")).toBeNull();
+    expect(location.hash).toBe("#/node/second/status");
+  });
+});

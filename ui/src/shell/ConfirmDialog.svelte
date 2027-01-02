@@ -42,7 +42,7 @@
       {/if}
       <div class="mt-6 flex justify-end gap-2">
         <!-- The focus starts on Cancel: Enter on a destructive question does not confirm it. -->
-        <Button variant="outline" data-autofocus onclick={() => answer(false)}>{cancelLabel}</Button>
+        <Button variant="outline" data-autofocus onclick={() => answer(false)}>{current.cancelLabel ?? cancelLabel}</Button>
         <Button variant={current.destructive ? "destructive" : "default"} disabled={!armed} onclick={() => answer(true)}>
           {current.confirmLabel ?? confirmLabel}
         </Button>
