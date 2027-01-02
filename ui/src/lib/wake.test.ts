@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 The go-fabric-ui Authors.
+
+// @vitest-environment happy-dom
+// Requests that wait for a sleeping device, on a server that runs them.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { body } from "../test/support";
+import { createClient, type ControllerEvent, type ControllerStatus, type FabricClient, type WakeOperation } from "./api/client";
+import type { ControllerStreamEvent } from "./api/stream";
+import { createFabricUI } from "./context";
+import type { WakeSubject } from "./wake.svelte";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sessionStorage.clear();
+});
+afterEach(() => vi.useRealTimers());
+const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+const NODE = "0000000000000011";
+const SUBJECT: WakeSubject = { kind: "invoke", node: NODE, nodeName: "Front door", what: "Unlock" };
+const invoke = (c: FabricClient, op?: string) => c.invokeCommand(NODE, { endpoint: 1, cluster_hex: "0x0101", command_hex: "0x01" }, op);
+const json = (status: number, b?: unknown) => new Response(b === undefined ? null : JSON.stringify(b), { status });
+const problem = (status: number, code: string) => json(status, { type: "about:blank", title: code, status, code });
+const ASLEEP = () => json(502, { type: "about:blank", title: "asleep", status: 502, code: "node_asleep", node_id_hex: NODE, next_check_in: "2030-05-04T10:00:00Z" });
+const lost = () => Promise.reject(new TypeError("network"));
+
+interface Held {
+  id: string;
+  signal?: AbortSignal | null;
+  answer: (r: Response) => void;
+  lose: () => void;
+}
+
+async function host(opts: { capability?: boolean; notice?: boolean; connect?: boolean } = {}) {
+  const status = body<ControllerStatus>("controller-status.200");
+  const h = {
+    admin: true,
+    plain: 0,
+    held: [] as Held[],
+    ops: [] as WakeOperation[],
+    lists: 0,
+    list: () => json(200, { operations: h.ops }) as Response | Promise<Response>,
+    cancels: [] as string[],
+    cancel: () => json(204) as Response | Promise<Response>,
+  };
+  let publish: (ev: ControllerStreamEvent) => void = () => {};
+  let resync: () => void = () => {};
+  const client = createClient("/api/v1", async (input, init) => {
+    const url = new URL(String(input), "http://x");
+    const path = url.pathname.replace("/api/v1", "");
+    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, wake_operations: opts.capability !== false } });
+    if (path === "/controller/nodes") return json(200, { nodes: [{ node_id_hex: NODE, node_label: "Porch" }] });
+    if (path === "/controller/wake/operations") return h.lists++, h.list();
+    if (path.startsWith("/controller/wake/operations/") && init?.method === "DELETE") return h.cancels.push(path.split("/").at(-1)!), h.cancel();
+    const id = url.searchParams.get("wake_operation");
+    if (id === null) return h.plain++, ASLEEP();
+    return new Promise<Response>((answer, refuse) => {
+      h.held.push({ id, signal: init?.signal, answer, lose: () => refuse(new TypeError("network")) });
+      init?.signal?.addEventListener("abort", () => refuse(new DOMException("aborted", "AbortError")));
+    });
+  });
+  const ui = createFabricUI({
+    client,
+    t: (k, v) => (v && Object.keys(v).length ? `${k} ${JSON.stringify(v)}` : k),
+    subscribe: () => () => {},
+    subscribeController: (onEvent, onResync) => ((publish = onEvent), (resync = onResync ?? (() => {})), () => {}),
+  });
+  const unmount = opts.notice === false ? () => {} : ui.wake.mount();
+  await Promise.all([ui.controller.loadStatus(), ui.controller.loadNodes()]);
+  ui.controller.connect();
+  await wait();
+  const op = (id: string, more: Partial<WakeOperation> = {}): WakeOperation => ({
+    wake_operation: id, seq: 1, kind: "invoke", node_id_hex: NODE, started_at: new Date().toISOString(), phase: "started", cancellable: true, sent: false, left_seconds: 600, ...more,
+  });
+  const ended = (id: string, more: Partial<WakeOperation> = {}) => op(id, { phase: "succeeded", sent: true, cancellable: false, left_seconds: undefined, ended_at: new Date().toISOString(), status: 200, ...more });
+  const event = (data: ControllerEvent) => publish({ type: "wake_progress", data } as ControllerStreamEvent);
+  /** Runs request; its end as a value, so nothing stays unhandled. */
+  const run = (request: (c: FabricClient, op?: string) => Promise<unknown> = invoke, subject = SUBJECT) => {
+    const r = { value: undefined as unknown, err: undefined as unknown, over: false };
+    void ui.wake.run(subject, request).then((v) => ((r.value = v), (r.over = true)), (e: unknown) => ((r.err = e), (r.over = true)));
+    return r;
+  };
+  /** One that waits. */
+  const waiting = async () => {
+    const r = run();
+    await wait();
+    ui.wake.entries.at(-1)!.wait();
+    await wait();
+    return { r, id: ui.wake.entries.at(-1)!.id };
+  };
+  const entry = () => ui.wake.entries.at(-1)!;
+  return { ui, wake: ui.wake, h, op, ended, event, run, waiting, entry, unmount, resync: () => resync() };
+}
+
+describe("a request to a sleeping device", () => {
+  it.each([
+    ["no notice is mounted", { notice: false }],
+    ["the server has no such operations", { capability: false }],
+  ])("is refused, and asks for no wait, where %s", async (_, opts) => {
+    const { wake, h, run } = await host(opts);
+    const r = run();
+    await wait(60_000);
+    expect(wake.offers).toBe(false);
+    expect(r.err).toMatchObject({ problem: { code: "node_asleep" } });
+    expect(wake.told(r.err)).toBe(false);
+    expect([h.plain, h.held.length, h.lists, wake.entries.length]).toEqual([1, 0, 0, 0]);
+  });
+
+  it("waits only when told to, as one request with an id, and the page gets its answer", async () => {
+    const { wake, h, run, entry } = await host();
+    const r = run();
+    await wait(60_000);
+    expect(entry()).toMatchObject({ state: "offered", own: true, subject: SUBJECT, left: null });
+    expect(entry().refusal).toContain("controller.asleep.refused_until");
+    expect([r.over, h.held.length]).toEqual([false, 0]);
+    const { id } = entry();
+    entry().wait();
+    entry().wait();
+    await wait();
+    expect(h.held.map((x) => x.id)).toEqual([id]);
+    expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(entry()).toMatchObject({ id, state: "waiting", left: 900 });
+    await wait(61_000);
+    expect(entry().left).toBe(839);
+    h.held[0].answer(json(200, { status: 0, response: { a: 1 } }));
+    await wait();
+    expect(r.value).toMatchObject({ response: { a: 1 } });
+    expect(entry()).toMatchObject({ state: "ended", left: null, outcome: { ok: true, sent: true, text: "wake.succeeded" } });
+    expect(wake.entries).toHaveLength(1);
+    await wait(899_000);
+    expect(wake.entries).toHaveLength(1);
+    await wait(2_000);
+    expect(wake.entries).toHaveLength(0);
+  });
+
+  it("is no success when the device answered with an error", async () => {
+    const { h, waiting, entry } = await host();
+    await waiting();
+    h.held[0].answer(json(200, { status: 0x7e }));
+    await wait();
+    expect(entry().outcome).toEqual({ ok: false, sent: true, text: 'wake.rejected {"status":"0x7E"}' });
+  });
+
+  it("turned down, is refused and the page shows nothing", async () => {
+    const { wake, h, run, entry } = await host();
+    const r = run();
+    await wait();
+    entry().dismiss();
+    await wait();
+    expect(r.err).toMatchObject({ problem: { code: "node_asleep" } });
+    expect(wake.told(r.err)).toBe(true);
+    expect([wake.entries.length, h.held.length]).toEqual([0, 0]);
+  });
+
+  it("passes every other failure on", async () => {
+    const { wake, run } = await host();
+    const r = run(() => Promise.reject(new Error("other")));
+    await wait();
+    expect(r.err).toMatchObject({ message: "other" });
+    expect(wake.told(r.err)).toBe(false);
+    expect(wake.entries).toEqual([]);
+  });
+
+  it("is offered once per device, and not while one waits for it", async () => {
+    const { wake, h, run, waiting, entry } = await host();
+    const first = run();
+    await wait();
+    await waiting();
+    expect(wake.told(first.err)).toBe(true);
+    expect(wake.entries).toHaveLength(1);
+    for (let i = 0; i < 2; i++) {
+      const second = run();
+      await wait();
+      expect(wake.told(second.err)).toBe(true);
+    }
+    expect(wake.entries.map((e) => e.state)).toEqual(["waiting", "ended"]);
+    expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.busy" });
+    const other = run(invoke, { ...SUBJECT, node: "0000000000000012" });
+    await wait();
+    expect(other.over).toBe(false);
+    expect(entry().state).toBe("offered");
+    expect(h.held).toHaveLength(1);
+  });
+
+  it.each([
+    [409, "wake_cancelled", "wake.nothing_sent"],
+    [409, "wake_node_busy", "wake.busy"],
+    [409, "wake_too_many_operations", "wake.too_many"],
+  ])("ends with %i %s as the notice's words, unsent", async (status, code, text) => {
+    const { wake, h, waiting, entry } = await host();
+    const { r } = await waiting();
+    h.held[0].answer(problem(status, code));
+    await wait();
+    expect(entry().outcome).toEqual({ ok: false, sent: false, text });
+    expect(wake.told(r.err)).toBe(true);
+  });
+
+  it("the 15 minutes over, ends unsent, which the server has to confirm", async () => {
+    const { wake, h, ended, waiting, entry } = await host();
+    const { r, id } = await waiting();
+    h.list = () => lost();
+    h.held[0].answer(ASLEEP());
+    await wait();
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null } });
+    const asleep = { type: "x", title: "asleep", status: 502, code: "node_asleep" };
+    h.list = () => json(200, { operations: [ended(id, { phase: "failed", sent: false, problem: asleep as never })] });
+    await wait(31_000);
+    expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.expired" });
+    expect(wake.told(r.err)).toBe(true);
+  });
+
+  it("another failure says that it was sent only when the server says so", async () => {
+    const { h, op, event, ended, waiting, entry } = await host();
+    let { id } = await waiting();
+    event({ ...op(id), sent: true } as ControllerEvent);
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+    h.held[0].answer(problem(502, "node_error"));
+    await wait();
+    expect(entry().outcome).toEqual({ ok: false, sent: true, text: 'wake.failed {"reason":"node_error"}' });
+
+    ({ id } = await waiting());
+    h.list = () => lost();
+    h.held[1].answer(problem(503, "service_unready"));
+    await wait();
+    expect(entry().outcome).toMatchObject({ ok: false, sent: null });
+    h.list = () => json(200, { operations: [ended(id, { phase: "failed", sent: false, problem: { type: "x", title: "stopping", status: 503, code: "service_unready" } })] });
+    await wait(31_000);
+    expect(entry().outcome).toEqual({ ok: false, sent: false, text: 'wake.failed_unsent {"reason":"stopping"}' });
+  });
+});
+
+describe("a cancel", () => {
+  it("that came in time sent nothing", async () => {
+    const { wake, h, waiting, entry } = await host();
+    const { r, id } = await waiting();
+    expect(await entry().cancel()).toBe("nothing_sent");
+    await wait();
+    expect(h.cancels).toEqual([id]);
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: false, text: "wake.nothing_sent" } });
+    expect(wake.told(r.err)).toBe(true);
+    entry().dismiss();
+    expect(wake.entries).toEqual([]);
+  });
+
+  it("that came too late leaves the result to come", async () => {
+    const { h, waiting, entry } = await host();
+    const { r } = await waiting();
+    h.cancel = () => problem(409, "conflict");
+    expect(await entry().cancel()).toBe("already_sent");
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+    expect(await entry().cancel()).toBe("already_sent");
+    expect(h.cancels).toHaveLength(1);
+    h.held[0].answer(json(200, { status: 0 }));
+    await wait();
+    expect(r.value).toEqual({ status: 0 });
+    expect(entry().outcome?.ok).toBe(true);
+  });
+
+  it.each([
+    ["got no answer", () => lost()],
+    ["came before the request itself", () => problem(404, "not_found")],
+  ])("that %s is sent again, three times, and claims nothing", async (_, answer) => {
+    const { h, waiting, entry } = await host();
+    await waiting();
+    h.cancel = answer;
+    const first = entry().cancel();
+    await wait(60_000);
+    expect(await first).toBe("unknown");
+    expect(h.cancels).toHaveLength(3);
+    expect(entry().state).toBe("waiting");
+    h.cancel = () => (h.cancels.length < 5 ? lost() : json(204));
+    const again = entry().cancel();
+    await wait(60_000);
+    expect(await again).toBe("nothing_sent");
+  });
+
+  it("of one the server does not know any more does not say that nothing was sent", async () => {
+    const { h, op, resync, entry } = await host();
+    h.ops = [op("other")];
+    resync();
+    await wait();
+    h.cancel = () => problem(404, "not_found");
+    expect(await entry().cancel()).toBe("unknown");
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null, text: "wake.unknown" } });
+  });
+});
+
+describe("a waiting request", () => {
+  it.each([
+    ["was lost", (x: Held) => x.lose()],
+    ["ended at a proxy", (x: Held) => x.answer(new Response("<html>gateway timeout</html>", { status: 504 }))],
+  ])("goes on when its connection %s", async (_, lose) => {
+    const { wake, h, op, ended, waiting, entry } = await host();
+    const { r, id } = await waiting();
+    h.ops = [op(id, { left_seconds: 500 })];
+    lose(h.held[0]);
+    await wait();
+    expect(wake.told(r.err)).toBe(true);
+    expect(entry()).toMatchObject({ id, state: "waiting", left: 500, own: true, subject: SUBJECT });
+    h.ops = [ended(id)];
+    await wait(16_000);
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: true, sent: true } });
+    const { lists } = h;
+    await wait(120_000);
+    expect(h.lists).toBe(lists);
+  });
+
+  it("is not known to be unsent when the server has lost it, and comes back when it has not", async () => {
+    const { h, op, resync, waiting, entry } = await host();
+    const { id } = await waiting();
+    h.held[0].lose();
+    await wait();
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null, text: "wake.unknown" } });
+    h.ops = [op(id)];
+    resync();
+    await wait();
+    expect(entry()).toMatchObject({ id, state: "waiting", left: 600 });
+    expect(entry().outcome).toBeUndefined();
+  });
+
+  it("keeps waiting while the server cannot be asked", async () => {
+    const { h, waiting, entry } = await host();
+    await waiting();
+    h.list = () => lost();
+    h.held[0].lose();
+    await wait(120_000);
+    expect(entry().state).toBe("waiting");
+  });
+
+  it("counts down by a clock that is not set", async () => {
+    const { waiting, entry } = await host();
+    await waiting();
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await wait(1_000);
+    expect(entry().left).toBe(899);
+  });
+
+  it("outlives the notice", async () => {
+    const { wake, h, unmount, waiting, entry } = await host();
+    await waiting();
+    unmount();
+    unmount();
+    expect(wake.offers).toBe(false);
+    expect(h.held[0].signal?.aborted).toBeFalsy();
+    wake.mount();
+    expect(wake.offers).toBe(true);
+    expect(entry().state).toBe("waiting");
+  });
+});
+
+describe("the server's list", () => {
+  it("shows after a reload what runs and what ended, whoever began it", async () => {
+    const { wake, h, op, ended, resync } = await host();
+    expect(h.lists).toBe(1);
+    h.ops = [op("run", { endpoint: 1, cluster_hex: "0x0101", member_hex: "0x01" }), ended("new", { kind: "write", started_at: "2099-01-01T00:00:00Z" }), ended("old", { kind: "interview", started_at: "2026-01-01T00:00:00Z" })];
+    resync();
+    await wait();
+    expect(wake.entries.map((e) => [e.id, e.state, e.own])).toEqual([["old", "ended", false], ["run", "waiting", false], ["new", "ended", false]]);
+    const run = wake.entries.find((e) => e.id === "run")!;
+    expect(run).toMatchObject({ left: 600, subject: { kind: "invoke", node: NODE, nodeName: "Porch", what: 'wake.kind.invoke {"endpoint":1,"cluster":"0x0101","member":"0x01"}' } });
+    wake.entries.find((e) => e.id === "old")!.dismiss();
+    resync();
+    await wait();
+    expect(wake.entries.map((e) => e.id)).not.toContain("old");
+  });
+
+  it("is read on an event of one unknown here, and every 15 s while one runs", async () => {
+    const { wake, h, op, ended, event } = await host();
+    h.ops = [op("x")];
+    event(op("x") as ControllerEvent);
+    await wait();
+    expect(wake.entries.map((e) => e.id)).toEqual(["x"]);
+    const { lists } = h;
+    await wait(60_000);
+    expect(h.lists - lists).toBeGreaterThanOrEqual(4);
+    expect(h.lists - lists).toBeLessThanOrEqual(8);
+    h.ops = [ended("x")];
+    event(ended("x") as ControllerEvent);
+    await wait();
+    expect(wake.entries[0].state).toBe("ended");
+  });
+
+  it("does not take a held request for lost", async () => {
+    const { resync, waiting, entry } = await host();
+    await waiting();
+    resync();
+    await wait(60_000);
+    expect(entry().state).toBe("waiting");
+  });
+
+  it("says that the window's page had left", async () => {
+    const { h, op, ended, event, resync, entry } = await host();
+    h.ops = [op("w", { kind: "window_open" })];
+    resync();
+    await wait();
+    h.ops = [ended("w", { kind: "window_open", phase: "failed", sent: false, problem: { type: "x", title: "left", status: 409, code: "conflict" } })];
+    event({ ...h.ops[0], detail: "unattended" } as ControllerEvent);
+    await wait();
+    expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.unattended" });
+  });
+});
+
+describe("the end of a session", () => {
+  it("hides the entries and keeps them for the same user's return", async () => {
+    const { ui, wake, h, op, waiting, entry } = await host();
+    const { id } = await waiting();
+    ui.suspend();
+    expect([wake.entries.length, wake.offers]).toEqual([0, false]);
+    expect(h.held[0].signal?.aborted).toBeFalsy();
+    h.ops = [op(id, { left_seconds: 300 })];
+    const { lists } = h;
+    await ui.controller.loadStatus();
+    await wait();
+    expect(h.lists).toBe(lists + 1);
+    expect(entry()).toMatchObject({ id, state: "waiting", left: 300 });
+  });
+
+  it("signed out, is forgotten here and goes on at the server", async () => {
+    const { ui, wake, h, op, run, waiting } = await host();
+    const { r } = await waiting();
+    const offered = run(invoke, { ...SUBJECT, node: "0000000000000012" });
+    await wait();
+    ui.reset();
+    await wait();
+    expect(h.held[0].signal?.aborted).toBe(true);
+    expect([wake.told(r.err), wake.told(offered.err), h.cancels.length]).toEqual([true, true, 0]);
+    h.ops = [op("seen")];
+    await ui.controller.loadStatus();
+    await wait();
+    expect(wake.entries.map((e) => [e.id, e.own])).toEqual([["seen", false]]);
+  });
+
+  it("without the admin right shows nothing and asks nothing", async () => {
+    const { ui, wake, h, waiting } = await host();
+    await waiting();
+    h.admin = false;
+    await ui.controller.loadStatus();
+    const { lists } = h;
+    await wait(60_000);
+    expect([wake.entries.length, h.lists]).toEqual([0, lists]);
+  });
+
+  it("closed, the context asks no more", async () => {
+    const { ui, h, op, resync } = await host();
+    h.ops = [op("x")];
+    resync();
+    await wait();
+    ui.controller.close();
+    const { lists } = h;
+    await wait(120_000);
+    expect(h.lists).toBe(lists);
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(1);
+  });
+});

@@ -552,6 +552,7 @@ export const CONTROLLER_STREAM_EVENTS = [
   "controller_diagnostic_event",
   "diagnostic_report",
   "link_progress",
+  "wake_progress",
 ] as const;
 
 export type ControllerStreamEventType = (typeof CONTROLLER_STREAM_EVENTS)[number];
