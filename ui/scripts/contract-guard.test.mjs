@@ -72,6 +72,35 @@ describe("contract guard", () => {
     expect(diffContracts(prev, cur)).toEqual(["GET /p removed"]);
   });
 
+  it("fails on what an old page reads and no longer gets: a value, an event, a route, a body", () => {
+    const load1 = () => load(contract("openapi.yaml"));
+    const diff = (change) => {
+      const cur = load1();
+      change(cur);
+      return diffContracts(load1(), cur);
+    };
+    const body = (doc) => doc.paths["/nodes"].get.responses["200"];
+    expect(diff(() => {})).toEqual([]);
+    expect(diff((d) => (d.components.schemas.ConnectionState.enum[0] = "online"))).toEqual(["schema ConnectionState: value connected removed"]);
+    expect(diff((d) => d.components.schemas.ConnectionState.enum.push("online"))).toEqual([]);
+    expect(diff((d) => (d.paths["/node/status"].get["x-admin"] = true))).toEqual(["GET /node/status: became x-admin"]);
+    expect(diff((d) => d.paths["/controller/stream"].get["x-events"].shift())).toEqual(["GET /controller/stream: event node_added removed"]);
+    expect(diff((d) => (body(d).content = { "text/plain": {} }))).toEqual(["GET /nodes: response 200 application/json removed"]);
+    expect(diff((d) => (body(d).content["application/json"].schema = { $ref: "#/components/schemas/Status" }))).toEqual([
+      expect.stringMatching(/^GET \/nodes: response 200: type changed from .* to #\/components\/schemas\/Status$/),
+    ]);
+  });
+
+  it("finds a closed schema behind allOf, anyOf and oneOf", () => {
+    for (const k of ["allOf", "anyOf", "oneOf"]) {
+      const doc = {
+        paths: { "/a": { get: { responses: { 200: { content: { "application/json": { schema: { [k]: [{ $ref: "#/components/schemas/A" }] } } } } } } } },
+        components: { schemas: { A: { additionalProperties: false } } },
+      };
+      expect(closedResponseSchemas(doc)).toEqual(["schema A"]);
+    }
+  });
+
   it("fails on a removed path, method, response, schema and field, and a new requirement", () => {
     const cur = structuredClone(base);
     delete cur.paths["/a"].post;
