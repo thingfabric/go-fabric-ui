@@ -144,6 +144,12 @@
   // dead device counts as connecting again, so that is no reason against it.
   const forgettable = (n: ControllerNodeSummary) => controller.status?.capabilities.local_removal === true && isAway(n);
 
+  /** Whether the device came back while the question stood, by the server or else by the list. */
+  async function isBack(n: ControllerNodeSummary): Promise<boolean> {
+    const now = (await client.controllerNode(n.node_id_hex).catch(() => null))?.node ?? controller.nodes.find((x) => x.node_id_hex === n.node_id_hex);
+    return now !== undefined && !isAway(now);
+  }
+
   async function forget(n: ControllerNodeSummary) {
     const withoutDevice = !n.decommission_unfinished;
     // What the list shows; a name of blanks cannot be typed.
@@ -156,7 +162,12 @@
       confirmLabel: t(withoutDevice ? "controller.nodes.forget_local" : "controller.nodes.forget"),
       ...(withoutDevice ? { typed: { text: name, label: t("controller.nodes.forget_local_typed", { name }) } } : {}),
     });
-    if (ok) await act(n, () => client.forgetNode(n.node_id_hex, withoutDevice ? { withoutDevice } : undefined), "controller.nodes.forgotten");
+    if (!ok) return;
+    if (withoutDevice && (await isBack(n))) {
+      toast.info(t("controller.nodes.forget_local_back", { name: nodeWithId(n) }));
+      return controller.loadNodes();
+    }
+    await act(n, () => client.forgetNode(n.node_id_hex, withoutDevice ? { withoutDevice } : undefined), "controller.nodes.forgotten");
   }
 
   const columns: DataColumn<ControllerNodeSummary>[] = $derived([

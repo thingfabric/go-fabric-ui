@@ -11,7 +11,7 @@ import Harness from "../../../test/Harness.svelte";
 import NodeHarness from "../../../test/NodeHarness.svelte";
 import { fakeWake, wakeEntry } from "../../../test/fake-wake.svelte";
 import { body, fixtureFetch, testUI, type TestUI } from "../../../test/support";
-import { ApiError, createClient, type AclEntry, type AclEntryList, type ControllerNodeDetail, type ControllerStatus, type IcdState, type NodeWindow, type Problem } from "../../api/client";
+import { ApiError, createClient, type AclEntry, type AclEntryList, type ControllerNodeDetail, type ControllerNodeList, type ControllerStatus, type IcdState, type NodeWindow, type Problem } from "../../api/client";
 import { WakeNotice } from "../../kit";
 import Nodes from "./Nodes.svelte";
 import RenameNode from "./RenameNode.svelte";
@@ -416,4 +416,30 @@ it("an access list read anew and edited keeps the entry that a late write added"
   at.end();
   await waitFor(() => expect(screen.getByTestId("acl-entries")).toHaveTextContent("00000000000000A1"));
   expect(screen.getByText("controller.list.unsaved").closest("li")).toHaveTextContent("00000000000000B2");
+});
+
+describe("a removal without the device, confirmed after the device came back", () => {
+  it.each([
+    ["the server says so", true],
+    ["the list says so", false],
+  ])("sends nothing and says why: %s", async (_, read) => {
+    const list = body<ControllerNodeList>("controller-nodes.200");
+    Object.assign(list.nodes[0], { connection: "reconnecting", asleep: false });
+    const ui = testUI({ fixtures: ["controller-status.200"], answers: { "GET /controller/nodes": { status: 200, body: list } } });
+    let yes: (v: string) => void = () => {};
+    ui.confirmSpy.mockImplementation(() => new Promise((r) => (yes = r)));
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Nodes });
+    await click("controller.nodes.forget_local");
+    const now = detail();
+    now.node.connection = "connected";
+    if (read) ui.answer(`GET /controller/nodes/${ID}`, { status: 200, body: now });
+    else {
+      ui.answer("GET /controller/nodes", { status: 200, body: { ...list, nodes: [{ ...list.nodes[0], connection: "connected" }] } });
+      await ui.controller.loadNodes();
+    }
+    yes("Kitchen");
+    await waitFor(() => expect(ui.toastSpy.info).toHaveBeenCalledWith(expect.stringContaining("controller.nodes.forget_local_back")));
+    expect(ui.sent.filter((s) => s.method !== "GET")).toEqual([]);
+  });
 });

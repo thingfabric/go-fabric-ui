@@ -573,6 +573,7 @@
   "controller.nodes.forget_confirm": "Diesen Knoten vergessen?",
   "controller.nodes.forget_confirm_body": "{name} wird hier gelöscht, ohne das Gerät zu erreichen. Ein Gerät, das nur ausgeschaltet war, ist weiter in der Fabric und muss auf Werkseinstellungen zurückgesetzt werden.",
   "controller.nodes.forget_local": "Ohne das Gerät entfernen",
+  "controller.nodes.forget_local_back": "{name} ist wieder erreichbar. Es wurde hier nicht entfernt; zum Entfernen „Entfernen“ verwenden.",
   "controller.nodes.forget_local_confirm": "Diesen Knoten ohne das Gerät entfernen?",
   "controller.nodes.forget_local_hint": "Für ein Gerät, das defekt ist oder zurückgesetzt wurde und nie wieder antwortet.",
   "controller.nodes.forget_local_reconnecting": "Der Controller verbindet sich gerade neu mit diesem Gerät und kann es vielleicht noch erreichen. Dann ist „Entfernen“ der bessere Weg: Das Gerät verlässt die Fabric selbst.",
