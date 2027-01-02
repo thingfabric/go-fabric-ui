@@ -340,6 +340,10 @@ try {
 }
 ```
 
+A third argument, `settle`, is called once the device has done it, also when the
+page was left or the answer was lost: what was typed for the request is dropped
+there, not after the `await`.
+
 `what` is shown as it is and names the request, never a value or a secret. An
 end that the server does not know any more is reported as not known, not as
 "nothing was sent".

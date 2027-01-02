@@ -388,7 +388,9 @@ func TestWake_CancelRacesTheWake(t *testing.T) {
 			t.Fatalf("round %d: sent %t, %d reached the node", round, op.Sent, n)
 		}
 	}
-	t.Logf("the cancel was first in %d of 1000 rounds", cancelled)
+	if cancelled == 0 || cancelled == 1000 {
+		t.Errorf("the cancel was first in %d of 1000 rounds: they did not race", cancelled)
+	}
 }
 
 // The client goes while its request waits: it is sent all the same, but for an
@@ -758,6 +760,49 @@ func TestWake_Events(t *testing.T) {
 	})
 }
 
+// Once it is sent a request has the time it has without the wait: one that the
+// node answers late is not cut short, one that it never answers ends.
+func TestWake_TheTimeAfterTheSend(t *testing.T) {
+	for _, c := range []struct {
+		path, body  string
+		works, ends time.Duration
+	}{
+		{"/interview", "", 3 * time.Minute, 5 * time.Minute},
+		{"/commands", wakeCommand, time.Minute, 2 * time.Minute},
+	} {
+		for _, id := range []string{"", "?wake_operation=op-00001"} {
+			t.Run(c.path+id, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					src := newWakeSource()
+					src.wake()
+					takes := c.works
+					src.send = func(ctx context.Context) error {
+						select {
+						case <-time.After(takes):
+							return nil
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					}
+					_, mux := newTestHandler(t, testOptions{noNode: true, controller: src})
+					if rec := do(t, mux, http.MethodPost, sleeper+c.path+id, c.body); rec.Code >= 300 {
+						t.Errorf("after %v: %d %s", c.works, rec.Code, rec.Body)
+					}
+					if id == "" {
+						return // without the wait the client's leaving ends it
+					}
+					takes = time.Hour
+					start := time.Now()
+					rec := do(t, mux, http.MethodPost, sleeper+c.path+"?wake_operation=op-00002", c.body)
+					if rec.Code != http.StatusBadGateway || time.Since(start) != c.ends {
+						t.Errorf("one never answered: %d %s after %v, want 502 after %v", rec.Code, rec.Body, time.Since(start), c.ends)
+					}
+				})
+			})
+		}
+	}
+}
+
 // A source that panics, and a request that could never be sent, leave no
 // operation that runs for ever.
 func TestWake_LeavesNoneRunning(t *testing.T) {
@@ -809,13 +854,28 @@ func TestWakeFixtures(t *testing.T) {
 		runFixture(t, mux, "controller-wake-cancel.204")
 		<-window
 		runFixture(t, mux, "controller-wake-cancel.404")
-		// The fixture's own request is cancelled while it waits.
+		// The fixtures' own requests end while they wait.
 		h.ctrlHub.Subscribe(func(_ context.Context, ev Event) {
-			if d, ok := ev.Data.(controllerEventData); ok && ev.Type == EventWakeProgress && *d.WakeOperation == "op-cancelled" && *d.Seq == 1 {
+			d, ok := ev.Data.(controllerEventData)
+			if !ok || ev.Type != EventWakeProgress || *d.Seq != 1 {
+				return
+			}
+			switch *d.WakeOperation {
+			case "op-cancelled":
 				go cancelWake(t, mux, "op-cancelled")
+			case "op-gone":
+				go func() { _ = h.wakes.stop("op-gone", errWakeNodeGone) }()
 			}
 		})
 		runFixture(t, mux, "controller-node.409-wake-cancelled")
+		runFixture(t, mux, "controller-node.409-wake-node-gone")
+		ctx, leave := context.WithCancel(t.Context())
+		window = waiting(ctx, mux, http.MethodPost, sleeper+"/window", `{}`, "op-unattended")
+		synctest.Wait()
+		leave()
+		src.wake()
+		<-window
+		runFixture(t, mux, "controller-wake-operation.200-unattended")
 	})
 }
 
