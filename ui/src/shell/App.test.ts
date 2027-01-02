@@ -457,6 +457,37 @@ describe("the host's admin secret (0.18.0)", () => {
     await waitFor(() => expect(live("/controller/stream")).toHaveLength(1));
   });
 
+  it("asks before Sign out drops what was typed; a refused secret keeps it", async () => {
+    secretHost();
+    location.hash = "#/controller/commission";
+    render(App);
+    await screen.findByTestId("admin-login");
+    await enter(ENTRY);
+    const code = () => screen.findByLabelText<HTMLInputElement>("Pairing code");
+    await fireEvent.input(await code(), { target: { value: "34970112332" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Stay" }));
+    expect((await code()).value).toBe("34970112332");
+
+    const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    const ok = inner.getMockImplementation()!;
+    inner.mockImplementation(async () => new Response(JSON.stringify({ code: "forbidden", title: "x", status: 403, type: "x" }), { status: 403 }));
+    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByTestId("admin-login")).toBeInTheDocument();
+    inner.mockImplementation(ok);
+    await screen.findByTestId("admin-login");
+    await enter(ENTRY);
+    expect((await code()).value).toBe("34970112332");
+
+    await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    const yes = await screen.findByRole("button", { name: "Discard and go on" });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await fireEvent.click(yes);
+    await screen.findByTestId("admin-login");
+    await enter(ENTRY);
+    expect((await code()).value).toBe("");
+  });
+
   it("no Sign out where the host takes no secret", async () => {
     serve(["controller-status.200", "controller-nodes.200"], (url) => streamAnswer(url));
     render(App);
