@@ -172,6 +172,24 @@ describe("one probe chain, none after the shell is gone", () => {
     await new Promise((r) => setTimeout(r, 1500));
     expect(calls).toBe(1);
   });
+
+  it("a probe answered after the shell is destroyed asks for nothing more", async () => {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    const inner = fetchImpl.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/node/status")) await held;
+      return inner(url, init);
+    });
+    const view = render(App);
+    await waitFor(() => expect(fetchImpl.mock.calls.some(([u]) => u.endsWith("/node/status"))).toBe(true));
+    view.unmount();
+    const before = fetchImpl.mock.calls.length;
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetchImpl.mock.calls.slice(before).map(([u]) => u)).toEqual([]);
+  });
 });
 
 describe("the Operation page waits for the probes", () => {
@@ -514,5 +532,19 @@ describe("a keyed route before the node list is read", () => {
     expect(await screen.findByText(/^Error/)).toBeInTheDocument();
     expect(screen.queryByTestId("node-status")).toBeNull();
     expect(location.hash).toBe("#/node/second/status");
+  });
+});
+
+describe("the node selector", () => {
+  it("reads the list when it is about to be opened: another node's state reaches no stream here", async () => {
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    render(App);
+    const select = await screen.findByLabelText("Node", { selector: "select" });
+    const reads = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/nodes")).length;
+    await new Promise((r) => setTimeout(r, 50));
+    const before = reads();
+    await fireEvent.focusIn(select);
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(screen.getByLabelText("Node", { selector: "select" })).toBe(select);
   });
 });

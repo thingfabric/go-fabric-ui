@@ -331,6 +331,7 @@
       }
       nodeServed = false;
     }
+    if (destroyed) return;
     if (nodeServed) void node.loadStatus();
     await ui.nodes.load();
   }
@@ -435,6 +436,8 @@
     {#snippet actions()}
       {#if family === "node" && (nodeList.length > 1 || (canCreate && nodeList.length > 0))}
         {#key selectorEpoch}
+          <!-- Another node's state reaches no stream of this page: the list is read when it is about to be opened. -->
+          <span class="contents" onfocusin={() => void ui.nodes.load()}>
           <Select
             class="w-auto"
             ariaLabel={t("shell.node")}
@@ -442,6 +445,7 @@
             onValueChange={selectNode}
             options={nodeOptions}
           />
+          </span>
         {/key}
       {/if}
       <Select
