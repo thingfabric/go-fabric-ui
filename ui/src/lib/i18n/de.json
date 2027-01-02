@@ -100,6 +100,8 @@
   "controller.commands.confirm_body": "Endpoint {endpoint}, {cluster}. Dieser Befehl verlangt Administratorrechte oder eine zeitlich begrenzte Interaktion: Er kann die Absicherung des Geräts ändern oder eine Wirkung haben, die sich nicht zurücknehmen lässt.",
   "controller.commands.confirm_title": "{command} senden?",
   "controller.commands.confirm_unknown": "Endpoint {endpoint}, {cluster}. Das Datenmodell beschreibt diesen Befehl nicht; was er bewirkt, ist daher unbekannt.",
+  "controller.commands.earlier": "{command}, vor dem Verlassen dieser Seite gesendet:",
+  "controller.commands.earlier_running": "{command} wurde vor dem Verlassen dieser Seite gesendet und ist noch zum Gerät unterwegs.",
   "controller.commands.hint": "Einen Befehl senden: Endpoint, Cluster und einen der Befehle wählen, die er annimmt.",
   "controller.commands.no_fields": "Dieser Befehl hat keine Felder.",
   "controller.commands.other": "Anderer, über die ID …",

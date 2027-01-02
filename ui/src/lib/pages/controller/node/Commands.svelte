@@ -10,7 +10,7 @@
      is typed hidden, left out of the response shown and dropped once the
      device answered; everything else stays until another command is chosen. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { createWake } from "../wake.svelte";
   import AsleepNotice from "../AsleepNotice.svelte";
@@ -26,14 +26,14 @@
   import ImStatus from "./ImStatus.svelte";
   import ValueInput from "./ValueInput.svelte";
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
+  import { CommandRun, commandRunsOf, type Outcome } from "./command-run.svelte";
   import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft } from "./model";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client, unsaved } = useFabricUI();
+  const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
   const wake = createWake();
 
   const OTHER = "other";
-  type Outcome = { status: number; clusterStatus?: number; responseId?: string; responseName?: string; response?: string };
 
   // The path and the command's fields. from is the form as the page filled it, or as it was sent.
   type Form = { endpoint: string; cluster: string; command: string; otherId: string; drafts: Record<string, Draft>; asJson: boolean; json: string; timed: boolean; from: string };
@@ -51,6 +51,19 @@
   let loadError = $state<string | null>(null);
   let busy = $state(false);
   let outcome = $state<Outcome | null>(null);
+  // The command an earlier visit sent and left behind.
+  const runs = commandRunsOf(controller);
+  let own = $state.raw<CommandRun | null>(null);
+  const earlier = $derived.by(() => {
+    const run = runs.get(nodeId);
+    return run && run !== own ? run : null;
+  });
+  const sending = $derived(busy || earlier?.end === null);
+  let gone = false;
+  onDestroy(() => {
+    gone = true;
+    if (earlier?.end) runs.delete(nodeId);
+  });
   // Counts the choices: an answer that arrives after another one is dropped.
   let seq = 0;
 
@@ -180,7 +193,7 @@
   }
 
   async function send() {
-    if (id === null || !loaded) return;
+    if (id === null || !loaded || sending) return;
     let body: unknown;
     try {
       body = payload();
@@ -212,31 +225,64 @@
     }
     busy = true;
     outcome = null;
+    const node = nodeId;
+    const run = (own = new CommandRun(cmd?.name ?? req.command_hex));
+    runs.set(node, run);
     try {
       const res = await wake.run("send", (c, wait) => c.invokeCommand(nodeId, { ...req, wait_seconds: wait }));
-      if (mine !== seq) return;
-      const as = input(form.value) === sentAs;
-      if (cmd && hidden) dropSecrets(cmd.fields, sent);
-      // What the device took is no input any more.
-      if (as && res.status === 0) form.value.from = input(form.value);
       const answer = res.response_command_hex === undefined ? undefined : commandOf(at?.generated, parseHexId(res.response_command_hex) ?? -1);
-      outcome = {
+      const got: Outcome = {
         status: res.status,
         clusterStatus: res.cluster_status,
         responseId: res.response_command_hex,
         responseName: answer?.name,
         response: res.response === undefined ? undefined : stringifyJson(answer ? redactFields(answer.fields, res.response, at ?? { structs: [] }) : res.response, 2),
       };
+      if (gone) run.end = { outcome: got };
+      if (mine !== seq) return;
+      const as = input(form.value) === sentAs;
+      if (cmd && hidden) dropSecrets(cmd.fields, sent);
+      // What the device took is no input any more.
+      if (as && res.status === 0) form.value.from = input(form.value);
+      outcome = got;
     } catch (err) {
       // A refused payload is quoted in the server's text.
-      if (mine === seq && !wake.told(err)) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err));
+      if (wake.told(err)) return;
+      const error = hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err);
+      if (gone) run.end = { error };
+      else if (mine === seq) toast.error(error);
     } finally {
       busy = false;
+      if (run.end === null && runs.get(node) === run) runs.delete(node);
     }
   }
 </script>
 
+{#snippet answerOf(outcome: Outcome)}
+  <p class="flex flex-wrap items-center gap-2">
+    <span>{t("controller.commands.status")}</span>
+    <ImStatus status={outcome.status} />
+    {#if outcome.clusterStatus !== undefined}<span>{t("controller.commands.cluster_status", { status: hexId(outcome.clusterStatus) })}</span>{/if}
+  </p>
+  {#if outcome.responseId !== undefined}
+    <p>{t("controller.commands.response", { command: outcome.responseName ? `${outcome.responseName} (${outcome.responseId})` : outcome.responseId })}</p>
+    {#if outcome.response !== undefined}
+      <pre class="overflow-x-auto rounded bg-[var(--ha-secondary-background-color)] p-2 font-mono text-xs">{outcome.response}</pre>
+    {/if}
+  {/if}
+{/snippet}
+
 <AsleepNotice {wake} />
+{#if earlier}
+  <Card class="mb-4 space-y-2 p-4 text-sm" data-testid="command-earlier" aria-live="polite">
+    <p class="text-[var(--ha-primary-text-color)]">{t(earlier.end ? "controller.commands.earlier" : "controller.commands.earlier_running", { command: earlier.command })}</p>
+    {#if earlier.end && "outcome" in earlier.end}
+      {@render answerOf(earlier.end.outcome)}
+    {:else if earlier.end}
+      <p class="text-[var(--fui-error-text)]">{earlier.end.error}</p>
+    {/if}
+  </Card>
+{/if}
 <Card class="space-y-4 p-4">
   <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commands.hint")}</p>
   <div class="flex flex-wrap items-center gap-2">
@@ -280,7 +326,7 @@
         <p class="text-xs text-[var(--ha-secondary-text-color)]" data-testid="command-timed">{t("controller.form.timed_hint")}</p>
       {/if}
       <div class="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={busy}>{t("controller.commands.send")}</Button>
+        <Button type="submit" disabled={sending}>{t("controller.commands.send")}</Button>
         {#if known && fields.length > 0}
           <Button variant="ghost" onclick={toggleJson}>{t(form.value.asJson ? "controller.form.as_form" : "controller.form.as_json")}</Button>
         {/if}
@@ -288,18 +334,6 @@
     </form>
   {/if}
   {#if outcome}
-    <div class="space-y-2 text-sm" data-testid="command-result" aria-live="polite">
-      <p class="flex flex-wrap items-center gap-2">
-        <span>{t("controller.commands.status")}</span>
-        <ImStatus status={outcome.status} />
-        {#if outcome.clusterStatus !== undefined}<span>{t("controller.commands.cluster_status", { status: hexId(outcome.clusterStatus) })}</span>{/if}
-      </p>
-      {#if outcome.responseId !== undefined}
-        <p>{t("controller.commands.response", { command: outcome.responseName ? `${outcome.responseName} (${outcome.responseId})` : outcome.responseId })}</p>
-        {#if outcome.response !== undefined}
-          <pre class="overflow-x-auto rounded bg-[var(--ha-secondary-background-color)] p-2 font-mono text-xs">{outcome.response}</pre>
-        {/if}
-      {/if}
-    </div>
+    <div class="space-y-2 text-sm" data-testid="command-result" aria-live="polite">{@render answerOf(outcome)}</div>
   {/if}
 </Card>

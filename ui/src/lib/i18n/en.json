@@ -100,6 +100,8 @@
   "controller.commands.confirm_body": "Endpoint {endpoint}, {cluster}. This command needs administrator rights or a timed interaction: it can change how the device is secured or have an effect that cannot be taken back.",
   "controller.commands.confirm_title": "Send {command}?",
   "controller.commands.confirm_unknown": "Endpoint {endpoint}, {cluster}. The data model does not describe this command, so nothing says what it does.",
+  "controller.commands.earlier": "{command}, sent before this page was left:",
+  "controller.commands.earlier_running": "{command} was sent before this page was left and is still on its way to the device.",
   "controller.commands.hint": "Send one command: pick the endpoint, the cluster and one of the commands it accepts.",
   "controller.commands.no_fields": "This command has no fields.",
   "controller.commands.other": "Other, by its id …",
