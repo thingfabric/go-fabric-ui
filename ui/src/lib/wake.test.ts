@@ -43,6 +43,7 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   const status = body<ControllerStatus>("controller-status.200");
   const h = {
     admin: true,
+    capability: opts.capability !== false,
     plain: 0,
     held: [] as Held[],
     ops: [] as WakeOperation[],
@@ -57,7 +58,7 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   const client = createClient("/api/v1", async (input, init) => {
     const url = new URL(String(input), "http://x");
     const path = url.pathname.replace("/api/v1", "");
-    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: opts.operations !== false, wake_operations: opts.capability !== false } });
+    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: opts.operations !== false, wake_operations: h.capability } });
     if (path === "/controller/nodes") return json(200, { nodes: [{ node_id_hex: NODE, node_label: "Porch" }] });
     if (path === "/controller/wake/operations") return h.lists++, h.list();
     if (path.startsWith("/controller/wake/operations/") && init?.method === "DELETE") return h.cancels.push(path.split("/").at(-1)!), h.cancel();
@@ -414,6 +415,34 @@ describe("the server's list", () => {
     expect(entry().state).toBe("waiting");
   });
 
+  it.each(["event", "cancel"])("read before the send does not take back what the %s told since", async (by) => {
+    const { h, op, event, resync, waiting, entry } = await host();
+    const { id } = await waiting();
+    let answer: (r: Response) => void = () => {};
+    h.list = () => new Promise<Response>((r) => (answer = r));
+    resync();
+    await wait();
+    if (by === "event") {
+      event({ ...op(id), seq: 2, sent: true, cancellable: false } as ControllerEvent);
+    } else {
+      h.cancel = () => recorded("controller-wake-cancel.409");
+      await entry().cancel();
+    }
+    answer(json(200, { operations: [op(id)] }));
+    await wait();
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+  });
+
+  it("is not taken back by an event that comes late", async () => {
+    const { h, op, event, resync, entry } = await host();
+    h.ops = [op("x", { seq: 2, sent: true, cancellable: false, left_seconds: undefined })];
+    resync();
+    await wait();
+    event(op("x") as ControllerEvent);
+    await wait();
+    expect(entry()).toMatchObject({ state: "sent", left: null });
+  });
+
   it("says that the window's page had left", async () => {
     const { h, op, ended, event, resync, entry } = await host();
     h.ops = [op("w", { kind: "window_open" })];
@@ -625,6 +654,34 @@ describe("the connections the browser has", () => {
     await wait();
     const c = await begin(2);
     expect(open()).toEqual(expect.arrayContaining([b.id, c.id]));
+  });
+});
+
+describe("a server that no longer has such operations", () => {
+  it("leaves no entry without an end: whether it was sent is not known", async () => {
+    const { ui, wake, h, op, waiting, run, resync } = await host();
+    const { r, id } = await waiting();
+    const offered = run(invoke, { ...SUBJECT, node: "0000000000000012" });
+    h.ops = [op(id), op("other")];
+    resync();
+    await wait();
+    // Missing for a moment only, the right says nothing of the server.
+    h.capability = h.admin = false;
+    await ui.controller.loadStatus();
+    await wait();
+    h.admin = true;
+    h.capability = true;
+    await ui.controller.loadStatus();
+    await wait();
+    expect(wake.entries.map((e) => e.state)).toEqual(["waiting", "offered", "waiting"]);
+
+    h.capability = false;
+    await ui.controller.loadStatus();
+    await wait();
+    expect(wake.entries.map((e) => [e.id, e.state, e.outcome])).toEqual([id, "other"].map((x) => [x, "ended", { ok: false, sent: null, text: "wake.unknown" }]));
+    expect([h.held[0].signal?.aborted, wake.told(r.err), wake.told(offered.err), h.cancels.length]).toEqual([true, true, true, 0]);
+    wake.entries[0].dismiss();
+    expect(wake.entries.map((e) => e.id)).toEqual(["other"]);
   });
 });
 
