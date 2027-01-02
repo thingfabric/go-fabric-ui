@@ -20,10 +20,6 @@ import (
 const (
 	// maxCommissionings is how many run at once.
 	maxCommissionings = 4
-	// commissionSearch is go-fabric's bound on the search for a code's device
-	// while the context has no deadline (controller/controller.go:1135-1149 at
-	// v0.24.1).
-	commissionSearch = time.Minute
 	// commissionGrace is what a commissioning has beyond its own bounds: what
 	// follows CommissioningComplete hears none of them.
 	commissionGrace = 2 * time.Minute
@@ -134,7 +130,7 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 	if err := s.h.commissionings.begin(id, w.cancel, commissioning{}); err != nil {
 		return nil, err
 	}
-	bound := commissionSearch + defaultCommissionTimeout
+	bound := defaultCommissionTimeout
 	opts := pairOptionsOf(b)
 	runCtx, cancel := w.ctx, context.CancelFunc(func() {})
 	switch {
@@ -145,14 +141,16 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 		// go-fabric bounds a discovered device's commissioning by its context
 		// and the device's own budgets only, and by the context only until
 		// CommissioningComplete is started; from there each exchange's response
-		// timeout bounds it (controller/commissioner/commissioner.go:339-347 at
-		// v0.30.0).
-		bound = defaultCommissionTimeout
+		// timeout bounds it (controller/commissioner/flow.go:393-406 at v0.52.0).
 		runCtx, cancel = context.WithTimeout(w.ctx, bound)
 	default:
-		// A code's context has no deadline: go-fabric's Pair bounds its search
-		// for the device at one minute only then (go-fabric#554).
+		// The search for a code's device has a bound of the source's own, and
+		// the steps after it theirs: one deadline around both would take from
+		// the steps what the search took.
 		opts.CommissionTimeout = defaultCommissionTimeout
+		opts.Search = func(_ context.Context, search time.Duration) {
+			w.limit(search+defaultCommissionTimeout+commissionGrace, errWorkBound)
+		}
 	}
 	defer cancel()
 	w.limit(bound+commissionGrace, errWorkBound)

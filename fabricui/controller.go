@@ -1005,10 +1005,16 @@ type PairOptions struct {
 	// (the device came from a DNS-SD discovery). The handler sets it to
 	// report commissioning_progress with ble (contract 0.7.1).
 	Transport func(ctx context.Context, d BLEDecision)
+	// Search, when set, is called once on the commissioning's goroutine,
+	// before the search for a code's device, with how long that search may
+	// take; it must not block. A source that names no bound has to end its
+	// search within CommissionTimeout. CommissionDiscovered searches for
+	// nothing and does not call it (contract 0.31.0).
+	Search func(ctx context.Context, bound time.Duration)
 	// CommissionTimeout, when positive, bounds the commissioning of a device
 	// once it is reached, apart from the search for it (go-fabric
 	// controller.PairOptions.CommissionTimeout, controller/controller.go:
-	// 1135-1149 at v0.24.1): the search keeps its own bound. The handler sets
+	// 1551-1570 at v0.52.0): the search keeps its own bound. The handler sets
 	// it to 600 s for a code without timeout_seconds; zero leaves the source's
 	// own default. The go-fabric adapter takes the smaller of it and a
 	// positive ControllerOptions.Pair.CommissionTimeout of the host, so a

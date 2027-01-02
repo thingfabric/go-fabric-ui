@@ -38,8 +38,8 @@ func (d deadlineSource) CommissionDiscovered(ctx context.Context, dev Discovered
 }
 
 // Without timeout_seconds a discovered device's commissioning is bounded at
-// 600 s; a code's ctx is not, so go-fabric's one-minute bound on the search
-// stays, and its commissioning after the search is bounded at 600 s by
+// 600 s; a code's ctx is not, so that the search takes nothing from the steps
+// after it, and its commissioning after the search is bounded at 600 s by
 // PairOptions.CommissionTimeout. With timeout_seconds both are bounded by it
 // alone.
 func TestCommission_DefaultBounds(t *testing.T) {
@@ -49,7 +49,7 @@ func TestCommission_DefaultBounds(t *testing.T) {
 	do(t, mux, http.MethodPost, "/controller/commission", `{"code":"34970112332"}`)
 	do(t, mux, http.MethodPost, "/controller/commission", `{"discovered":{"instance_name":"1A2B3C4D5E6F7788"},"passcode":11223344}`)
 	if pair != 0 {
-		t.Errorf("Pair without timeout_seconds has a deadline in %v; go-fabric's search bound applies only without one", pair)
+		t.Errorf("Pair without timeout_seconds has a deadline in %v, which the search would use up", pair)
 	}
 	if bound != 600*time.Second {
 		t.Errorf("Pair without timeout_seconds: CommissionTimeout %v, want 600 s", bound)

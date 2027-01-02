@@ -168,3 +168,20 @@ func TestPair_Refusals(t *testing.T) {
 		t.Errorf("a cancelled search: %v", err)
 	}
 }
+
+// The search's bound is the host's, else go-fabric's own.
+func TestPair_NamesItsSearch(t *testing.T) {
+	t.Parallel()
+	r := newPairRig(t)
+	for _, c := range []struct{ host, want time.Duration }{{0, controller.DefaultPairTimeout}, {5 * time.Minute, 5 * time.Minute}} {
+		src := gofabric.ControllerOf(r.ctrl, gofabric.ControllerOptions{Pair: controller.PairOptions{SearchTimeout: c.host}, Logger: slog.New(slog.DiscardHandler)})
+		var got []time.Duration
+		ctx, cancel := context.WithCancel(t.Context())
+		_, _ = src.Pair(ctx, r.code(), fabricui.PairOptions{Search: func(_ context.Context, d time.Duration) { got = append(got, d); cancel() }})
+		cancel()
+		src.Close()
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("host %v: named %v, want %v once", c.host, got, c.want)
+		}
+	}
+}

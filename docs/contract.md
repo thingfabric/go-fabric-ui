@@ -1383,16 +1383,18 @@ Details the fixtures pin:
   code that does not parse is 400, no device answering is 404, a node
   that fails (PASE, attestation) is 502 with the node's error as detail.
   `timeout_seconds` (1–600) bounds the whole commissioning; without it
-  (0.11.0) a discovered device's commissioning is bounded at 600 s, and a
-  code keeps go-fabric's one-minute bound on the search for the device,
-  and the commissioning of a found device is bounded at 600 s after it
+  (0.11.0) a discovered device's commissioning is bounded at 600 s. For a
+  code the search for the device has its own bound, the host's
+  `PairOptions.SearchTimeout`, else go-fabric's 3 minutes
+  (`controller/controller.go:96-109`, `controller/pair_race.go:47-50` at
+  v0.52.0), and the commissioning of a found device is bounded at 600 s after it
   (0.12.0, go-fabric's `PairOptions.CommissionTimeout`; before, this route
   set no bound there). None of these bounds ends a commissioning once
   CommissioningComplete is started: go-fabric (v0.29.0 on) lets a context
   end a commissioning only until CommissioningComplete is started; from
   there each exchange's response timeout bounds it
-  (`controller/commissioner/commissioner.go:339-347`,
-  `controller/controller.go:1143-1146` at v0.30.0).
+  (`controller/commissioner/flow.go:393-406`,
+  `controller/controller.go:1551-1570` at v0.52.0).
   From 0.31.0 a commissioning is an operation that its request does not end.
   `GET …/commission/operations` lists those that run and the last ends (32,
   each for 15 minutes, not across a restart), and `/{commissioning_id}` one of

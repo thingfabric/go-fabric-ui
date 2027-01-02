@@ -362,6 +362,9 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 	if o.Transport != nil {
 		o.Transport(context.WithoutCancel(ctx), d)
 	}
+	if o.Search != nil {
+		o.Search(context.WithoutCancel(ctx), searchBound(opts.SearchTimeout))
+	}
 	n, err := s.commission(ctx, controller.ByCode(code), opts, o)
 	if err != nil {
 		return nil, err
@@ -371,6 +374,15 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 		return nil, fmt.Errorf("%w: the commissioned node has no peer address", fabricui.ErrNodeFailed)
 	}
 	return w, nil
+}
+
+// searchBound is how long go-fabric's Pair searches for a code's device with
+// the host template's SearchTimeout (controller/pair_race.go:47-50 at v0.52.0).
+func searchBound(template time.Duration) time.Duration {
+	if template > 0 {
+		return template
+	}
+	return controller.DefaultPairTimeout
 }
 
 // commissionBound is the commissioning's bound after the search: the smaller

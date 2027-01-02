@@ -206,17 +206,26 @@ func TestCommission_ServerStops(t *testing.T) {
 	})
 }
 
-// A commissioning that never returns to its source's bounds is ended, and the
-// bounds of the two ways to name a device stay what they were.
+// A commissioning that outlasts its bounds is ended. The search for a code's
+// device has the bound the source names; a source that names none searches
+// within the commissioning's.
 func TestCommission_Bound(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		_, mux := newTestHandler(t, testOptions{controller: &pairSource{MemoryController: NewMemoryController(), pair: untilEnded}})
-		at := time.Now()
-		rec := <-commissionAsync(t.Context(), mux, "run-00000001")
-		if want := commissionSearch + defaultCommissionTimeout + commissionGrace; rec.Code != http.StatusBadGateway || time.Since(at) != want {
-			t.Errorf("%d after %v, want 502 after %v: %s", rec.Code, time.Since(at), want, rec.Body)
-		}
-	})
+	for _, search := range []time.Duration{0, 3 * time.Minute, 20 * time.Minute} {
+		synctest.Test(t, func(t *testing.T) {
+			src := &pairSource{MemoryController: NewMemoryController(), pair: func(ctx context.Context, o PairOptions) error {
+				if search > 0 {
+					o.Search(ctx, search)
+				}
+				return untilEnded(ctx, o)
+			}}
+			_, mux := newTestHandler(t, testOptions{controller: src})
+			at := time.Now()
+			rec := <-commissionAsync(t.Context(), mux, "run-00000001")
+			if want := search + defaultCommissionTimeout + commissionGrace; rec.Code != http.StatusBadGateway || time.Since(at) != want {
+				t.Errorf("search %v: %d after %v, want 502 after %v: %s", search, rec.Code, time.Since(at), want, rec.Body)
+			}
+		})
+	}
 }
 
 // A source that panics leaves no commissioning that counts as running.
