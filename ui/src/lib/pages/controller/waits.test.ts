@@ -386,3 +386,34 @@ describe("codes kept for the next visit", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+it("an access list read anew and edited keeps the entry that a late write added", async () => {
+  const ui = testUI();
+  fakeWake(ui);
+  const at = { held: body<AclEntryList>("controller-node-acl.200"), end: () => {} };
+  ui.client.nodeAcl = async () => structuredClone(at.held);
+  ui.client.setNodeAcl = (_id, list) =>
+    new Promise((done) => {
+      at.end = () => {
+        at.held = { ...at.held, data_version: 99, entries: JSON.parse(JSON.stringify(list)) as AclEntry[] };
+        done({ status: 0 } as never);
+      };
+    });
+  const open = () => render(Harness, { ui, page: Acl, pageProps: { nodeId: ID, detail: detail() } });
+  const add = async (id: string) => {
+    await fireEvent.input(await screen.findByLabelText("controller.acl.subjects"), { target: { value: id } });
+    await fireEvent.click(screen.getByText("controller.acl.add_entry"));
+  };
+  open();
+  await add("A1");
+  await click("common.save");
+  await settled();
+  cleanup();
+  ui.unsaved.discard();
+  open();
+  await add("B2");
+  await settled();
+  at.end();
+  await waitFor(() => expect(screen.getByTestId("acl-entries")).toHaveTextContent("00000000000000A1"));
+  expect(screen.getByText("controller.list.unsaved").closest("li")).toHaveTextContent("00000000000000B2");
+});

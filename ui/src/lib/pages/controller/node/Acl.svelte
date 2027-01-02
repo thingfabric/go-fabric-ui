@@ -150,7 +150,8 @@
 
   async function save() {
     if (!entries || !read) return;
-    const version = read.data_version;
+    const from = read;
+    const version = from.data_version;
     const sent = entries;
     // A list the write cannot take is refused before the lock-out
     // question: nothing would be written to confirm.
@@ -169,7 +170,7 @@
       if (res.status === 0) {
         toast.success(t("controller.acl.saved"));
         reads.drop();
-        await taken(sent);
+        await taken(from, sent);
         return;
       }
       toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
@@ -184,10 +185,11 @@
     }
   }
 
-  // After a list the node took. What another visit to the page edited since
-  // goes onto it.
-  async function taken(sent: AclEntry[]) {
-    if (edit.value.read) edit.value.read = { ...edit.value.read, entries: sent };
+  // After a list the node took: sent, edited from the list from. What another
+  // visit to the page edited since goes onto it, as a change of the list that
+  // visit read.
+  async function taken(from: AclEntryList, sent: AclEntry[]) {
+    if (edit.value.read === from) edit.value.read = { ...from, entries: sent };
     if (!edit.changed) return load();
     const turn = reads.next();
     const now = await client.nodeAcl(nodeId).catch(() => null);
