@@ -464,6 +464,16 @@ describe("what runs beside the tab", () => {
     expect(await screen.findByTestId("links-running", undefined, { timeout: 3000 })).toBeInTheDocument();
   });
 
+  it("lists a removal of somebody else beside the own one", async () => {
+    const x = await removing();
+    const own = x.calls()[0][0].operation;
+    const removal = (operation: string) => setUp({ operation, kind: "remove", progress: { operation, seq: 1, phase: "step", step: "read", node_id_hex: SWITCH } });
+    x.ui.client.linkOperations = async () => ({ operations: [removal(own), removal("elsewhere")] }) as never;
+    x.ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq: 1, phase: "started" } });
+    const list = await screen.findByTestId("links-running", undefined, { timeout: 3000 });
+    expect(list.textContent!.match(/Removal: /g)).toHaveLength(1);
+  });
+
   it("says how the set-up page's operation ended, when that page was left", async () => {
     const ui = testUI({ fixtures: FIXTURES, t: createTranslator(() => "en") });
     let refuse: (e: unknown) => void = () => {};

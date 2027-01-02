@@ -96,7 +96,7 @@
   // What runs on the server (0.31.0), whoever began it.
   let operations = $state<LinkOperation[]>([]);
   const running = $derived(operations.filter((o) => !o.ended_at));
-  const others = $derived(running.filter((o) => o.progress.operation !== setup.record?.operation && !(removal.running && o.kind === "remove")));
+  const others = $derived(running.filter((o) => o.progress.operation !== setup.record?.operation && o.progress.operation !== removal.operation));
   async function loadOperations(): Promise<LinkOperation[]> {
     try {
       return (await client.linkOperations()).operations;
