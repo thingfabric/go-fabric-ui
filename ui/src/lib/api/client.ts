@@ -374,7 +374,7 @@ const WRITES: readonly RequestKind[] = ["short_write", "device_write", "long_wri
 // longest search (DiscoverFilter.timeout), a commissioning's search and
 // steps, a link operation's sleeping node (LinkRequest.wait_seconds).
 const DISCOVERY_SECONDS = 60;
-const COMMISSION_SECONDS = 660;
+const COMMISSION_SECONDS = 780;
 const LINK_WAIT_SECONDS = 120;
 
 export interface ClientOptions {

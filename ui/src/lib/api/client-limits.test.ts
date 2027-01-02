@@ -44,7 +44,8 @@ describe("a request that is never answered", () => {
     ["long_write", 450, true, (c) => c.decommissionNode(N, 300)],
     ["discovery", 25, false, (c) => c.discover({ timeout: 10 })],
     ["discovery", 75, false, (c) => c.discover()],
-    ["commission", 810, true, (c) => c.commission({ code: "x" } as never)],
+    // 3 minutes of search and 600 s for the device found (CommissionRequest.timeout_seconds).
+    ["commission", 930, true, (c) => c.commission({ code: "x" } as never)],
     ["commission", 210, true, (c) => c.commission({ code: "x", timeout_seconds: 60 } as never)],
     ["link_operation", 450, true, (c) => c.createLinks({ source: END, targets: [], plan: "", operation: "x", wait_seconds: 300 } as never)],
     ["link_operation", 270, true, (c) => c.removeLinks({ operation: "x" } as never)],

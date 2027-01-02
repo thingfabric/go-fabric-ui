@@ -247,7 +247,7 @@ again, and never repeat it unasked.
 | `discovery` | 15 s |
 
 A wait the request asks of the server comes on top: `wait_seconds`, the
-search's `timeout`, and a commissioning's search and steps (660 s where the
+search's `timeout`, and a commissioning's search and steps (780 s where the
 request names none). An `update_check` at its limit is no failure: the page
 stops waiting, the request stays open so that the check runs on, and
 `ui.controller.checking` stays true until it has ended.
