@@ -250,3 +250,63 @@ func TestWithdrawUpdateConsent(t *testing.T) {
 		t.Errorf("the withdrawn update is still queued: %s", body)
 	}
 }
+
+// cutController is an update source whose check finds nothing once its context
+// has ended, or hears no context at all, and whose updates fail at once.
+type cutController struct {
+	*MemoryController
+	deaf bool
+}
+
+func (c cutController) SoftwareUpdates() SoftwareUpdateSource { return cutUpdates{c.updates, c} }
+
+type cutUpdates struct {
+	*memoryUpdates
+	c cutController
+}
+
+func (u cutUpdates) Check(ctx context.Context) ([]AvailableUpdate, error) {
+	if u.c.deaf {
+		time.Sleep(time.Hour)
+	}
+	<-ctx.Done()
+	return nil, nil
+}
+
+func (u cutUpdates) Consent(ctx context.Context, node datatype.NodeID, _ datatype.VendorID, _ uint16, v uint32) error {
+	u.c.publish(ctx, ControllerEvent{Type: EventUpdate, Node: node, UpdateKind: "failed", UpdateVersion: &v, UpdateErr: "no space"})
+	return nil
+}
+
+// A check that was cut short is no answer, whatever the source made of it.
+func TestCheckUpdates_CutShortIsNoAnswer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, deaf := range []bool{false, true} {
+			_, mux := newTestHandler(t, testOptions{noNode: true, controller: cutController{NewMemoryController(), deaf}})
+			start, after := time.Now(), maxUpdateCheck
+			if deaf {
+				after += stopGrace
+			}
+			if rec := do(t, mux, http.MethodPost, "/controller/updates/check", ""); rec.Code != http.StatusInternalServerError || time.Since(start) != after {
+				t.Errorf("deaf %t, at the bound: %d %s after %v", deaf, rec.Code, rec.Body, time.Since(start))
+			}
+			h, mux := newTestHandler(t, testOptions{noNode: true, controller: cutController{NewMemoryController(), deaf}})
+			done := make(chan struct{})
+			h.hostDone = done
+			time.AfterFunc(time.Second, func() { close(done) })
+			if rec := do(t, mux, http.MethodPost, "/controller/updates/check", ""); rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("deaf %t, at the stop: %d %s", deaf, rec.Code, rec.Body)
+			}
+		}
+		time.Sleep(2 * time.Hour)
+	})
+}
+
+// An update that fails before its consent's route returned stays told.
+func TestUpdates_AFailureWithinTheConsent(t *testing.T) {
+	_, mux := newTestHandler(t, testOptions{noNode: true, controller: cutController{NewMemoryController(), false}})
+	do(t, mux, http.MethodPost, "/controller/updates/consent", `{"node_id_hex":"11","vendor_id":65521,"product_id":32769,"target_software_version":2}`)
+	if body := do(t, mux, http.MethodGet, "/controller/updates", "").Body.String(); !strings.Contains(body, "no space") {
+		t.Errorf("the failure is gone: %s", body)
+	}
+}

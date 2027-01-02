@@ -2035,13 +2035,15 @@ func (s *controllerServer) ConsentUpdate(ctx context.Context, req api.ConsentUpd
 	if _, ok := s.src.Node(id); !ok {
 		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex64(id))
 	}
+	// A failure the source tells meanwhile is this consent's.
+	asked := s.h.updateLog.asked(id)
 	// The update event is the source's (ControllerEvent.UpdateKind).
 	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
 		return u.Consent(ctx, id, datatype.VendorID(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)) //nolint:gosec // bounded above
 	}); err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}
-	s.h.updateLog.consented(id)
+	asked()
 	return api.ConsentUpdate204Response{}, nil
 }
 
