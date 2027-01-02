@@ -53,16 +53,20 @@ type NodeRegistry interface {
 	List() []NodeEntry
 	// Create allocates, persists and starts a node and returns its entry.
 	// An error wrapping [ErrNodeLimit] answers 409 node_limit; any other
-	// 500.
+	// 500. ctx does not end with the request; it ends after two minutes and
+	// when the host stops ([Options].Done). The same holds for Rename and
+	// Delete.
 	Create(ctx context.Context, spec NodeSpec) (NodeEntry, error)
 	// Rename sets the label of the node key. An error wrapping
 	// [ErrDefaultNode] answers 409 node_is_default; any other 500.
 	Rename(ctx context.Context, key, label string) error
 	// Delete stops the node key and removes its fabrics, store and
-	// selection. The handler runs it detached from the request, bounded
-	// by two minutes: a client that leaves does not stop it. An error
-	// wrapping [ErrDefaultNode] answers 409
-	// node_is_default; any other 500.
+	// selection. An error wrapping [ErrDefaultNode] answers 409
+	// node_is_default; any other 500, and nodes_changed tells the pages to
+	// read the list again.
+	//
+	// Rename or Delete of a node that List no longer has answers 404,
+	// whatever the error.
 	Delete(ctx context.Context, key string) error
 }
 
@@ -257,7 +261,7 @@ func (h *handler) registryError(w http.ResponseWriter, r *http.Request, title st
 	case errors.Is(err, ErrDefaultNode):
 		writeProblem(w, r, http.StatusConflict, codeNodeIsDefault, "Node is configuration", err.Error())
 	default:
-		h.serverError(w, r, title, err)
+		h.detachedError(w, r, title, err)
 	}
 }
 
@@ -288,8 +292,13 @@ func (h *handler) createNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	e, err := h.registry.Create(r.Context(), NodeSpec{Label: label})
+	before := h.registryKeys()
+	e, err := finish(r.Context(), h, func(ctx context.Context) (NodeEntry, error) { return h.registry.Create(ctx, NodeSpec{Label: label}) })
 	if err != nil {
+		// A host that failed after it wrote lists the node all the same.
+		if made := slices.DeleteFunc(h.registryKeys(), func(k string) bool { return slices.Contains(before, k) }); len(made) > 0 {
+			h.publishNodesChanged(r.Context(), made...)
+		}
 		h.registryError(w, r, "Failed to create the node", err)
 		return
 	}
@@ -318,8 +327,8 @@ func (h *handler) renameNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.registry.Rename(r.Context(), key, label); err != nil {
-		h.registryError(w, r, "Failed to rename the node", err)
+	if err := finishErr(r.Context(), h, func(ctx context.Context) error { return h.registry.Rename(ctx, key, label) }); err != nil {
+		h.registryKeyError(w, r, "Failed to rename the node", key, err)
 		return
 	}
 	h.publishNodesChanged(r.Context(), key)
@@ -333,15 +342,10 @@ func (h *handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Detached: a client that leaves would stop the node's leave of its
-	// fabrics half-way.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	if err := h.registry.Delete(ctx, key); err != nil {
-		if errors.Is(err, ErrDefaultNode) || errors.Is(err, ErrNodeLimit) {
-			h.registryError(w, r, "Failed to delete the node", err)
-		} else {
-			h.detachedError(w, r, "Failed to delete the node", err)
+	if err := finishErr(r.Context(), h, func(ctx context.Context) error { return h.registry.Delete(ctx, key) }); err != nil {
+		if h.registryKeyError(w, r, "Failed to delete the node", key, err) {
+			// The host may have stopped the node before it failed.
+			h.publishNodesChanged(r.Context(), key)
 		}
 		return
 	}
@@ -355,6 +359,28 @@ func (h *handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 	h.log.InfoContext(r.Context(), "fabricui.registry.deleted", slog.String("key", key))
 	h.publishNodesChanged(r.Context(), key)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// registryKeys are the keys the host's registry lists.
+func (h *handler) registryKeys() []string {
+	entries := h.registry.List()
+	keys := make([]string, 0, len(entries))
+	for i := range entries {
+		keys = append(keys, entries[i].Key)
+	}
+	return keys
+}
+
+// registryKeyError answers an error of a call for one node, and reports
+// whether the call failed: one for a node another administrator has deleted
+// meanwhile is 404, and a refusal is no failure.
+func (h *handler) registryKeyError(w http.ResponseWriter, r *http.Request, title, key string, err error) (failed bool) {
+	if !slices.Contains(h.registryKeys(), key) {
+		writeProblem(w, r, http.StatusNotFound, codeNotFound, "No such node", "GET /nodes lists no node "+key)
+		return false
+	}
+	h.registryError(w, r, title, err)
+	return !errors.Is(err, ErrDefaultNode)
 }
 
 // publishNodesChanged hands nodes_changed to every node's stream, under

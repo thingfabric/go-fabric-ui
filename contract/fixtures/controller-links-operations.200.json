@@ -1,0 +1,52 @@
+{
+  "route": "GET /controller/links/operations",
+  "request": {
+    "method": "GET",
+    "path": "/controller/links/operations",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "operations": [
+        {
+          "kind": "remove",
+          "operation": "page-0002",
+          "progress": {
+            "operation": "page-0002",
+            "phase": "started",
+            "seq": 1
+          },
+          "started_at": "2026-12-24T10:00:30Z"
+        },
+        {
+          "ended_at": "2026-12-24T10:00:30Z",
+          "kind": "create",
+          "operation": "page-0001",
+          "progress": {
+            "code": "link_cancelled",
+            "operation": "page-0001",
+            "phase": "failed",
+            "seq": 4
+          },
+          "source": {
+            "endpoint": 2,
+            "node_id_hex": "0000000000000021"
+          },
+          "started_at": "2026-12-24T10:00:00Z",
+          "targets": [
+            {
+              "clusters_hex": [
+                "0x0006"
+              ],
+              "endpoint": 1,
+              "node_id_hex": "0000000000000022"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

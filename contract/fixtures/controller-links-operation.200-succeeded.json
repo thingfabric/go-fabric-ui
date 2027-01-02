@@ -10,6 +10,9 @@
   "response": {
     "status": 200,
     "body": {
+      "ended_at": "2026-12-24T10:00:30Z",
+      "kind": "create",
+      "operation": "page-0001",
       "progress": {
         "operation": "page-0001",
         "phase": "succeeded",
@@ -32,7 +35,21 @@
           "unknown_nodes": []
         },
         "seq": 4
-      }
+      },
+      "source": {
+        "endpoint": 2,
+        "node_id_hex": "0000000000000021"
+      },
+      "started_at": "2026-12-24T10:00:00Z",
+      "targets": [
+        {
+          "clusters_hex": [
+            "0x0006"
+          ],
+          "endpoint": 1,
+          "node_id_hex": "0000000000000022"
+        }
+      ]
     }
   }
 }

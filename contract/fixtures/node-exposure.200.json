@@ -10,6 +10,7 @@
   "response": {
     "status": 200,
     "body": {
+      "conditional": true,
       "items": [
         {
           "enabled": false,

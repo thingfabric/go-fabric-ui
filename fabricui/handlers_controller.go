@@ -81,6 +81,11 @@ var controllerAdmin = map[string]bool{
 	"POST /controller/nodes/{id}/icd/unregister":                       true,
 	"DELETE /controller/nodes/{id}/fabrics/{index}":                    true,
 	"POST /controller/commission":                                      true,
+	"GET /controller/commission/operations":                            true,
+	"GET /controller/commission/operations/{operation}":                true,
+	"DELETE /controller/commission/operations/{operation}":             true,
+	"GET /controller/links/operations":                                 true,
+	"POST /controller/updates/consent/withdraw":                        true,
 	"GET /controller/discovery":                                        true,
 	"PUT /controller/credentials":                                      true,
 	"DELETE /controller/credentials":                                   true,
@@ -137,6 +142,8 @@ var controllerBodies = map[string]any{
 	"POST /controller/nodes/{id}/icd/unregister": api.UnregisterNodeIcdJSONRequestBody{},
 	"POST /controller/nodes/{id}/window":         api.OpenNodeWindowJSONRequestBody{},
 	"POST /controller/updates/consent":           api.ConsentUpdateJSONRequestBody{},
+	"POST /controller/updates/consent/withdraw":  api.WithdrawUpdateConsentJSONRequestBody{},
+	"POST /controller/nodes/{id}/forget":         api.ForgetNodeJSONRequestBody{},
 	"PUT /controller/nodes/{id}/onboarding-code": api.SetNodeOnboardingCodeJSONRequestBody{},
 	"POST /controller/diagnostic-reports":        api.DiagnoseControllerJSONRequestBody{},
 	"POST /controller/links":                     api.CreateLinksJSONRequestBody{},
@@ -278,6 +285,9 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 		writeProblem(w, r, http.StatusConflict, codeICDMultiAdmin, "Other administrators may not support LIT", err.Error())
 	case errors.Is(err, ErrConflict):
 		writeProblem(w, r, http.StatusConflict, codeConflict, "Refused by the node", err.Error())
+	case errors.Is(err, ErrNodeAsleep):
+		// Before ErrNodeFailed, which it wraps.
+		writeNodeAsleep(w, r, err)
 	case errors.Is(err, ErrNodeFailed), errors.Is(err, context.DeadlineExceeded):
 		h.log.WarnContext(r.Context(), "fabricui.controller.node_failed", slog.String("path", r.URL.Path), slog.String("error", err.Error()))
 		writeProblem(w, r, http.StatusBadGateway, codeNodeError, "The node failed", err.Error())
@@ -440,6 +450,10 @@ func (s *controllerServer) GetControllerStatus(ctx context.Context, _ api.GetCon
 		// diagnostic_reports (0.24.0).
 		DiagnosticReports: ptr(s.src.DiagnosticReports() != nil),
 		Links:             ptr(s.src.Links() != nil),
+		// A commissioning is an operation of its own (0.31.0).
+		CommissionOperations: ptr(true),
+		// forgetNode takes confirm (0.31.0).
+		LocalRemoval: ptr(true),
 	}
 	if !admin {
 		// Without admin rights the identity members are empty or 0.
@@ -520,8 +534,11 @@ func nodeSummary(n ControllerNode, eps []NodeEndpoint) api.ControllerNodeSummary
 	if a, ok := n.(autoSubscriber); ok {
 		auto = ptr(a.AutoSubscribe())
 	}
+	next, asleep := n.Asleep()
 	return api.ControllerNodeSummary{
 		AutoSubscribe:      auto,
+		Asleep:             optTrue(asleep),
+		NextCheckIn:        optTime(next),
 		NodeIDHex:          hex64(n.ID()),
 		VendorID:           nonZero(b.VendorID),
 		VendorName:         optString(b.VendorName),
@@ -806,25 +823,34 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	if err != nil {
 		return nil, err
 	}
-	// Detached, as the registry's Delete: a client that leaves between the
-	// node's RemoveFabric and its deletion would leave a record of a node that
-	// is no longer on the fabric.
-	dctx, cancel := detached(ctx)
-	defer cancel()
-	if err := s.src.Decommission(dctx, n.ID()); err != nil {
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
+	// A client that leaves between the node's RemoveFabric and its deletion
+	// would leave a record of a node that is no longer on the fabric.
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Decommission(ctx, n.ID()) }); err != nil {
 		return nil, err
 	}
 	return api.DecommissionNode204Response{}, nil
 }
+
+// forgetConfirmation is the word that drops a node the device of which is not
+// told: it names the action, as factoryResetConfirmation does.
+const forgetConfirmation = "forget-without-device"
 
 func (s *controllerServer) ForgetNode(ctx context.Context, req api.ForgetNodeRequestObject) (api.ForgetNodeResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
 		return nil, err
 	}
-	dctx, cancel := detached(ctx)
-	defer cancel()
-	if err := s.src.Forget(dctx, n.ID()); err != nil {
+	var o ForgetOptions
+	if req.Body != nil && req.Body.Confirm != nil {
+		if *req.Body.Confirm != forgetConfirmation {
+			return nil, badRequest("confirm: not %s", forgetConfirmation)
+		}
+		o.WithoutDevice = true
+	}
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Forget(ctx, n.ID(), o) }); err != nil {
 		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.ForgetNode204Response{}, nil
@@ -835,9 +861,7 @@ func (s *controllerServer) KeepNode(ctx context.Context, req api.KeepNodeRequest
 	if err != nil {
 		return nil, err
 	}
-	dctx, cancel := detached(ctx)
-	defer cancel()
-	if err := n.KeepCommissioned(dctx); err != nil {
+	if err := finishErr(ctx, s.h, n.KeepCommissioned); err != nil {
 		return nil, declared(err, kinds400, kinds404, kinds409)
 	}
 	return api.KeepNode204Response{}, nil
@@ -857,7 +881,10 @@ func (s *controllerServer) PingNode(ctx context.Context, req api.PingNodeRequest
 		// 409 and 502 declared since contract 0.16.0.
 		return nil, declared(err, kinds400, kinds404, kinds409, kinds502)
 	}
-	return api.PingNode200JSONResponse(pingResult(&res)), nil
+	out := pingResult(&res)
+	_, asleep := n.Asleep()
+	out.Asleep = optTrue(asleep)
+	return api.PingNode200JSONResponse(out), nil
 }
 
 // pingResult is the contract's PingResult of the port's.
@@ -885,6 +912,9 @@ func rttMS(d time.Duration) float32 { return float32(d.Microseconds()) / 1000 }
 func (s *controllerServer) InterviewNode(ctx context.Context, req api.InterviewNodeRequestObject) (api.InterviewNodeResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
 		return nil, err
 	}
 	if err := n.Interview(ctx); err != nil {
@@ -944,6 +974,13 @@ func (s *controllerServer) OpenNodeWindow(ctx context.Context, req api.OpenNodeW
 		}
 		timeout = time.Duration(t) * time.Second
 	}
+	var wait *int
+	if req.Body != nil {
+		wait = req.Body.WaitSeconds
+	}
+	if err := s.awake(ctx, n, wait, 0); err != nil {
+		return nil, err
+	}
 	w, err := n.OpenCommissioningWindow(ctx, timeout)
 	if err != nil {
 		return nil, err
@@ -959,6 +996,9 @@ func (s *controllerServer) OpenNodeWindow(ctx context.Context, req api.OpenNodeW
 func (s *controllerServer) CloseNodeWindow(ctx context.Context, req api.CloseNodeWindowRequestObject) (api.CloseNodeWindowResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
 		return nil, err
 	}
 	if err := n.RevokeCommissioningWindow(ctx); err != nil {
@@ -1004,6 +1044,9 @@ func (s *controllerServer) ReadNodeAttributes(ctx context.Context, req api.ReadN
 		}
 		paths = append(paths, ap)
 	}
+	if err := s.awake(ctx, n, req.Body.WaitSeconds, readWake); err != nil {
+		return nil, err
+	}
 	filtered := req.Body.FabricFiltered == nil || *req.Body.FabricFiltered
 	values, err := n.Read(ctx, paths, filtered)
 	if err != nil {
@@ -1015,7 +1058,7 @@ func (s *controllerServer) ReadNodeAttributes(ctx context.Context, req api.ReadN
 		if v.Status != 0 {
 			e.Status = ptr(int(v.Status))
 		} else {
-			e.Value = ptr(v.Value)
+			e.Value, e.DataVersion = ptr(v.Value), versionOut(v.DataVersion)
 		}
 		out.Values = append(out.Values, e)
 	}
@@ -1047,7 +1090,10 @@ func (s *controllerServer) WriteNodeAttribute(ctx context.Context, req api.Write
 	if err != nil {
 		return nil, err
 	}
-	st, err := n.Write(ctx, path, b.Value, WriteOptions{Timed: timed})
+	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
+	st, err := writeAt(ctx, n, path, b.Value, WriteOptions{Timed: timed}, b.DataVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -1082,6 +1128,9 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 	var payload json.RawMessage
 	if b.Payload != nil {
 		payload = *b.Payload
+	}
+	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+		return nil, err
 	}
 	res, err := n.Invoke(ctx, CommandPath{Endpoint: ep, Cluster: c, Command: cmd}, payload, timed)
 	if err != nil {
@@ -1139,21 +1188,25 @@ func versionOut(v *datatype.DataVersion) *int64 {
 	return ptr(int64(*v))
 }
 
-// writeList writes a whole list, with version only while the cluster still
-// has it. A version that moved on is ErrConflict rather than a status in the
-// answer: the node did not judge the list, someone else changed it since the
-// caller read it.
+// writeList is writeAt for a whole list.
 func writeList(ctx context.Context, n ControllerNode, path AttributePath, list any, version *int64) (WriteStatus, error) {
-	var opts WriteOptions
+	return writeAt(ctx, n, path, list, WriteOptions{}, version)
+}
+
+// writeAt writes a value, with version only while the cluster still has it. A
+// version that moved on is ErrConflict rather than a status in the answer: the
+// node did not judge the value, someone else changed the cluster since the
+// caller read it.
+func writeAt(ctx context.Context, n ControllerNode, path AttributePath, value any, opts WriteOptions, version *int64) (WriteStatus, error) {
 	if version != nil {
 		if *version < 0 || *version > math.MaxUint32 {
 			return WriteStatus{}, badRequest("data_version: %d is outside 0..%d", *version, uint32(math.MaxUint32))
 		}
 		opts.DataVersion = ptr(datatype.DataVersion(*version))
 	}
-	st, err := n.Write(ctx, path, list, opts)
+	st, err := n.Write(ctx, path, value, opts)
 	if err == nil && version != nil && st.Status == uint8(contract.StatusDataVersionMismatch) {
-		return st, fmt.Errorf("%w: the list changed since data_version %d; read it again", ErrConflict, *version)
+		return st, fmt.Errorf("%w: the cluster changed since data_version %d; read it again", ErrConflict, *version)
 	}
 	return st, err
 }
@@ -1199,6 +1252,9 @@ type aclJSON struct {
 func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLRequestObject) (api.GetNodeACLResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
 		return nil, err
 	}
 	acl, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, true)
@@ -1310,6 +1366,9 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		}
 		entries = append(entries, entry)
 	}
+	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
 	st, err := writeList(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, req.Body.DataVersion)
 	if err != nil {
 		return nil, err
@@ -1346,6 +1405,9 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 	out := api.GetNodeBindings200JSONResponse{Endpoints: []api.EndpointBindings{}}
 	if len(paths) == 0 {
 		return out, nil
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+		return nil, err
 	}
 	// The read is chunked at maxReadPaths, as a targeted read is bounded.
 	var values []AttributeValue
@@ -1440,6 +1502,9 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 		}
 		targets = append(targets, t)
 	}
+	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
 	st, err := writeList(ctx, n, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, req.Body.DataVersion)
 	if err != nil {
 		return nil, err
@@ -1500,6 +1565,16 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 		return nil, badRequest("the node has no ICD Management")
 	}
 	force := req.Body != nil && req.Body.Force != nil && *req.Body.Force
+	if !force {
+		// Forgetting the registration here does not reach the node.
+		var wait *int
+		if req.Body != nil {
+			wait = req.Body.WaitSeconds
+		}
+		if err := s.awake(ctx, n, wait, 0); err != nil {
+			return nil, err
+		}
+	}
 	if err := n.UnregisterICD(ctx, force); err != nil {
 		return nil, err
 	}
@@ -1538,6 +1613,9 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 	if err != nil {
 		return nil, err
 	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+		return nil, err
+	}
 	v, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeFabrics}, false)
 	if err != nil {
 		return nil, err
@@ -1568,6 +1646,9 @@ func (s *controllerServer) RemoveNodeFabric(ctx context.Context, req api.RemoveN
 	}
 	if req.Index < 1 || req.Index > 254 {
 		return nil, badRequest("index: %d is not a fabric index (1 to 254)", req.Index)
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+		return nil, err
 	}
 	own, err := s.ownIndex(ctx, n)
 	if err != nil {
@@ -1660,81 +1741,26 @@ func (s *controllerServer) CommissionNode(ctx context.Context, req api.Commissio
 		(*b.Discovered.LongDiscriminator < 0 || *b.Discovered.LongDiscriminator > maxLongDiscriminator):
 		return nil, badRequest("discovered.long_discriminator: %d is not 0 to %d", *b.Discovered.LongDiscriminator, maxLongDiscriminator)
 	}
-	switch {
-	case b.TimeoutSeconds != nil:
-		if *b.TimeoutSeconds < 1 || *b.TimeoutSeconds > 600 {
-			return nil, badRequest("timeout_seconds: %d is not 1 to 600", *b.TimeoutSeconds)
-		}
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(*b.TimeoutSeconds)*time.Second)
-		defer cancel()
-	case !hasCode:
-		// A discovered device's commissioning is bounded at 600 s, the
-		// contract's maximum: go-fabric bounds it by ctx and the device's own
-		// budgets only, and by ctx only until CommissioningComplete is
-		// started; from there each exchange's response timeout bounds it
-		// (controller/commissioner/commissioner.go:339-347 at v0.30.0). A
-		// code's ctx is not: go-fabric's Pair bounds its search for the device
-		// at one minute only while ctx has no deadline; its commissioning gets
-		// the 600 s as PairOptions.CommissionTimeout below (go-fabric#554).
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, defaultCommissionTimeout)
-		defer cancel()
+	if t := b.TimeoutSeconds; t != nil && (*t < 1 || *t > 600) {
+		return nil, badRequest("timeout_seconds: %d is not 1 to 600", *t)
 	}
-	opts := pairOptionsOf(b)
-	if hasCode && b.TimeoutSeconds == nil {
-		opts.CommissionTimeout = defaultCommissionTimeout
-	}
-	// Every progress event carries the commissioning's id: the client's, or
-	// one drawn here (contract 0.10.0).
-	cid := newCommissioningID()
-	if b.CommissioningID != nil {
-		cid = *b.CommissioningID
-	}
-	progress := func(ctx context.Context, d controllerEventData) {
-		d.CommissioningID = &cid
-		s.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventCommissioningProgress, Data: d})
-	}
-	// Each step the source reports is a started commissioning_progress
-	// with the step: a client that reads the phase alone sees "started".
-	opts.Progress = func(ctx context.Context, st PairingStep) {
-		progress(ctx, controllerEventData{Phase: ptr("started"), Step: pairingStepOf(st)})
-	}
-	// The source's BLE decision is a started commissioning_progress with
-	// ble, once, before the first step (contract 0.7.1): a reason word,
-	// nothing from the request.
-	opts.Transport = func(ctx context.Context, d BLEDecision) {
-		progress(ctx, controllerEventData{Phase: ptr("started"), BLE: &bleDecision{Used: d.Used, Reason: string(d.Reason)}})
-	}
-	progress(ctx, controllerEventData{Phase: ptr("started")})
-	var n ControllerNode
-	var err error
+	code := ""
 	if hasCode {
-		n, err = s.src.Pair(ctx, strings.TrimSpace(*b.Code), opts)
-	} else {
-		d := Discovered{InstanceName: b.Discovered.InstanceName}
-		if b.Discovered.LongDiscriminator != nil {
-			// 0 is a valid discriminator, told from "not sent" by the flag.
-			d.LongDiscriminator = uint16(*b.Discovered.LongDiscriminator) //nolint:gosec // range-checked above
-			d.HasLongDiscriminator = true
-		}
-		n, err = s.src.CommissionDiscovered(ctx, d, uint32(*b.Passcode), opts) //nolint:gosec // bounded above
+		code = strings.TrimSpace(*b.Code)
 	}
+	n, err := s.commissionNode(ctx, b, code)
 	if err != nil {
-		d := controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))}
-		if id, ok := reportIDOf(err); ok {
-			d.ReportID = &id
-		}
-		progress(ctx, d)
 		return nil, err
 	}
-	progress(ctx, controllerEventData{Phase: ptr("succeeded"), NodeIDHex: ptr(hex64(n.ID()))})
 	return api.CommissionNode200JSONResponse(nodeDetail(n)), nil
 }
 
 // progressDetail is a failed commissioning's kind for the stream — the
 // kind only, so no error text that might echo a code travels in an event.
 func progressDetail(err error) string {
+	if p, ok := errors.AsType[*commissioningProblem](err); ok {
+		return p.word
+	}
 	var terms *ErrTermsRequired
 	switch {
 	case errors.As(err, &terms):
@@ -1872,7 +1898,7 @@ func (s *controllerServer) SetCredential(ctx context.Context, req api.SetCredent
 		if b.Passphrase != nil {
 			pass = *b.Passphrase
 		}
-		err = c.SetWiFi(ctx, b.ID, *b.Ssid, pass)
+		err = finishErr(ctx, s.h, func(ctx context.Context) error { return c.SetWiFi(ctx, b.ID, *b.Ssid, pass) })
 	case api.CredentialRequestKindThread:
 		if b.DatasetHex == nil || *b.DatasetHex == "" {
 			return nil, badRequest("dataset_hex is required for a Thread dataset")
@@ -1881,7 +1907,7 @@ func (s *controllerServer) SetCredential(ctx context.Context, req api.SetCredent
 		if herr != nil {
 			return nil, badRequest("dataset_hex is not hex")
 		}
-		warning, serr := c.SetThread(ctx, b.ID, ds)
+		warning, serr := finish(ctx, s.h, func(ctx context.Context) (string, error) { return c.SetThread(ctx, b.ID, ds) })
 		if serr != nil {
 			return nil, declared(serr, kinds400)
 		}
@@ -1903,7 +1929,9 @@ func (s *controllerServer) RemoveCredential(ctx context.Context, req api.RemoveC
 	if !req.Params.Kind.Valid() {
 		return nil, badRequest("kind: %q is not wifi or thread", req.Params.Kind)
 	}
-	if err := c.Remove(ctx, CredentialKind(req.Params.Kind), req.Params.ID); err != nil {
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
+		return c.Remove(ctx, CredentialKind(req.Params.Kind), req.Params.ID)
+	}); err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}
 	return api.RemoveCredential204Response{}, nil
@@ -1924,7 +1952,7 @@ func (s *controllerServer) SetFabricLabel(ctx context.Context, req api.SetFabric
 		// Bytes, not characters (contract 0.10.0).
 		return nil, badRequest("label: longer than %d bytes", maxFabricLabel)
 	}
-	if err := s.src.SetFabricLabel(ctx, req.Body.Label); err != nil {
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.SetFabricLabel(ctx, req.Body.Label) }); err != nil {
 		if errors.Is(err, ErrConflict) {
 			// The host refuses the change, not a node (contract 0.15.0).
 			return nil, &apiProblem{http.StatusConflict, codeConflict, "Refused by the host", err.Error()}
@@ -2005,7 +2033,9 @@ func (s *controllerServer) ConsentUpdate(ctx context.Context, req api.ConsentUpd
 		return nil, fmt.Errorf("%w: %s", ErrNodeNotFound, hex64(id))
 	}
 	// The update event is the source's (ControllerEvent.UpdateKind).
-	if err := u.Consent(ctx, id, datatype.VendorID(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)); err != nil { //nolint:gosec // bounded above
+	if err := finishErr(ctx, s.h, func(ctx context.Context) error {
+		return u.Consent(ctx, id, datatype.VendorID(b.VendorID), uint16(b.ProductID), uint32(b.TargetSoftwareVersion)) //nolint:gosec // bounded above
+	}); err != nil {
 		return nil, declared(err, kinds400, kinds404)
 	}
 	return api.ConsentUpdate204Response{}, nil
@@ -2126,6 +2156,7 @@ func networkGraph(topo NetworkTopology) api.TopologyGraph {
 		}
 		if n.NodeID != 0 {
 			out.NodeIDHex = ptr(hex64(n.NodeID))
+			out.Asleep = optTrue(n.Asleep)
 			out.Ref = &api.TopologyRef{Page: "controller_node", ID: hex64(n.NodeID)}
 		}
 		if n.RLOC16 != nil {
@@ -2242,6 +2273,11 @@ type controllerEventData struct {
 	CommissioningID *string `json:"commissioning_id,omitempty"`
 	// ReportID is contract 0.24.0's, on a failed commissioning_progress.
 	ReportID *string `json:"report_id,omitempty"`
+	// Seq and Cancellable are contract 0.31.0's, on every
+	// commissioning_progress; Warnings on a succeeded one.
+	Seq         *int     `json:"seq,omitempty"`
+	Cancellable *bool    `json:"cancellable,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 // invalidPasscodes are the setup passcodes a device may not use (Matter Core
@@ -2639,4 +2675,8 @@ func (s *controllerServer) ClearNodeOnboardingCode(ctx context.Context, req api.
 		return nil, onboardingError(err, id, false)
 	}
 	return api.ClearNodeOnboardingCode204Response{}, nil
+}
+
+func (s *controllerServer) WithdrawUpdateConsent(context.Context, api.WithdrawUpdateConsentRequestObject) (api.WithdrawUpdateConsentResponseObject, error) {
+	return nil, notImplemented(ErrNotImplemented)
 }

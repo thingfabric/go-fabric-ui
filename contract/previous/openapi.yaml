@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.29.0
+  version: 0.30.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -46,6 +46,10 @@ info:
     instead of go-fabric's enum, so a host's own kind is cut on demand
     where the host's report source declares it, and
     `DiagnosticReportList.diagnose_kinds` names those kinds.
+    Contract 0.30.0 is additive: `data_version` on the ACL and on an
+    endpoint's bindings, and in the two writes, which it makes conditional;
+    the query parameter `specification_version` of a cluster's model; and
+    the Matter version in `SurfaceReport`.
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter
@@ -57,7 +61,8 @@ info:
     allowed; else 415 `unsupported_media_type`) of at most 1 MiB (else 413
     `payload_too_large`), and strict, nested objects included: an unknown
     member, a member name in another case, data after the value or a wrong
-    type is 400 `bad_request`.
+    type is 400 `bad_request`, and so is a required member that is absent
+    or null (0.30.0; the `value` of an attribute write may be null).
 
     A path under the prefix that this contract does not name answers 404
     `not_found`; a named path asked with a method it does not list answers
@@ -86,7 +91,9 @@ info:
     included, so it reads the streams through `fetch`. The open routes
     answer a request without admin rights reduced: `GET /node/status`
     without `config.store` and with every warning's `message` empty,
-    `GET /controller/status` with its identity members empty or 0, and the
+    `GET /controller/status` with its identity members empty or 0,
+    `GET /nodes` and the node status without a pending node's
+    `pending_reason` and `pending_report` (0.30.0), and the
     node stream with `nodes_changed`, `window_opened` and `window_closed`
     only.
   license:
@@ -642,6 +649,11 @@ paths:
       tags: [node]
       operationId: factoryReset
       summary: Remove every fabric. The body must name the action.
+      description: |
+        An open commissioning window other than the node's own, one an
+        administrator or the pairing page opened, is closed with the
+        fabrics (0.30.0): its code no longer pairs the node. A fabric that
+        joins meanwhile is removed too. 500 when one stays.
       x-admin: true
       requestBody:
         required: true
@@ -740,6 +752,9 @@ paths:
         reconnects and reads the status again. While pending it carries
         `diagnostic_report` from the host's report source when the host
         set one (0.26.0).
+        The stream of a client that falls 64 events behind ends too
+        (0.30.0), so no event is lost unnoticed: the client reconnects and
+        reads again what it shows.
       responses:
         "200":
           description: The event stream.
@@ -1496,8 +1511,9 @@ paths:
       description: |
         `event:` is log_record; `data:` is the `LogRecord`, one per record
         the ring takes from the moment the stream opens. A page reads
-        `GET /operation/log` first and appends from here; a client that
-        falls behind loses the oldest records, as on the other streams. A
+        `GET /operation/log` first and appends from here; the stream of a
+        client that falls 64 records behind ends, as the other streams do
+        (0.30.0), and `seq` says which records to read. A
         comment line arrives every 15 s.
       responses:
         "200":
@@ -1755,11 +1771,19 @@ paths:
       x-admin: true
       description: |
         The cluster's definition, from which a page builds its forms: the
-        same for every node, so a client can keep it. It says what the
+        same for every node of one Matter version, so a client can keep it.
+        `specification_version` names the version, as the node states it.
+        It says what the
         model allows, not what a node serves; that is the cluster detail's
         AttributeList and AcceptedCommandList. Elements a host registered
         for a vendor are in it. 404 for a cluster no definition describes;
         its values are read and written by ids then.
+      parameters:
+        - name: specification_version
+          in: query
+          required: false
+          description: "The node's `properties.specification_version` (0.30.0): the definition is that of the nearest Matter version go-fabric serves. Absent, that of the oldest, as for a node that states none."
+          schema: { type: integer, format: int64, minimum: 0, maximum: 4294967295 }
       responses:
         "200":
           description: The definition.
@@ -2063,6 +2087,9 @@ paths:
         The whole list is written in one write of the AccessControl `ACL`
         attribute. A list without an Administer entry for this controller
         locks it out of the node; the page warns before it sends one.
+        With `data_version` (0.30.0) the node writes only while its
+        AccessControl cluster still has that version, else 409 `conflict`
+        and the list stands as it is: read it again.
       requestBody:
         required: true
         content:
@@ -2107,6 +2134,10 @@ paths:
       operationId: setNodeBindings
       x-admin: true
       summary: Replace our fabric's binding targets on one endpoint.
+      description: |
+        With `data_version` (0.30.0) the node writes only while the
+        endpoint's Binding cluster still has that version, else 409
+        `conflict` and the list stands as it is: read it again.
       requestBody:
         required: true
         content:
@@ -2944,7 +2975,9 @@ paths:
         trace `GET /controller/events` serves (go-fabric
         `Controller.OnDiagnosticEvent`), absent when the source serves no
         diagnostics. A comment line arrives every 15 s. No payload carries a
-        passcode or a credential.
+        passcode or a credential. The stream of a client that falls 64
+        events behind ends (0.30.0): it reconnects and reads again what it
+        shows.
       responses:
         "200":
           description: The event stream.
@@ -3057,7 +3090,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     StreamUnavailable:
-      description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, with `Retry-After`; else the problem the operation names."
+      description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`; else the problem the operation names."
       headers:
         Retry-After:
           description: Seconds after which to try again; present with `too_many_streams`.
@@ -3118,9 +3151,9 @@ components:
       properties:
         enabled: { type: boolean, description: "Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running." }
         state: { $ref: "#/components/schemas/NodeState" }
-        pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, and when the host names no reason." }
+        pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, when the host names no reason, and for a request without admin rights (0.30.0)." }
         pending_since: { type: string, format: date-time, description: "Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending." }
-        pending_report: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "(0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one." }
+        pending_report: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "(0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one, and for a request without admin rights, which the report routes refuse (0.30.0)." }
         listening: { type: boolean }
         listen_addr: { type: string }
         healthy: { type: boolean, description: Absent when the node runs no health probe. }
@@ -3503,7 +3536,7 @@ components:
         kind: { type: string, description: "What the host says the node is (\"bridge\", \"device\"); absent when it says nothing." }
         enabled: { type: boolean, description: "Whether the node family is served for the node, as the node's `Status.enabled`." }
         state: { $ref: "#/components/schemas/NodeState" }
-        pending_reason: { type: string, description: "As the node's `Status.pending_reason` (0.23.0)." }
+        pending_reason: { type: string, description: "As the node's `Status.pending_reason` (0.23.0), and absent as there for a request without admin rights (0.30.0)." }
         pending_since: { type: string, format: date-time, description: "As the node's `Status.pending_since` (0.23.0)." }
         managed: { type: boolean, description: "Whether the node belongs to the host's node registry (0.6.0): `PUT /nodes/{node}/label` and `DELETE /nodes/{node}` apply to it. The default node is the host's configuration and never managed." }
         exposure: { type: boolean, description: "Whether the node serves a selection (0.6.0), as its `Status.exposure`." }
@@ -3786,7 +3819,7 @@ components:
     SurfaceReport:
       type: object
       description: go-fabric surface.Report (surface/policy.go wireReport).
-      required: [assembled, changed, decisions, effective, extensions, level, level_origin, policies, profiles, withheld]
+      required: [assembled, changed, decisions, effective, extensions, level, level_origin, policies, profiles, version, version_state, withheld]
       properties:
         assembled: { type: boolean, description: 'The report reads the assembled topology.' }
         changed:
@@ -3803,6 +3836,8 @@ components:
         level_origin: { $ref: "#/components/schemas/SurfaceLevelOrigin" }
         policies: { type: string, description: 'The digest of the policies, 64 hex digits.' }
         profiles: { type: array, items: { type: string }, description: 'The selected controller profiles, sorted.' }
+        version: { type: string, description: 'The Matter version the node is built at, "1.6"; empty when its policies name none (0.30.0).' }
+        version_state: { type: [string, "null"], enum: [complete, preview, null], description: 'Whether go-fabric serves that version completely or as a preview; null without a version (0.30.0).' }
         withheld:
           type: array
           description: The elements the level policy withheld an endpoint for.
@@ -3818,8 +3853,8 @@ components:
       type: object
       description: Why a policy judged an element as it did (go-fabric surface.Reason, surface/reason.go wireReason); {} for a silent keep. A reader branches on `code`; the page renders the text.
       properties:
-        code: { type: string, enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn, mandatory-at-pin], description: 'Absent for no reason.' }
-        detail: { type: string, description: 'What the code names: a host policy''s own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason''s detail ("mandatory-at-pin").' }
+        code: { type: string, enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn, mandatory-at-pin, absent-at-version, withheld-at-version], description: 'Absent for no reason.' }
+        detail: { type: string, description: 'What the code names: a host policy''s own text ("custom"), the register row ("extension-not-enabled"), the level ("absent-at-level", "withheld"), the Matter version ("absent-at-version"), why the module does not serve the feature ("withheld-at-version"), "<profile>: <reason> (<source>)" ("profile-remove"), the matching rules ("profile-warn"), the overruled reason''s detail ("mandatory-at-pin").' }
         overruled: { type: string, enum: [custom, extension-not-enabled, absent-at-level, withheld, feature-set-invalid, surface-change-signal, server-internal, profile-remove, profile-warn], description: 'For "mandatory-at-pin" only: the code of the removing policy''s reason, whose detail is `detail`.' }
     SurfaceState:
       type: object
@@ -4557,6 +4592,7 @@ components:
         entries:
           type: array
           items: { $ref: "#/components/schemas/AclEntry" }
+        data_version: { type: integer, format: int64, description: "The AccessControl cluster's DataVersion the entries were read at (0.30.0), for a conditional write; absent when the node reported none." }
     AclEntryWrite:
       type: object
       description: One entry of `PUT /controller/nodes/{id}/acl` (0.10.0); `AclEntry` without `unknown`.
@@ -4583,6 +4619,7 @@ components:
         entries:
           type: array
           items: { $ref: "#/components/schemas/AclEntryWrite" }
+        data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally." }
     BindingTarget:
       type: object
       properties:
@@ -4599,6 +4636,7 @@ components:
         bindings:
           type: array
           items: { $ref: "#/components/schemas/BindingTarget" }
+        data_version: { type: integer, format: int64, description: "The endpoint's Binding cluster's DataVersion the bindings were read at (0.30.0), for a conditional write; absent when the node reported none." }
         status: { type: integer, description: "The node's status for this endpoint's read (0.10.0), as `AttributeValue.status`; absent on success, `bindings` then `[]`." }
     EndpointBindingsWrite:
       type: object
@@ -4610,6 +4648,7 @@ components:
         bindings:
           type: array
           items: { $ref: "#/components/schemas/BindingTarget" }
+        data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally." }
     BindingList:
       type: object
       required: [endpoints]

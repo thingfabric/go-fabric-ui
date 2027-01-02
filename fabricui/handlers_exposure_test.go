@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // Ports TestMatterExposable_NilProvider_Returns503.
@@ -136,7 +138,7 @@ func TestExposureList_ProviderError_Returns500(t *testing.T) {
 func TestExposureWrites_NoProvider_Return503(t *testing.T) {
 	_, mux := newTestHandler(t, testOptions{})
 	for _, route := range [][2]string{{http.MethodPut, "/node/exposure"}, {http.MethodPost, "/node/exposure/preview"}} {
-		if rec := do(t, mux, route[0], route[1], `{"items":[]}`); rec.Code != http.StatusServiceUnavailable {
+		if rec := do(t, mux, route[0], route[1], `{"items":[],"conditional":true}`); rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("%s %s: status %d, want 503", route[0], route[1], rec.Code)
 		}
 	}
@@ -286,7 +288,7 @@ func TestExposurePreview_ChangesNothing(t *testing.T) {
 	if items[0].Enabled || items[0].Name != "Kitchen lamp" || len(rec.types()) != 0 {
 		t.Fatalf("a preview changed state: %+v, events %v", items[0], rec.types())
 	}
-	if body := do(t, mux, http.MethodPost, "/node/exposure/preview", `{"items":[]}`).Body.String(); strings.TrimSpace(body) != `{"items":[]}` {
+	if body := do(t, mux, http.MethodPost, "/node/exposure/preview", `{"items":[]}`).Body.String(); strings.TrimSpace(body) != `{"items":[],"conditional":true}` {
 		t.Fatalf("empty preview %s", body)
 	}
 }
@@ -445,5 +447,108 @@ func TestExposureApply_OutlivesTheRequest(t *testing.T) {
 	mux.ServeHTTP(httptest.NewRecorder(), req)
 	if ctxErr != nil {
 		t.Fatalf("Apply ran on a context that says %v", ctxErr)
+	}
+}
+
+// A change on top of a state the page did not show is refused with what
+// stands; what the user did not touch of it is no conflict, nor is a save
+// repeated after its answer was lost.
+func TestExposureApply_ComparesWhatThePageSaw(t *testing.T) {
+	const seen = `"seen":{"enabled":true,"name":"Hall sensor"}`
+	for _, c := range []struct {
+		name, meanwhile, update string
+		code                    int
+	}{
+		{"turned off meanwhile, renamed here", `"enabled":false`, `"enabled":true,"name":"Hall",` + seen, http.StatusConflict},
+		{"renamed meanwhile, renamed here", `"enabled":true,"name":"Corridor"`, `"enabled":true,"name":"Hall",` + seen, http.StatusConflict},
+		{"renamed meanwhile, turned off here", `"enabled":true,"name":"Corridor"`, `"enabled":false,` + seen, http.StatusOK},
+		{"turned off by both", `"enabled":false`, `"enabled":false,` + seen, http.StatusOK},
+		{"the save once more", `"enabled":false,"name":"Hall"`, `"enabled":false,"name":"Hall",` + seen, http.StatusOK},
+		{"a page that sends no seen", `"enabled":false`, `"enabled":true,"name":"Hall"`, http.StatusOK},
+	} {
+		p := newMemoryProvider()
+		_, mux := newTestHandler(t, testOptions{exposure: p})
+		put := func(u string) *httptest.ResponseRecorder {
+			return do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"sensor-2",`+u+`}]}`)
+		}
+		if rec := put(c.meanwhile); rec.Code != http.StatusOK {
+			t.Fatal(rec.Body)
+		}
+		before := len(p.applied)
+		pre := do(t, mux, http.MethodPost, "/node/exposure/preview", `{"items":[{"key":"sensor-2",`+c.update+`}]}`)
+		rec := put(c.update)
+		if rec.Code != c.code || pre.Code != c.code || (len(p.applied) > before) != (c.code == http.StatusOK) {
+			t.Errorf("%s: %d, preview %d, want %d: %s", c.name, rec.Code, pre.Code, c.code, rec.Body)
+		}
+	}
+	p := newMemoryProvider()
+	_, mux := newTestHandler(t, testOptions{exposure: p})
+	do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"sensor-2","enabled":false}]}`)
+	runFixture(t, mux, "exposure-apply.409")
+}
+
+// changedProvider compares under its own lock.
+type changedProvider struct{ *memoryProvider }
+
+func (changedProvider) Apply(context.Context, []Update) (int, error) {
+	return 0, &ItemsChangedError{Keys: []string{"lamp-1"}}
+}
+
+func TestExposureApply_TheProviderMayCompareToo(t *testing.T) {
+	_, mux := newTestHandler(t, testOptions{exposure: changedProvider{newMemoryProvider()}})
+	rec := do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"lamp-1","enabled":true}]}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"items":[{"key":"lamp-1"`) {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// Two saves that saw the same state: the second is compared with what the
+// first stored, and their rebuilds do not run into each other.
+func TestExposureApply_OneAtATime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		running, most := 0, 0
+		_, mux := newTestHandler(t, testOptions{exposure: newMemoryProvider(), reassemble: func(context.Context) error {
+			running++
+			most = max(most, running)
+			time.Sleep(time.Second)
+			running--
+			return nil
+		}})
+		codes := make(chan int, 3)
+		for _, name := range []string{"Hall", "Corridor"} {
+			go func() {
+				codes <- do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"sensor-2","enabled":true,"name":"`+name+`","seen":{"enabled":true,"name":"Hall sensor"}}]}`).Code
+			}()
+		}
+		if got := []int{<-codes, <-codes}; got[0]+got[1] != http.StatusOK+http.StatusConflict {
+			t.Errorf("answers %v, want one 200 and one 409", got)
+		}
+		go func() { codes <- do(t, mux, http.MethodPost, "/node/maintenance/reassemble", "").Code }()
+		do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"lamp-1","enabled":true}]}`)
+		<-codes
+		if most != 1 {
+			t.Errorf("%d rebuilds at once", most)
+		}
+	})
+}
+
+// A batch stored in part says how much of it, and whether that is in effect;
+// the status says so until a rebuild succeeds, to an administrator.
+func TestExposureApply_SaysWhatIsNotInEffect(t *testing.T) {
+	var rebuild error = errors.New("disk full")
+	_, mux := newTestHandler(t, testOptions{exposure: partialProvider{newMemoryProvider()}, reassemble: func(context.Context) error { return rebuild }})
+	runFixture(t, mux, "exposure-apply.500-partial")
+	failed := func() bool {
+		return strings.Contains(do(t, mux, http.MethodGet, "/node/status", "").Body.String(), `"reassemble_failed":true`)
+	}
+	if !failed() {
+		t.Error("the status does not say that the stored selection is not in effect")
+	}
+	if strings.Contains(reqWith(t, mux, http.MethodGet, DefaultPrefix+"/node/status", "", nil).Body.String(), "reassemble_failed") {
+		t.Error("the status says it without admin rights")
+	}
+	rebuild = nil
+	if rec := do(t, mux, http.MethodPost, "/node/maintenance/reassemble", ""); rec.Code != http.StatusNoContent || failed() {
+		t.Errorf("after a rebuild: %d, still said %v", rec.Code, failed())
 	}
 }

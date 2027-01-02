@@ -4,7 +4,7 @@
 openapi: 3.1.0
 info:
   title: go-fabric-ui
-  version: 0.30.0
+  version: 0.31.0
   summary: The HTTP API behind the go-fabric web interface.
   description: |
     Routes of the node page family and of the controller page family. Every path is relative to the mount prefix
@@ -50,6 +50,20 @@ info:
     endpoint's bindings, and in the two writes, which it makes conditional;
     the query parameter `specification_version` of a cluster's model; and
     the Matter version in `SurfaceReport`.
+    Contract 0.31.0 is additive: `ui_version` on both statuses;
+    `Update.seen` with `ItemList.conditional` and the 409 of the selection
+    routes; `applied` and `reassembled` of a selection that was stored in
+    part, and `Status.reassemble_failed`; the commissioning that runs on
+    without its request (`/controller/commission/operations`, `seq`,
+    `cancellable` and `warnings` of its progress, five problem codes); the
+    list of link operations; `forgetNode` with `confirm`; `data_version` of
+    a targeted read and write; `node_asleep`, `asleep` and `wait_seconds`
+    for a device that sleeps between check-ins; `withdrawUpdateConsent`,
+    `queued_at`, `failures` and the update kind `status`; the streams'
+    event names as `x-events`. Request bodies are strict, so a client sends
+    a request member of 0.31.0 only to a server that showed it knows it: by
+    a capability, by the member's twin in the answer just read
+    (`conditional`, `data_version`), or by the code `node_asleep`.
 
     Response integers that range over 32 bits unsigned or wider are
     `format: int64` (0.11.0), and the request field and query parameter
@@ -112,6 +126,13 @@ tags:
       large for a single message (a timed write), or malformed — is 400
       `bad_request` (0.11.0); 502 `node_error` stays the node's or the
       network's failure.
+
+      A device that sleeps between its check-ins (a long idle time ICD
+      this controller is registered with) takes a request only while it is
+      awake. 502 `node_asleep` (0.31.0), with `node_id_hex` and
+      `next_check_in`, says that it sleeps and did not wake within the
+      request's `wait_seconds`: nothing was sent. A read waits 15 s by
+      itself, a request that changes the device not at all.
   - name: operation
     description: |
       The daemon's operation, beside both page families: its log level,
@@ -591,6 +612,17 @@ paths:
       tags: [node]
       operationId: applyExposure
       summary: Apply a batch of item changes and reassemble the endpoints.
+      description: |
+        An entry with `seen` (0.31.0) is written only while the item is as
+        the page showed it: when another one changed it meanwhile the whole
+        batch is refused with 409 `conflict`, nothing is written and `items`
+        carries the present state of the outdated entries. An entry is
+        outdated when the stored `enabled` is neither the seen nor the
+        wanted one, or when it renames and the stored name is neither the
+        seen nor the wanted one; so a batch sent again after a lost answer
+        passes. 500 with `applied`: the host failed part of the way, the
+        first `applied` updates are stored and `reassembled` says whether
+        they are in effect.
       x-admin: true
       requestBody:
         required: true
@@ -606,6 +638,7 @@ paths:
         "204": { description: The batch was empty. }
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
@@ -615,6 +648,7 @@ paths:
       tags: [node]
       operationId: previewExposure
       summary: The items as a batch of changes would leave them; nothing is written.
+      description: "409 `conflict` as `applyExposure` answers it (0.31.0)."
       x-admin: true
       requestBody:
         required: true
@@ -629,6 +663,7 @@ paths:
               schema: { $ref: "#/components/schemas/ItemList" }
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
@@ -703,6 +738,7 @@ paths:
       tags: [node]
       operationId: stream
       summary: Server-sent events.
+      x-events: [fabric_added, fabric_removed, fabric_updated, commissioning_complete, window_opened, window_closed, endpoints_changed, exposure_changed, surface_changed, session_opened, session_closed, subscriptions_changed, attribute_changed, cluster_event, health_sample, diagnostic_event, nodes_changed, diagnostic_report]
       x-non-admin-events: [nodes_changed, window_opened, window_closed]
       description: |
         `event:` is one of fabric_added, fabric_removed, fabric_updated,
@@ -754,7 +790,12 @@ paths:
         set one (0.26.0).
         The stream of a client that falls 64 events behind ends too
         (0.30.0), so no event is lost unnoticed: the client reconnects and
-        reads again what it shows.
+        reads again what it shows. At the limit of open streams the oldest
+        one of the same class that is open for more than two minutes ends
+        in favour of a new one (0.31.0).
+        A 404 `not_found` of `/nodes/{node}/stream` is final: the node is
+        gone, and the page reads `GET /nodes`. `nodes_changed` also follows
+        a creation or deletion that failed after the host wrote (0.31.0).
       responses:
         "200":
           description: The event stream.
@@ -1318,6 +1359,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
@@ -1345,6 +1387,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
@@ -1419,6 +1462,7 @@ paths:
       tags: [node]
       operationId: streamForNode
       summary: Server-sent events.
+      x-events: [fabric_added, fabric_removed, fabric_updated, commissioning_complete, window_opened, window_closed, endpoints_changed, exposure_changed, surface_changed, session_opened, session_closed, subscriptions_changed, attribute_changed, cluster_event, health_sample, diagnostic_event, nodes_changed, diagnostic_report]
       x-non-admin-events: [nodes_changed, window_opened, window_closed]
       description: "As `GET /node/stream` (`stream`), for the node `{node}`; 404 for a key `GET /nodes` does not list (0.5.0)."
       responses:
@@ -1508,6 +1552,7 @@ paths:
       operationId: logStream
       summary: Server-sent log records (0.5.0).
       x-admin: true
+      x-events: [log_record]
       description: |
         `event:` is log_record; `data:` is the `LogRecord`, one per record
         the ring takes from the moment the stream opens. A page reads
@@ -1602,6 +1647,8 @@ paths:
       operationId: decommissionNode
       x-admin: true
       summary: Decommission the node — remove our fabric from it and forget it.
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "204": { description: The node is decommissioned. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -1610,6 +1657,7 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/forget:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -1617,20 +1665,30 @@ paths:
       tags: [controller]
       operationId: forgetNode
       x-admin: true
-      summary: Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
+      summary: Drop a node here without reaching the device — one whose decommissioning was interrupted (0.27.0), or with `confirm` any (0.31.0).
       description: |
-        Only for a node with `decommission_unfinished`; 409 `conflict` for any
-        other, which `DELETE /controller/nodes/{id}` decommissions. For a
-        device that does not answer because it left the fabric already. A
-        device that was only switched off still holds the fabric and needs a
+        Without a body only for a node with `decommission_unfinished`; 409
+        `conflict` for any other, which `DELETE /controller/nodes/{id}`
+        decommissions. With `confirm` (0.31.0, `capabilities.local_removal`)
+        for any node: the removal of a device that is gone. For a device
+        that does not answer because it left the fabric already. A device
+        that was only switched off still holds the fabric and needs a
         factory reset.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgetRequest" }
       responses:
         "204": { description: Done. }
         "400": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/keep:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -1650,6 +1708,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/nodes/{id}/onboarding-code:
     parameters:
       - $ref: "#/components/parameters/NodeID"
@@ -1831,6 +1890,8 @@ paths:
       operationId: interviewNode
       x-admin: true
       summary: Read the whole node again, without data version filters.
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "204": { description: The node was read. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -1966,6 +2027,8 @@ paths:
       operationId: closeNodeWindow
       x-admin: true
       summary: Revoke the node's commissioning window.
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "204": { description: No window is open any more. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -2066,6 +2129,8 @@ paths:
       operationId: getNodeAcl
       summary: The node's access control entries of our fabric.
       x-admin: true
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "200":
           description: The entries.
@@ -2117,6 +2182,8 @@ paths:
       operationId: getNodeBindings
       summary: The binding targets of every endpoint with a Binding cluster.
       x-admin: true
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "200":
           description: The bindings by endpoint.
@@ -2239,6 +2306,8 @@ paths:
       operationId: listNodeFabrics
       summary: Every fabric on the node, ours marked.
       x-admin: true
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "200":
           description: The fabrics.
@@ -2264,6 +2333,8 @@ paths:
       x-admin: true
       summary: Remove another administrator's fabric from the node (RemoveFabric).
       description: Our own fabric is removed with `DELETE /controller/nodes/{id}`; naming it here is 400. An index the node does not hold is 404 `not_found` (0.11.0), like an unknown node.
+      parameters:
+        - $ref: "#/components/parameters/WaitSeconds"
       responses:
         "204": { description: The fabric is removed. }
         "400": { $ref: "#/components/responses/Problem" }
@@ -2286,6 +2357,13 @@ paths:
         v0.40.0): its problem and the failed `commissioning_progress`
         carry the report's `report_id` (0.24.0), which `GET
         /controller/diagnostic-reports/{report}` serves.
+
+        From 0.31.0 the commissioning runs on without its request, under
+        its `commissioning_id`: `getCommissioningOperation` says where it
+        stands or how it ended, and `cancelCommissioningOperation` ends it.
+        At most 4 run at once. When the server stops, a commissioning that
+        can still be cancelled is, and 503 says that the node list shows
+        what stands.
       requestBody:
         required: true
         content:
@@ -2301,15 +2379,78 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409":
-          description: "terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it."
+          description: "`conflict` (0.31.0): a commissioning with this `commissioning_id` runs or ended within the last 15 minutes, or the controller is busy with the same device. commissioning_too_many_operations, already_commissioned (the node is in the list), already_on_fabric (the device holds our fabric and needs a factory reset), commissioning_cancelled (0.31.0). terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it."
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
-        "502": { $ref: "#/components/responses/Problem" }
+        "502":
+          description: "node_error, or commissioning_unconfirmed (0.31.0): the last message, CommissioningComplete, was sent and not answered; the device may have joined. If its code no longer works, it needs a factory reset."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /controller/commission/operations:
+    get:
+      tags: [controller]
+      operationId: listCommissioningOperations
+      x-admin: true
+      summary: The commissionings that run and the last ones that ended (0.31.0).
+      responses:
+        "200":
+          description: Running ones first, then ended ones, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommissioningOperationList" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+  /controller/commission/operations/{operation}:
+    parameters:
+      - name: operation
+        in: path
+        required: true
+        description: "The request's `commissioning_id`, or the one the server drew (0.31.0)."
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+    get:
+      tags: [controller]
+      operationId: getCommissioningOperation
+      x-admin: true
+      summary: Where a commissioning stands, or how it ended (0.31.0).
+      description: |
+        For a client that lost the answer or missed events. Kept as link
+        operations are: the last 32 that ended, 15 minutes each, not across
+        a restart. 404 says that it never reached the server or that its end
+        is not known any more; the node list shows what stands.
+      responses:
+        "200":
+          description: The operation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommissioningOperation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [controller]
+      operationId: cancelCommissioningOperation
+      x-admin: true
+      summary: Cancel a running commissioning (0.31.0).
+      description: |
+        204 once it is told to end; its request and last
+        `commissioning_progress` then answer `commissioning_cancelled`. The
+        cancel and CommissioningComplete can cross: the operation's end
+        decides, not the 204. 409 `conflict` while it runs and `cancellable`
+        is false. 404 when none with the id runs.
+      responses:
+        "204": { description: The operation is ending. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
   /controller/discovery:
     get:
       tags: [controller]
@@ -2384,7 +2525,11 @@ paths:
         `link_cancelled`, one that is not through with that in time answers
         503 `service_unready` without a word on the devices, and a new one is
         refused with that code. One for a source that a running
-        operation works on waits until that has ended (step `queued`). The stream reports `link_progress`
+        operation works on waits until that has ended (step `queued`), at
+        most 17 minutes, then 409 `conflict` and nothing is written
+        (0.31.0). From there the operation has `wait_seconds` and two
+        minutes; when that time ends while it waits for a sleeping node the
+        answer is `link_node_asleep`. The stream reports `link_progress`
         meanwhile, whose last event repeats this answer.
       requestBody:
         required: true
@@ -2498,6 +2643,21 @@ paths:
         "501": { $ref: "#/components/responses/Problem" }
         "502": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /controller/links/operations:
+    get:
+      tags: [controller]
+      operationId: listLinkOperations
+      x-admin: true
+      summary: The link operations that run and the last ones that ended (0.31.0).
+      responses:
+        "200":
+          description: Running ones first, then ended ones, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkOperationList" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "501": { $ref: "#/components/responses/Problem" }
   /controller/links/operations/{operation}:
     get:
       tags: [controller]
@@ -2535,7 +2695,8 @@ paths:
         204 once the operation is told to end (0.28.0); a creation then
         takes back what it wrote, and its request and last `link_progress`
         answer `link_cancelled` with what stands. An operation that was
-        past its last write ends as it would have. 404 when none with the
+        past its last write ends as it would have, and one that had failed
+        already ends with that failure (0.31.0). 404 when none with the
         id runs.
       parameters:
         - name: operation
@@ -2661,6 +2822,7 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/updates:
     get:
       tags: [controller]
@@ -2703,6 +2865,26 @@ paths:
         "415": { $ref: "#/components/responses/Problem" }
         "500": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /controller/updates/consent/withdraw:
+    post:
+      tags: [controller]
+      operationId: withdrawUpdateConsent
+      x-admin: true
+      summary: Withdraw the consent to a node's update and cancel its transfer (0.31.0).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateConsentWithdrawal" }
+      responses:
+        "204": { description: "No consent of the node to the version stands; also when none stood." }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "415": { $ref: "#/components/responses/Problem" }
+        "500": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /controller/updates/check:
     post:
       tags: [controller]
@@ -2712,7 +2894,10 @@ paths:
       description: |
         A node whose update check failed does not fail the others (0.11.0):
         the answer lists the updates found and, in `errors`, each node
-        whose check failed with the reason.
+        whose check failed with the reason. The check runs on when the
+        request ends (0.31.0), at most 15 minutes; a second request while it
+        runs answers with its outcome, and the stream's `update` event with
+        `update_kind` `check_finished` tells its end.
       responses:
         "200":
           description: The updates the nodes can take, and the nodes whose check failed.
@@ -2959,6 +3144,7 @@ paths:
       operationId: controllerStream
       summary: Server-sent events of the controller.
       x-admin: true
+      x-events: [node_added, node_updated, node_removed, connection, subscription, commissioning_progress, update, topology_changed, controller_diagnostic_event, diagnostic_report, link_progress]
       description: |
         `event:` is one of node_added, node_updated, node_removed,
         connection, subscription, commissioning_progress, update,
@@ -3048,6 +3234,11 @@ components:
       required: true
       description: The endpoint number; 65535 is no endpoint (0.10.0).
       schema: { type: integer, minimum: 0, maximum: 65534 }
+    WaitSeconds:
+      name: wait_seconds
+      in: query
+      description: How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing.
+      schema: { type: integer, minimum: 0, maximum: 900 }
     EventSince:
       name: since
       in: query
@@ -3090,7 +3281,7 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     StreamUnavailable:
-      description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`; else the problem the operation names."
+      description: "503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), and none of them is open for more than two minutes (0.31.0), with `Retry-After`; else the problem the operation names."
       headers:
         Retry-After:
           description: Seconds after which to try again; present with `too_many_streams`.
@@ -3110,7 +3301,7 @@ components:
         instance: { type: string }
         code:
           type: string
-          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending, link_plan_changed, link_acl_full, link_limits_unknown, link_not_bindable, link_not_read, link_grant_needed, link_binding_full, link_cancelled, link_node_asleep, link_failed, link_too_many_operations]
+          enum: [bad_request, forbidden, conflict, not_found, service_unready, internal, payload_too_large, node_error, not_implemented, node_limit, node_is_default, terms_required, method_not_allowed, too_many_streams, unsupported_media_type, host_not_allowed, origin_not_allowed, icd_multi_admin, onboarding_code_invalid, onboarding_code_mismatch, too_many_attempts, node_pending, link_plan_changed, link_acl_full, link_limits_unknown, link_not_bindable, link_not_read, link_grant_needed, link_binding_full, link_cancelled, link_node_asleep, link_failed, link_too_many_operations, commissioning_unconfirmed, commissioning_cancelled, commissioning_too_many_operations, already_commissioned, already_on_fabric, node_asleep]
         version:
           type: integer
           minimum: 0
@@ -3141,10 +3332,14 @@ components:
           minimum: 0
           maximum: 65535
           description: "onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one."
-        node_id_hex: { type: string, description: "A `link_*` problem (0.28.0): the node it is about; absent when none is named." }
+        node_id_hex: { type: string, description: "A `link_*` problem (0.28.0) and node_asleep (0.31.0): the node it is about; absent when none is named." }
         needed: { type: integer, minimum: 0, description: "link_acl_full (0.28.0): the access-control entries the plan needs on the node." }
         limit: { type: integer, minimum: 0, description: "link_acl_full (0.28.0): the access-control entries the node allows the fabric." }
         link_outcome: { $ref: "#/components/schemas/LinkOutcome" }
+        items: { type: array, items: { $ref: "#/components/schemas/Item" }, description: "409 `conflict` of applyExposure and previewExposure (0.31.0): the present state of the outdated entries. Nothing of the batch was written." }
+        applied: { type: integer, minimum: 0, description: "500 of applyExposure (0.31.0): how many updates the host stored before it failed; absent when none." }
+        reassembled: { type: boolean, description: "With `applied` (0.31.0): false, the stored part is not in effect; true, it is." }
+        next_check_in: { type: string, format: date-time, description: "node_asleep (0.31.0): when the device is expected to report awake, as `IcdState.next_check_in`; absent when nothing tells." }
     Status:
       type: object
       required: [enabled, state, listening, endpoint_count, advertising, commissioning_window_open, exposure]
@@ -3154,6 +3349,8 @@ components:
         pending_reason: { type: string, description: "Why the node is pending, in the host's language (0.23.0, the pending `NodeSwitch`'s reason); absent unless `state` is pending, when the host names no reason, and for a request without admin rights (0.30.0)." }
         pending_since: { type: string, format: date-time, description: "Since when the node is pending, as the host counts it (0.23.0); present exactly when `state` is pending." }
         pending_report: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "(0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one, and for a request without admin rights, which the report routes refuse (0.30.0)." }
+        ui_version: { type: string, pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+", description: "The go-fabric-ui module version that serves this answer (0.31.0), not the host's (`OperationInfo.version`); also without admin rights. A page compares it with its own." }
+        reassemble_failed: { type: boolean, description: "True (0.31.0): a stored selection is not in effect because the last rebuild failed (`Applied.reassembled` false). Cleared by a rebuild that succeeds. Absent otherwise and for a request without admin rights." }
         listening: { type: boolean }
         listen_addr: { type: string }
         healthy: { type: boolean, description: Absent when the node runs no health probe. }
@@ -3426,6 +3623,7 @@ components:
         rloc16: { type: integer, description: "peer: its Thread RLOC16." }
         ssid: { type: string, description: "wifi_ap, peer: the Wi-Fi network." }
         bssid: { type: string, description: "wifi_ap, peer: the access point's BSSID." }
+        asleep: { type: boolean, description: "peer (0.31.0): the node is `asleep` as in `ControllerNodeSummary`; its `state` is then idle. Absent otherwise." }
     TopologyEdge:
       type: object
       required: [source, target, kind]
@@ -3647,6 +3845,7 @@ components:
           type: array
           description: "The addresses the controller knows for the node, each with the outcome that applies to it."
           items: { $ref: "#/components/schemas/PingAddress" }
+        asleep: { type: boolean, description: "True (0.31.0): the node is `asleep` as in `ControllerNodeSummary`; that it does not answer is then no failure. Absent otherwise." }
     PingAddress:
       type: object
       required: [ip, reachable]
@@ -3728,6 +3927,7 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Item" }
+        conditional: { type: boolean, description: "True (0.31.0): this server compares `Update.seen`. A page sends `seen` only then." }
     Update:
       type: object
       additionalProperties: false
@@ -3736,6 +3936,14 @@ components:
         key: { type: string }
         enabled: { type: boolean }
         name: { type: string, description: Renames the item; absent leaves the name. }
+        seen:
+          type: object
+          additionalProperties: false
+          required: [enabled, name]
+          description: "What the page showed for the item when the user first changed it (0.31.0). Absent: written unconditionally."
+          properties:
+            enabled: { type: boolean }
+            name: { type: string }
     UpdateList:
       type: object
       additionalProperties: false
@@ -3975,6 +4183,7 @@ components:
         admin: { type: boolean, description: "Whether this request has admin rights (0.10.0), as `Status.admin`: present when the host decides admin rights and (0.18.0) with the host's admin secret, absent in token mode." }
         admin_secret: { type: boolean, description: "As `Status.admin_secret` (0.18.0): true when admin rights take the host's admin secret; absent otherwise." }
         issue_url: { type: string, description: "As `Status.issue_url` (0.24.0)." }
+        ui_version: { type: string, pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+", description: "The go-fabric-ui module version that serves this answer (0.31.0), not the host's (`OperationInfo.version`); also without admin rights. A page compares it with its own." }
     ControllerCapabilities:
       type: object
       required: [ota, credentials, ble, diagnostics, onboarding_codes, update_images]
@@ -3987,6 +4196,9 @@ components:
         ota: { type: boolean, description: The controller runs an OTA provider; the update routes answer. }
         credentials: { type: boolean, description: The host stores Wi-Fi and Thread credentials; the credential routes answer. }
         ble: { type: boolean, description: "The host has a Bluetooth LE central. A commissioning searches over it when the code allows BLE, `network_only` is off and the request names a credential; the `commissioning_progress` event's `ble` says what was decided (0.7.1)." }
+        commission_operations: { type: boolean, description: "The commissioning runs on without its request and the `/controller/commission/operations` routes answer (0.31.0)." }
+        local_removal: { type: boolean, description: "`forgetNode` takes `confirm` (0.31.0)." }
+        update_withdrawal: { type: boolean, description: "`withdrawUpdateConsent` answers (0.31.0)." }
     ConnectionState:
       type: string
       enum: [connected, disconnected, reconnecting, waiting_for_discovery]
@@ -4059,6 +4271,8 @@ components:
           type: array
           description: "The endpoints that serve BridgedDeviceBasicInformation, in endpoint order, for the node list's search (0.22.0); absent when the node has none and on the node detail, whose `endpoints` carry the same."
           items: { $ref: "#/components/schemas/BridgedDeviceSummary" }
+        asleep: { type: boolean, description: "True (0.31.0): the node sleeps between check-ins, this controller is its check-in client and it missed none, so that it is not connected is no failure. Absent otherwise." }
+        next_check_in: { type: string, format: date-time, description: "With `asleep` (0.31.0): as `IcdState.next_check_in`; absent when nothing tells." }
     BridgedDeviceSummary:
       type: object
       description: "A bridged device of a node, as the node list carries it (0.22.0)."
@@ -4074,6 +4288,11 @@ components:
         nodes:
           type: array
           items: { $ref: "#/components/schemas/ControllerNodeSummary" }
+    ForgetRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm: { type: string, const: forget-without-device, description: "The user confirmed a removal the device is not told of (0.31.0): any node is then dropped here. Absent: only a node with `decommission_unfinished`, else 409." }
     OnboardingInventory:
       type: object
       description: "The commissioned nodes with their kept onboarding codes (0.13.0, go-fabric `controller.Controller.Inventory`)."
@@ -4486,6 +4705,7 @@ components:
       additionalProperties: false
       properties:
         timeout_seconds: { type: integer, minimum: 0, maximum: 65535, description: "How long the window stays open; 0 or absent is the node's default (900 s)." }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     NodeWindow:
       type: object
       required: [manual_code, qr_code, passcode, discriminator, vendor_id, product_id, timeout_seconds]
@@ -4514,6 +4734,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AttributePath" }
         fabric_filtered: { type: boolean, description: Read fabric-scoped lists filtered to our fabric; absent is true. }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 15. A request that ends while it waits sends nothing." }
     AttributeValue:
       type: object
       required: [endpoint, cluster_hex, attribute_hex]
@@ -4523,6 +4744,7 @@ components:
         attribute_hex: { type: string }
         value: { description: The attribute's value as JSON; absent when the node answered a status., x-go-type: json.RawMessage }
         status: { type: integer, description: The node's status for the path; absent on success. }
+        data_version: { type: integer, format: int64, description: "The DataVersion of the path's cluster the value was read at (0.31.0), for a conditional write; absent with a status and when the node reported none." }
     AttributeValueList:
       type: object
       required: [values]
@@ -4540,6 +4762,8 @@ components:
         attribute_hex: { type: string }
         value: { description: "The value as JSON, in the shape a read answers.", x-go-type: json.RawMessage }
         timed_ms: { type: integer, minimum: 0, maximum: 65535, description: A timed write with this timeout; absent writes untimed unless the attribute needs it. }
+        data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the value was read at (0.31.0): 409 `conflict` when the cluster changed since, and nothing is written. Absent writes unconditionally." }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     WriteResult:
       type: object
       required: [status]
@@ -4556,6 +4780,7 @@ components:
         command_hex: { type: string }
         payload: { description: The command's fields by name; absent or null is the empty payload., x-go-type: json.RawMessage }
         timed_ms: { type: integer, minimum: 0, maximum: 65535 }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     InvokeResult:
       type: object
       required: [status]
@@ -4620,6 +4845,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AclEntryWrite" }
         data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally." }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     BindingTarget:
       type: object
       properties:
@@ -4649,6 +4875,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/BindingTarget" }
         data_version: { type: integer, minimum: 0, maximum: 4294967295, x-go-type: int64, description: "The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally." }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     BindingList:
       type: object
       required: [endpoints]
@@ -4678,6 +4905,7 @@ components:
       additionalProperties: false
       properties:
         force: { type: boolean, description: Forget the registration without asking the node. }
+        wait_seconds: { type: integer, minimum: 0, maximum: 900, description: "How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing." }
     NodeFabric:
       type: object
       required: [fabric_index, fabric_id_hex, node_id_hex, vendor_id, vendor_name, label, own]
@@ -4722,6 +4950,37 @@ components:
 
         terms_and_conditions: { $ref: "#/components/schemas/TermsAcknowledgement" }
         commissioning_id: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "The client's id for this commissioning, echoed as `commissioning_id` on its `commissioning_progress` events (0.10.0); absent: the server draws one." }
+    CommissioningOperation:
+      type: object
+      required: [commissioning_id, seq, started_at, phase, cancellable, steps]
+      description: "A commissioning that runs or ended (0.31.0). Never the code, a passcode or a credential."
+      properties:
+        commissioning_id: { type: string }
+        seq: { type: integer, minimum: 1, description: "The number of its last commissioning_progress event." }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time, description: Absent while it runs. }
+        phase: { type: string, enum: [started, succeeded, failed] }
+        cancellable: { type: boolean, description: "False from the start of CommissioningComplete on, and after the end." }
+        steps:
+          type: array
+          description: Every step reported so far, in order, each in its last phase.
+          items: { $ref: "#/components/schemas/PairingStep" }
+        ble: { $ref: "#/components/schemas/BLEDecision" }
+        node_id_hex: { type: string, description: "succeeded: the node." }
+        warnings:
+          type: array
+          description: "succeeded. not_saved: the node works and its record could not be stored; it is gone after a restart unless the store works again."
+          items: { type: string, enum: [not_saved] }
+        problem:
+          description: "failed: the problem the request answered, with its members (`report_id`, terms_required's `version` and `deadline`)."
+          allOf: [{ $ref: "#/components/schemas/Problem" }]
+    CommissioningOperationList:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items: { $ref: "#/components/schemas/CommissioningOperation" }
     TermsAcknowledgement:
       type: object
       additionalProperties: false
@@ -5090,6 +5349,33 @@ components:
         wait:
           description: "The wait the operation is in: the event of a queued, await_wake or sleepy_node step that still holds, `remaining_seconds` as of this answer. `progress` is then this event or the step it announced. Absent when it waits for nothing."
           allOf: [{ $ref: "#/components/schemas/LinkProgress" }]
+        operation: { type: string, description: "The operation's id (0.31.0)." }
+        kind: { type: string, enum: [create, remove], description: "(0.31.0)" }
+        started_at: { type: string, format: date-time, description: "(0.31.0)" }
+        ended_at: { type: string, format: date-time, description: "(0.31.0) Absent while it runs." }
+        source:
+          description: "(0.31.0) The request's source, without clusters; absent for a removal of grants only."
+          allOf: [{ $ref: "#/components/schemas/LinkOperationEnd" }]
+        targets:
+          type: array
+          description: "(0.31.0) The targets as the request named them; absent for a removal of grants only."
+          items: { $ref: "#/components/schemas/LinkOperationEnd" }
+    LinkOperationEnd:
+      type: object
+      description: "The source or a target of a link operation, as its request named it (0.31.0)."
+      required: [node_id_hex, endpoint]
+      properties:
+        node_id_hex: { type: string }
+        endpoint: { type: integer }
+        clusters_hex: { type: array, items: { type: string } }
+        all_clusters: { type: boolean }
+    LinkOperationList:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items: { $ref: "#/components/schemas/LinkOperation" }
     LinkProgress:
       type: object
       required: [operation, phase, seq]
@@ -5176,6 +5462,7 @@ components:
         progress_at: { type: string, format: date-time }
         transferred: { type: integer, format: int64 }
         length: { type: integer, format: int64 }
+        queued_at: { type: string, format: date-time, description: "Since when this process holds the entry (0.31.0); absent when unknown." }
     UpdateQueue:
       type: object
       required: [available, queue, available_updates]
@@ -5188,6 +5475,10 @@ components:
           type: array
           description: "The update the controller's checks found per node (0.21.0), by node id; empty without an OTA provider."
           items: { $ref: "#/components/schemas/FoundUpdate" }
+        failures:
+          type: array
+          description: "The last failed update per node since this process started (0.31.0), by node id; dropped by a later consent or success of the node, and with the node."
+          items: { $ref: "#/components/schemas/UpdateFailure" }
     UpdateConsentRequest:
       type: object
       additionalProperties: false
@@ -5197,6 +5488,21 @@ components:
         vendor_id: { type: integer }
         product_id: { type: integer }
         target_software_version: { type: integer, x-go-type: int64, description: "0 to 4294967295; a generated server holds it in 64 bits (0.11.0)." }
+    UpdateConsentWithdrawal:
+      type: object
+      additionalProperties: false
+      required: [node_id_hex, target_software_version]
+      properties:
+        node_id_hex: { type: string }
+        target_software_version: { type: integer, minimum: 1, maximum: 4294967295, x-go-type: int64, description: "The version the consent names (0.31.0)." }
+    UpdateFailure:
+      type: object
+      required: [node_id_hex, failed_at, error]
+      properties:
+        node_id_hex: { type: string }
+        target_software_version: { type: integer, format: int64 }
+        failed_at: { type: string, format: date-time }
+        error: { type: string, description: "As the failed event's `update_error` (no secret)." }
     AvailableUpdate:
       type: object
       required: [node_id_hex, vendor_id, product_id, software_version, software_version_string]
@@ -5270,19 +5576,25 @@ components:
         connection: { $ref: "#/components/schemas/ConnectionState" }
         active: { type: boolean, description: "subscription: whether the default subscription is up." }
         phase: { type: string, enum: [started, succeeded, failed], description: "commissioning_progress: the commissioning's phase." }
-        detail: { type: string, description: "commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, and terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions." }
+        detail: { type: string, description: "commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping." }
         step: { $ref: "#/components/schemas/PairingStep" }
         ble: { $ref: "#/components/schemas/BLEDecision" }
         commissioning_id: { type: string, description: "commissioning_progress (0.10.0): the commissioning's id, the request's `commissioning_id` or one the server drew; on every such event." }
         report_id: { type: string, description: "commissioning_progress failed (0.24.0): the id of the diagnostic report the attempt left, as the problem's `report_id`; absent when it left none." }
         update_kind:
           type: string
-          enum: [available, consent_changed, check_finished, applying, done, failed, queued, transfer_started, transfer_progress, withdrawn]
-          description: "update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying. withdrawn (0.21.0): an update `available_updates` listed for the node is no longer available — the node runs its version or a higher one, or another vendor or product, or a successful check found none; update_version is the withdrawn version."
+          enum: [available, consent_changed, check_finished, applying, done, failed, queued, transfer_started, transfer_progress, withdrawn, status]
+          description: "update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying. withdrawn (0.21.0): an update `available_updates` listed for the node is no longer available — the node runs its version or a higher one, or another vendor or product, or a successful check found none; update_version is the withdrawn version. status (0.31.0): the state of the node's attempt changed, a transfer that broke off included; read the queue again."
         update_version: { type: integer, format: int64, description: "update: the target software version, for the kinds that carry one; for withdrawn (0.21.0) the withdrawn update's version." }
         update_error: { type: string, description: "update: the error of check_finished and failed (no secret)." }
         update_transferred: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the bytes the node has transferred, as the queue entry's transferred; a retry counts from 0 again." }
         update_length: { type: integer, format: int64, minimum: 0, description: "update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown." }
+        seq: { type: integer, minimum: 1, description: "commissioning_progress (0.31.0): the event's number within the commissioning, from 1 without a gap." }
+        cancellable: { type: boolean, description: "commissioning_progress (0.31.0): whether the commissioning can still be cancelled. A started event with false tells that CommissioningComplete begins; every later one carries false too." }
+        warnings:
+          type: array
+          description: "commissioning_progress succeeded (0.31.0): as `CommissioningOperation.warnings`."
+          items: { type: string, enum: [not_saved] }
     DiagnosticReportSummary:
       type: object
       description: "The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer."

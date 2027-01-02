@@ -1177,7 +1177,7 @@ func TestEndToEnd_BLEDecision(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := s.commissionEvents(fmt.Sprintf(`{"code":%q,"wifi_id":"lab"}`, sp.Manual))
-		if len(got) < 2 || got[1] != `{"phase":"started","ble":{"used":true}}` {
+		if len(got) < 2 || got[1] != `{"phase":"started","ble":{"used":true},"seq":2,"cancellable":true}` {
 			t.Fatalf("the decision %v", got)
 		}
 		if !slices.ContainsFunc(got, func(d string) bool { return strings.Contains(d, `"name":"Discovery.BLE","phase":"started"`) }) {
@@ -1195,7 +1195,7 @@ func TestEndToEnd_BLEDecision(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := s.commissionEvents(fmt.Sprintf(`{"code":%q}`, sp.Manual))
-		if len(got) < 2 || got[1] != `{"phase":"started","ble":{"used":false,"reason":"no_network"}}` {
+		if len(got) < 2 || got[1] != `{"phase":"started","ble":{"used":false,"reason":"no_network"},"seq":2,"cancellable":true}` {
 			t.Fatalf("the decision %v", got)
 		}
 		if slices.ContainsFunc(got, func(d string) bool { return strings.Contains(d, `"name":"Discovery.BLE"`) }) {

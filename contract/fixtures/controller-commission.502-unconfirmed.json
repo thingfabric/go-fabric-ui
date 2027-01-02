@@ -1,0 +1,25 @@
+{
+  "route": "POST /controller/commission",
+  "request": {
+    "method": "POST",
+    "path": "/controller/commission",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "code": "34970112332",
+      "commissioning_id": "run-00000001"
+    }
+  },
+  "response": {
+    "status": 502,
+    "body": {
+      "code": "commissioning_unconfirmed",
+      "detail": "the device did not answer the last message; it may have joined. If its code no longer works, it needs a factory reset",
+      "instance": "/api/v1/controller/commission",
+      "status": 502,
+      "title": "Not confirmed",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-commissioning_unconfirmed"
+    }
+  }
+}

@@ -48,9 +48,11 @@ type handler struct {
 	// (commissioning progress).
 	ctrl    ControllerSource
 	ctrlHub *Events
-	// linkOps are the running link operations (contract 0.28.0).
-	linkOps linkOperations
-	admin   func(*http.Request) bool
+	// linkOps are the link operations (contract 0.28.0).
+	linkOps operations[linkRun]
+	// commissionings are the commissionings (contract 0.31.0).
+	commissionings operations[commissioning]
+	admin          func(*http.Request) bool
 	// token is the admin token of token mode; empty when Options.Admin is
 	// set. With Options.AdminSecret it is that secret.
 	token string
@@ -81,6 +83,11 @@ type handler struct {
 	allowEmpty bool
 	replaceOwn bool
 	heartbeat  time.Duration
+	// selecting is held by the one change of the node's selection or rebuild
+	// of its endpoints that runs ([alone]); reassembleFailed says that the
+	// stored selection is not in effect.
+	selecting        chan struct{}
+	reassembleFailed atomic.Bool
 	// fresh draws the credentials of a window on fresh credentials:
 	// node.NewWindowCredentials.
 	fresh func(time.Duration) (node.WindowCredentials, error)
@@ -130,6 +137,8 @@ type handler struct {
 	// Options.Done.
 	streams  *streamCount
 	hostDone <-chan struct{}
+	// grace is stopGrace; a test shortens it.
+	grace time.Duration
 
 	// allowedHosts and allowHost are Options.AllowedHosts and AllowHost:
 	// the Host check (hostCheck).
@@ -353,6 +362,8 @@ func newHandler(o Options) (*handler, error) {
 		exposure:       o.Exposure,
 		ctrl:           o.Controller,
 		ctrlHub:        NewEvents(),
+		linkOps:        operations[linkRun]{limit: maxLinkOperations, full: errLinkOperationsFull},
+		commissionings: operations[commissioning]{limit: maxCommissionings, full: errCommissioningsFull},
 		admin:          o.Admin,
 		warnings:       o.Warnings,
 		counters:       o.Counters,
@@ -367,6 +378,8 @@ func newHandler(o Options) (*handler, error) {
 		fresh:          node.NewWindowCredentials,
 		streams:        &streamCount{max: int64(maxStreams)},
 		hostDone:       o.Done,
+		grace:          stopGrace,
+		selecting:      make(chan struct{}, 1),
 		allowedHosts:   allowed,
 		allowHost:      o.AllowHost,
 	}
@@ -705,6 +718,8 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		exposureReason: h.exposureReason,
 		streams:        h.streams,
 		hostDone:       h.hostDone,
+		grace:          h.grace,
+		selecting:      make(chan struct{}, 1),
 		allowedHosts:   h.allowedHosts,
 		allowHost:      h.allowHost,
 	}

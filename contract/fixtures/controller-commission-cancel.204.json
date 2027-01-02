@@ -1,0 +1,13 @@
+{
+  "route": "DELETE /controller/commission/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/commission/operations/run-00000001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}

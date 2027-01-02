@@ -59,6 +59,14 @@ const (
 	codeLinkNodeAsleep    = "link_node_asleep"
 	codeLinkFailed        = "link_failed"
 	codeLinkTooMany       = "link_too_many_operations"
+	// The refusals and failures of a commissioning (contract 0.31.0).
+	codeCommissioningUnconfirmed = "commissioning_unconfirmed"
+	codeCommissioningCancelled   = "commissioning_cancelled"
+	codeCommissioningTooMany     = "commissioning_too_many_operations"
+	codeAlreadyCommissioned      = "already_commissioned"
+	codeAlreadyOnFabric          = "already_on_fabric"
+	// codeNodeAsleep is 502 for a node that sleeps (contract 0.31.0).
+	codeNodeAsleep = "node_asleep"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract
@@ -166,27 +174,42 @@ func writeOnboardingMismatch(w http.ResponseWriter, r *http.Request, m *Onboardi
 	writeProblemBody(w, http.StatusConflict, codeOnboardingMismatch, p)
 }
 
-// detachedError is serverError for work that ran detached from its
-// request (detached): it failed on its own, whether or not the client is
-// still there, so it is logged at error, never as an abandoned request.
+// detachedError is serverError for work that ran apart from its request
+// ([finish]): it failed on its own, whether or not the client is still there,
+// so it is logged at error, never as an abandoned request.
 func (h *handler) detachedError(w http.ResponseWriter, r *http.Request, title string, err error) {
+	if h.knownError(w, r, err) {
+		return
+	}
 	h.log.ErrorContext(r.Context(), title, slog.String("error", err.Error()),
 		slog.String("method", r.Method), slog.String("path", r.URL.Path))
 	writeProblem(w, r, http.StatusInternalServerError, codeInternal, title, "")
+}
+
+// knownError answers what is no failure, and reports whether err was that: a
+// call that reached a NodeSwitch the host made pending after the route's
+// nodeServes answers 503 node_pending, as the route does once the switch is
+// pending; the handler's own problem — the stop's 503 of [handler.begin] and
+// [run] — answers itself.
+func (h *handler) knownError(w http.ResponseWriter, r *http.Request, err error) bool {
+	if errors.Is(err, ErrNodePending) {
+		p, _ := pendingOf(h.node)
+		writeNodePending(w, r, p)
+		return true
+	}
+	if p, ok := errors.AsType[*apiProblem](err); ok {
+		writeProblem(w, r, p.status, p.code, p.title, p.detail)
+		return true
+	}
+	return false
 }
 
 // serverError logs err and answers 500 internal with an empty detail: an
 // error's text can carry store paths or socket detail, which is for the
 // operator's log, not for a caller. Mirrors loom
 // internal/north/rest/handlers/write.go:59-81 at b40b289a (writeServerError).
-//
-// ErrNodePending is not a failure: a call that reached a NodeSwitch the
-// host made pending after the route's nodeServes answers 503
-// node_pending, as the route does once the switch is pending.
 func (h *handler) serverError(w http.ResponseWriter, r *http.Request, title string, err error) {
-	if errors.Is(err, ErrNodePending) {
-		p, _ := pendingOf(h.node)
-		writeNodePending(w, r, p)
+	if h.knownError(w, r, err) {
 		return
 	}
 	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {

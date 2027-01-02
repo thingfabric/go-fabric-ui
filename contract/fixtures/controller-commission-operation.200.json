@@ -1,0 +1,49 @@
+{
+  "route": "GET /controller/commission/operations/{operation}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/commission/operations/run-00000002",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "ble": {
+        "reason": "no_central",
+        "used": false
+      },
+      "cancellable": false,
+      "commissioning_id": "run-00000002",
+      "ended_at": "2026-12-24T10:00:02Z",
+      "node_id_hex": "0000000000000013",
+      "phase": "succeeded",
+      "seq": 10,
+      "started_at": "2026-12-24T10:00:01Z",
+      "steps": [
+        {
+          "name": "Discovery",
+          "number": 2,
+          "phase": "succeeded",
+          "sub": 1
+        },
+        {
+          "name": "PASE",
+          "number": 2,
+          "phase": "succeeded",
+          "sub": 2
+        },
+        {
+          "name": "GeneralCommissioning.Complete",
+          "number": 20,
+          "phase": "succeeded",
+          "sub": 1
+        }
+      ],
+      "warnings": [
+        "not_saved"
+      ]
+    }
+  }
+}

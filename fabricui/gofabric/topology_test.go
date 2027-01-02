@@ -93,7 +93,7 @@ func topologyLiteral() topology.Topology {
 // JSON end to end (the handler test holds the port literal to the same
 // fixture).
 func TestNetworkTopologyOf_IsTheFixture(t *testing.T) {
-	got := networkTopologyOf(topologyLiteral(), "Controller", map[datatype.NodeID]string{0x11: "Light", 0x12: "Sensor", 0x14: "Bridge"})
+	got := networkTopologyOf(topologyLiteral(), "Controller", map[datatype.NodeID]string{0x11: "Light", 0x12: "Sensor", 0x14: "Bridge"}, nil)
 	m := fabricui.NewMemoryController()
 	m.Topology = &got
 	rec := httptest.NewRecorder()
@@ -151,7 +151,7 @@ func TestNetworkTopologyOf_KeepsAnUnknownKind(t *testing.T) {
 		{ID: "x_1", Kind: "future", NetworkType: topology.NetworkThread, Role: topology.RoleRouter, ExtAddress: 0x1},
 		{ID: "x_2", Kind: "future", NetworkType: topology.NetworkWiFi},
 		{ID: "x_3", Kind: "future"},
-	}}, "Controller", nil)
+	}}, "Controller", nil, nil)
 	if len(g.Nodes) != 4 {
 		t.Fatalf("nodes %+v", g.Nodes)
 	}
@@ -194,7 +194,7 @@ func TestLinkOf(t *testing.T) {
 // "Controller" (NetworkTopology's fallback is tested end to end).
 func TestNetworkTopologyOf_Empty(t *testing.T) {
 	at := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
-	got := networkTopologyOf(topology.Topology{CollectedAt: at}, "Controller", nil)
+	got := networkTopologyOf(topology.Topology{CollectedAt: at}, "Controller", nil, nil)
 	want := fabricui.NetworkTopology{
 		CollectedAt: at,
 		Nodes: []fabricui.NetworkNode{{

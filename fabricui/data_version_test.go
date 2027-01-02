@@ -78,3 +78,34 @@ func TestListWrites_HoldTheVersionTheyWereReadAt(t *testing.T) {
 		})
 	}
 }
+
+// The raw routes do the same: a read says the version of each value, and a
+// write that names one is refused once the cluster has another.
+func TestRawWrite_HoldsTheVersionItWasReadAt(t *testing.T) {
+	_, mux, _ := controllerHandler(t, nil)
+	const node = "/controller/nodes/0000000000000011"
+	read := func() int64 {
+		t.Helper()
+		rec := do(t, mux, http.MethodPost, node+"/attributes", `{"paths":[{"endpoint":0,"cluster_hex":"28","attribute_hex":"5"}]}`)
+		var l struct {
+			Values []struct {
+				DataVersion *int64 `json:"data_version"`
+			} `json:"values"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &l); err != nil || len(l.Values) != 1 || l.Values[0].DataVersion == nil {
+			t.Fatalf("read %s", rec.Body)
+		}
+		return *l.Values[0].DataVersion
+	}
+	write := func(v int64) int {
+		return do(t, mux, http.MethodPut, node+"/attributes", fmt.Sprintf(`{"endpoint":0,"cluster_hex":"28","attribute_hex":"5","value":"Hall","data_version":%d}`, v)).Code
+	}
+	first := read()
+	if code := write(first); code != http.StatusOK {
+		t.Errorf("a write at the version read: %d", code)
+	}
+	if code := write(first); code != http.StatusConflict {
+		t.Errorf("a write at an older version: %d, want 409", code)
+	}
+	runFixture(t, mux, "controller-attributes-write.409")
+}

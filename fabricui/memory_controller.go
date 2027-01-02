@@ -485,6 +485,9 @@ func (m *MemoryController) commission(ctx context.Context, o PairOptions, report
 	m.mu.Unlock()
 	report(memoryStepPASE, "started")
 	report(memoryStepPASE, "succeeded")
+	if o.Committed != nil {
+		o.Committed(context.WithoutCancel(ctx))
+	}
 	m.publish(ctx, ControllerEvent{Type: EventNodeAdded, Node: n.id})
 	report(memoryStepSubscribe, "started")
 	report(memoryStepSubscribe, "succeeded")
@@ -559,12 +562,12 @@ func (m *MemoryController) Decommission(ctx context.Context, id datatype.NodeID)
 }
 
 // Forget implements [ControllerSource].
-func (m *MemoryController) Forget(ctx context.Context, id datatype.NodeID) error {
+func (m *MemoryController) Forget(ctx context.Context, id datatype.NodeID, o ForgetOptions) error {
 	n, ok := m.Node(id)
 	if !ok {
 		return ErrNodeNotFound
 	}
-	if !n.DecommissionUnfinished() {
+	if !o.WithoutDevice && !n.DecommissionUnfinished() {
 		return ErrConflict
 	}
 	return m.Decommission(ctx, id)
@@ -1557,6 +1560,36 @@ func (n *memoryNode) AutoSubscribe() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.subscribed
+}
+
+func (n *memoryNode) Asleep() (nextCheckIn time.Time, asleep bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if i := n.spec.icd; i != nil && i.Registered && i.Available && !i.Awake {
+		return i.NextCheckIn, true
+	}
+	return time.Time{}, false
+}
+
+// memoryCheckIn is how long a sleeping node lets a request wait.
+const memoryCheckIn = time.Second
+
+func (n *memoryNode) AwaitAwake(ctx context.Context, wait time.Duration) error {
+	next, asleep := n.Asleep()
+	if !asleep {
+		return nil
+	}
+	t := time.NewTimer(min(wait, memoryCheckIn))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+	}
+	if wait < memoryCheckIn {
+		return &NodeAsleepError{Node: n.id, NextCheckIn: next}
+	}
+	return nil
 }
 
 func (n *memoryNode) ICD() (ICDState, bool) {

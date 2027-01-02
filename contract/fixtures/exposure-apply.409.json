@@ -1,0 +1,63 @@
+{
+  "route": "PUT /node/exposure",
+  "request": {
+    "method": "PUT",
+    "path": "/node/exposure",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "items": [
+        {
+          "key": "sensor-2",
+          "enabled": true,
+          "name": "Hall",
+          "seen": {
+            "enabled": true,
+            "name": "Hall sensor"
+          }
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "detail": "nothing was written; items has the present state of the entries that changed",
+      "instance": "/api/v1/node/exposure",
+      "items": [
+        {
+          "enabled": false,
+          "fields": {
+            "kind": "sensor",
+            "labels": "Evening, Living, dining",
+            "room": "Hall"
+          },
+          "group": "Hall",
+          "key": "sensor-2",
+          "lists": {
+            "labels": [
+              "Evening",
+              "Living, dining"
+            ]
+          },
+          "name": "Hall sensor",
+          "source": "override",
+          "verdict": {
+            "clusters": [
+              1026
+            ],
+            "device_type": 770,
+            "device_type_name": "Temperature Sensor",
+            "reason": "the battery level is not mapped",
+            "state": "partially_mappable"
+          }
+        }
+      ],
+      "status": 409,
+      "title": "The selection changed meanwhile",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-conflict"
+    }
+  }
+}

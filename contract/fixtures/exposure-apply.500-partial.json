@@ -1,0 +1,34 @@
+{
+  "route": "PUT /node/exposure",
+  "request": {
+    "method": "PUT",
+    "path": "/node/exposure",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "items": [
+        {
+          "key": "lamp-1",
+          "enabled": true
+        },
+        {
+          "key": "sensor-2",
+          "enabled": false
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 500,
+    "body": {
+      "applied": 1,
+      "code": "internal",
+      "instance": "/api/v1/node/exposure",
+      "reassembled": false,
+      "status": 500,
+      "title": "Failed to apply the selection",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-internal"
+    }
+  }
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/schema"
@@ -40,6 +41,22 @@ type itemResponse struct {
 
 type itemList struct {
 	Items []itemResponse `json:"items"`
+	// Conditional says that Update.seen is compared (0.31.0).
+	Conditional bool `json:"conditional"`
+}
+
+// selectionChanged is 409 conflict with the present state of the outdated
+// entries (0.31.0).
+type selectionChanged struct {
+	problem
+	Items []itemResponse `json:"items"`
+}
+
+// selectionFailed is 500 with what stands all the same (0.31.0).
+type selectionFailed struct {
+	problem
+	Applied     int   `json:"applied"`
+	Reassembled *bool `json:"reassembled,omitempty"`
 }
 
 // updateList is the body of PUT /node/exposure and POST
@@ -138,7 +155,7 @@ func (h *handler) exposureList(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, "Failed to list the selection", err)
 		return
 	}
-	writeJSON(w, itemList{Items: itemsOf(h.nodeVersion(), items)})
+	writeJSON(w, itemList{Items: itemsOf(h.nodeVersion(), items), Conditional: true})
 }
 
 // readUpdates decodes and checks an update list; false when it answered.
@@ -164,7 +181,25 @@ func (h *handler) providerError(w http.ResponseWriter, r *http.Request, title st
 		writeProblem(w, r, http.StatusBadRequest, codeBadRequest, title, err.Error())
 		return
 	}
+	if changed, ok := errors.AsType[*ItemsChangedError](err); ok {
+		h.selectionChanged(w, r, title, changed)
+		return
+	}
 	h.serverError(w, r, title, err)
+}
+
+// selectionChanged answers an outdated batch with its entries as they are.
+func (h *handler) selectionChanged(w http.ResponseWriter, r *http.Request, title string, changed *ItemsChangedError) {
+	items, err := h.exposure.List(r.Context())
+	if err != nil {
+		h.serverError(w, r, title, err)
+		return
+	}
+	items = slices.DeleteFunc(slices.Clone(items), func(it Item) bool { return !slices.Contains(changed.Keys, it.Key) })
+	writeProblemBody(w, http.StatusConflict, codeConflict, selectionChanged{
+		problem: newProblem(r, http.StatusConflict, codeConflict, "The selection changed meanwhile", "nothing was written; items has the present state of the entries that changed"),
+		Items:   itemsOf(h.nodeVersion(), items),
+	})
 }
 
 // exposurePreview serves POST /node/exposure/preview (admin): the verdicts
@@ -179,15 +214,46 @@ func (h *handler) exposurePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(updates) == 0 {
-		writeJSON(w, itemList{Items: []itemResponse{}})
+		writeJSON(w, itemList{Items: []itemResponse{}, Conditional: true})
 		return
 	}
-	items, err := h.exposure.Preview(r.Context(), updates)
+	err := h.compareSeen(r.Context(), updates)
+	var items []Item
+	if err == nil {
+		items, err = h.exposure.Preview(r.Context(), updates)
+	}
 	if err != nil {
 		h.providerError(w, r, "Failed to preview the selection", err)
 		return
 	}
-	writeJSON(w, itemList{Items: itemsOf(h.nodeVersion(), items)})
+	writeJSON(w, itemList{Items: itemsOf(h.nodeVersion(), items), Conditional: true})
+}
+
+// compareSeen is an [ItemsChangedError] naming the updates whose item is no
+// longer what the page showed.
+func (h *handler) compareSeen(ctx context.Context, updates []Update) error {
+	if !slices.ContainsFunc(updates, func(u Update) bool { return u.Seen != nil }) {
+		return nil
+	}
+	items, err := h.exposure.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list the items: %w", err)
+	}
+	stored := make(map[string]*Item, len(items))
+	for i := range items {
+		stored[items[i].Key] = &items[i]
+	}
+	var keys []string
+	for i := range updates {
+		// A key the host does not list is the provider's to refuse.
+		if it := stored[updates[i].Key]; it != nil && updates[i].outdated(it) {
+			keys = append(keys, it.Key)
+		}
+	}
+	if keys != nil {
+		return &ItemsChangedError{Keys: keys}
+	}
+	return nil
 }
 
 // appliedResponse is the answer of PUT /node/exposure.
@@ -218,28 +284,69 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	}
 	// The batch is written to its end, whether or not the client stays: a
 	// provider that is not atomic would stop in the middle of it.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	applied, err := h.exposure.Apply(ctx, updates)
-	if err != nil {
-		if applied > 0 {
-			// What was stored takes effect as a whole batch does; else an item
-			// taken out of the selection would stay served until the next
-			// rebuild, with a list that says it is off.
-			h.log.WarnContext(r.Context(), "fabricui.exposure.partial", slog.Int("applied", applied), slog.Int("of", len(updates)))
-			h.selectionStored(r.Context(), updates)
+	out, err := alone(r.Context(), h, func(ctx context.Context) (appliedResponse, error) {
+		if err := h.compareSeen(ctx, updates); err != nil {
+			return appliedResponse{}, err
 		}
-		h.providerError(w, r, "Failed to apply the selection", err)
+		applied, err := h.exposure.Apply(ctx, updates)
+		out := appliedResponse{Applied: applied}
+		if err != nil && applied > 0 {
+			h.log.WarnContext(ctx, "fabricui.exposure.partial", slog.Int("applied", applied), slog.Int("of", len(updates)))
+		}
+		if err == nil || applied > 0 {
+			// What was stored in part takes effect as a whole batch does; else an
+			// item taken out of the selection would stay served until the next
+			// rebuild, with a list that says it is off.
+			out.Reassembled = h.selectionStored(ctx, updates)
+		}
+		return out, err
+	})
+	const title = "Failed to apply the selection"
+	switch {
+	case err == nil:
+	case out.Applied > 0:
+		h.log.ErrorContext(r.Context(), title, slog.String("error", err.Error()))
+		writeProblemBody(w, http.StatusInternalServerError, codeInternal, selectionFailed{
+			problem: newProblem(r, http.StatusInternalServerError, codeInternal, title, ""), Applied: out.Applied, Reassembled: out.Reassembled,
+		})
+		return
+	default:
+		h.providerError(w, r, title, err)
 		return
 	}
-	out := appliedResponse{Applied: applied, Reassembled: h.selectionStored(r.Context(), updates)}
-	h.log.InfoContext(r.Context(), "fabricui.exposure.applied", slog.Int("applied", applied))
+	h.log.InfoContext(r.Context(), "fabricui.exposure.applied", slog.Int("applied", out.Applied))
 	writeJSON(w, out)
+}
+
+// errSelectionBusy is 503 for a change that could not begin.
+var errSelectionBusy = serviceUnready("The selection is busy", "another change of the selection or a rebuild still runs; nothing was written")
+
+// alone is [finish] for work on the node's selection and endpoints: one at a
+// time, so that an update is compared with what the one before it stored, and
+// no rebuild runs into another. Its time begins when its turn has come.
+func alone[T any](ctx context.Context, h *handler, do func(context.Context) (T, error)) (T, error) {
+	var none T
+	w, err := h.begin(ctx, 0, stopFinish)
+	if err != nil {
+		return none, err
+	}
+	defer w.end()
+	w.limit(detachedTimeout, errWorkBound)
+	return settle(w, func(ctx context.Context) (T, error) {
+		select {
+		case h.selecting <- struct{}{}:
+		case <-ctx.Done():
+			return none, errSelectionBusy
+		}
+		defer func() { <-h.selecting }()
+		w.limit(detachedTimeout, errWorkBound)
+		return do(ctx)
+	})
 }
 
 // selectionStored announces the stored updates and rebuilds the endpoints,
 // so the change is in effect; it reports whether the rebuild succeeded, nil
-// without one. The rebuild runs on when the client leaves.
+// without one.
 func (h *handler) selectionStored(ctx context.Context, updates []Update) (reassembled *bool) {
 	h.enabled.drop()
 	keys := make([]string, 0, len(updates))
@@ -251,12 +358,12 @@ func (h *handler) selectionStored(ctx context.Context, updates []Update) (reasse
 	if reassemble == nil {
 		return nil
 	}
-	run, cancel := detached(ctx)
-	defer cancel()
-	if err := reassemble(run); err != nil {
+	err := reassemble(ctx)
+	h.reassembleFailed.Store(err != nil)
+	if err != nil {
 		h.log.WarnContext(ctx, "fabricui.exposure.reassemble_failed", slog.String("error", err.Error()))
 		return ptr(false)
 	}
-	h.publish(run, Event{Type: EventEndpointsChanged, Data: struct{}{}})
+	h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	return ptr(true)
 }

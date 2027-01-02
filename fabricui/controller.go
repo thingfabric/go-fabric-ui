@@ -52,12 +52,12 @@ type ControllerSource interface {
 	// Decommission removes our fabric from the node and forgets it. The
 	// handler runs it detached from the request, bounded by two minutes.
 	Decommission(ctx context.Context, id datatype.NodeID) error
-	// Forget drops a node whose decommissioning was interrupted
-	// ([ControllerNode].DecommissionUnfinished) without reaching its
-	// device; [ErrConflict] (409) for any other node. [ErrNodeNotFound] is
-	// 404; any other kind is 500 with the cause in the log. The handler
-	// runs it as Decommission (contract 0.27.0).
-	Forget(ctx context.Context, id datatype.NodeID) error
+	// Forget drops a node here without reaching its device: one whose
+	// decommissioning was interrupted ([ControllerNode].DecommissionUnfinished),
+	// and with [ForgetOptions].WithoutDevice any; [ErrConflict] (409) for
+	// another. [ErrNodeNotFound] is 404; any other kind is 500 with the cause in
+	// the log. The handler runs it as Decommission.
+	Forget(ctx context.Context, id datatype.NodeID, opts ForgetOptions) error
 	// SetFabricLabel sets the fabric label; the nodes get it in the
 	// background. An error wrapping [ErrConflict] says the host refuses
 	// the change, a label it pins: 409 conflict (contract 0.15.0).
@@ -251,6 +251,9 @@ type NetworkNode struct {
 	// NodeID is a commissioned node's operational id; 0 for the
 	// controller and a node it did not commission.
 	NodeID datatype.NodeID
+	// Asleep: the commissioned node is [ControllerNode].Asleep, and State
+	// idle (contract 0.31.0).
+	Asleep bool
 	// Role is the Thread routing role or the network kind; RLOC16 the
 	// Thread RLOC16, nil when unknown; SSID and BSSID the Wi-Fi network.
 	Role        string
@@ -292,6 +295,18 @@ type ControllerNode interface {
 	ConnectionState() ConnectionState
 	SubscriptionActive() bool
 	Disabled() bool
+	// Asleep reports a node that sleeps between its check-ins, whose
+	// check-in client this controller is and that missed none: that it is not
+	// connected is then no failure. nextCheckIn is when it should report
+	// awake, the zero time when nothing tells (contract 0.31.0).
+	Asleep() (nextCheckIn time.Time, asleep bool)
+	// AwaitAwake returns once a request would reach the node now, for at most
+	// wait; a node that sleeps on is a [*NodeAsleepError], and wait 0 does not
+	// wait for one. It ends with ctx. The handler calls it before a request
+	// that the node must be awake for, so the methods below need not wait and
+	// must not hold a request for a node that sleeps: one sent hours after the
+	// user asked is not what they asked for (contract 0.31.0).
+	AwaitAwake(ctx context.Context, wait time.Duration) error
 	// DecommissionUnfinished reports that a Decommission of the node was
 	// interrupted, so its device may have left the fabric. The controller
 	// does not connect to such a node; Decommission, Forget or
@@ -907,6 +922,20 @@ type ICDState struct {
 	LastCheckIn   time.Time
 }
 
+// NodeAsleepError is ErrNodeAsleep with what the problem tells of it.
+type NodeAsleepError struct {
+	Node datatype.NodeID
+	// NextCheckIn is when the node should report awake; the zero time when
+	// nothing tells.
+	NextCheckIn time.Time
+}
+
+func (e *NodeAsleepError) Error() string {
+	return fmt.Sprintf("node %016X is asleep; nothing was sent", uint64(e.Node))
+}
+
+func (e *NodeAsleepError) Unwrap() error { return ErrNodeAsleep }
+
 // ACLEntry is one access control entry of our fabric on a node. Subjects
 // are node ids, group ids or CATs; empty is every subject of the auth
 // mode. Targets empty is the whole node.
@@ -936,6 +965,15 @@ type BindingTarget struct {
 	Endpoint    *datatype.EndpointNumber
 	Cluster     *datatype.ClusterID
 	FabricIndex datatype.FabricIndex
+}
+
+// ForgetOptions are what a [ControllerSource].Forget was asked for.
+type ForgetOptions struct {
+	// WithoutDevice: the user confirmed that a node the device of which is not
+	// told goes, whatever its state (contract 0.31.0). The device keeps the
+	// fabric: one that comes back needs a factory reset before it can be
+	// commissioned again.
+	WithoutDevice bool
 }
 
 // PairOptions are the network and bounds of one commissioning.
@@ -976,7 +1014,26 @@ type PairOptions struct {
 	// positive ControllerOptions.Pair.CommissionTimeout of the host, so a
 	// host's shorter bound stays.
 	CommissionTimeout time.Duration
+	// Committed, when set, is called once on the commissioning's goroutine
+	// as the device is asked to join for good (CommissioningComplete), before
+	// the Progress report of that step: from there no cancellation of the
+	// context ends the commissioning, and its outcome is the device's answer.
+	// A source that has no such point leaves it out: the commissioning can
+	// then be cancelled to its end. It must not block (contract 0.31.0).
+	Committed func(ctx context.Context)
+	// Warning, when set, is called before a commissioning that succeeded
+	// returns, for what is wrong with it all the same (contract 0.31.0); it
+	// must not block.
+	Warning func(ctx context.Context, w PairWarning)
 }
+
+// PairWarning is what is wrong with a commissioning that succeeded (the
+// contract's CommissioningOperation.warnings).
+type PairWarning string
+
+// PairNotSaved: the node works, but the controller's store did not take its
+// record. It is gone after a restart unless the store takes it before.
+const PairNotSaved PairWarning = "not_saved"
 
 // BLEDecision is whether a commissioning from a code searches over
 // Bluetooth LE and, if not, why (contract 0.7.1, BLEDecision). It is the
@@ -1300,6 +1357,17 @@ var (
 	ErrInvalidArgument = errors.New("fabricui: invalid argument")
 	// ErrNoDevice: no device answered a commissioning's discovery (404).
 	ErrNoDevice = errors.New("fabricui: no device answered")
+	// ErrCommissioningUnconfirmed: the device was asked to join for good and
+	// did not answer, so it may have joined (502, problem
+	// commissioning_unconfirmed, contract 0.31.0).
+	ErrCommissioningUnconfirmed = errors.New("fabricui: the device did not confirm the commissioning")
+	// ErrAlreadyCommissioned: the device a commissioning found is a node of
+	// this controller (409, problem already_commissioned, contract 0.31.0).
+	ErrAlreadyCommissioned = errors.New("fabricui: the device is commissioned already")
+	// ErrAlreadyOnFabric: the device holds this controller's fabric and the
+	// controller has no node for it (409, problem already_on_fabric, contract
+	// 0.31.0).
+	ErrAlreadyOnFabric = errors.New("fabricui: the device is on the fabric already")
 	// ErrConflict: the node or the controller's client refuses the action
 	// in its state (409, problem conflict).
 	ErrConflict = errors.New("fabricui: conflict")
@@ -1311,6 +1379,11 @@ var (
 	// ErrNodeFailed: the interaction with the node failed (502); its
 	// text is the problem's detail.
 	ErrNodeFailed = errors.New("fabricui: the node failed")
+	// ErrNodeAsleep: the node sleeps and nothing was sent to it (502
+	// node_asleep); a [*NodeAsleepError] also names it and its next check-in.
+	// It is an ErrNodeFailed, so errors.Is(err, ErrNodeFailed) holds for it
+	// too.
+	ErrNodeAsleep = fmt.Errorf("%w: it is asleep", ErrNodeFailed)
 	// ErrInvalidCredential: a credential the store refuses (400).
 	ErrInvalidCredential = errors.New("fabricui: invalid credential")
 	// ErrUnknownCredential: no stored credential with the kind and id
