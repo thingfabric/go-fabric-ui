@@ -25,6 +25,7 @@
   import { imStatusText } from "../../../kit/im-status";
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
   import { followEpoch } from "../../follow.svelte";
+  import { inOrder } from "../../../reads";
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
@@ -50,13 +51,18 @@
 
   const hasBinding = $derived(detail.endpoints.some((e) => e.clusters.some((c) => c.id === 0x001e)));
 
+  const reads = inOrder();
+
   async function load(quiet = false) {
     if (!quiet) error = null;
+    const turn = reads.next();
     try {
-      lists = (await (quiet ? client.nodeBindings(nodeId) : wake.run("read", (c, wait) => c.nodeBindings(nodeId, wait)))).endpoints;
+      const { endpoints } = await (quiet ? client.nodeBindings(nodeId) : wake.run("read", (c, wait) => c.nodeBindings(nodeId, wait)));
+      if (!turn.take()) return;
+      lists = endpoints;
       error = null;
     } catch (err) {
-      if (!quiet) error = problemText(t, err);
+      if (!quiet && (turn.newest || !lists)) error = problemText(t, err);
     }
   }
   onMount(() => void load());
@@ -103,8 +109,10 @@
   // endpoint's is still the one the write was made for, or none can be read:
   // then the refusal says why.
   async function follow(endpoint: number, version: number): Promise<boolean> {
+    const turn = reads.next();
     try {
       const now = (await client.nodeBindings(nodeId)).endpoints;
+      if (!turn.take()) return false;
       if (now.find((x) => x.endpoint === endpoint)?.data_version === version) return false;
       lists = now;
     } catch {

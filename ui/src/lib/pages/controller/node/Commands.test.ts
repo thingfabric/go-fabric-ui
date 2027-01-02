@@ -189,6 +189,61 @@ describe("a command", () => {
   });
 });
 
+describe("a command on its way when the tab is left", () => {
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+  /** Sends Ping, leaves the tab before the answer, and opens it again on the same command. */
+  async function left(invoke: Answer = { body: '{"status":1}' }) {
+    const x = show(Commands, { invoke });
+    let go = () => {};
+    const real = x.ui.client.invokeCommand;
+    x.ui.client.invokeCommand = async (...a) => {
+      await new Promise<void>((r) => (go = r));
+      return real(...a);
+    };
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    cleanup();
+    const again = async () => {
+      render(Harness, { ui: x.ui, page: Commands, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+      await pick("commands.command", "0x0000");
+    };
+    return { ...x, again, go: () => go() };
+  }
+
+  it("is not sent a second time beside it, and its answer is shown", async () => {
+    const { again, go, sent } = await left();
+    await again();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeDisabled();
+    expect(screen.getByTestId("command-earlier")).toHaveTextContent('controller.commands.earlier_running:{"command":"Ping"}');
+    go();
+    expect(await screen.findByTitle("FAILURE (0x01)")).toBeInTheDocument();
+    expect(screen.getByTestId("command-earlier")).toHaveTextContent('controller.commands.earlier:{"command":"Ping"}');
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("is said to have failed on the next visit, once", async () => {
+    const { again, go } = await left({ status: 500, body: '{"code":"internal","title":"broken","status":500,"type":"x"}' });
+    go();
+    await settled();
+    await again();
+    expect(screen.getByTestId("command-earlier")).toHaveTextContent("broken");
+    cleanup();
+    await again();
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+  });
+
+  it("says nothing to the next user", async () => {
+    const { ui, again, go } = await left();
+    ui.reset();
+    go();
+    await settled();
+    await again();
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+  });
+});
+
 describe("a secret", () => {
   async function pin(value: string) {
     await pick("commands.command", "0x0001");

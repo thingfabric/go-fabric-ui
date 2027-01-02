@@ -32,7 +32,7 @@ const removals = (ui: TestUI) => ui.sent.filter((s) => s.method === "POST" && s.
 
 /** Opens the tab with a removal that stays open: its operation, its events, and the end of its request. */
 async function removing(opts: { operation?: () => Promise<LinkOperation>; cancel?: () => Promise<void> } = {}) {
-  const ui = open();
+  const ui = open({ answers: { "GET /controller/links/operations": { status: 200, body: { operations: [] } } } });
   let seq = 0;
   let settle: { resolve: (r: LinkResult) => void; reject: (e: unknown) => void } = { resolve: () => {}, reject: () => {} };
   ui.client.removeLinks = vi.fn(() => new Promise<LinkResult>((resolve, reject) => (settle = { resolve, reject })));
@@ -432,6 +432,25 @@ describe("Controller Nodes — links", () => {
 
 describe("what runs beside the tab", () => {
   const LINKS = "GET /controller/links/operations";
+
+  it("is not asked for again at a server that has no such list, until its next status", async () => {
+    const ui = testUI({ fixtures: FIXTURES, t: createTranslator(() => "en") });
+    const list = vi.fn(async () => Promise.reject(new ApiError(404, "GET /controller/links/operations: 404")));
+    ui.client.linkOperations = list as never;
+    render(Harness, { ui, page: Links });
+    await cards();
+    const step = async (seq: number) => {
+      ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq, phase: "step" } });
+      await new Promise((r) => setTimeout(r, 1050));
+    };
+    await step(1);
+    await step(2);
+    expect(list).toHaveBeenCalledTimes(1);
+    ui.answer("GET /controller/status", { status: 200, body: body("controller-status.200") });
+    await ui.controller.loadStatus();
+    await step(3);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
   const setUp = (o: object = {}) => ({
     operation: "elsewhere",
     kind: "create",
@@ -445,9 +464,11 @@ describe("what runs beside the tab", () => {
   it("lists a set-up begun elsewhere, and its grant is no leftover until it ended", async () => {
     const ui = open({ answers: { [LINKS]: { status: 200, body: { operations: [setUp()] } } } });
     expect(await screen.findByTestId("links-running")).toHaveTextContent(/Set-up: .+ is to control .+/);
-    const inUse = (await screen.findAllByTestId("link-grant")).find((g) => g.textContent?.includes("Being set up"))!;
+    // The orphan of the fixture, which is the set-up's.
+    const inUse = (await screen.findAllByTestId("link-grant"))[0];
     expect(within(inUse).queryByRole("button", { name: /^Remove/ })).toBeNull();
     expect(within(inUse).queryByRole("checkbox")).toBeNull();
+    expect(inUse).toHaveTextContent("Being set up");
     ui.answer(LINKS, { status: 200, body: { operations: [setUp({ ended_at: "2030-01-01T00:05:00Z" })] } });
     ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq: 4, phase: "failed", code: "link_node_asleep" } });
     await waitFor(() => expect(screen.queryByTestId("links-running")).toBeNull(), { timeout: 3000 });
@@ -455,11 +476,21 @@ describe("what runs beside the tab", () => {
   });
 
   it("learns one that begins while the tab is open", async () => {
-    const ui = open();
+    const ui = open({ answers: { [LINKS]: { status: 200, body: { operations: [] } } } });
     await cards();
     ui.answer(LINKS, { status: 200, body: { operations: [setUp()] } });
     ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq: 1, phase: "started" } });
     expect(await screen.findByTestId("links-running", undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it("lists a removal of somebody else beside the own one", async () => {
+    const x = await removing();
+    const own = x.calls()[0][0].operation;
+    const removal = (operation: string) => setUp({ operation, kind: "remove", progress: { operation, seq: 1, phase: "step", step: "read", node_id_hex: SWITCH } });
+    x.ui.client.linkOperations = async () => ({ operations: [removal(own), removal("elsewhere")] }) as never;
+    x.ui.controller.applyEvent({ type: "link_progress", data: { operation: "elsewhere", seq: 1, phase: "started" } });
+    const list = await screen.findByTestId("links-running", undefined, { timeout: 3000 });
+    expect(list.textContent!.match(/Removal: /g)).toHaveLength(1);
   });
 
   it("says how the set-up page's operation ended, when that page was left", async () => {

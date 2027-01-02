@@ -206,6 +206,29 @@ describe("a commissioning", () => {
     expect([run.id, sessionStorage.length]).toEqual([null, 0]);
   });
 
+  it("tells its starter the end, and again what is learnt later, but nothing after a sign-out", async () => {
+    const { ui, run, h, event } = await host();
+    const ends: unknown[] = [];
+    const tell = (e: { phase: string; problem: { code: string } | null }) => ends.push([e.phase, e.problem?.code ?? null]);
+    void run.start({ code: "34970112332" }, tell);
+    event({ seq: 1, phase: "failed", detail: "timeout" });
+    h.refuse(error(502, "timeout"));
+    await wait(0);
+    expect(ends).toEqual([["failed", null], ["failed", "timeout"]]);
+    ends.length = 0;
+    void run.start({ code: "34970112332" }, tell);
+    h.refuse(noAnswer());
+    await wait(0);
+    event({ seq: 1, phase: "succeeded", node_id_hex: NODE });
+    expect(ends).toEqual([["unknown", null], ["succeeded", null]]);
+    ends.length = 0;
+    void run.start({ code: "34970112332" }, tell);
+    ui.reset();
+    h.answer(NODE);
+    await wait(0);
+    expect(ends).toEqual([]);
+  });
+
   it("is cancelled while it can be taken back", async () => {
     const { run, h, event } = await host();
     const over = run.start({ code: "34970112332" });

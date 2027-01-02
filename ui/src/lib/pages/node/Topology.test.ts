@@ -145,8 +145,8 @@ describe("Topology of a node that is not started", () => {
     await screen.findByTestId("graph");
     ui.answer("GET /node/status", status("pending"));
     await ui.node.loadStatus();
-    expect(await screen.findByTestId("topology-pending")).toBeInTheDocument();
-    expect(screen.queryByTestId("graph")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("graph")).toBeNull());
+    expect(screen.getByTestId("topology-pending")).toBeInTheDocument();
     ui.answer("GET /node/status", status("running"));
     await ui.node.loadStatus();
     expect(await screen.findByTestId("graph")).toBeInTheDocument();

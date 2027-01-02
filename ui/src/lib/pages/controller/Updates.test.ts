@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { body, testUI } from "../../../test/support";
-import type { ControllerStatus } from "../../api/client";
+import { NoAnswerError, type ControllerStatus } from "../../api/client";
 import Updates from "./Updates.svelte";
 
 afterEach(cleanup);
@@ -285,5 +285,30 @@ describe("Controller Updates — an update that does not end well", () => {
     render(Harness, { ui, page: Updates });
     await waitFor(() => expect(within(row("Contact Sensor")).getByTestId("update-failed")).toHaveTextContent("image refused"));
     expect(row("Kitchen")).toHaveTextContent("controller.updates.queued_since");
+  });
+});
+
+describe("Controller Updates — a check that outlasts its request", () => {
+  const check = async (reason: "limit" | "network") => {
+    const ui = testUI({ fixtures: FLEET });
+    ui.client.checkUpdates = () => Promise.reject(new NoAnswerError(reason, { kind: "update_check", method: "POST", path: "/controller/updates/check", write: true }));
+    render(Harness, { ui, page: Updates });
+    await fireEvent.click(await screen.findByText("controller.updates.check_all"));
+    await new Promise((r) => setTimeout(r, 20));
+    return ui;
+  };
+
+  it("runs on, and is no failure, until the server says that it ended", async () => {
+    const ui = await check("limit");
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    expect(screen.getByText("controller.updates.check_all")).toBeDisabled();
+    ui.controller.applyEvent({ type: "update", data: { update_kind: "check_finished" } } as never);
+    await waitFor(() => expect(screen.getByText("controller.updates.check_all")).toBeEnabled());
+  });
+
+  it("is a failure where the server was not reached", async () => {
+    const ui = await check("network");
+    expect(ui.toastSpy.error).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("controller.updates.check_all")).toBeEnabled();
   });
 });

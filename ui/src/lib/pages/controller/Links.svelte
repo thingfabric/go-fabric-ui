@@ -9,13 +9,14 @@
      its steps, the wait for a sleeping switch and a cancel in a bar that stays
      in view. Ids and cluster names stand under Details only. -->
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkWizardHref, useFabricUI } from "../../context";
   import { createWake } from "./wake.svelte";
   import AsleepNotice from "./AsleepNotice.svelte";
   import { problemText } from "../problem";
   import {
+    ApiError,
     type Link,
     type LinkEndpoint,
     type LinkGrant,
@@ -96,12 +97,18 @@
   // What runs on the server (0.31.0), whoever began it.
   let operations = $state<LinkOperation[]>([]);
   const running = $derived(operations.filter((o) => !o.ended_at));
-  const others = $derived(running.filter((o) => o.progress.operation !== setup.record?.operation && !(removal.running && o.kind === "remove")));
+  const others = $derived(running.filter((o) => o.progress.operation !== setup.record?.operation && o.progress.operation !== removal.operation));
+  // The status under which the server said that it has no such list (one
+  // before 0.31.0): until the next status it is not asked again.
+  let without: { status: typeof controller.status } | null = null;
   async function loadOperations(): Promise<LinkOperation[]> {
+    const status = untrack(() => controller.status);
+    if (without?.status === status) return [];
     try {
       return (await client.linkOperations()).operations;
-    } catch {
-      // A server before 0.31.0 has no such list, and the links stand without it.
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) without = { status };
+      // The links stand without it.
       return [];
     }
   }

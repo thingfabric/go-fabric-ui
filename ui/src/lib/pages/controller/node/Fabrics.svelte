@@ -20,6 +20,7 @@
   import { withId } from "../../../kit/utils";
   import { nodeWithId, vendorLabel } from "../format";
   import { followEpoch } from "../../follow.svelte";
+  import { inOrder } from "../../../reads";
 
   let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
   const { t, toast, confirm, client, controller } = useFabricUI();
@@ -32,13 +33,18 @@
   // second DELETE, as on the node's fabrics page.
   let busy = $state(false);
 
+  const reads = inOrder();
+
   async function load(quiet = false) {
     if (!quiet) error = null;
+    const turn = reads.next();
     try {
-      fabrics = (await (quiet ? client.nodeFabrics(nodeId) : wake.run("read", (c, wait) => c.nodeFabrics(nodeId, wait)))).fabrics;
+      const now = await (quiet ? client.nodeFabrics(nodeId) : wake.run("read", (c, wait) => c.nodeFabrics(nodeId, wait)));
+      if (!turn.take()) return;
+      fabrics = now.fabrics;
       error = null;
     } catch (err) {
-      if (!quiet) error = problemText(t, err);
+      if (!quiet && (turn.newest || !fabrics)) error = problemText(t, err);
     }
   }
   onMount(() => void load());

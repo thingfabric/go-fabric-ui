@@ -19,6 +19,7 @@
   import type { Fabric } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import { withId } from "../../kit/utils";
+  import { mayPass } from "../../reads";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -165,8 +166,9 @@
       erased = true;
       waitForNode();
     } catch (err) {
-      toast.error(`${problemText(t, err)} ${t("node.maint.erase_unfinished")}`);
-      // The server may have begun: what stands is the node's to say.
+      // A refusal began nothing. After any other failure the server may have
+      // begun: what stands is the node's to say.
+      toast.error(mayPass(err) ? `${problemText(t, err)} ${t("node.maint.erase_unfinished")}` : problemText(t, err));
       node.resync();
     } finally {
       busy = false;

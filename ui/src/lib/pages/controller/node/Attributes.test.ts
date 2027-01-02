@@ -156,13 +156,14 @@ describe("a value being written", () => {
 
 describe("a list being written", () => {
   /** An attribute of one node: the value, its version, and the writes it took or refused. */
-  async function list(change: { value: unknown; version: number } | null, start: unknown = [1]) {
+  async function list(change: { value: unknown; version: number } | null, start: unknown = [1], slow?: Promise<void>) {
     const now = { value: start, version: 7 };
     const writes: { value: unknown; data_version?: number }[] = [];
     const client = createClient("/api/v1", async (_url, init) => {
       if ((init?.method ?? "GET") === "GET") return NOT_FOUND();
       const body = JSON.parse(String(init?.body)) as { value: unknown; data_version?: number };
       if (init?.method === "PUT") {
+        if (writes.length === 0) await slow;
         writes.push({ value: body.value, ...(body.data_version === undefined ? {} : { data_version: body.data_version }) });
         if (body.data_version !== undefined && body.data_version !== now.version)
           return new Response(JSON.stringify({ code: "conflict", title: "changed", status: 409, type: "x" }), { status: 409 });
@@ -185,6 +186,8 @@ describe("a list being written", () => {
 
   it("does not replace what somebody else changed: it shows that, keeps the input, and writes on the next click", async () => {
     const { writes, field, write, now } = await list({ value: [1, 9], version: 8 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(now.value).toEqual([1, 9]);
     expect(await screen.findByTestId("attribute-conflict")).toBeInTheDocument();
     expect(screen.getByTestId("attribute-value")).toHaveTextContent("9");
     expect(field.value).toBe("[1,2]");
@@ -203,9 +206,91 @@ describe("a list being written", () => {
     expect(screen.queryByTestId("attribute-conflict")).toBeNull();
   });
 
+  it("does not take the own write for somebody else's when more is typed while it runs", async () => {
+    let go = () => {};
+    const { ui, field, write, now } = await list(null, [1], new Promise((r) => (go = r)));
+    await fireEvent.input(field, { target: { value: "[1,2,3]" } });
+    go();
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+    await write();
+    await waitFor(() => expect(now.value).toEqual([1, 2, 3]));
+    expect(screen.queryByTestId("attribute-conflict")).toBeNull();
+  });
+
   it("names no version for a plain value", async () => {
     const { ui, writes } = await list({ value: 5, version: 8 }, 5);
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
     expect(writes).toEqual([{ value: 6 }]);
+  });
+});
+
+describe("the form of a cluster the model describes", () => {
+  const el = (id: number, name: string) => ({ id, id_hex: `0x000${id}`, name });
+  const value = (type: string, secret = false) => ({ kind: type, type, nullable: false, secret });
+  const attribute = (id: number, name: string, v: object) => ({ ...el(id, name), writable: true, write_privilege: "operate", timed: false, value: v });
+  const MODEL = { ...el(6, "Lock"), revision: 1, structs: [], generated: [], accepted: [], attributes: [attribute(0, "Mode", value("uint")), attribute(1, "Level", value("uint")), attribute(2, "Key", value("bytes", true))] };
+  const LISTS = { ...el(6, "Lock"), revision: 1, feature_map_hex: "0x0", features: [], events: [], generated: [], accepted: [], attributes: [el(0, "Mode"), el(1, "Level"), el(2, "Key")] };
+  const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+
+  /** The page's server: `h` says whether it has the cluster's lists and how a read is answered. */
+  function lock() {
+    const h = { lists: true, puts: [] as { attribute_hex: string; value: unknown }[], read: (id: string): Response => json({ values: [{ endpoint: 1, cluster_hex: "0x0006", attribute_hex: id, value: id === "0x0002" ? "AAAA" : 5 }] }) };
+    const client = createClient("/api/v1", async (url, init) => {
+      if (url.includes("/controller/model/")) return json(MODEL);
+      if ((init?.method ?? "GET") === "GET") return h.lists ? json(LISTS) : json({ code: "internal", title: "x", status: 500, type: "x" }, 500);
+      const b = JSON.parse(String(init?.body));
+      if (init?.method !== "PUT") return h.read(b.paths[0].attribute_hex);
+      h.puts.push(b);
+      return json({ status: 0 });
+    });
+    return { h, client };
+  }
+  async function open(id: string) {
+    await fireEvent.change(screen.getByLabelText("controller.attributes.endpoint"), { target: { value: "1" } });
+    await fireEvent.change(screen.getByLabelText("controller.attributes.cluster"), { target: { value: "0x0006" } });
+    await fireEvent.change(await screen.findByLabelText("controller.attributes.name"), { target: { value: id } });
+    await fireEvent.click(screen.getByText("controller.attributes.read"));
+    await screen.findByTestId("attribute-form");
+  }
+
+  it("is written to the attribute it was typed for, also where a later visit lacks the cluster's lists", async () => {
+    const { h, client } = lock();
+    const ui = renderAttributes(client);
+    await open("0x0001");
+    await fireEvent.input(screen.getByLabelText("Level"), { target: { value: "77" } });
+    cleanup();
+    h.lists = false;
+    render(Harness, { ui, page: Attributes, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(h.puts).toHaveLength(1));
+    expect([h.puts[0].attribute_hex, h.puts[0].value]).toEqual(["0x0001", 77]);
+  });
+
+  it("holds no secret the device took, also where the read after the write fails", async () => {
+    const { h, client } = lock();
+    const ui = renderAttributes(client);
+    await open("0x0002");
+    await fireEvent.change(screen.getByLabelText(`controller.form.encoding_of:{"field":"Key"}`), { target: { value: "hex" } });
+    await fireEvent.input(screen.getByLabelText("Key"), { target: { value: "31323334" } });
+    h.read = () => json({ code: "node_asleep", title: "asleep", status: 502, type: "x", node_id_hex: L }, 502);
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.attributes.written"));
+    await waitFor(() => expect(screen.getByLabelText("Key")).toHaveValue(""));
+    expect(ui.unsaved.any()).toBe(false);
+  });
+
+  it("is no unsaved input once the device took it, also where the read after the write fails", async () => {
+    const { h, client } = lock();
+    const ui = renderAttributes(client);
+    await open("0x0001");
+    await fireEvent.input(screen.getByLabelText("Level"), { target: { value: "77" } });
+    expect(ui.unsaved.any()).toBe(true);
+    h.read = () => json({ code: "internal", title: "x", status: 500, type: "x" }, 500);
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.attributes.written"));
+    await waitFor(() => expect(ui.unsaved.any()).toBe(false));
+    expect(screen.getByLabelText("Level")).toHaveValue("77");
   });
 });

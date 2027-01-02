@@ -2,7 +2,7 @@
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { body, echoT, testUI } from "../../../test/support";
@@ -254,7 +254,9 @@ describe("Operation — the stream after a gap", () => {
       on[2]!({ state: "lost", lastAlive: 1 });
       on[2]!({ state: "open", lastAlive: 2 });
       on[0](at(4, "fourth anew", 103));
-      on[3]!(ring);
+      // A page that takes no ring gets its records one by one.
+      if (on[3]) on[3](ring);
+      else ring.forEach(on[0]);
       await waitFor(() => expect(screen.getByTestId("paused")).toHaveTextContent('"count":4'));
       expect(texts()).toHaveLength(5);
       await fireEvent.click(screen.getByText("operation.resume"));
@@ -280,5 +282,42 @@ describe("a refused log stream is shown", () => {
     await screen.findAllByTestId("log-record");
     deny("forbidden");
     expect(await screen.findByTestId("denied")).toHaveAttribute("data-code", "forbidden");
+  });
+
+  type Subscribe = Parameters<NonNullable<ReturnType<typeof testUI>["subscribeLog"]>>;
+  function subscribed(ring: { status: number; body: unknown }) {
+    let to = [] as unknown as Subscribe;
+    const ended = vi.fn();
+    const ui = testUI({
+      fixtures: ALL,
+      answers: { "GET /operation/log?limit=2000": ring },
+      subscribeLog: (...args) => {
+        to = args;
+        return ended;
+      },
+    });
+    render(Harness, { ui, page: Operation });
+    const records = body<{ records: LogRecord[] }>("operation-log.200").records;
+    return { ended, deny: () => to[1]!("forbidden"), open: () => to[2]!({ state: "open", lastAlive: 1 }), ring: () => to[3]!(records) };
+  }
+
+  it("shows the log again once the stream is open again", async () => {
+    const { deny, open, ring } = subscribed({ status: 200, body: body("operation-log.200") });
+    await screen.findAllByTestId("log-record");
+    open();
+    deny();
+    await waitFor(() => expect(screen.queryByTestId("log-record")).toBeNull());
+    open();
+    ring();
+    await waitFor(() => expect(screen.getAllByTestId("log-record").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("denied")).toBeNull();
+  });
+
+  it("goes on asking after the ring was refused once", async () => {
+    const { ended, ring } = subscribed({ status: 403, body: { type: "x", title: "x", status: 403, code: "forbidden" } });
+    await screen.findByTestId("denied");
+    expect(ended).not.toHaveBeenCalled();
+    ring();
+    await waitFor(() => expect(screen.getAllByTestId("log-record").length).toBeGreaterThan(0));
   });
 });

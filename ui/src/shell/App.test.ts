@@ -152,6 +152,20 @@ describe("a first answer that does not last", () => {
     });
   }
 
+  it("asks at once when the page is looked at again", async () => {
+    vi.useFakeTimers();
+    let away = true;
+    serve(["node-status.200", "nodes.200"], (url) => (away && !url.endsWith("/stream") ? early(403)() : undefined));
+    render(App);
+    // Long after the start the pauses are long, too.
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    away = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(screen.queryByTestId("denied")).toBeNull();
+    expect(screen.queryByTestId("node-status")).not.toBeNull();
+  });
+
   it("asks no more for a family the host does not serve beside one it does", async () => {
     vi.useFakeTimers();
     const fetchImpl = serve(["node-status.200", "nodes.200"]);
@@ -161,6 +175,35 @@ describe("a first answer that does not last", () => {
     const before = asked();
     await vi.advanceTimersByTimeAsync(120_000);
     expect(asked()).toBe(before);
+  });
+
+  it("asks no more for a family that was refused first and is not served after all", async () => {
+    vi.useFakeTimers();
+    let status = 403;
+    const fetchImpl = serve(["controller-status.200", "controller-nodes.200"], (url) => (url.endsWith("/node/status") ? early(status)() : undefined));
+    render(App);
+    await vi.advanceTimersByTimeAsync(500);
+    status = 404;
+    await vi.advanceTimersByTimeAsync(60_000);
+    const asked = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/node/status")).length;
+    const before = asked();
+    expect(before).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(asked()).toBe(before);
+    expect(screen.queryByTestId("denied")).toBeNull();
+  });
+
+  it("repeats no failed read of the node list after the shell is gone", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? early(502)() : undefined));
+    const reads = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/nodes")).length;
+    const view = render(App);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reads()).toBeGreaterThan(1);
+    view.unmount();
+    const before = reads();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reads()).toBe(before);
   });
 
   it("asks nothing after the shell is gone", async () => {
@@ -509,7 +552,9 @@ describe("the host's admin secret (0.18.0)", () => {
     const code = () => screen.findByLabelText<HTMLInputElement>("Pairing code");
     await fireEvent.input(await code(), { target: { value: "34970112332" } });
     await fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    await fireEvent.click(await screen.findByRole("button", { name: "Stay" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("admin-login")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect((await code()).value).toBe("34970112332");
 
     const inner = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
@@ -583,9 +628,9 @@ describe("unsaved input", () => {
     const field = await typeLabel();
     await waitFor(() => expect(unload()).toBe(true));
     go("#/controller/commission");
-    const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Not saved yet: a name.");
+    await new Promise((r) => setTimeout(r, 20));
     expect(field.isConnected).toBe(true);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Not saved yet: a name.");
     await fireEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect(screen.getByLabelText("Fabric label")).toHaveValue("Attic");
     go("#/controller/settings");
@@ -603,8 +648,9 @@ describe("a keyed route before the node list is read", () => {
     location.hash = "#/node/second/status";
     serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? new Response("<html>502</html>", { status: 502 }) : undefined));
     render(App);
-    expect(await screen.findByText(/^Error/)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId("node-status")).toBeNull();
+    expect(screen.getByText(/^Error/)).toBeInTheDocument();
     expect(location.hash).toBe("#/node/second/status");
   });
 });
@@ -620,5 +666,137 @@ describe("the node selector", () => {
     await fireEvent.focusIn(select);
     await waitFor(() => expect(reads()).toBe(before + 1));
     expect(screen.getByLabelText("Node", { selector: "select" })).toBe(select);
+  });
+});
+
+describe("a node route when the node list is read again", () => {
+  const second = async () => {
+    let nodes: (() => Response) | null = null;
+    const fetchImpl = serve(["node-status.200", "nodes.200", "node-exposure.200", "node-exposure-schema.200"], (url) => {
+      if (url.endsWith("/nodes")) return nodes?.();
+      // The fixtures are the default node's; the second one answers alike.
+      return undefined;
+    });
+    const inner = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => streamAnswer(url, init) ?? inner(url.replace("/nodes/second/", "/node/"), init));
+    location.hash = "#/node/second/selection";
+    render(App);
+    await fireEvent.click(await screen.findByText("Hall sensor"));
+    const field = await screen.findByLabelText<HTMLInputElement>("Name");
+    await fireEvent.input(field, { target: { value: "Cellar" } });
+    const again = async (answer: () => Response) => {
+      nodes = answer;
+      const reads = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/nodes")).length;
+      const before = reads();
+      await fireEvent.focusIn(screen.getByLabelText("Node", { selector: "select" }));
+      await waitFor(() => expect(reads()).toBe(before + 1));
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    return { field, again };
+  };
+
+  it("stays with what was typed when that fails", async () => {
+    const { field, again } = await second();
+    await again(() => new Response("<html>502</html>", { status: 502 }));
+    expect(location.hash).toBe("#/node/second/selection");
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe("Cellar");
+  });
+
+  it("goes to the default node when the list holds it no more, and says what was lost", async () => {
+    const { again } = await second();
+    const list = fixtureBody<{ nodes: { key: string }[] }>("nodes.200");
+    await again(() => new Response(JSON.stringify({ ...list, nodes: list.nodes.slice(0, 1) })));
+    await waitFor(() => expect(location.hash).not.toContain("second"));
+    expect(await screen.findByText(/gone|no longer/i)).toBeInTheDocument();
+  });
+});
+
+describe("what the shell says of its connection", () => {
+  it("says that what it shows may be old while the stream is lost, and no longer once it is back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let end = () => {};
+    let down = false;
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    const inner = fetchImpl.getMockImplementation()!;
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (down) throw new TypeError("Failed to fetch");
+      if (!url.endsWith("/stream")) return inner(url, init);
+      // The comments the server keeps a quiet stream alive with.
+      let beat: ReturnType<typeof setInterval>;
+      const stream = new ReadableStream({
+        start(c) {
+          beat = setInterval(() => c.enqueue(new TextEncoder().encode(": ping\n\n")), 5000);
+          end = () => (clearInterval(beat), c.close());
+        },
+        cancel: () => clearInterval(beat),
+      });
+      return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    });
+    render(App);
+    await screen.findByTestId("node-status");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(screen.queryByTestId("connection-lost")).toBeNull();
+    down = true;
+    end();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(screen.getByTestId("connection-lost")).toBeInTheDocument();
+    down = false;
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(screen.queryByTestId("connection-lost")).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe("a node created with unsaved input on the page", () => {
+  const status = fixtureBody<Record<string, unknown>>("node-status.200");
+  const nodes = fixtureBody<{ nodes: Record<string, unknown>[] }>("nodes.200");
+
+  /** Changes the selection, then asks for a node called Two and lets the input go; `created` is the server's answer. */
+  async function create(created: () => Response) {
+    let made = 0;
+    const ff = fixtureFetch(["node-status.200", "nodes.200", "controller-status.200", "controller-nodes.200", "node-exposure-schema.200", "node-exposure.200"], "./api/v1");
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/node/status")) return new Response(JSON.stringify({ ...status, node_registry: true }));
+      if (url.endsWith("/nodes") && init?.method === "POST") {
+        made++;
+        return created();
+      }
+      return streamAnswer(url, init) ?? ff.fetch(url, init);
+    }));
+    location.hash = "#/node/selection";
+    render(App);
+    const boxes = await waitFor(() => {
+      const all = screen.getAllByRole<HTMLInputElement>("checkbox", { name: /select/i }).filter((x) => !x.disabled);
+      expect(all.length).toBeGreaterThan(0);
+      return all;
+    });
+    for (const b of boxes) await fireEvent.click(b);
+    await fireEvent.click(await screen.findByText(/^Hide/));
+    await screen.findByTestId("save-bar");
+    const selector = screen.getAllByRole<HTMLSelectElement>("combobox").find((s) => [...s.options].some((o) => o.value === "+create"))!;
+    await fireEvent.change(selector, { target: { value: "+create" } });
+    const dialog = await screen.findByTestId("node-create-dialog");
+    await fireEvent.input(dialog.querySelector("input")!, { target: { value: "Two" } });
+    await fireEvent.submit(dialog.querySelector("form")!);
+    const yes = await screen.findByRole("button", { name: "Discard and go on" });
+    await waitFor(() => expect(yes).toBeEnabled());
+    await fireEvent.click(yes);
+    await waitFor(() => expect(made).toBe(1));
+    return dialog;
+  }
+
+  it("keeps the input when the node cannot be created", async () => {
+    const dialog = await create(() => new Response('{"code":"internal","title":"disk full","status":500,"type":"x"}', { status: 500 }));
+    await waitFor(() => expect(dialog).toHaveTextContent("disk full"));
+    expect(screen.getByTestId("save-bar")).toBeInTheDocument();
+  });
+
+  it("asks once when it is created", async () => {
+    await create(() => new Response(JSON.stringify({ ...nodes.nodes[0], key: "two", label: "Two" }), { status: 201 }));
+    await waitFor(() => expect(location.hash).toContain("two"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText("Discard and go on")).toBeNull();
+    expect(screen.queryByTestId("save-bar")).toBeNull();
   });
 });

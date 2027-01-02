@@ -32,8 +32,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { ApiError, createClient, deniedCode } from "../lib/api/client";
-  import { ASK_AGAIN_MS, pageHidden } from "../lib/live.svelte";
-  import { repeat } from "../lib/reads";
+  import { askingAgain, pageHidden } from "../lib/live.svelte";
   import { createFabricUI, provideFabricUI, routesForNode } from "../lib/context";
   import { createTranslator, detectLocale } from "../lib/i18n";
   import { applySkin, isEmbedded, startHaBridge } from "../lib/theme/ha-bridge";
@@ -256,11 +255,11 @@
   }
   async function createNode(label: string) {
     const from = scopeAt(shownHash);
-    if (ui.unsaved.any(from)) {
-      if (!(await askDiscard("unsaved.leave_body", from))) return;
-      ui.unsaved.discard(from);
-    }
+    const loses = ui.unsaved.any(from);
+    if (loses && !(await askDiscard("unsaved.leave_body", from))) return;
     const created = await ui.nodes.create(label);
+    // Before the address moves, or leaving the page would ask again.
+    if (loses) ui.unsaved.discard(from);
     ui.unsaved.discard("shell");
     creating = false;
     location.hash = routesForNode(ui.routes, created.key).selection;
@@ -334,6 +333,7 @@
         probeError = err instanceof Error ? err.message : String(err);
         return;
       }
+      nodeDenied = null;
       nodeServed = false;
     }
     if (destroyed) return;
@@ -392,7 +392,7 @@
   // answer 403 or 404 for one that is away: a refusal, and a page with
   // nothing to show, are asked again. Who is asked for the secret is not.
   const refused = $derived(probed && secretNeed === null && (family === null || nodeDenied !== null || controller.statusDenied !== null));
-  const askAgain = repeat(async () => {
+  const askAgain = askingAgain(async () => {
     if (pageHidden()) return false;
     await Promise.all([
       nodeServed ? undefined : probeNode(),
@@ -400,7 +400,7 @@
       operationServed || operationTimer ? undefined : probeOperation(),
     ]);
     return !refused;
-  }, ASK_AGAIN_MS);
+  });
   $effect(() => {
     if (refused) askAgain.later();
     else askAgain.stop();
@@ -447,6 +447,7 @@
     offSecret();
     node.close();
     controller.close();
+    ui.nodes.close();
   });
 
   const ControllerCurrent = $derived(controllerPages[controllerPage]);

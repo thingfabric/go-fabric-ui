@@ -262,7 +262,9 @@ What the user typed and no request has sent yet is in `ui.unsaved`
 (v0.38.0), not in the page: a page that is hidden, refused or replaced by an
 error loses none of it. `any(scope?)` says whether there is some (reactive),
 `names(scope?)` what, in the page's language and never a secret, and
-`discard(scope?)` drops it. It is in memory only.
+`discard(scope?)` drops it. Without a scope `discard()` drops everything
+held, also what does not count as unsaved, such as a pairing code on its way
+to a device. It is in memory only.
 
 The pages own no `beforeunload` and no router. The standalone shell asks
 before a change of the page and before the window goes; a host with a router
