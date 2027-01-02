@@ -163,3 +163,36 @@ func TestSleeping_WaitOnRequest(t *testing.T) {
 		}
 	})
 }
+
+// A node that sleeps is told from one that is gone: in the list, in a ping,
+// which it does not answer, and in the graph.
+func TestSleeping_IsNoFailure(t *testing.T) {
+	m := NewMemoryController()
+	m.Topology = &NetworkTopology{Nodes: []NetworkNode{{ID: "peer:12", Kind: "peer", State: "idle", NodeID: 0x12, Asleep: true}, {ID: "peer:11", Kind: "peer", State: "unreachable", NodeID: 0x11}}}
+	_, mux := newTestHandler(t, testOptions{noNode: true, controller: m})
+	type entry struct {
+		ID     string `json:"node_id_hex"`
+		Asleep bool   `json:"asleep"`
+	}
+	for _, path := range []string{"/controller/nodes", "/controller/topology"} {
+		var list struct {
+			Nodes []entry `json:"nodes"`
+		}
+		rec := do(t, mux, http.MethodGet, path, "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Nodes) < 2 {
+			t.Fatalf("%s: %v %s", path, err, rec.Body)
+		}
+		for _, n := range list.Nodes {
+			if n.Asleep != (n.ID == "0000000000000012") {
+				t.Errorf("%s: node %s: asleep %t", path, n.ID, n.Asleep)
+			}
+		}
+	}
+	for node, want := range map[string]bool{sleeper: true, "/controller/nodes/0000000000000011": false} {
+		var e entry
+		rec := do(t, mux, http.MethodPost, node+"/ping", "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || rec.Code != http.StatusOK || e.Asleep != want {
+			t.Errorf("ping of %s: %d %s, want asleep %t", node, rec.Code, rec.Body, want)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -236,5 +237,14 @@ func TestTopologySubscription(t *testing.T) {
 	h2.bind(s2)
 	if released != 2 {
 		t.Fatalf("closed hooks kept the subscription (%d)", released)
+	}
+}
+
+// A node that sleeps is idle in the graph, not unreachable.
+func TestNetworkTopology_ASleepingNodeIsIdle(t *testing.T) {
+	got := networkTopologyOf(topologyLiteral(), "Controller", nil, map[datatype.NodeID]bool{0x13: true})
+	i := slices.IndexFunc(got.Nodes, func(n fabricui.NetworkNode) bool { return n.NodeID == 0x13 })
+	if i < 0 || got.Nodes[i].State != "idle" || !got.Nodes[i].Asleep {
+		t.Errorf("%+v", got.Nodes)
 	}
 }
