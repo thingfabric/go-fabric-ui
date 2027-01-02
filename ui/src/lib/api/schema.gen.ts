@@ -480,7 +480,19 @@ export interface paths {
         };
         /** Every item the host could expose. */
         get: operations["listExposure"];
-        /** Apply a batch of item changes and reassemble the endpoints. */
+        /**
+         * Apply a batch of item changes and reassemble the endpoints.
+         * @description An entry with `seen` (0.31.0) is written only while the item is as
+         *     the page showed it: when another one changed it meanwhile the whole
+         *     batch is refused with 409 `conflict`, nothing is written and `items`
+         *     carries the present state of the outdated entries. An entry is
+         *     outdated when the stored `enabled` is neither the seen nor the
+         *     wanted one, or when it renames and the stored name is neither the
+         *     seen nor the wanted one; so a batch sent again after a lost answer
+         *     passes. 500 with `applied`: the host failed part of the way, the
+         *     first `applied` updates are stored and `reassembled` says whether
+         *     they are in effect.
+         */
         put: operations["applyExposure"];
         post?: never;
         delete?: never;
@@ -498,7 +510,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The items as a batch of changes would leave them; nothing is written. */
+        /**
+         * The items as a batch of changes would leave them; nothing is written.
+         * @description 409 `conflict` as `applyExposure` answers it (0.31.0).
+         */
         post: operations["previewExposure"];
         delete?: never;
         options?: never;
@@ -632,7 +647,12 @@ export interface paths {
          *     set one (0.26.0).
          *     The stream of a client that falls 64 events behind ends too
          *     (0.30.0), so no event is lost unnoticed: the client reconnects and
-         *     reads again what it shows.
+         *     reads again what it shows. At the limit of open streams the oldest
+         *     one of the same class that is open for more than two minutes ends
+         *     in favour of a new one (0.31.0).
+         *     A 404 `not_found` of `/nodes/{node}/stream` is final: the node is
+         *     gone, and the page reads `GET /nodes`. `nodes_changed` also follows
+         *     a creation or deletion that failed after the host wrote (0.31.0).
          */
         get: operations["stream"];
         put?: never;
@@ -1503,11 +1523,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Forget a node whose decommissioning was interrupted (0.27.0) — drop it here without reaching the device.
-         * @description Only for a node with `decommission_unfinished`; 409 `conflict` for any
-         *     other, which `DELETE /controller/nodes/{id}` decommissions. For a
-         *     device that does not answer because it left the fabric already. A
-         *     device that was only switched off still holds the fabric and needs a
+         * Drop a node here without reaching the device — one whose decommissioning was interrupted (0.27.0), or with `confirm` any (0.31.0).
+         * @description Without a body only for a node with `decommission_unfinished`; 409
+         *     `conflict` for any other, which `DELETE /controller/nodes/{id}`
+         *     decommissions. With `confirm` (0.31.0, `capabilities.local_removal`)
+         *     for any node: the removal of a device that is gone. For a device
+         *     that does not answer because it left the fabric already. A device
+         *     that was only switched off still holds the fabric and needs a
          *     factory reset.
          */
         post: operations["forgetNode"];
@@ -2080,9 +2102,67 @@ export interface paths {
          *     v0.40.0): its problem and the failed `commissioning_progress`
          *     carry the report's `report_id` (0.24.0), which `GET
          *     /controller/diagnostic-reports/{report}` serves.
+         *
+         *     From 0.31.0 the commissioning runs on without its request, under
+         *     its `commissioning_id`: `getCommissioningOperation` says where it
+         *     stands or how it ended, and `cancelCommissioningOperation` ends it.
+         *     At most 4 run at once. When the server stops, a commissioning that
+         *     can still be cancelled is, and 503 says that the node list shows
+         *     what stands.
          */
         post: operations["commissionNode"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/commission/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The commissionings that run and the last ones that ended (0.31.0). */
+        get: operations["listCommissioningOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/controller/commission/operations/{operation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The request's `commissioning_id`, or the one the server drew (0.31.0). */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Where a commissioning stands, or how it ended (0.31.0).
+         * @description For a client that lost the answer or missed events. Kept as link
+         *     operations are: the last 32 that ended, 15 minutes each, not across
+         *     a restart. 404 says that it never reached the server or that its end
+         *     is not known any more; the node list shows what stands.
+         */
+        get: operations["getCommissioningOperation"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a running commissioning (0.31.0).
+         * @description 204 once it is told to end; its request and last
+         *     `commissioning_progress` then answer `commissioning_cancelled`. The
+         *     cancel and CommissioningComplete can cross: the operation's end
+         *     decides, not the 204. 409 `conflict` while it runs and `cancellable`
+         *     is false. 404 when none with the id runs.
+         */
+        delete: operations["cancelCommissioningOperation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2142,7 +2222,11 @@ export interface paths {
          *     `link_cancelled`, one that is not through with that in time answers
          *     503 `service_unready` without a word on the devices, and a new one is
          *     refused with that code. One for a source that a running
-         *     operation works on waits until that has ended (step `queued`). The stream reports `link_progress`
+         *     operation works on waits until that has ended (step `queued`), at
+         *     most 17 minutes, then 409 `conflict` and nothing is written
+         *     (0.31.0). From there the operation has `wait_seconds` and two
+         *     minutes; when that time ends while it waits for a sleeping node the
+         *     answer is `link_node_asleep`. The stream reports `link_progress`
          *     meanwhile, whose last event repeats this answer.
          */
         post: operations["createLinks"];
@@ -2228,6 +2312,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/links/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The link operations that run and the last ones that ended (0.31.0). */
+        get: operations["listLinkOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/links/operations/{operation}": {
         parameters: {
             query?: never;
@@ -2250,7 +2351,8 @@ export interface paths {
          * @description 204 once the operation is told to end (0.28.0); a creation then
          *     takes back what it wrote, and its request and last `link_progress`
          *     answer `link_cancelled` with what stands. An operation that was
-         *     past its last write ends as it would have. 404 when none with the
+         *     past its last write ends as it would have, and one that had failed
+         *     already ends with that failure (0.31.0). 404 when none with the
          *     id runs.
          */
         delete: operations["cancelLinkOperation"];
@@ -2365,6 +2467,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/controller/updates/consent/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw the consent to a node's update and cancel its transfer (0.31.0). */
+        post: operations["withdrawUpdateConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/controller/updates/check": {
         parameters: {
             query?: never;
@@ -2378,7 +2497,10 @@ export interface paths {
          * Ask every node for an available update.
          * @description A node whose update check failed does not fail the others (0.11.0):
          *     the answer lists the updates found and, in `errors`, each node
-         *     whose check failed with the reason.
+         *     whose check failed with the reason. The check runs on when the
+         *     request ends (0.31.0), at most 15 minutes; a second request while it
+         *     runs answers with its outcome, and the stream's `update` event with
+         *     `update_kind` `check_finished` tells its end.
          */
         post: operations["checkUpdates"];
         delete?: never;
@@ -2647,7 +2769,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations";
+            code: "bad_request" | "forbidden" | "conflict" | "not_found" | "service_unready" | "internal" | "payload_too_large" | "node_error" | "not_implemented" | "node_limit" | "node_is_default" | "terms_required" | "method_not_allowed" | "too_many_streams" | "unsupported_media_type" | "host_not_allowed" | "origin_not_allowed" | "icd_multi_admin" | "onboarding_code_invalid" | "onboarding_code_mismatch" | "too_many_attempts" | "node_pending" | "link_plan_changed" | "link_acl_full" | "link_limits_unknown" | "link_not_bindable" | "link_not_read" | "link_grant_needed" | "link_binding_full" | "link_cancelled" | "link_node_asleep" | "link_failed" | "link_too_many_operations" | "commissioning_unconfirmed" | "commissioning_cancelled" | "commissioning_too_many_operations" | "already_commissioned" | "already_on_fabric" | "node_asleep";
             /** @description terms_required (0.8.0): the device's TCMinRequiredVersion, the lowest version an acknowledgement has to name (go-fabric commissioner.TermsRequiredError.Version). */
             version?: number;
             /** @description terms_required (0.8.0): the acknowledgement bits the device requires; null, since no device attribute names them — the terms the user accepts set them. */
@@ -2668,13 +2790,24 @@ export interface components {
             report_id?: string;
             /** @description onboarding_code_mismatch (0.13.0): the node's value — its vendor or product id, or the discriminator it advertised, cut to its upper 4 bits when the code is a manual one. */
             node_value?: number;
-            /** @description A `link_*` problem (0.28.0): the node it is about; absent when none is named. */
+            /** @description A `link_*` problem (0.28.0) and node_asleep (0.31.0): the node it is about; absent when none is named. */
             node_id_hex?: string;
             /** @description link_acl_full (0.28.0): the access-control entries the plan needs on the node. */
             needed?: number;
             /** @description link_acl_full (0.28.0): the access-control entries the node allows the fabric. */
             limit?: number;
             link_outcome?: components["schemas"]["LinkOutcome"];
+            /** @description 409 `conflict` of applyExposure and previewExposure (0.31.0): the present state of the outdated entries. Nothing of the batch was written. */
+            items?: components["schemas"]["Item"][];
+            /** @description 500 of applyExposure (0.31.0): how many updates the host stored before it failed; absent when none. */
+            applied?: number;
+            /** @description With `applied` (0.31.0): false, the stored part is not in effect; true, it is. */
+            reassembled?: boolean;
+            /**
+             * Format: date-time
+             * @description node_asleep (0.31.0): when the device is expected to report awake, as `IcdState.next_check_in`; absent when nothing tells.
+             */
+            next_check_in?: string;
         };
         Status: {
             /** @description Whether the node family is served for the node: false without a node (`state` disabled), true while it is pending or running. */
@@ -2689,6 +2822,10 @@ export interface components {
             pending_since?: string;
             /** @description (0.26.0) The diagnostic report that explains why the node is pending (a failed start's, say; the pending `NodeSwitch`'s `NodePending.ReportID`), one `GET /node/diagnostic-reports/{report}` serves from the host's report source while the node is pending; absent unless `state` is pending and the host names one, and for a request without admin rights, which the report routes refuse (0.30.0). */
             pending_report?: string;
+            /** @description The go-fabric-ui module version that serves this answer (0.31.0), not the host's (`OperationInfo.version`); also without admin rights. A page compares it with its own. */
+            ui_version?: string;
+            /** @description True (0.31.0): a stored selection is not in effect because the last rebuild failed (`Applied.reassembled` false). Cleared by a rebuild that succeeds. Absent otherwise and for a request without admin rights. */
+            reassemble_failed?: boolean;
             listening: boolean;
             listen_addr?: string;
             /** @description Absent when the node runs no health probe. */
@@ -3002,6 +3139,8 @@ export interface components {
             ssid?: string;
             /** @description wifi_ap, peer: the access point's BSSID. */
             bssid?: string;
+            /** @description peer (0.31.0): the node is `asleep` as in `ControllerNodeSummary`; its `state` is then idle. Absent otherwise. */
+            asleep?: boolean;
         };
         TopologyEdge: {
             /** @description A node id. */
@@ -3235,6 +3374,8 @@ export interface components {
             error?: string;
             /** @description The addresses the controller knows for the node, each with the outcome that applies to it. */
             addresses: components["schemas"]["PingAddress"][];
+            /** @description True (0.31.0): the node is `asleep` as in `ControllerNodeSummary`; that it does not answer is then no failure. Absent otherwise. */
+            asleep?: boolean;
         };
         PingAddress: {
             /** @description The address with its port, as `ControllerNodeDetail.record.addresses` lists it. */
@@ -3298,12 +3439,19 @@ export interface components {
         };
         ItemList: {
             items: components["schemas"]["Item"][];
+            /** @description True (0.31.0): this server compares `Update.seen`. A page sends `seen` only then. */
+            conditional?: boolean;
         };
         Update: {
             key: string;
             enabled: boolean;
             /** @description Renames the item; absent leaves the name. */
             name?: string;
+            /** @description What the page showed for the item when the user first changed it (0.31.0). Absent: written unconditionally. */
+            seen?: {
+                enabled: boolean;
+                name: string;
+            };
         };
         UpdateList: {
             items: components["schemas"]["Update"][];
@@ -3556,6 +3704,8 @@ export interface components {
             admin_secret?: boolean;
             /** @description As `Status.issue_url` (0.24.0). */
             issue_url?: string;
+            /** @description The go-fabric-ui module version that serves this answer (0.31.0), not the host's (`OperationInfo.version`); also without admin rights. A page compares it with its own. */
+            ui_version?: string;
         };
         ControllerCapabilities: {
             /** @description The source serves links (0.28.0): the `/controller/links` routes answer. False or absent: they answer 501. */
@@ -3574,6 +3724,12 @@ export interface components {
             credentials: boolean;
             /** @description The host has a Bluetooth LE central. A commissioning searches over it when the code allows BLE, `network_only` is off and the request names a credential; the `commissioning_progress` event's `ble` says what was decided (0.7.1). */
             ble: boolean;
+            /** @description The commissioning runs on without its request and the `/controller/commission/operations` routes answer (0.31.0). */
+            commission_operations?: boolean;
+            /** @description `forgetNode` takes `confirm` (0.31.0). */
+            local_removal?: boolean;
+            /** @description `withdrawUpdateConsent` answers (0.31.0). */
+            update_withdrawal?: boolean;
         };
         /** @enum {string} */
         ConnectionState: "connected" | "disconnected" | "reconnecting" | "waiting_for_discovery";
@@ -3665,6 +3821,13 @@ export interface components {
             serial_number?: string;
             /** @description The endpoints that serve BridgedDeviceBasicInformation, in endpoint order, for the node list's search (0.22.0); absent when the node has none and on the node detail, whose `endpoints` carry the same. */
             bridged_devices?: components["schemas"]["BridgedDeviceSummary"][];
+            /** @description True (0.31.0): the node sleeps between check-ins, this controller is its check-in client and it missed none, so that it is not connected is no failure. Absent otherwise. */
+            asleep?: boolean;
+            /**
+             * Format: date-time
+             * @description With `asleep` (0.31.0): as `IcdState.next_check_in`; absent when nothing tells.
+             */
+            next_check_in?: string;
         };
         /** @description A bridged device of a node, as the node list carries it (0.22.0). */
         BridgedDeviceSummary: {
@@ -3676,6 +3839,13 @@ export interface components {
         };
         ControllerNodeList: {
             nodes: components["schemas"]["ControllerNodeSummary"][];
+        };
+        ForgetRequest: {
+            /**
+             * @description The user confirmed a removal the device is not told of (0.31.0): any node is then dropped here. Absent: only a node with `decommission_unfinished`, else 409.
+             * @constant
+             */
+            confirm?: "forget-without-device";
         };
         /** @description The commissioned nodes with their kept onboarding codes (0.13.0, go-fabric `controller.Controller.Inventory`). */
         OnboardingInventory: {
@@ -4068,6 +4238,8 @@ export interface components {
         NodeWindowRequest: {
             /** @description How long the window stays open; 0 or absent is the node's default (900 s). */
             timeout_seconds?: number;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         NodeWindow: {
             manual_code: string;
@@ -4089,6 +4261,8 @@ export interface components {
             paths: components["schemas"]["AttributePath"][];
             /** @description Read fabric-scoped lists filtered to our fabric; absent is true. */
             fabric_filtered?: boolean;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         AttributeValue: {
             endpoint: number;
@@ -4098,6 +4272,11 @@ export interface components {
             value?: unknown;
             /** @description The node's status for the path; absent on success. */
             status?: number;
+            /**
+             * Format: int64
+             * @description The DataVersion of the path's cluster the value was read at (0.31.0), for a conditional write; absent with a status and when the node reported none.
+             */
+            data_version?: number;
         };
         AttributeValueList: {
             values: components["schemas"]["AttributeValue"][];
@@ -4110,6 +4289,10 @@ export interface components {
             value: unknown;
             /** @description A timed write with this timeout; absent writes untimed unless the attribute needs it. */
             timed_ms?: number;
+            /** @description The `data_version` the value was read at (0.31.0): 409 `conflict` when the cluster changed since, and nothing is written. Absent writes unconditionally. */
+            data_version?: number;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         WriteResult: {
             /** @description The node's status; 0 is success. */
@@ -4123,6 +4306,8 @@ export interface components {
             /** @description The command's fields by name; absent or null is the empty payload. */
             payload?: unknown;
             timed_ms?: number;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         InvokeResult: {
             /** @description The node's status; 0 is success. */
@@ -4185,6 +4370,8 @@ export interface components {
             entries: components["schemas"]["AclEntryWrite"][];
             /** @description The `data_version` the entries were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally. */
             data_version?: number;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         BindingTarget: {
             /** @description A unicast target's node; with `endpoint`. */
@@ -4214,6 +4401,8 @@ export interface components {
             bindings: components["schemas"]["BindingTarget"][];
             /** @description The `data_version` the bindings were read at (0.30.0): 409 `conflict` when the cluster changed since. Absent writes unconditionally. */
             data_version?: number;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         BindingList: {
             endpoints: components["schemas"]["EndpointBindings"][];
@@ -4238,6 +4427,8 @@ export interface components {
         IcdUnregisterRequest: {
             /** @description Forget the registration without asking the node. */
             force?: boolean;
+            /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 0: refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+            wait_seconds?: number;
         };
         NodeFabric: {
             fabric_index: number;
@@ -4275,6 +4466,35 @@ export interface components {
             terms_and_conditions?: components["schemas"]["TermsAcknowledgement"];
             /** @description The client's id for this commissioning, echoed as `commissioning_id` on its `commissioning_progress` events (0.10.0); absent: the server draws one. */
             commissioning_id?: string;
+        };
+        /** @description A commissioning that runs or ended (0.31.0). Never the code, a passcode or a credential. */
+        CommissioningOperation: {
+            commissioning_id: string;
+            /** @description The number of its last commissioning_progress event. */
+            seq: number;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Absent while it runs.
+             */
+            ended_at?: string;
+            /** @enum {string} */
+            phase: "started" | "succeeded" | "failed";
+            /** @description False from the start of CommissioningComplete on, and after the end. */
+            cancellable: boolean;
+            /** @description Every step reported so far, in order, each in its last phase. */
+            steps: components["schemas"]["PairingStep"][];
+            ble?: components["schemas"]["BLEDecision"];
+            /** @description succeeded: the node. */
+            node_id_hex?: string;
+            /** @description succeeded. not_saved: the node works and its record could not be stored; it is gone after a restart unless the store works again. */
+            warnings?: "not_saved"[];
+            /** @description failed: the problem the request answered, with its members (`report_id`, terms_required's `version` and `deadline`). */
+            problem?: components["schemas"]["Problem"];
+        };
+        CommissioningOperationList: {
+            operations: components["schemas"]["CommissioningOperation"][];
         };
         /** @description The Terms and Conditions acknowledgement the commissioning sends with GeneralCommissioning's SetTCAcknowledgements (0.7.0; go-fabric commissioner.Options.TermsAndConditions, chip-tool's --tc-acknowledgements-version and --tc-acknowledgements). A device that requires terms fails the commissioning without one, or with one below its version, with 409 terms_required (0.8.0; before 0.8.0 a 502 at CommissioningComplete); absent sends none. */
         TermsAcknowledgement: {
@@ -4569,6 +4789,37 @@ export interface components {
             progress: components["schemas"]["LinkProgress"];
             /** @description The wait the operation is in: the event of a queued, await_wake or sleepy_node step that still holds, `remaining_seconds` as of this answer. `progress` is then this event or the step it announced. Absent when it waits for nothing. */
             wait?: components["schemas"]["LinkProgress"];
+            /** @description The operation's id (0.31.0). */
+            operation?: string;
+            /**
+             * @description (0.31.0)
+             * @enum {string}
+             */
+            kind?: "create" | "remove";
+            /**
+             * Format: date-time
+             * @description (0.31.0)
+             */
+            started_at?: string;
+            /**
+             * Format: date-time
+             * @description (0.31.0) Absent while it runs.
+             */
+            ended_at?: string;
+            /** @description (0.31.0) The request's source, without clusters; absent for a removal of grants only. */
+            source?: components["schemas"]["LinkOperationEnd"];
+            /** @description (0.31.0) The targets as the request named them; absent for a removal of grants only. */
+            targets?: components["schemas"]["LinkOperationEnd"][];
+        };
+        /** @description The source or a target of a link operation, as its request named it (0.31.0). */
+        LinkOperationEnd: {
+            node_id_hex: string;
+            endpoint: number;
+            clusters_hex?: string[];
+            all_clusters?: boolean;
+        };
+        LinkOperationList: {
+            operations: components["schemas"]["LinkOperation"][];
         };
         /**
          * @description The payload of link_progress (0.28.0). A wait for a node is told
@@ -4677,12 +4928,19 @@ export interface components {
             transferred?: number;
             /** Format: int64 */
             length?: number;
+            /**
+             * Format: date-time
+             * @description Since when this process holds the entry (0.31.0); absent when unknown.
+             */
+            queued_at?: string;
         };
         UpdateQueue: {
             available: boolean;
             queue: components["schemas"]["PendingUpdate"][];
             /** @description The update the controller's checks found per node (0.21.0), by node id; empty without an OTA provider. */
             available_updates: components["schemas"]["FoundUpdate"][];
+            /** @description The last failed update per node since this process started (0.31.0), by node id; dropped by a later consent or success of the node, and with the node. */
+            failures?: components["schemas"]["UpdateFailure"][];
         };
         UpdateConsentRequest: {
             node_id_hex: string;
@@ -4690,6 +4948,20 @@ export interface components {
             product_id: number;
             /** @description 0 to 4294967295; a generated server holds it in 64 bits (0.11.0). */
             target_software_version: number;
+        };
+        UpdateConsentWithdrawal: {
+            node_id_hex: string;
+            /** @description The version the consent names (0.31.0). */
+            target_software_version: number;
+        };
+        UpdateFailure: {
+            node_id_hex: string;
+            /** Format: int64 */
+            target_software_version?: number;
+            /** Format: date-time */
+            failed_at: string;
+            /** @description As the failed event's `update_error` (no secret). */
+            error: string;
         };
         AvailableUpdate: {
             node_id_hex: string;
@@ -4791,7 +5063,7 @@ export interface components {
              * @enum {string}
              */
             phase?: "started" | "succeeded" | "failed";
-            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, and terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions. */
+            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. */
             detail?: string;
             step?: components["schemas"]["PairingStep"];
             ble?: components["schemas"]["BLEDecision"];
@@ -4800,10 +5072,10 @@ export interface components {
             /** @description commissioning_progress failed (0.24.0): the id of the diagnostic report the attempt left, as the problem's `report_id`; absent when it left none. */
             report_id?: string;
             /**
-             * @description update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying. withdrawn (0.21.0): an update `available_updates` listed for the node is no longer available — the node runs its version or a higher one, or another vendor or product, or a successful check found none; update_version is the withdrawn version.
+             * @description update (0.7.0): what the controller's update manager reported (go-fabric softwareupdate.UpdateEventKind). transfer_progress (0.20.0): the node's image transfer moved, at most once a second per update, its last value always before applying. withdrawn (0.21.0): an update `available_updates` listed for the node is no longer available — the node runs its version or a higher one, or another vendor or product, or a successful check found none; update_version is the withdrawn version. status (0.31.0): the state of the node's attempt changed, a transfer that broke off included; read the queue again.
              * @enum {string}
              */
-            update_kind?: "available" | "consent_changed" | "check_finished" | "applying" | "done" | "failed" | "queued" | "transfer_started" | "transfer_progress" | "withdrawn";
+            update_kind?: "available" | "consent_changed" | "check_finished" | "applying" | "done" | "failed" | "queued" | "transfer_started" | "transfer_progress" | "withdrawn" | "status";
             /**
              * Format: int64
              * @description update: the target software version, for the kinds that carry one; for withdrawn (0.21.0) the withdrawn update's version.
@@ -4821,6 +5093,12 @@ export interface components {
              * @description update transfer_progress (0.20.0): the image's length in bytes, as the queue entry's length; absent while unknown.
              */
             update_length?: number;
+            /** @description commissioning_progress (0.31.0): the event's number within the commissioning, from 1 without a gap. */
+            seq?: number;
+            /** @description commissioning_progress (0.31.0): whether the commissioning can still be cancelled. A started event with false tells that CommissioningComplete begins; every later one carries false too. */
+            cancellable?: boolean;
+            /** @description commissioning_progress succeeded (0.31.0): as `CommissioningOperation.warnings`. */
+            warnings?: "not_saved"[];
         };
         /** @description The head of a kept diagnostic report (0.24.0): go-fabric's diagreport.Summary with what the report says of its peer. */
         DiagnosticReportSummary: {
@@ -5036,7 +5314,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`; else the problem the operation names. */
+        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), and none of them is open for more than two minutes (0.31.0), with `Retry-After`; else the problem the operation names. */
         StreamUnavailable: {
             headers: {
                 /** @description Seconds after which to try again; present with `too_many_streams`. */
@@ -5071,6 +5349,8 @@ export interface components {
         NodeID: string;
         /** @description The endpoint number; 65535 is no endpoint (0.10.0). */
         EndpointNumber: number;
+        /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+        WaitSeconds: number;
         /** @description The lowest event number returned (inclusive); absent is every event the log holds. A page passes the last number it has plus one to fetch only the newer ones. */
         EventSince: number;
         /** @description `since` in decimal as a string, exact beyond 2^53 (0.10.0); when present it is used and `since` ignored. */
@@ -5640,6 +5920,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -5670,6 +5951,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -6538,6 +6820,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -6572,6 +6855,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
@@ -6916,7 +7200,10 @@ export interface operations {
     };
     decommissionNode: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -6951,7 +7238,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ForgetRequest"];
+            };
+        };
         responses: {
             /** @description Done. */
             204: {
@@ -6964,6 +7255,8 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };
@@ -7181,7 +7474,10 @@ export interface operations {
     };
     interviewNode: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7359,7 +7655,10 @@ export interface operations {
     };
     closeNodeWindow: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7491,7 +7790,10 @@ export interface operations {
     };
     getNodeAcl: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7555,7 +7857,10 @@ export interface operations {
     };
     getNodeBindings: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7724,7 +8029,10 @@ export interface operations {
     };
     listNodeFabrics: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7753,7 +8061,10 @@ export interface operations {
     };
     removeNodeFabric: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How long the request waits for a sleeping device to report awake (0.31.0); absent is 15 for a read and 0 for a request that changes the device, which is then refused at once with `node_asleep`. A request that ends while it waits sends nothing. */
+                wait_seconds?: components["parameters"]["WaitSeconds"];
+            };
             header?: never;
             path: {
                 /** @description The node id as 16-digit hex (`node_id_hex`); case and leading zeros are free, 1 to 16 digits. */
@@ -7804,7 +8115,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            /** @description terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it. */
+            /** @description `conflict` (0.31.0): a commissioning with this `commissioning_id` runs or ended within the last 15 minutes, or the controller is busy with the same device. commissioning_too_many_operations, already_commissioned (the node is in the list), already_on_fabric (the device holds our fabric and needs a factory reset), commissioning_cancelled (0.31.0). terms_required (0.8.0): the device requires an accepted version of its terms and conditions; the problem carries `version`, `acknowledgements` and `deadline`, and a second request with `terms_and_conditions` commissions it. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7816,8 +8127,91 @@ export interface operations {
             413: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
-            502: components["responses"]["Problem"];
+            /** @description node_error, or commissioning_unconfirmed (0.31.0): the last message, CommissioningComplete, was sent and not answered; the device may have joined. If its code no longer works, it needs a factory reset. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             503: components["responses"]["Problem"];
+        };
+    };
+    listCommissioningOperations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Running ones first, then ended ones, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissioningOperationList"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getCommissioningOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The request's `commissioning_id`, or the one the server drew (0.31.0). */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissioningOperation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    cancelCommissioningOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The request's `commissioning_id`, or the one the server drew (0.31.0). */
+                operation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The operation is ending. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     discoverDevices: {
@@ -7997,6 +8391,29 @@ export interface operations {
             501: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    listLinkOperations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Running ones first, then ended ones, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkOperationList"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
         };
     };
     getLinkOperation: {
@@ -8235,6 +8652,35 @@ export interface operations {
         };
         responses: {
             /** @description The consent is handed to the controller's update manager. While the manager knows the version the node runs, a version at or below it is not kept there (go-fabric v0.24.0): no update follows from it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    withdrawUpdateConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConsentWithdrawal"];
+            };
+        };
+        responses: {
+            /** @description No consent of the node to the version stands; also when none stood. */
             204: {
                 headers: {
                     [name: string]: unknown;
