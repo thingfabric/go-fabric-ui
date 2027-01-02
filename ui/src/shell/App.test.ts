@@ -177,6 +177,22 @@ describe("a first answer that does not last", () => {
     expect(asked()).toBe(before);
   });
 
+  it("asks no more for a family that was refused first and is not served after all", async () => {
+    vi.useFakeTimers();
+    let status = 403;
+    const fetchImpl = serve(["controller-status.200", "controller-nodes.200"], (url) => (url.endsWith("/node/status") ? early(status)() : undefined));
+    render(App);
+    await vi.advanceTimersByTimeAsync(500);
+    status = 404;
+    await vi.advanceTimersByTimeAsync(60_000);
+    const asked = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/node/status")).length;
+    const before = asked();
+    expect(before).toBeGreaterThan(1);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(asked()).toBe(before);
+    expect(screen.queryByTestId("denied")).toBeNull();
+  });
+
   it("repeats no failed read of the node list after the shell is gone", async () => {
     vi.useFakeTimers();
     const fetchImpl = serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? early(502)() : undefined));

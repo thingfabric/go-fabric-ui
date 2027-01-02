@@ -333,6 +333,7 @@
         probeError = err instanceof Error ? err.message : String(err);
         return;
       }
+      nodeDenied = null;
       nodeServed = false;
     }
     if (destroyed) return;
