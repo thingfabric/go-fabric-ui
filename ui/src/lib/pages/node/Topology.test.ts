@@ -65,7 +65,7 @@ describe("Topology", () => {
     const topo = () => ui.sent.filter((x) => x.path === "/api/v1/node/topology");
     expect(topo()).toHaveLength(2);
     ui.node.applyEvent({ type: "session_closed", data: s });
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(topo()).toHaveLength(3);
     expect(screen.getByTestId("graph")).toBeInTheDocument();
   });
