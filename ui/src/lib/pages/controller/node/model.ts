@@ -246,6 +246,31 @@ export function holdsSecret(v: ModelValue, m: Structs, seen: Set<string> = new S
 /** Whether one of a command's fields is or holds a secret. */
 export const fieldsHoldSecret = (fields: readonly ModelField[], m: Structs) => fields.some((f) => holdsSecret(f.value, m));
 
+/** The drafts without the secrets that still are as they were sent: a field that holds one starts anew, the others stay. */
+export function forgetSecrets(fields: readonly ModelField[], drafts: Record<string, Draft>, sent: Record<string, Draft>, m: Structs): Record<string, Draft> {
+  return Object.fromEntries(
+    Object.entries(drafts).map(([name, d]) => {
+      const f = fields.find((x) => x.name === name);
+      const was = sent[name];
+      if (!f || !was || !holdsSecret(f.value, m)) return [name, d];
+      if (!f.value.secret && d.fields && was.fields) return [name, { ...d, fields: forgetSecrets(structFields(f.value, m), d.fields, was.fields, m) }];
+      return [name, JSON.stringify(d) === JSON.stringify(was) ? newDraft(f.value, m, f.mandatory) : d];
+    }),
+  );
+}
+
+/** A JSON object of fields without the members that hold a secret; of a struct only the secret ones go. */
+export function withoutSecrets(fields: readonly ModelField[], value: unknown, m: Structs): unknown {
+  if (!isObject(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(value)) {
+    const f = memberOf(fields, k);
+    if (!f || !holdsSecret(f.value, m)) out[k] = x;
+    else if (!f.value.secret && f.value.kind === "struct") out[k] = withoutSecrets(structFields(f.value, m), x, m);
+  }
+  return out;
+}
+
 /** What a page shows in place of a secret. */
 export const REDACTED = "••••";
 

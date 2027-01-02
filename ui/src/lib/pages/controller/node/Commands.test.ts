@@ -207,6 +207,74 @@ describe("a secret", () => {
     await waitFor(() => expect(screen.queryByLabelText('controller.form.encoding_of:{"field":"pinCode"}')).toBeNull());
   });
 
+  describe("beside other fields", () => {
+    const LOGIN: ClusterModel = {
+      ...MODEL,
+      accepted: [
+        {
+          ...el(1, "Unlock"),
+          name: "Unlock",
+          privilege: "operate",
+          timed: false,
+          fields: [
+            { id: 0, name: "user", mandatory: true, value: val("string") },
+            { id: 1, name: "pin", mandatory: true, value: val("string", { secret: true }) },
+            { id: 2, name: "login", mandatory: true, value: val("struct", { struct: "Login" }) },
+          ],
+        },
+      ],
+      structs: [{ name: "Login", fields: [{ id: 0, name: "slot", mandatory: true, value: val("uint") }, { id: 1, name: "code", mandatory: true, value: val("string", { secret: true }) }] }],
+    };
+    async function login(invoke?: Answer) {
+      const shown = show(Commands, { model: { body: JSON.stringify(LOGIN) }, invoke });
+      await pick("commands.command", "0x0001");
+      await type("user", "Anna");
+      await type("pin", "4711");
+      await type("login.slot", "3");
+      await type("login.code", "0815");
+      return shown;
+    }
+    const held = () => ["user", "pin", "login.slot", "login.code"].map((l) => box(l).value);
+
+    it("stays with them when the command did not reach the device", async () => {
+      const { ui } = await login({ status: 502, body: '{"code":"node_unreachable","title":"unreachable","status":502,"type":"x"}' });
+      await sendIt();
+      await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("unreachable"));
+      expect(held()).toEqual(["Anna", "4711", "3", "0815"]);
+    });
+
+    it("is the only thing that goes once the device answered", async () => {
+      await login();
+      await sendIt();
+      await screen.findByTestId("command-result");
+      expect(held()).toEqual(["Anna", "", "3", ""]);
+    });
+
+    it("typed for the next command while one runs stays", async () => {
+      const { ui } = await login();
+      let go = () => {};
+      const real = ui.client.invokeCommand;
+      ui.client.invokeCommand = async (...a) => {
+        await new Promise<void>((r) => (go = r));
+        return real(...a);
+      };
+      await sendIt();
+      await type("pin", "1234");
+      go();
+      await screen.findByTestId("command-result");
+      expect(held()).toEqual(["Anna", "1234", "3", ""]);
+    });
+
+    it("leaves the JSON text, the other members stay", async () => {
+      await login();
+      await fireEvent.click(screen.getByText("controller.form.as_json"));
+      await type("controller.commands.payload", '{"user":"Anna","pin":"4711","login":{"slot":3,"code":"0815"}}');
+      await sendIt();
+      await screen.findByTestId("command-result");
+      expect(box("controller.commands.payload").value).toBe('{"user":"Anna","login":{"slot":3}}');
+    });
+  });
+
   it("does not follow into the JSON text, which is typed hidden", async () => {
     show(Commands);
     await pin("4711");

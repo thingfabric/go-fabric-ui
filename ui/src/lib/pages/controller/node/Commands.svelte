@@ -7,11 +7,12 @@
      the lists or the model do not know. The page asks before a command the
      model wants administrator rights or a timed interaction for, and before
      one it does not describe; the server sends a timed one timed. A secret
-     is typed hidden, left out of the response shown and dropped once sent. -->
+     is typed hidden, left out of the response shown and dropped once the
+     device answered; everything else stays until another command is chosen. -->
 <script lang="ts">
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
-  import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
+  import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail, type ModelField } from "../../../api/client";
   import { jsonText, parseJson, stringifyJson } from "../../../api/json";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -21,7 +22,7 @@
   import { hexId, nodeWithId, parseHexId } from "../format";
   import ImStatus from "./ImStatus.svelte";
   import ValueInput from "./ValueInput.svelte";
-  import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, type Draft } from "./model";
+  import { asksFirst, clusterModel, commandOf, draftFields, fieldsHoldSecret, forgetSecrets, formFields, FormError, fromFields, redactFields, TIMED_MS, toFields, withoutSecrets, type Draft } from "./model";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client } = useFabricUI();
@@ -151,6 +152,13 @@
     return json.trim() === "" ? undefined : jsonText(json);
   }
 
+  // Takes the secrets that were sent out of the form or the JSON text.
+  function dropSecrets(fields: readonly ModelField[], sent: { drafts: Record<string, Draft>; json: string }) {
+    drafts = forgetSecrets(fields, $state.snapshot(drafts), sent.drafts, structs);
+    if (json.trim() === "" || json !== sent.json) return;
+    json = stringifyJson(withoutSecrets(fields, parseJson(json, true), structs));
+  }
+
   async function send() {
     if (id === null || !loaded) return;
     let body: unknown;
@@ -164,6 +172,7 @@
     const cmd = known;
     const at = model;
     const hidden = secret;
+    const sent = { drafts: $state.snapshot(drafts), json };
     const req = {
       endpoint: Number(endpoint),
       cluster_hex: cluster,
@@ -185,6 +194,7 @@
     try {
       const res = await client.invokeCommand(nodeId, req);
       if (mine !== seq) return;
+      if (cmd && hidden) dropSecrets(cmd.fields, sent);
       const answer = res.response_command_hex === undefined ? undefined : commandOf(at?.generated, parseHexId(res.response_command_hex) ?? -1);
       outcome = {
         status: res.status,
@@ -198,10 +208,6 @@
       if (mine === seq) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : errorText(err));
     } finally {
       busy = false;
-      if (hidden && mine === seq) {
-        json = "";
-        drafts = cmd ? draftFields(cmd.fields, at ?? { structs: [] }) : {};
-      }
     }
   }
 </script>
