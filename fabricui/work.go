@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"sync"
 	"time"
@@ -49,6 +50,10 @@ func stopping(detail string) error { return serviceUnready("The server is stoppi
 // did is not known here.
 var errUnfinished = stopping("the work did not end before the server stopped; read again what stands")
 
+// errOverdue is run's answer for work that hears no context and did not return
+// after its bound.
+var errOverdue = &apiProblem{http.StatusInternalServerError, codeInternal, "Took too long", "the work did not end in the time it has and may still run; read again what stands. If it does not end, restart the program that serves this page"}
+
 func isStopping(ctx context.Context) bool { return errors.Is(context.Cause(ctx), errServerStopping) }
 
 // work is something a request started that runs apart from it: a client that
@@ -58,6 +63,10 @@ type work struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	free   context.CancelFunc
+	// expired is closed once the work's time is over; run then waits overrun
+	// for it to return.
+	expired chan struct{}
+	overrun time.Duration
 
 	mu    sync.Mutex
 	rule  stopRule
@@ -73,10 +82,11 @@ func (h *handler) begin(ctx context.Context, bound time.Duration, rule stopRule)
 		return nil, stopping("nothing was started: the server is stopping")
 	default:
 	}
-	w := &work{h: h, rule: rule, free: func() {}}
+	w := &work{h: h, rule: rule, free: func() {}, expired: make(chan struct{}), overrun: h.grace}
 	ctx = context.WithoutCancel(ctx)
 	if bound > 0 {
 		ctx, w.free = context.WithTimeout(ctx, bound)
+		w.bound = time.AfterFunc(bound, w.expire)
 	}
 	w.ctx, w.cancel = context.WithCancelCause(ctx)
 	go w.watch()
@@ -119,7 +129,20 @@ func (w *work) limit(d time.Duration, cause error) {
 	if w.bound != nil {
 		w.bound.Stop()
 	}
-	w.bound = time.AfterFunc(d, func() { w.cancel(cause) })
+	w.bound = time.AfterFunc(d, func() {
+		w.cancel(cause)
+		w.expire()
+	})
+}
+
+func (w *work) expire() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	select {
+	case <-w.expired:
+	default:
+		close(w.expired)
+	}
 }
 
 // untilDone is ctx, cancelled with errServerStopping when the host stops, for a
@@ -148,8 +171,9 @@ func (w *work) end() {
 }
 
 // run is do's answer, waited for no longer than stopGrace once the host
-// stops: then errUnfinished, and do goes on by itself until the host closes
-// what serves it. A panic of do is the caller's.
+// stops, then errUnfinished, and no longer than the work's overrun once its
+// time is over, then errOverdue: do goes on by itself until it returns or the
+// host closes what serves it. A panic of do is the caller's.
 func run[T any](w *work, do func(context.Context) (T, error)) (T, error) {
 	type answer struct {
 		res      T
@@ -160,7 +184,10 @@ func run[T any](w *work, do func(context.Context) (T, error)) (T, error) {
 	go func() {
 		var a answer
 		defer func() {
-			a.panicked = recover()
+			if a.panicked = recover(); a.panicked != nil {
+				// The caller's stack does not name the place.
+				w.h.log.ErrorContext(w.ctx, "fabricui.work.panicked", slog.Any("panic", a.panicked), slog.String("stack", string(debug.Stack())))
+			}
 			answers <- a
 		}()
 		a.res, a.err = do(w.ctx)
@@ -171,21 +198,28 @@ func run[T any](w *work, do func(context.Context) (T, error)) (T, error) {
 		}
 		return a.res, a.err
 	}
-	select {
-	case a := <-answers:
-		return ended(a)
-	case <-w.h.hostDone:
+	var (
+		late       <-chan time.Time
+		unfinished error
+		reason     string
+	)
+	stop, expired := w.h.hostDone, w.expired
+	for {
+		select {
+		case a := <-answers:
+			return ended(a)
+		case <-stop:
+			stop, expired = nil, nil
+			late, unfinished, reason = time.After(w.h.grace), errUnfinished, "the server stopped before the work had ended"
+		case <-expired:
+			expired = nil
+			late, unfinished, reason = time.After(w.overrun), errOverdue, "the work did not end in its time"
+		case <-late:
+			w.h.log.WarnContext(w.ctx, "fabricui.work.unfinished", slog.String("reason", reason))
+			var none T
+			return none, unfinished
+		}
 	}
-	late := time.NewTimer(w.h.grace)
-	defer late.Stop()
-	select {
-	case a := <-answers:
-		return ended(a)
-	case <-late.C:
-	}
-	w.h.log.WarnContext(w.ctx, "fabricui.work.unfinished", slog.String("reason", "the server stopped before the work had ended"))
-	var none T
-	return none, errUnfinished
 }
 
 // finish runs a write to its end, whether or not its request's client stays:

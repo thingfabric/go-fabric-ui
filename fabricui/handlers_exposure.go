@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 
 	"thingfabric.dev/go-fabric/datatype"
 	"thingfabric.dev/go-fabric/schema"
@@ -318,8 +319,11 @@ func (h *handler) exposureApply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+// selectionTurn is how long a change waits for the one before it.
+const selectionTurn = 30 * time.Second
+
 // errSelectionBusy is 503 for a change that could not begin.
-var errSelectionBusy = serviceUnready("The selection is busy", "another change of the selection or a rebuild still runs; nothing was written")
+var errSelectionBusy = serviceUnready("The selection is busy", "another change of the selection or a rebuild still runs; nothing was written. Try again in a minute; if it stays so, restart the program that serves this page")
 
 // alone is [finish] for work on the node's selection and endpoints: one at a
 // time, so that an update is compared with what the one before it stored, and
@@ -331,14 +335,23 @@ func alone[T any](ctx context.Context, h *handler, do func(context.Context) (T, 
 		return none, err
 	}
 	defer w.end()
-	w.limit(detachedTimeout, errWorkBound)
 	return settle(w, func(ctx context.Context) (T, error) {
+		turn := time.NewTimer(selectionTurn)
+		defer turn.Stop()
+		stopped := stopping("nothing was written: the server is stopping")
 		select {
 		case h.selecting <- struct{}{}:
-		case <-ctx.Done():
+		case <-h.hostDone:
+			return none, stopped
+		case <-turn.C:
 			return none, errSelectionBusy
 		}
 		defer func() { <-h.selecting }()
+		select {
+		case <-h.hostDone:
+			return none, stopped
+		default:
+		}
 		w.limit(detachedTimeout, errWorkBound)
 		return do(ctx)
 	})

@@ -4,6 +4,7 @@
 package fabricui
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -220,4 +221,109 @@ func TestWork_PanicIsTheRequests(t *testing.T) {
 		}
 	}()
 	do(t, mux, http.MethodPost, "/node/maintenance/reassemble", "")
+}
+
+// deafProvider's first Apply hears no context: it returns when hang closes.
+type deafProvider struct {
+	*memoryProvider
+	hang  chan struct{}
+	calls int
+}
+
+func (p *deafProvider) Apply(ctx context.Context, u []Update) (int, error) {
+	p.calls++
+	if p.calls == 1 {
+		<-p.hang
+	}
+	return p.memoryProvider.Apply(ctx, u)
+}
+
+// A host's call that hears no context does not keep its request for ever, and
+// what waits for it is refused soon, nothing of it written.
+func TestWork_ACallThatHearsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := &deafProvider{memoryProvider: newMemoryProvider(), hang: make(chan struct{})}
+		var log bytes.Buffer
+		_, mux := newTestHandler(t, testOptions{exposure: p, reassemble: func(context.Context) error { return nil }, log: &log})
+		const body = `{"items":[{"key":"lamp-1","enabled":true}]}`
+		start := time.Now()
+		type answer struct {
+			rec   *httptest.ResponseRecorder
+			after time.Duration
+		}
+		first := make(chan answer, 1)
+		go func() {
+			rec := do(t, mux, http.MethodPut, "/node/exposure", body)
+			first <- answer{rec, time.Since(start)}
+		}()
+		synctest.Wait()
+		at := time.Now()
+		rec := do(t, mux, http.MethodPut, "/node/exposure", body)
+		if took := time.Since(at); rec.Code != http.StatusServiceUnavailable || took > time.Minute || p.calls != 1 {
+			t.Errorf("the save behind it: %d after %v, %d writes", rec.Code, took, p.calls)
+		}
+		time.Sleep(time.Hour)
+		select {
+		case a := <-first:
+			if a.rec.Code != http.StatusInternalServerError || a.after != detachedTimeout+stopGrace || !strings.Contains(a.rec.Body.String(), "may still run") {
+				t.Errorf("its own request: %d %s after %v", a.rec.Code, a.rec.Body, a.after)
+			}
+			if !strings.Contains(log.String(), "fabricui.work.unfinished") {
+				t.Errorf("not logged: %s", log.String())
+			}
+		default:
+			t.Error("its own request has no answer after an hour")
+		}
+		close(p.hang)
+		synctest.Wait()
+		if rec := do(t, mux, http.MethodPut, "/node/exposure", body); rec.Code != http.StatusOK {
+			t.Errorf("once it returned: %d %s", rec.Code, rec.Body)
+		}
+	})
+}
+
+// A write that waits for its turn when the host stops does not begin.
+func TestWork_NoTurnAfterTheStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newMemoryProvider()
+		h, mux := newTestHandler(t, testOptions{exposure: p, reassemble: func(context.Context) error { time.Sleep(2 * time.Second); return nil }})
+		done := make(chan struct{})
+		h.hostDone = done
+		go do(t, mux, http.MethodPost, "/node/maintenance/reassemble", "")
+		synctest.Wait()
+		saved := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			saved <- do(t, mux, http.MethodPut, "/node/exposure", `{"items":[{"key":"lamp-1","enabled":true}]}`)
+		}()
+		synctest.Wait()
+		close(done)
+		if rec := <-saved; rec.Code != http.StatusServiceUnavailable || len(p.applied) != 0 {
+			t.Errorf("%d %s, %d writes after the stop", rec.Code, rec.Body, len(p.applied))
+		}
+		time.Sleep(time.Minute)
+	})
+}
+
+// The log names the place a host's call panicked at, also when its request was
+// answered before.
+func TestWork_APanicIsLoggedWhereItWas(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		h, mux := newTestHandler(t, testOptions{reassemble: panickingHost, log: &log})
+		done := make(chan struct{})
+		h.hostDone = done
+		go do(t, mux, http.MethodPost, "/node/maintenance/reassemble", "")
+		synctest.Wait()
+		close(done)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if !strings.Contains(log.String(), "panickingHost") {
+			t.Errorf("the log does not name the place: %s", log.String())
+		}
+	})
+}
+
+func panickingHost(context.Context) error {
+	time.Sleep(time.Minute)
+	panic("host")
 }

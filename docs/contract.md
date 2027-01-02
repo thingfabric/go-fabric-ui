@@ -246,14 +246,20 @@ Details the fixtures pin:
   the 500 then says how many updates are stored (`applied`) and whether they
   are in effect (`reassembled`). A failed rebuild stays in
   `Status.reassemble_failed`, which administrators alone get, until a
-  rebuild through the routes succeeds.
+  rebuild through the routes succeeds; the maintenance route's count too.
 - **Selection writes that compare** (0.31.0): an update's `seen` is the state
   the page showed (`enabled`, `name`). When an item has neither that state nor
   the one the update asks for, the whole batch is 409 `conflict`, `items`
   carries the present state of each such item, and nothing is written. An
   update without `seen` is unconditional. A list with `conditional: true`
   tells that the server compares; an older one answers 400 to `seen`. One
-  change of a node's selection runs at a time, its rebuild included.
+  change of a node's selection runs at a time, its rebuild included. One that
+  waits 30 s for its turn is 503 `service_unready` and wrote nothing: try again
+  in a minute. If it stays so, a call of the host hangs, and only a restart of
+  the host ends it.
+- **Work without an end** (0.31.0): a write has two minutes. When the host's
+  call has not returned four seconds later, the answer is 500 "Took too long":
+  the work may still run, so read again what stands before repeating it.
 
 ## Identifiers, secrets, events
 
@@ -1359,7 +1365,8 @@ Details the fixtures pin:
   product and asks no node again (0.12.0), so the check ends with one
   `check_finished` event. In 0.11.0 the adapter asked one node per product
   again, each such check with its own `check_finished`.
-  From 0.31.0 a check runs to its end whoever leaves, 15 minutes at most, and
+  From 0.31.0 a check runs to its end whoever leaves, 15 minutes at most (then
+  500, and nothing is known of the updates: check again), and
   one at a time: a second request while it runs answers with its outcome.
   `POST …/consent/withdraw` takes the consent to one version back and cancels
   the update, unless the node applies it already; 204 also when no consent
