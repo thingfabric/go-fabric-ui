@@ -129,8 +129,6 @@ interface Waiting {
   seen?: boolean;
   /** The number of its last event that is known here. */
   seq?: number;
-  /** Why it failed, from its last event; the operation itself does not say it. */
-  detail?: string;
 }
 
 const runs = (w: Waiting) => w.state === "waiting" || w.state === "sent";
@@ -143,9 +141,11 @@ const late = (w: Waiting, word: { seq?: number; phase?: string; sent?: boolean }
   (word.seq ?? Infinity) < (w.seq ?? 0) || (w.state === "sent" && word.phase === "started" && !word.sent);
 const sameNode = (a: string, b: string) => a.toLowerCase().padStart(16, "0") === b.toLowerCase().padStart(16, "0");
 
-/** The problems that only a request answers that was not sent, each in its own words. */
+/** The codes that only a request ends with that was not sent, each in its own words. */
 const UNSENT: Partial<Record<string, string>> = {
   wake_cancelled: "wake.nothing_sent",
+  wake_unattended: "wake.unattended",
+  wake_node_gone: "wake.node_gone",
   wake_node_busy: "wake.busy",
   wake_too_many_operations: "wake.too_many",
 };
@@ -202,10 +202,9 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
 
   const say = (ok: boolean, sent: boolean | null, key: string, vars?: Record<string, string>): WakeOutcome => ({ ok, sent, text: t(key, vars) });
   const answered = (status = 0, answer = true) => (status === 0 ? say(true, true, answer ? "wake.succeeded" : "wake.succeeded_no_answer") : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
-  function failed(sent: boolean | null, code: string | undefined, reason: string, detail?: string): WakeOutcome {
+  function failed(sent: boolean | null, code: string | undefined, reason: string): WakeOutcome {
     // The device may be asleep again when it is asked: then it was sent.
-    const unsent = detail === "unattended" ? "wake.unattended" : code === "node_asleep" ? "wake.expired" : undefined;
-    const own = sent ? undefined : (UNSENT[code ?? ""] ?? (sent === false ? unsent : undefined));
+    const own = sent ? undefined : (UNSENT[code ?? ""] ?? (sent === false && code === "node_asleep" ? "wake.expired" : undefined));
     if (own) return say(false, false, own);
     return say(false, sent, sent === false ? "wake.failed_unsent" : "wake.failed", { reason });
   }
@@ -270,7 +269,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     // An age by the server's clock, where that and ours agree.
     const age = Date.now() - Date.parse(op.ended_at ?? "");
     const keep = age > 0 && age < KEEP_MS ? KEEP_MS - age : KEEP_MS;
-    end(id, op.phase === "succeeded" ? answered(op.im_status, !before?.own || before.held !== undefined || op.kind !== "invoke") : failed(op.sent, op.problem?.code, op.problem?.title ?? "", before?.detail), keep);
+    end(id, op.phase === "succeeded" ? answered(op.im_status, !before?.own || before.held !== undefined || op.kind !== "invoke") : failed(op.sent, op.problem?.code, op.problem?.title ?? ""), keep);
   }
 
   /** The request that waits; its answer is the page's, its end the notice's. */
@@ -338,7 +337,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     if (!id || !offers || dropped.has(id)) return;
     const w = find(id);
     if (w && (settled(w) || late(w, ev))) return;
-    if (w) change(id, { seq: ev.seq ?? w.seq, detail: ev.detail ?? w.detail });
+    if (w) change(id, { seq: ev.seq ?? w.seq });
     if (w && runs(w) && ev.phase === "started") {
       change(id, { state: ev.sent ? "sent" : "waiting", until: ev.sent ? null : ev.left_seconds === undefined ? w.until : performance.now() + ev.left_seconds * 1000 });
       seen(id);

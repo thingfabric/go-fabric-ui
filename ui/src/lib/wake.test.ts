@@ -202,6 +202,7 @@ describe("a request to a sleeping device", () => {
 
   it.each([
     ["wake_cancelled", recorded("controller-node.409-wake-cancelled"), "wake.nothing_sent"],
+    ["wake_node_gone", recorded("controller-node.409-wake-node-gone"), "wake.node_gone"],
     ["wake_node_busy", recorded("controller-node.409-wake-busy"), "wake.busy"],
     ["wake_too_many_operations", problem(409, "wake_too_many_operations"), "wake.too_many"],
   ])("ends with %s in the notice's words, unsent", async (_, answer, text) => {
@@ -445,13 +446,10 @@ describe("the server's list", () => {
     expect(entry()).toMatchObject({ state: "sent", left: null });
   });
 
-  it("says that the window's page had left", async () => {
-    const { h, op, ended, event, resync, entry } = await host();
-    h.ops = [op("w", { kind: "window_open" })];
+  it("says that the window's page had left, also to one that heard no event", async () => {
+    const { h, resync, entry } = await host();
+    h.ops = [body<WakeOperation>("controller-wake-operation.200-unattended")];
     resync();
-    await wait();
-    h.ops = [ended("w", { kind: "window_open", phase: "failed", sent: false, problem: { type: "x", title: "left", status: 409, code: "conflict" } })];
-    event({ ...h.ops[0], detail: "unattended" } as ControllerEvent);
     await wait();
     expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.unattended" });
   });
