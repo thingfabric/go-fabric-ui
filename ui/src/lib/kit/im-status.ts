@@ -37,3 +37,6 @@ export const statusHex = (s: number) => "0x" + s.toString(16).toUpperCase().padS
 
 /** imStatusName is the status's protocol name ("UNSUPPORTED_ATTRIBUTE"); undefined outside the map. */
 export const imStatusName = (s: number) => IM_STATUS[s]?.toUpperCase();
+
+/** imStatusText is the status for a sentence: "UNSUPPORTED_ATTRIBUTE (0x86)", its digits alone outside the map. */
+export const imStatusText = (s: number) => (IM_STATUS[s] ? `${imStatusName(s)} (${statusHex(s)})` : statusHex(s));

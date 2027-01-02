@@ -106,3 +106,50 @@ describe("a read the node answers with neither value nor status", () => {
     expect(screen.queryByText("controller.attributes.write")).toBeNull();
   });
 });
+
+describe("a value being written", () => {
+  const value = () => screen.getByLabelText<HTMLInputElement>("controller.attributes.value");
+  /** The attribute reads 5; a write answers status once hold ends. */
+  async function typed(status: number, text: string, hold?: Promise<void>) {
+    const client = createClient("/api/v1", async (_url, init) => {
+      if ((init?.method ?? "GET") === "GET") return NOT_FOUND();
+      if (init?.method === "PUT") {
+        await hold;
+        return new Response(JSON.stringify({ status }), { status: 200 });
+      }
+      return new Response('{"values":[{"endpoint":0,"cluster_hex":"0x0028","attribute_hex":"0x4001","value":5}]}', { status: 200 });
+    });
+    const ui = renderAttributes(client);
+    await readPath("0x0028", "0x4001");
+    await screen.findByTestId("attribute-form");
+    await fireEvent.input(value(), { target: { value: text } });
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    return ui;
+  }
+  const done = () => waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+
+  it("stays when the node refuses it, and the page says why", async () => {
+    await typed(0x87, "70000");
+    expect(await screen.findByTestId("attribute-refused")).toHaveTextContent('controller.list.refused:{"status":"CONSTRAINT_ERROR (0x87)"}');
+    await done();
+    expect(value().value).toBe("70000");
+    expect(screen.getByTestId("attribute-value")).toHaveTextContent("5");
+  });
+
+  it("gives way to the value read once the node took it", async () => {
+    const ui = await typed(0, "6");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    await done();
+    expect(value().value).toBe("5");
+  });
+
+  it("leaves what was typed after it was sent", async () => {
+    let go = () => {};
+    const ui = await typed(0, "6", new Promise<void>((r) => (go = r)));
+    await fireEvent.input(value(), { target: { value: "7" } });
+    go();
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
+    await done();
+    expect(value().value).toBe("7");
+  });
+});

@@ -9,13 +9,15 @@
      removed before the list is saved (0.10.0). The write holds only while
      the node's list is the one that was read (data_version, 0.30.0): when
      somebody else changed it, the page reads it again and puts the edit on
-     it, marked as not saved. -->
+     it, marked as not saved. A list the node refuses leaves the edit too, with
+     the node's status beside it. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
   import { isConflict, type AclEntry, type AclEntryList, type AclEntryWrite, type ControllerNodeDetail } from "../../../api/client";
-  import { rebase, without } from "./acl-edit";
+  import { imStatusText } from "../../../kit/im-status";
+  import { keep, rebase, without, writable } from "./acl-edit";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -34,6 +36,8 @@
   let entries = $state.raw<AclEntry[] | null>(null);
   // Somebody else changed the list: the last write was not done.
   let conflict = $state(false);
+  // The status the node refused the last write with.
+  let refused = $state<number | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
 
@@ -56,6 +60,7 @@
       read = await client.nodeAcl(nodeId);
       entries = read.entries;
       conflict = false;
+      refused = null;
     } catch (err) {
       error = errorText(err);
     }
@@ -99,13 +104,6 @@
     entries = (entries ?? []).filter((_, j) => j !== i);
   }
 
-  // The list as the write takes it; undefined when an entry names a
-  // privilege or mode the page does not know (unknown).
-  function writableEntries(list: AclEntry[]): AclEntryWrite[] | undefined {
-    if (list.some((e) => e.privilege === "unknown" || e.auth_mode === "unknown")) return undefined;
-    return list as AclEntryWrite[];
-  }
-
   // Does the list keep this controller's Administer access? An entry for
   // every subject does; one naming subjects only when the own id is known
   // and among them, so an unknown id asks. And the entry has to reach the
@@ -131,8 +129,8 @@
     const version = read.data_version;
     // A list the write cannot take is refused before the lock-out
     // question: nothing would be written to confirm.
-    const writable = writableEntries(entries);
-    if (!writable) {
+    const list = writable(entries);
+    if (!list) {
       toast.error(t("controller.acl.unknown_entry"));
       return;
     }
@@ -142,10 +140,15 @@
     }
     busy = true;
     try {
-      const res = await client.setNodeAcl(nodeId, writable, version);
-      if (res.status === 0) toast.success(t("controller.acl.saved"));
-      else toast.error(t("controller.attributes.write_status", { status: hexId(res.status) }));
-      await load();
+      const res = await client.setNodeAcl(nodeId, list, version);
+      if (res.status === 0) {
+        toast.success(t("controller.acl.saved"));
+        await load();
+        return;
+      }
+      toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+      refused = res.status;
+      await afterRefusal();
     } catch (err) {
       if (!isConflict(err) || version === undefined || !(await follow(version))) toast.error(errorText(err));
     } finally {
@@ -153,7 +156,16 @@
     }
   }
 
-  // After a refused write: reads the list again and puts the edit on it.
+  // After a list the node refused: reads what it holds now and keeps the edit.
+  // A list that cannot be read stays as it was.
+  async function afterRefusal() {
+    const now = await client.nodeAcl(nodeId).catch(() => null);
+    if (!now || !read || !entries) return;
+    entries = keep(read.entries, entries, now.entries);
+    read = now;
+  }
+
+  // After a write refused as outdated: reads the list again and puts the edit on it.
   // False when the list is still the one the write was made for, or cannot
   // be read: the refusal then has another reason, or the edit stays as it is.
   async function follow(version: number): Promise<boolean> {
@@ -167,6 +179,7 @@
     if (read && entries) entries = rebase(read.entries, entries, now.entries);
     read = now;
     conflict = true;
+    refused = null;
     return true;
   }
 
@@ -184,6 +197,11 @@
       <p class="rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="acl-conflict">
         {t("controller.list.conflict")}
         {#if dirty}{t("controller.acl.conflict_edit")}{/if}
+      </p>
+    {/if}
+    {#if refused !== null}
+      <p class="rounded border border-[var(--ha-error-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="acl-refused">
+        {t("controller.list.refused", { status: imStatusText(refused) })}
       </p>
     {/if}
     <Card class="p-4">

@@ -7,7 +7,8 @@
      form built from the cluster's model or as JSON; an attribute the model
      does not describe as JSON. The page asks before a write the model wants
      administrator rights or a timed interaction for, and before one it does
-     not describe. A secret is neither shown nor kept. -->
+     not describe. What was typed stays until the node took it; a secret read
+     is not shown, and one written is not kept. -->
 <script lang="ts">
   import { useFabricUI } from "../../../context";
   import { errorText } from "../../../store.svelte";
@@ -18,6 +19,7 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import Input from "../../../kit/Input.svelte";
   import Select from "../../../kit/Select.svelte";
+  import { imStatusText } from "../../../kit/im-status";
   import { hexId, nodeWithId, parseHexId } from "../format";
   import ValueInput from "./ValueInput.svelte";
   import { asksFirst, clusterModel, FormError, fromValue, holdsSecret, isOpaque, newDraft, redact, TIMED_MS, toValue, type Draft } from "./model";
@@ -48,6 +50,8 @@
   let edit = $state("");
   let timed = $state(false);
   let busy = $state(false);
+  // The status the node refused the last write with.
+  let refused = $state<number | null>(null);
   // Counts the reads and the path's changes: a read answered after the
   // path changed is dropped.
   let readSeq = 0;
@@ -66,6 +70,7 @@
     readSeq++;
     result = null;
     answered = false;
+    refused = null;
     draft = null;
     edit = "";
     asJson = false;
@@ -125,7 +130,11 @@
     return { endpoint: Number(endpoint), cluster_hex: hexId(c), attribute_hex: hexId(id) };
   }
 
-  async function read() {
+  // The form as it stands, to tell whether it was changed since.
+  const input = () => JSON.stringify([asJson, edit, draft]);
+
+  // keep says, once the answer is there, whether the form stays as it is.
+  async function read(keep: () => boolean = () => false) {
     const p = path();
     if (!p) {
       toast.error(t("controller.attributes.invalid_path"));
@@ -138,8 +147,12 @@
       if (seq !== readSeq) return;
       const v = res.values[0];
       answered = true;
-      draft = null;
-      edit = "";
+      const kept = keep();
+      if (!kept) {
+        refused = null;
+        draft = null;
+        edit = "";
+      }
       if (!v || v.status !== undefined || v.value === undefined) {
         result = v?.status === undefined ? null : { status: v.status };
         return;
@@ -148,6 +161,7 @@
       // ACL subject): shown and seeded as the node sent them. A form of a
       // value with a secret starts empty.
       result = { text: stringifyJson(known ? redact(known.value, v.value, structs) : v.value, 2) };
+      if (kept) return;
       if (known && !isOpaque(known.value)) draft = (secret ? newDraft(known.value, structs) : fromValue(known.value, v.value, structs)) ?? null;
       if (!secret) edit = stringifyJson(v.value);
       asJson = asJson || draft === null;
@@ -215,12 +229,16 @@
       if (!ok || mine !== readSeq) return;
     }
     busy = true;
+    refused = null;
+    const sent = input();
     try {
       const res = await client.writeAttribute(nodeId, { ...p, value, ...(!attr && timed ? { timed_ms: TIMED_MS } : {}) });
       if (res.status === 0) toast.success(t("controller.attributes.written"));
-      else toast.error(t("controller.attributes.write_status", { status: hexId(res.status) }));
+      else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
       // The path may have changed while the write was on its way.
-      if (mine === readSeq) await read();
+      if (mine !== readSeq) return;
+      if (res.status !== 0) refused = res.status;
+      await read(() => res.status !== 0 || input() !== sent);
     } catch (err) {
       // A refused value is quoted in the server's text.
       toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : errorText(err));
@@ -276,6 +294,11 @@
               </label>
             {:else if known.timed}
               <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.form.timed_hint")}</p>
+            {/if}
+            {#if refused !== null}
+              <p class="rounded border border-[var(--ha-error-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="attribute-refused">
+                {t("controller.list.refused", { status: imStatusText(refused) })}
+              </p>
             {/if}
             <div class="flex flex-wrap items-center gap-2">
               <Button type="submit" variant="outline" disabled={busy}>{t("controller.attributes.write")}</Button>

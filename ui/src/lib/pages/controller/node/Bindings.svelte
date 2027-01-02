@@ -20,6 +20,7 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import Input from "../../../kit/Input.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
+  import { imStatusText } from "../../../kit/im-status";
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
@@ -54,15 +55,18 @@
   // never undo each other.
   let busy = $state(false);
 
+  // What a write's closed schema names; the node sets fabric_index.
+  const writable = ({ node_id_hex, group, endpoint, cluster_hex }: BindingTarget): BindingTarget => ({ node_id_hex, group, endpoint, cluster_hex });
+
   /** Writes the endpoint's list; true once the node took it. */
   async function write(eb: EndpointBindings, bindings: BindingTarget[]): Promise<boolean> {
     if (busy) return false;
     busy = true;
     conflict = null;
     try {
-      const res = await client.setNodeBindings(nodeId, eb.endpoint, bindings.map(({ fabric_index: _f, ...b }) => b), eb.data_version);
+      const res = await client.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version);
       if (res.status === 0) toast.success(t("controller.bindings.saved"));
-      else toast.error(t("controller.attributes.write_status", { status: hexId(res.status) }));
+      else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
       await load();
       return res.status === 0;
     } catch (err) {
