@@ -48,6 +48,7 @@ export interface WakeSubject {
 export type WakeCancel = "nothing_sent" | "already_sent" | "unknown";
 
 export interface WakeOutcome {
+  /** The device did it; text says what is missing all the same, such as a window's codes. */
   ok: boolean;
   /** Whether the device was asked; null when that is not known. */
   sent: boolean | null;
@@ -87,8 +88,8 @@ export interface Wake {
    * request is then called once more, with the id for the client's method.
    * It uses the client it is given: the caller's own may end with its page.
    *
-   * settle is called once, when the device has done it (its status is 0):
-   * before the promise resolves, and also where the answer never comes and
+   * settle is called once, when the device has done it (its status is 0),
+   * also where it was awake: before the promise resolves, and also where the answer never comes and
    * the operation tells the end, whichever page is open then. It acts on what
    * outlives the page, such as a draft. It is not called after a failure, an
    * unknown end, a reset or a reload.
@@ -129,6 +130,8 @@ interface Waiting {
   place?: Place;
   /** The server showed the operation. */
   seen?: boolean;
+  /** Told once that the device did it. */
+  settle?: () => void;
   /** The title of the problem its request answered. */
   reason?: string;
   /** The number of its last event that is known here. */
@@ -141,7 +144,7 @@ const ANSWER_LOST: Partial<Record<WakeKind, string>> = { invoke: "wake.succeeded
 /** Whether the list has to be read for it: no request here tells its end, or the server has not shown it yet. */
 const asks = (w: Waiting) => runs(w) && (!w.held || !w.seen);
 /** Nothing more is to learn about it. */
-const settled = (w: Waiting) => w.state === "ended" && w.outcome?.sent !== null;
+const known = (w: Waiting) => w.state === "ended" && w.outcome?.sent !== null;
 /** Whether word of it was overtaken: a later event is known, or it was sent since, which nothing takes back. */
 const late = (w: Waiting, word: { seq?: number; phase?: string; sent?: boolean }) =>
   (word.seq ?? Infinity) < (w.seq ?? 0) || (w.state === "sent" && word.phase === "started" && !word.sent);
@@ -197,11 +200,21 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     set(all.filter((w) => w.id !== id));
   }
 
+  /** A caller's settle that throws is its own matter. */
+  function tell(settle?: () => void) {
+    try {
+      settle?.();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
   /** Shows how id ended; what is known already stays. */
   function end(id: string, outcome: WakeOutcome, keep = KEEP_MS) {
     const w = find(id);
-    if (!w || settled(w)) return;
+    if (!w || known(w)) return;
     change(id, { state: "ended", outcome, until: null, choose: undefined });
+    if (outcome.ok) tell(w.settle);
     clearTimeout(ends.get(id));
     ends.set(id, setTimeout(() => drop(id), keep));
     const { held } = w;
@@ -275,7 +288,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   function apply(op: WakeOperation) {
     const id = op.wake_operation;
     const before = find(id);
-    if (before && (settled(before) || late(before, op))) return;
+    if (before && (known(before) || late(before, op))) return;
     if (!before) {
       const vars = { endpoint: op.endpoint ?? "", cluster: op.cluster_hex ?? "", member: op.member_hex ?? "" };
       add({ id, subject: { kind: op.kind, node: op.node_id_hex, what: t(`wake.kind.${op.kind}`, vars) }, own: false, state: "waiting", until: null });
@@ -330,7 +343,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
       const problem = err instanceof ApiError && err.problem?.code !== "conflict" ? err.problem : undefined;
       if (problem && problem.code in UNSENT) end(id, failed(false, problem.code, problem.title));
       const w = find(id);
-      if (w && !settled(w)) {
+      if (w && !known(w)) {
         // Whether it was sent, only the operation says.
         if (problem) change(id, { reason: problem.title });
         void (problem ? read(id) : look());
@@ -377,7 +390,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     const id = ev.wake_operation;
     if (!id || !offers || dropped.has(id)) return;
     const w = find(id);
-    if (w && (settled(w) || late(w, ev))) return;
+    if (w && (known(w) || late(w, ev))) return;
     if (w) change(id, { seq: ev.seq ?? w.seq });
     if (w && runs(w) && ev.phase === "started") {
       change(id, { state: ev.sent ? "sent" : "waiting", until: ev.sent ? null : ev.left_seconds === undefined ? w.until : performance.now() + ev.left_seconds * 1000 });
@@ -449,10 +462,12 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     get offers() {
       return offers;
     },
-    async run(subject, request) {
+    async run(subject, request, settle) {
       const { signal } = session;
       try {
-        return await request(client.withSignal(signal));
+        const answer = await request(client.withSignal(signal));
+        if (!statusOf(subject.kind, answer)) tell(settle);
+        return answer;
       } catch (err) {
         // The notice has had its say, or its user is gone.
         const over = (): never => {
@@ -473,7 +488,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
         const id = newOperationId();
         const yes = await new Promise<boolean>((choose) => {
           signal.addEventListener("abort", () => choose(false), { once: true });
-          add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose });
+          add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose, settle });
         });
         change(id, { choose: undefined });
         if (yes && !places.room) await look();

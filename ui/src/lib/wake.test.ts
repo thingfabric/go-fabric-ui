@@ -100,14 +100,14 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   });
   const event = (data: ControllerEvent) => publish({ type: "wake_progress", data } as ControllerStreamEvent);
   /** Runs request; its end as a value, so nothing stays unhandled. */
-  const run = (request: (c: FabricClient, op?: string) => Promise<unknown> = invoke, subject = SUBJECT) => {
+  const run = (request: (c: FabricClient, op?: string) => Promise<unknown> = invoke, subject = SUBJECT, settle?: () => void) => {
     const r = { value: undefined as unknown, err: undefined as unknown, over: false };
-    void ui.wake.run(subject, request).then((v) => ((r.value = v), (r.over = true)), (e: unknown) => ((r.err = e), (r.over = true)));
+    void ui.wake.run(subject, request, settle).then((v) => ((r.value = v), (r.over = true)), (e: unknown) => ((r.err = e), (r.over = true)));
     return r;
   };
   /** One that waits. */
-  const waiting = async () => {
-    const r = run();
+  const waiting = async (settle?: () => void) => {
+    const r = run(invoke, SUBJECT, settle);
     await wait();
     ui.wake.entries.at(-1)!.wait();
     await wait();
@@ -453,6 +453,79 @@ describe("the end the server tells while the request is open", () => {
     run(invoke, { ...SUBJECT, node: nodes[2] });
     await wait();
     expect(entry().state).toBe("offered");
+  });
+});
+
+describe("what a request settles", () => {
+  const SENT = { ok: json(200, { status: 0 }), refused: json(200, { status: 0x7e }) };
+
+  it("is settled before the answer, also of a device that was awake", async () => {
+    const { h, run, waiting } = await host();
+    const order: string[] = [];
+    h.refusal = () => SENT.ok.clone();
+    const r = run((c, op) => invoke(c, op), SUBJECT, () => order.push(`settled ${r.over}`));
+    await wait();
+    h.refusal = () => SENT.refused.clone();
+    run(invoke, SUBJECT, () => order.push("refused"));
+    await wait();
+    h.refusal = ASLEEP;
+    const w = await waiting(() => order.push(`settled ${w.r.over}`));
+    expect(order).toEqual(["settled false"]);
+    h.held[0].answer(SENT.ok.clone());
+    await wait();
+    await wait(20_000);
+    expect(order).toEqual(["settled false", "settled false"]);
+  });
+
+  it("is settled once where only the operation tells the end", async () => {
+    const { h, op, ended, event, resync, waiting } = await host();
+    const settle = vi.fn();
+    const { id } = await waiting(settle);
+    h.held[0].lose();
+    await wait();
+    // Not known for a while.
+    expect(settle).not.toHaveBeenCalled();
+    h.ops = [op(id)];
+    resync();
+    await wait();
+    h.ops = [ended(id)];
+    event(h.ops[0] as ControllerEvent);
+    resync();
+    await wait(60_000);
+    expect(settle).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays as it is after a failure, a cancel and a sign-out", async () => {
+    const { ui, h, ended, event, waiting, entry } = await host();
+    const settle = vi.fn();
+    let { id } = await waiting(settle);
+    h.ops = [ended(id, { im_status: 0x7e })];
+    event(h.ops[0] as ControllerEvent);
+    await wait(6_000);
+    await waiting(settle);
+    await entry().cancel();
+    ({ id } = await waiting(settle));
+    ui.reset();
+    await ui.controller.loadStatus();
+    h.ops = [ended(id)];
+    event(h.ops[0] as ControllerEvent);
+    await wait(6_000);
+    expect(entry()).toMatchObject({ id, own: false, state: "ended" });
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it("that fails does not take the answer along", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { h, waiting, entry } = await host();
+    const { r } = await waiting(() => {
+      throw new Error("draft");
+    });
+    h.held[0].answer(SENT.ok.clone());
+    await wait();
+    expect(r.value).toEqual({ status: 0 });
+    expect(entry().outcome?.ok).toBe(true);
+    expect(said).toHaveBeenCalledTimes(1);
+    said.mockRestore();
   });
 });
 
