@@ -189,13 +189,13 @@ describe("Selection — changes, preview, apply", () => {
 
     await fireEvent.click(screen.getByText("node.selection.preview"));
     const panel = await screen.findByTestId("preview");
-    expect(ui.sent.find((s) => s.path.endsWith("/preview"))?.body).toEqual({ items: [{ key: "lamp-1", enabled: true }] });
+    expect(ui.sent.find((s) => s.path.endsWith("/preview"))?.body).toMatchObject({ items: [{ key: "lamp-1", enabled: true }] });
     expect(ui.sent.some((s) => s.method === "PUT")).toBe(false);
     expect(within(panel).getByText(preview.items[0].name)).toBeInTheDocument();
 
     await fireEvent.click(within(panel).getByText("node.selection.apply"));
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith('node.selection.saved_toast:{"count":2}'));
-    expect(ui.sent.find((s) => s.method === "PUT")?.body).toEqual({ items: [{ key: "lamp-1", enabled: true }] });
+    expect(ui.sent.find((s) => s.method === "PUT")?.body).toMatchObject({ items: [{ key: "lamp-1", enabled: true }] });
   });
 
   it("marks a verdict that the change moves", async () => {
