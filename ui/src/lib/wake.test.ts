@@ -4,8 +4,8 @@
 // @vitest-environment happy-dom
 // Requests that wait for a sleeping device, on a server that runs them.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { body } from "../test/support";
-import { createClient, type ControllerEvent, type ControllerStatus, type FabricClient, type WakeOperation } from "./api/client";
+import { body, fixture } from "../test/support";
+import { createClient, type ControllerEvent, type ControllerStatus, type FabricClient, type WakeOperation, type WakeOperationList } from "./api/client";
 import type { ControllerStreamEvent } from "./api/stream";
 import { commissionRunOf } from "./commission-run.svelte";
 import { createFabricUI } from "./context";
@@ -25,7 +25,10 @@ const SUBJECT: WakeSubject = { kind: "invoke", node: NODE, nodeName: "Front door
 const invoke = (c: FabricClient, op?: string) => c.invokeCommand(NODE, { endpoint: 1, cluster_hex: "0x0101", command_hex: "0x01" }, op);
 const json = (status: number, b?: unknown) => new Response(b === undefined ? null : JSON.stringify(b), { status });
 const problem = (status: number, code: string) => json(status, { type: "about:blank", title: code, status, code });
-const ASLEEP = () => json(502, { type: "about:blank", title: "asleep", status: 502, code: "node_asleep", node_id_hex: NODE, next_check_in: "2030-05-04T10:00:00Z" });
+/** The answer the server gave in a contract fixture. */
+const recorded = (name: string) => json(fixture(name).response.status, fixture(name).response.body);
+const ASLEEP = () => recorded("controller-node.502-asleep");
+const LIST = body<WakeOperationList>("controller-wake-operations.200").operations;
 const lost = () => Promise.reject(new TypeError("network"));
 
 interface Held {
@@ -47,7 +50,7 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
     links: 0,
     list: () => json(200, { operations: h.ops }) as Response | Promise<Response>,
     cancels: [] as string[],
-    cancel: () => json(204) as Response | Promise<Response>,
+    cancel: () => recorded("controller-wake-cancel.204") as Response | Promise<Response>,
   };
   let publish: (ev: ControllerStreamEvent) => void = () => {};
   let resync: () => void = () => {};
@@ -80,9 +83,11 @@ async function host(opts: { capability?: boolean; notice?: boolean; operations?:
   ui.controller.connect();
   await wait();
   const op = (id: string, more: Partial<WakeOperation> = {}): WakeOperation => ({
-    wake_operation: id, seq: 1, kind: "invoke", node_id_hex: NODE, started_at: new Date().toISOString(), phase: "started", cancellable: true, sent: false, left_seconds: 600, ...more,
+    ...body<WakeOperation>("controller-wake-operation.200"), wake_operation: id, kind: "invoke", node_id_hex: NODE, started_at: new Date().toISOString(), left_seconds: 600, ...more,
   });
-  const ended = (id: string, more: Partial<WakeOperation> = {}) => op(id, { phase: "succeeded", sent: true, cancellable: false, left_seconds: undefined, ended_at: new Date().toISOString(), status: 200, ...more });
+  const ended = (id: string, more: Partial<WakeOperation> = {}): WakeOperation => ({
+    ...LIST.find((o) => o.phase === "succeeded")!, wake_operation: id, node_id_hex: NODE, im_status: 0, started_at: new Date().toISOString(), ended_at: new Date().toISOString(), ...more,
+  });
   const event = (data: ControllerEvent) => publish({ type: "wake_progress", data } as ControllerStreamEvent);
   /** Runs request; its end as a value, so nothing stays unhandled. */
   const run = (request: (c: FabricClient, op?: string) => Promise<unknown> = invoke, subject = SUBJECT) => {
@@ -193,27 +198,26 @@ describe("a request to a sleeping device", () => {
   });
 
   it.each([
-    [409, "wake_cancelled", "wake.nothing_sent"],
-    [409, "wake_node_busy", "wake.busy"],
-    [409, "wake_too_many_operations", "wake.too_many"],
-  ])("ends with %i %s as the notice's words, unsent", async (status, code, text) => {
+    ["wake_cancelled", recorded("controller-node.409-wake-cancelled"), "wake.nothing_sent"],
+    ["wake_node_busy", recorded("controller-node.409-wake-busy"), "wake.busy"],
+    ["wake_too_many_operations", problem(409, "wake_too_many_operations"), "wake.too_many"],
+  ])("ends with %s in the notice's words, unsent", async (_, answer, text) => {
     const { wake, h, waiting, entry } = await host();
     const { r } = await waiting();
-    h.held[0].answer(problem(status, code));
+    h.held[0].answer(answer);
     await wait();
     expect(entry().outcome).toEqual({ ok: false, sent: false, text });
     expect(wake.told(r.err)).toBe(true);
   });
 
   it("the 15 minutes over, ends unsent, which the server has to confirm", async () => {
-    const { wake, h, ended, waiting, entry } = await host();
+    const { wake, h, waiting, entry } = await host();
     const { r, id } = await waiting();
     h.list = () => lost();
     h.held[0].answer(ASLEEP());
     await wait();
     expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null } });
-    const asleep = { type: "x", title: "asleep", status: 502, code: "node_asleep" };
-    h.list = () => json(200, { operations: [ended(id, { phase: "failed", sent: false, problem: asleep as never })] });
+    h.list = () => json(200, { operations: [{ ...LIST.find((o) => o.problem?.code === "node_asleep")!, wake_operation: id }] });
     await wait(31_000);
     expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.expired" });
     expect(wake.told(r.err)).toBe(true);
@@ -255,7 +259,7 @@ describe("a cancel", () => {
   it("that came too late leaves the result to come", async () => {
     const { h, waiting, entry } = await host();
     const { r } = await waiting();
-    h.cancel = () => problem(409, "conflict");
+    h.cancel = () => recorded("controller-wake-cancel.409");
     expect(await entry().cancel()).toBe("already_sent");
     expect(entry()).toMatchObject({ state: "sent", left: null });
     expect(await entry().cancel()).toBe("already_sent");
@@ -268,7 +272,7 @@ describe("a cancel", () => {
 
   it.each([
     ["got no answer", () => lost()],
-    ["came before the request itself", () => problem(404, "not_found")],
+    ["came before the request itself", () => recorded("controller-wake-cancel.404")],
   ])("that %s is sent again, three times, and claims nothing", async (_, answer) => {
     const { h, waiting, entry } = await host();
     await waiting();
@@ -289,7 +293,7 @@ describe("a cancel", () => {
     h.ops = [op("other")];
     resync();
     await wait();
-    h.cancel = () => problem(404, "not_found");
+    h.cancel = () => recorded("controller-wake-cancel.404");
     expect(await entry().cancel()).toBe("unknown");
     expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: null, text: "wake.unknown" } });
   });
@@ -359,6 +363,18 @@ describe("a waiting request", () => {
 });
 
 describe("the server's list", () => {
+  it("is shown as the server recorded it", async () => {
+    const { wake, h, resync } = await host();
+    h.ops = LIST;
+    resync();
+    await wait();
+    expect(wake.entries.map((e) => [e.id, e.state, e.left, e.outcome])).toEqual([
+      ["op-sent", "ended", null, { ok: false, sent: true, text: 'wake.rejected {"status":"0x81"}' }],
+      ["op-expired", "ended", null, { ok: false, sent: false, text: "wake.expired" }],
+      ["op-waiting", "waiting", 870, undefined],
+    ]);
+  });
+
   it("shows after a reload what runs and what ended, whoever began it", async () => {
     const { wake, h, op, ended, resync } = await host();
     expect(h.lists).toBe(1);
