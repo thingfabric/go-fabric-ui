@@ -209,6 +209,12 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		if res.Warnings == nil {
 			res.Warnings = []Warning{}
 		}
+		res.Warnings = slices.Clone(res.Warnings)
+		for i := range res.Warnings {
+			if w := &res.Warnings[i]; !w.Since.IsZero() {
+				w.Since = byTheClock(w.Since)
+			}
+		}
 		if !admin {
 			// Without admin rights the codes only.
 			reduced := make([]Warning, len(res.Warnings))
@@ -329,7 +335,20 @@ func runStateOf(p nodePort) (runState, NodePending) {
 }
 
 // pendingSince is p.Since on the wire, RFC 3339 in UTC.
-func pendingSince(p NodePending) string { return p.Since.UTC().Format(time.RFC3339) }
+func pendingSince(p NodePending) string { return byTheClock(p.Since).UTC().Format(time.RFC3339) }
+
+// byTheClock is t by the system's clock as it is set now: a host that starts
+// before its clock was set took t by the wrong one. A time without a monotonic
+// reading stays as it is, and so does one the clock still agrees with, so that
+// two answers name the same instant.
+func byTheClock(t time.Time) time.Time {
+	now := time.Now()
+	by := now.Add(-now.Sub(t)).Round(0)
+	if by.Sub(t.Round(0)).Abs() < time.Second {
+		return t
+	}
+	return by
+}
 
 // remainingSeconds is the whole seconds from now until win's timer closes
 // it, rounded up, at least 0; nil while no window is open or without a
