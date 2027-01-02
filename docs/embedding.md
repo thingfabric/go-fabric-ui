@@ -738,6 +738,22 @@ The port change of 0.30.0 beside `ControllerNode.Write` (a break of the Go API):
 the node a form is for. The `gofabric` adapter has it, so a host that passes or
 embeds the adapter changes nothing.
 
+The port changes of 0.38.0 (a break of the Go API; contract 0.31.0 is
+additive). The `gofabric` adapter has them, so a host that passes or embeds the
+adapter changes nothing:
+
+- `ControllerSource.Forget(ctx, id)` becomes `Forget(ctx, id, ForgetOptions)`;
+  `WithoutDevice` removes any node, not only one whose decommissioning was
+  interrupted.
+- `ControllerNode` gains `Asleep` and `AwaitAwake`. `AwaitAwake` answers
+  `ErrNodeNotAwaited`, never nil, for a node that was removed or unregistered
+  while it waited: nil sends the request.
+- `SoftwareUpdateSource` gains `Withdraw`.
+- `NodeRegistry.Rename` and `Delete` wrap `ErrNodeNotFound` for a node the host
+  does not have; any other error is a failure, 500.
+- `ExposureProvider.List` must show what `Apply` stored once `Apply` returned:
+  the next change of the same item is compared with it.
+
 A node's data is named in the node's own Matter version, not the host's: for
 the node pages the `SpecificationVersion` of `NodeSource.SessionParameters` and
 the `Version` of each `node.AttributeValue` and `node.Event`, for the controller
@@ -930,6 +946,10 @@ path prefix it chooses:
 - **Framing.** The page's policy says `frame-ancestors 'self'`, and the
   Ingress parent is the same origin, so the Ingress panel needs no
   setting. See the next section for another parent.
+- **Unsaved input.** The browser asks before the parent page is left or the
+  frame gets another address. It asks nothing when the parent takes the frame
+  out of its document (tried in Chromium): input not yet saved is then lost,
+  and the page cannot prevent it.
 
 ## Response headers and framing
 

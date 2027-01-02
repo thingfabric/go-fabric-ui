@@ -102,14 +102,31 @@
           // A cross-origin or unreadable parent: prefers-color-scheme stays.
         }
         root.classList.toggle("dark", dark);
+        // A script file the server does not have (the page was asked from
+        // the version before): nothing of the page runs then. A script's
+        // error does not bubble, so it is caught on its way down.
+        window.addEventListener(
+          "error",
+          function (e) {
+            if (!e.target || e.target.nodeName !== "SCRIPT") return;
+            var lang = /^de/i.test(navigator.language || "") ? "de" : "en";
+            var text = document.querySelector("[data-load-failed][lang=" + lang + "]");
+            if (text) text.hidden = false;
+          },
+          true,
+        );
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-3B_zqvXW.js"></script>
+    <script type="module" crossorigin src="./assets/index-CeINgS57.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Dl_DZoUm.js">
-    <link rel="modulepreload" crossorigin href="./assets/vendor-B7fEJgRK.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-GvxOig_N.css">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-Ck0Ob5H6.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-51vsUN6f.css">
   </head>
   <body>
-    <div id="app"></div>
+    <!-- The page takes the place of these; the script above shows one when its code does not load. -->
+    <div id="app">
+      <p hidden lang="en" data-load-failed>This page could not be loaded. The server may be restarting or was just updated: reload the page.</p>
+      <p hidden lang="de" data-load-failed>Diese Seite ließ sich nicht laden. Vielleicht startet der Server gerade neu oder wurde eben aktualisiert: Lade die Seite neu.</p>
+    </div>
   </body>
 </html>

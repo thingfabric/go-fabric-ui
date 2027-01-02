@@ -7,6 +7,62 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.38.0] - 2027-01-02
+
+Contract 0.31.0 over 0.30.0, additive. What a user has typed, started or looks
+at survives a lost connection, a restart, an update and a second person at
+work.
+
+### Added
+
+- Commissioning runs on without its request: the page follows it after a lost connection or a reload and can cancel it. `GET /controller/commission/operations`, one of them by id, and `DELETE`. `GET /controller/links/operations` lists the link set-ups that run or failed, also those begun elsewhere; the Links page shows them.
+- A change for a device that sleeps between its check-ins can wait for it. "Send when it wakes" counts down in a notice on every page, 15 minutes at most, and its cancel says for certain whether the request was sent. The wait is an operation of the server (`wake_operation`, `/controller/wake/operations`): one per device, 16 in all, seen by every administrator, its end kept for 15 minutes. Removing the node ends it, and nothing is sent.
+- "Remove without the device" for a node whose device is broken or was reset (`POST /controller/nodes/{id}/forget` with `confirm`). It is offered for every node neither connected nor asleep and asks for the device's name to be typed, or its id where the name does not tell.
+- Pages: what was typed stays when its page is left and opened again. The shell asks before unsaved input is lost; it is held in memory only.
+- Pages: a connection that goes silent is noticed after 30 s, said with the time of the last news, and opened again.
+- Pages: a notice offers "Reload" when the server runs a newer version than the page, and asks for it when the page is too old. `ui_version` on both statuses.
+- Selection: a save names what the page saw (`seen`). When somebody else changed the same item, nothing is written, the edit stays and the page shows the present state. A change that cannot be applied is listed and taken out alone. `Status.reassemble_failed` says that the stored selection is not in effect.
+- Updates: a consent can be withdrawn; an entry says since when it waits, and the last failure of a node stays visible.
+- `data_version` on the targeted attribute read and write. The page names it for lists: if the list changed meanwhile, nothing is written and the page says so.
+- npm: `ui.node.live`, `ui.controller.live`, `ui.unsaved`, `ui.wake`, `ui.version`, `ui.reload()`, `ui.suspend()`, `UI_VERSION`, `isNoAnswer`, `createClient`'s `limits`, `client.withSignal`, and `onState` for a host's own event channel (`ui/README.md`).
+- Kit: `WakeNotice`; a host renders it once in its frame, or no wait is offered. `ErrorState` takes `retryLabel`.
+- Contract guard: reports a removed enum value of a response, a removed stream event, a changed response schema or content type, and a route that became an administrator's.
+- `make version-check` compares the page's `UI_VERSION` too.
+
+### Changed
+
+- **Breaking (Go):** `ControllerNode` gains `Asleep` and `AwaitAwake`, `ControllerSource.Forget` takes `ForgetOptions`, `SoftwareUpdateSource` gains `Withdraw`. Migration: a host that passes or embeds the `gofabric` adapter changes nothing; for others `docs/embedding.md` says what each has to answer.
+- Go hosts: `NodeRegistry.Rename` and `Delete` wrap `ErrNodeNotFound` for a node the host does not have (404); any other error is 500. `ExposureProvider.List` must show what `Apply` stored once it returned. `PairOptions.Search` takes the bound of a source's search for a code's device; a source that names none has to search within `CommissionTimeout`.
+- npm: a question of `useFabricUI().confirm` may carry `typed`; the dialog answers with the typed text. A host's dialog that does not know it refuses, so the action cannot be used there until it has the field.
+- npm: `ui.reset()` also drops unsaved input. For a pause of the same user there is `ui.suspend()`.
+- A change for a device that sleeps is refused at once with 502 `node_asleep`, a read after 15 s. Before, the request was held until the device woke, and a command could run long after the click. Such a device is shown as asleep, not as failed.
+- At `Options.MaxStreams` the clients of the streams with the same rights are asked whether they still answer (`stream_check`, `POST /stream/alive`), and only one that does not gives its place to a new stream. A client of its own that does not know the event can lose its stream there and connects again.
+- A stream may fall 1024 events behind (was 64).
+- A page holds at most two long requests open at once; further ones go on at the server.
+- Topology: a node that is not started shows that in place of its former graph.
+
+### Fixed
+
+- A write runs to its end when the browser leaves, and the host's stop ends it: `Options.Done` covers every write, commissioning and update check. A client that does not read no longer holds the stop.
+- Every request of the page ends. Without an answer it fails with `NoAnswerError`, which says whether something may have been changed.
+- After a gap in the connection every open page reads again what it shows, until the server answers. A right, a log or a stream refused for a moment comes back without a reload.
+- An edit the device refuses, a failed read, a late answer or a save still running no longer deletes what was typed.
+- A commissioning whose last answer was lost, or that the store did not take, says so and is not shown as failed. One by code is no longer ended before its own time when the device is found late. Two at once are not mixed.
+- "Already on this fabric" no longer tells to reset a device that may be a working node of the list.
+- Expose and Hide change every ticked row.
+- A value typed for one attribute is not written to another after the tab was left.
+- A sign-out also drops a pairing code that is being used.
+- An update check ended by a closed tab no longer makes known updates vanish; a second check joins the one that runs.
+- Pages keep up with a large installation that reports without a pause; streams survive 200 devices becoming reachable at once.
+- A browser that vanished no longer holds its stream's place for a quarter of an hour.
+- Registry: deleting or renaming a node that is gone is 404, not 500. A deletion that removed the node and then failed is 500 and logged, and the node's open streams end.
+- A provider's hung `List` no longer holds the status; a hung `Apply` is answered and logged.
+- Operation: the log no longer mixes the records of two server processes; version, uptime and level are read again after a restart.
+- A value the page does not know shows as the server sent it. A page whose files the updated server no longer has says so instead of staying blank.
+- The pairing countdown counts the time the page's computer slept; a deleted node leaves the list of every open page.
+- A dialog of the shell keeps the keyboard: nothing behind it can be reached.
+- Docs: the order of a stop closes the server when `Shutdown` runs out of time; a user timeout on the listener ends the connections of vanished browsers.
+
 ## [0.37.0] - 2026-12-31
 
 ### Added

@@ -5,7 +5,7 @@
 // of the host, and then speaks another minor of the contract.
 
 /** The version of this package, as ui/package.json has it. */
-export const UI_VERSION = "0.37.0";
+export const UI_VERSION = "0.38.0";
 
 /**
  * How the page's version stands to the server's. unknown: the server names
