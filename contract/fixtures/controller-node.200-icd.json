@@ -68,11 +68,13 @@
         "addresses": [
           "[fd00::12:1]:5540"
         ],
+        "asleep": true,
         "auto_subscribe": false,
         "commissioned_at": "2026-10-20T06:00:00Z",
         "connection": "waiting_for_discovery",
         "disabled": false,
         "icd": true,
+        "next_check_in": "2026-10-20T09:00:00Z",
         "node_id_hex": "0000000000000012",
         "product_id": 32771,
         "product_name": "Contact Sensor",

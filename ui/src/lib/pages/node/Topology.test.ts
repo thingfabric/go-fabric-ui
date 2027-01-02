@@ -65,7 +65,7 @@ describe("Topology", () => {
     const topo = () => ui.sent.filter((x) => x.path === "/api/v1/node/topology");
     expect(topo()).toHaveLength(2);
     ui.node.applyEvent({ type: "session_closed", data: s });
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(topo()).toHaveLength(3);
     expect(screen.getByTestId("graph")).toBeInTheDocument();
   });
@@ -133,5 +133,22 @@ describe("a failed reload keeps the drawn graph", () => {
     await fireEvent.click(await screen.findByText("common.refresh"));
     await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("boom"));
     expect(screen.queryByTestId("graph")).not.toBeNull();
+  });
+});
+
+describe("Topology of a node that is not started", () => {
+  it("shows the notice in place of the former graph, and the graph once it runs", async () => {
+    const status = (state: string) => ({ status: 200, body: { ...body<object>("node-status.200"), state } });
+    const ui = testUI({ fixtures: ["node-topology.200"], answers: { "GET /node/status": status("running") } });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Topology });
+    await screen.findByTestId("graph");
+    ui.answer("GET /node/status", status("pending"));
+    await ui.node.loadStatus();
+    await waitFor(() => expect(screen.queryByTestId("graph")).toBeNull());
+    expect(screen.getByTestId("topology-pending")).toBeInTheDocument();
+    ui.answer("GET /node/status", status("running"));
+    await ui.node.loadStatus();
+    expect(await screen.findByTestId("graph")).toBeInTheDocument();
   });
 });

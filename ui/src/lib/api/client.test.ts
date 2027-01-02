@@ -4,13 +4,18 @@
 // The TypeScript half of the contract: every route of the client against
 // the golden fixtures the Go handler tests check the server with.
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createClient, REQUEST_HEADER, TOKEN_HEADER, type DiagnoseRequest, type FabricClient, type Update } from "./client";
+import { ApiError, createClient, REQUEST_HEADER, TOKEN_HEADER, type CommissionRequest, type DiagnoseRequest, type FabricClient, type InvokeRequest, type Update, type WriteRequest } from "./client";
 import { fixture, fixtureFetch } from "../../test/support";
 
 type Call = (c: FabricClient, body: unknown) => Promise<unknown>;
 
 const items = (b: unknown) => (b as { items: Update[] }).items;
 const label = (b: unknown) => (b as { label: string }).label;
+
+const NODE = "0000000000000011";
+/** The id a fixture's path ends with. */
+const of = (name: string) => fixture(name).request.path.split("/").at(-1)!;
+const withdraw = (c: FabricClient, b: { node_id_hex: string; target_software_version: number }) => c.withdrawUpdateConsent(b.node_id_hex, b.target_software_version);
 
 // Each fixture with the client call that sends its request.
 const cases: [string, Call][] = [
@@ -106,6 +111,30 @@ const cases: [string, Call][] = [
   ["operation-log-level-set.200", (c, b) => c.setLogLevel((b as { level: "debug" }).level)],
   ["operation-log-level-set.400", (c, b) => c.setLogLevel((b as { level: "debug" }).level)],
   ["operation-log-level-set.403", (c, b) => c.setLogLevel((b as { level: "debug" }).level)],
+  // 0.31.0
+  ["exposure-apply.409", (c, b) => c.applyExposure(items(b))],
+  ["exposure-apply.500-partial", (c, b) => c.applyExposure(items(b))],
+  ["controller-attributes-write.409", (c, b) => c.writeAttribute(NODE, b as WriteRequest)],
+  ["controller-commission.409-already", (c, b) => c.commission(b as CommissionRequest)],
+  ["controller-commission.502-unconfirmed", (c, b) => c.commission(b as CommissionRequest)],
+  ["controller-commission-operations.200", (c) => c.commissioningOperations()],
+  ["controller-commission-operation.200", (c) => c.commissioningOperation(of("controller-commission-operation.200"))],
+  ["controller-commission-cancel.204", (c) => c.cancelCommissioning(of("controller-commission-cancel.204"))],
+  ["controller-commission-cancel.404", (c) => c.cancelCommissioning(of("controller-commission-cancel.404"))],
+  ["controller-commission-cancel.409", (c) => c.cancelCommissioning(of("controller-commission-cancel.409"))],
+  ["controller-node.502-asleep", (c, b) => c.invokeCommand("0000000000000012", b as InvokeRequest)],
+  ["controller-node.409-wake-busy", (c, b) => c.invokeCommand("0000000000000012", b as InvokeRequest, "op-more")],
+  ["controller-node.409-wake-cancelled", (c, b) => c.invokeCommand("0000000000000012", b as InvokeRequest, "op-cancelled")],
+  ["controller-node.409-wake-node-gone", (c, b) => c.invokeCommand("0000000000000012", b as InvokeRequest, "op-gone")],
+  ["controller-wake-operation.200-unattended", (c) => c.getWakeOperation(of("controller-wake-operation.200-unattended"))],
+  ["controller-wake-operations.200", (c) => c.listWakeOperations()],
+  ["controller-wake-operation.200", (c) => c.getWakeOperation(of("controller-wake-operation.200"))],
+  ["controller-wake-cancel.204", (c) => c.cancelWakeOperation(of("controller-wake-cancel.204"))],
+  ["controller-wake-cancel.404", (c) => c.cancelWakeOperation(of("controller-wake-cancel.404"))],
+  ["controller-wake-cancel.409", (c) => c.cancelWakeOperation(of("controller-wake-cancel.409"))],
+  ["controller-links-operations.200", (c) => c.linkOperations()],
+  ["controller-forget.204-confirmed", (c) => c.forgetNode(NODE, { withoutDevice: true })],
+  ["controller-update-withdraw.204", (c, b) => withdraw(c, b as { node_id_hex: string; target_software_version: number })],
 ];
 
 describe("client against the contract fixtures", () => {

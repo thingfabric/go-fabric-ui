@@ -38,9 +38,11 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
     }
   }
 
-  // What is shown names nodes and what is written to them: it goes with the
-  // admin right. An operation the server runs goes on there.
-  controller.onRightGone(clear);
+  // What is shown names nodes and what is written to them: without the admin
+  // right it is not shown. It goes with the user; an operation the server runs
+  // goes on there.
+  controller.onReset(clear);
+  const shown = () => !controller.adminDenied;
 
   function clear() {
     store(null);
@@ -57,10 +59,10 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
 
   return {
     /** The operation shown, or null. */
-    get record() { return record; },
+    get record() { return shown() ? record : null; },
     get phase() { return op.phase; },
-    get rows() { return op.rows; },
-    get failure() { return op.failure; },
+    get rows() { return shown() ? op.rows : []; },
+    get failure() { return shown() ? op.failure : null; },
     get cancelling() { return op.cancelling; },
     get lost() { return op.lost; },
     get asking() { return op.asking; },
@@ -68,13 +70,13 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
     /** Writes a plan the user agreed to. */
     create(source: LinkEnd, targets: LinkTarget[], plan: LinkPlan): Promise<void> {
       const operation = start("create", source, targets, plan);
-      return op.begin(operation, () => client.createLinks({ source, targets, plan: plan.plan, operation, wait_seconds: WAIT_SECONDS }));
+      return op.begin(operation, (c) => c.createLinks({ source, targets, plan: plan.plan, operation, wait_seconds: WAIT_SECONDS }));
     },
 
     /** Takes off what a set-up left. */
     undo(source: LinkEnd, targets: LinkTarget[]): Promise<void> {
       const operation = start("undo", source, targets);
-      return op.begin(operation, () => client.removeLinks({ source, targets, operation, wait_seconds: WAIT_SECONDS }));
+      return op.begin(operation, (c) => c.removeLinks({ source, targets, operation, wait_seconds: WAIT_SECONDS }));
     },
 
     cancel: op.cancel,

@@ -94,7 +94,7 @@
               {nameOf(r)}{#if twice.has(nameOf(r))}{" "}<span class="text-xs text-[var(--ha-secondary-text-color)]">(…{r.endpoint.node_id_hex.slice(-4)})</span>{/if}
             </span>
             {#if r.endpoint.delivery === "now" && r.endpoint.connection !== "connected"}
-              <Badge variant={connectionVariant(r.endpoint.connection)}>{connectionLabel(t, r.endpoint.connection)}</Badge>
+              <Badge variant={connectionVariant(r.endpoint)}>{connectionLabel(t, r.endpoint)}</Badge>
             {/if}
           </label>
           {#if c}

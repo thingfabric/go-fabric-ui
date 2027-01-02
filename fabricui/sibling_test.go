@@ -84,12 +84,12 @@ func TestSibling_CopiesEverySharedField(t *testing.T) {
 	h, _ := newTestHandler(t, testOptions{second: secondNode()})
 	own := map[string]bool{
 		// the node's own
-		"node": true, "exposure": true, "enabled": true, "hooks": true, "hub": true, "extra": true, "config": true,
+		"node": true, "exposure": true, "selecting": true, "reassembleFailed": true, "enabled": true, "hooks": true, "hub": true, "extra": true, "config": true,
 		"done": true, "stop": true, "mu": true, "ephemeral": true, "openMu": true, "opened": true,
 		"logMu": true, "fabricsErr": true, "skipped": true,
 		// the default handler's alone: the controller family, the node
 		// list and the registry's cache
-		"ctrl": true, "linkOps": true, "nodes": true, "served": true, "keyed": true, "regMu": true, "regCache": true, "regGen": true,
+		"ctrl": true, "linkOps": true, "commissionings": true, "wakes": true, "updateLog": true, "updateChecks": true, "nodes": true, "served": true, "keyed": true, "regMu": true, "regCache": true, "regGen": true, "changing": true,
 	}
 	candidates := []any{newMemoryRegistry(0), sampleOperations()}
 	parent := reflect.ValueOf(h).Elem()

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import type { Component } from "svelte";
 import Harness from "../../../../test/Harness.svelte";
+import { fakeWake, wakeEntry } from "../../../../test/fake-wake.svelte";
 import { body, testUI } from "../../../../test/support";
 import { createClient, type ClusterDetail, type ClusterModel, type ControllerNodeDetail, type ModelValue } from "../../../api/client";
 import Attributes from "./Attributes.svelte";
@@ -74,8 +75,9 @@ function show(page: Component<any>, opts: { model?: Answer; cluster?: Answer; in
     return reply(opts.invoke ?? { body: '{"status":0}' });
   });
   const ui = testUI({ client, confirm: opts.confirm });
-  render(Harness, { ui, page, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
-  return { ui, sent };
+  const pageProps = { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") };
+  render(Harness, { ui, page, pageProps });
+  return { ui, sent, pageProps };
 }
 
 const choose = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -189,6 +191,123 @@ describe("a command", () => {
   });
 });
 
+describe("a command on its way when the tab is left", () => {
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+  /** Sends Ping, leaves the tab before the answer, and opens it again on the same command. */
+  async function left(invoke: Answer = { body: '{"status":1}' }) {
+    const x = show(Commands, { invoke });
+    let go = () => {};
+    const real = x.ui.client.invokeCommand;
+    x.ui.client.invokeCommand = async (...a) => {
+      await new Promise<void>((r) => (go = r));
+      return real(...a);
+    };
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    cleanup();
+    const again = async () => {
+      render(Harness, { ui: x.ui, page: Commands, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+      await pick("commands.command", "0x0000");
+    };
+    return { ...x, again, go: () => go() };
+  }
+
+  it("is not sent a second time beside it, and its answer is shown", async () => {
+    const { again, go, sent } = await left();
+    await again();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeDisabled();
+    expect(screen.getByTestId("command-earlier")).toHaveTextContent('controller.commands.earlier_running:{"command":"Ping"}');
+    go();
+    expect(await screen.findByTitle("FAILURE (0x01)")).toBeInTheDocument();
+    expect(screen.getByTestId("command-earlier")).toHaveTextContent('controller.commands.earlier:{"command":"Ping"}');
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("is said to have failed on the next visit, once", async () => {
+    const { again, go } = await left({ status: 500, body: '{"code":"internal","title":"broken","status":500,"type":"x"}' });
+    go();
+    await settled();
+    await again();
+    expect(screen.getByTestId("command-earlier")).toHaveTextContent("broken");
+    cleanup();
+    await again();
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+  });
+
+  it("keeps its answer when another command was chosen meanwhile", async () => {
+    const { ui, sent } = show(Commands, { invoke: { body: '{"status":1}' } });
+    let go = () => {};
+    const real = ui.client.invokeCommand;
+    ui.client.invokeCommand = async (...a) => {
+      await new Promise<void>((r) => (go = r));
+      return real(...a);
+    };
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    await choose("controller.commands.command", "0x0002");
+    await type("node", "5");
+    go();
+    expect(await screen.findByTestId("command-earlier")).toHaveTextContent('controller.commands.earlier:{"command":"Ping"}');
+    expect(screen.getByTitle("FAILURE (0x01)")).toBeInTheDocument();
+    expect(screen.queryByTestId("command-result")).toBeNull();
+    expect(box("node").value).toBe("5");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("is the notice's to tell of while the device sleeps", async () => {
+    const { ui, again, go } = await left();
+    const fake = fakeWake(ui);
+    fake.show(wakeEntry({ state: "offered", left: null }));
+    await again();
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+    fake.show(wakeEntry());
+    await waitFor(() => expect(screen.getByText("controller.commands.send").closest("button")).toBeDisabled());
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+    fake.show();
+    go();
+    expect(await screen.findByTitle("FAILURE (0x01)")).toBeInTheDocument();
+  });
+
+  it("says that its answer will not come when its request was closed to free a connection", async () => {
+    const { ui } = show(Commands);
+    const { wake } = fakeWake(ui);
+    cleanup();
+    const closed = new Error("released");
+    wake.run = () => Promise.reject(closed);
+    wake.told = wake.released = (e) => e === closed;
+    render(Harness, { ui, page: Commands, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    expect(await screen.findByTestId("command-earlier")).toHaveTextContent("wake.released");
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+  });
+
+  it("is named to the context's wake without its fields", async () => {
+    const { ui, sent } = show(Commands);
+    const { subjects } = fakeWake(ui);
+    cleanup();
+    render(Harness, { ui, page: Commands, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    await screen.findByTestId("command-result");
+    expect(subjects).toEqual([{ kind: "invoke", node: L, nodeName: "Kitchen", what: 'wake.kind.invoke:{"endpoint":"1","cluster":"Lock","member":"Ping"}' }]);
+    expect(sent[0].url).toContain("wake_operation=op-1");
+  });
+
+  it("says nothing to the next user", async () => {
+    const { ui, again, go } = await left();
+    ui.reset();
+    go();
+    await settled();
+    await again();
+    expect(screen.queryByTestId("command-earlier")).toBeNull();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+  });
+});
+
 describe("a secret", () => {
   async function pin(value: string) {
     await pick("commands.command", "0x0001");
@@ -205,6 +324,74 @@ describe("a secret", () => {
     await screen.findByTestId("command-result");
     expect(sent[0].body).toContain(`"pinCode":"${btoa("4711")}"`);
     await waitFor(() => expect(screen.queryByLabelText('controller.form.encoding_of:{"field":"pinCode"}')).toBeNull());
+  });
+
+  describe("beside other fields", () => {
+    const LOGIN: ClusterModel = {
+      ...MODEL,
+      accepted: [
+        {
+          ...el(1, "Unlock"),
+          name: "Unlock",
+          privilege: "operate",
+          timed: false,
+          fields: [
+            { id: 0, name: "user", mandatory: true, value: val("string") },
+            { id: 1, name: "pin", mandatory: true, value: val("string", { secret: true }) },
+            { id: 2, name: "login", mandatory: true, value: val("struct", { struct: "Login" }) },
+          ],
+        },
+      ],
+      structs: [{ name: "Login", fields: [{ id: 0, name: "slot", mandatory: true, value: val("uint") }, { id: 1, name: "code", mandatory: true, value: val("string", { secret: true }) }] }],
+    };
+    async function login(invoke?: Answer) {
+      const shown = show(Commands, { model: { body: JSON.stringify(LOGIN) }, invoke });
+      await pick("commands.command", "0x0001");
+      await type("user", "Anna");
+      await type("pin", "4711");
+      await type("login.slot", "3");
+      await type("login.code", "0815");
+      return shown;
+    }
+    const held = () => ["user", "pin", "login.slot", "login.code"].map((l) => box(l).value);
+
+    it("stays with them when the command did not reach the device", async () => {
+      const { ui } = await login({ status: 502, body: '{"code":"node_unreachable","title":"unreachable","status":502,"type":"x"}' });
+      await sendIt();
+      await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("unreachable"));
+      expect(held()).toEqual(["Anna", "4711", "3", "0815"]);
+    });
+
+    it("is the only thing that goes once the device answered", async () => {
+      await login();
+      await sendIt();
+      await screen.findByTestId("command-result");
+      expect(held()).toEqual(["Anna", "", "3", ""]);
+    });
+
+    it("typed for the next command while one runs stays", async () => {
+      const { ui } = await login();
+      let go = () => {};
+      const real = ui.client.invokeCommand;
+      ui.client.invokeCommand = async (...a) => {
+        await new Promise<void>((r) => (go = r));
+        return real(...a);
+      };
+      await sendIt();
+      await type("pin", "1234");
+      go();
+      await screen.findByTestId("command-result");
+      expect(held()).toEqual(["Anna", "1234", "3", ""]);
+    });
+
+    it("leaves the JSON text, the other members stay", async () => {
+      await login();
+      await fireEvent.click(screen.getByText("controller.form.as_json"));
+      await type("controller.commands.payload", '{"user":"Anna","pin":"4711","login":{"slot":3,"code":"0815"}}');
+      await sendIt();
+      await screen.findByTestId("command-result");
+      expect(box("controller.commands.payload").value).toBe('{"user":"Anna","login":{"slot":3}}');
+    });
   });
 
   it("does not follow into the JSON text, which is typed hidden", async () => {
@@ -285,5 +472,67 @@ describe("an attribute", () => {
     await fireEvent.click(screen.getByText("controller.attributes.write"));
     await waitFor(() => expect(ui.confirmSpy).toHaveBeenCalledTimes(1));
     expect(sent.some((s) => s.method === "PUT")).toBe(false);
+  });
+});
+
+describe("a request that ended in success without an answer", () => {
+  async function typePin() {
+    await fireEvent.click(screen.getByLabelText('controller.form.include:{"field":"pinCode"}'));
+    await choose('controller.form.encoding_of:{"field":"pinCode"}', "text");
+    await type("pinCode", "4711");
+  }
+  async function unanswered(page: Component<any>, read?: string) {
+    const at = show(page, { read });
+    const ends: (() => void)[] = [];
+    fakeWake(at.ui).wake.run = (_, request, settle) => {
+      void request(at.ui.client, "op-1").catch(() => {});
+      ends.push(() => settle?.());
+      return new Promise<never>(() => {});
+    };
+    cleanup();
+    const open = () => render(Harness, { ui: at.ui, page, pageProps: at.pageProps });
+    open();
+    return { ...at, ends, open };
+  }
+
+  it.each([false, true])("is no unsaved command any more, and its secret is gone: left %s", async (left) => {
+    const { ui, ends, open } = await unanswered(Commands);
+    await pick("commands.command", "0x0001");
+    await typePin();
+    await sendIt();
+    await waitFor(() => expect(ends).toHaveLength(1));
+    if (left) cleanup();
+    expect(ui.unsaved.any()).toBe(true);
+    ends[0]();
+    expect(ui.unsaved.any()).toBe(false);
+    if (left) open();
+    await waitFor(() => expect(screen.queryByDisplayValue("4711")).toBeNull());
+  });
+
+  it("leaves the form of another command alone", async () => {
+    const { ui, ends } = await unanswered(Commands);
+    await pick("commands.command", "0x0001");
+    await typePin();
+    await sendIt();
+    await waitFor(() => expect(ends).toHaveLength(1));
+    await choose("controller.commands.command", "0x0002");
+    await type("node", "7");
+    ends[0]();
+    expect(ui.unsaved.any()).toBe(true);
+    expect(box("node")).toHaveValue("7");
+  });
+
+  it.each([false, true])("is no unsaved value any more: left %s", async (left) => {
+    const { ui, ends } = await unanswered(Attributes, "0");
+    await pick("attributes.name", "0x0000");
+    await fireEvent.click(screen.getByText("controller.attributes.read"));
+    await waitFor(() => expect(screen.getByLabelText("Mode")).toBeInTheDocument());
+    await choose("Mode", "1");
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(ends).toHaveLength(1));
+    if (left) cleanup();
+    expect(ui.unsaved.any()).toBe(true);
+    ends[0]();
+    expect(ui.unsaved.any()).toBe(false);
   });
 });

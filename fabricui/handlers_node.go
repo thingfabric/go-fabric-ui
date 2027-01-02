@@ -83,6 +83,9 @@ type statusResponse struct {
 	NodeRegistry bool `json:"node_registry,omitempty"`
 	// IssueURL is Options.IssueURL (0.24.0); absent without one.
 	IssueURL string `json:"issue_url,omitempty"`
+	// UIVersion is this module's version (0.31.0), for a page that was loaded
+	// before the host's update.
+	UIVersion string `json:"ui_version,omitempty"`
 	// Config is the node's configuration, read-only (0.6.0); absent when
 	// the host supplies none. Never the passcode.
 	Config *nodeConfig `json:"config,omitempty"`
@@ -106,6 +109,10 @@ type statusResponse struct {
 	// token mode and for a request without admin rights; for an admin it is a list, empty
 	// when the host has none to show (0.17.0, issue 100).
 	HostSecrets []HostSecret `json:"host_secrets,omitzero"`
+	// ReassembleFailed: a stored selection is not in effect, for the rebuild
+	// after it failed (0.31.0); false, and omitted, for a request without admin
+	// rights.
+	ReassembleFailed bool `json:"reassemble_failed,omitempty"`
 	// Surface summarises the policies the node's served surface is
 	// composed under (Node.Surface); absent without a node.
 	Surface *surfaceSummary `json:"surface,omitempty"`
@@ -181,7 +188,7 @@ const attestationErrorNonAdmin = "The node's attestation files did not load."
 // 200 and enabled false, not 503: the status is what tells a page the
 // family is off (loom matter_exposures.go:363-372 at b40b289a).
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
-	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL}
+	res := statusResponse{Exposure: h.exposure != nil, NodeRegistry: h.registry != nil, Erase: h.eraseFn() != nil, IssueURL: h.issueURL, UIVersion: h.uiVersion}
 	admin := h.requestAdmin(r)
 	res.CSRFToken, res.Admin, res.AdminSecret = h.statusAuth(admin)
 	if c := h.config.Load(); c != nil {
@@ -197,12 +204,19 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	if h.exposure == nil {
 		res.ExposureReason = h.exposureReason
 	}
+	res.ReassembleFailed = admin && h.reassembleFailed.Load()
 	if h.warnings != nil {
 		// The host's findings are about its configuration, not the node,
 		// so a host without a node reports them too.
 		res.Warnings = h.warnings(r.Context())
 		if res.Warnings == nil {
 			res.Warnings = []Warning{}
+		}
+		res.Warnings = slices.Clone(res.Warnings)
+		for i := range res.Warnings {
+			if w := &res.Warnings[i]; !w.Since.IsZero() {
+				w.Since = byTheClock(w.Since)
+			}
 		}
 		if !admin {
 			// Without admin rights the codes only.
@@ -293,7 +307,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	// request: the route is open.
 	h.logFabricsState(r.Context(), err)
 	if h.exposure != nil {
-		if n, err := h.enabled.get(r.Context(), h.exposure); err == nil {
+		if n, err := h.enabledCount(r.Context()); err == nil {
 			res.EnabledCount = &n
 		}
 	}
@@ -324,7 +338,20 @@ func runStateOf(p nodePort) (runState, NodePending) {
 }
 
 // pendingSince is p.Since on the wire, RFC 3339 in UTC.
-func pendingSince(p NodePending) string { return p.Since.UTC().Format(time.RFC3339) }
+func pendingSince(p NodePending) string { return byTheClock(p.Since).UTC().Format(time.RFC3339) }
+
+// byTheClock is t by the system's clock as it is set now: a host that starts
+// before its clock was set took t by the wrong one. A time without a monotonic
+// reading stays as it is, and so does one the clock still agrees with, so that
+// two answers name the same instant.
+func byTheClock(t time.Time) time.Time {
+	now := time.Now()
+	by := now.Add(-now.Sub(t)).Round(0)
+	if by.Sub(t.Round(0)).Abs() < time.Second {
+		return t
+	}
+	return by
+}
 
 // remainingSeconds is the whole seconds from now until win's timer closes
 // it, rounded up, at least 0; nil while no window is open or without a
@@ -413,13 +440,13 @@ func (h *handler) removeFabric(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", idx))
 		return
 	}
-	if err := h.node.removeFabric(r.Context(), idx); err != nil {
+	if err := finishErr(r.Context(), h, func(ctx context.Context) error { return h.node.removeFabric(ctx, idx) }); err != nil {
 		if errors.Is(err, node.ErrFabricNotFound) {
 			// Removed meanwhile, by another admin or the controller itself.
 			writeProblem(w, r, http.StatusNotFound, codeNotFound, "No such fabric", fmt.Sprintf("the node has no fabric %d", idx))
 			return
 		}
-		h.serverError(w, r, "Failed to remove fabric", err)
+		h.detachedError(w, r, "Failed to remove fabric", err)
 		return
 	}
 	// fabric_removed reaches the stream through the node's observer.
@@ -437,16 +464,12 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 		unready(w, r, "Reassembly not available", "the host wires no Options.Reassemble")
 		return
 	}
-	// Run to its end once started, as the exposure apply's rebuild.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	if err := reassemble(ctx); err != nil {
+	if _, err := alone(r.Context(), h, func(ctx context.Context) (struct{}, error) { return struct{}{}, h.rebuild(ctx, reassemble) }); err != nil {
 		// A silent success would tell the operator the list is correct
 		// now, which is the one thing they came to check.
-		h.serverError(w, r, "Failed to reassemble the endpoints", err)
+		h.detachedError(w, r, "Failed to reassemble the endpoints", err)
 		return
 	}
-	h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -496,15 +519,21 @@ func (h *handler) factoryReset(w http.ResponseWriter, r *http.Request) {
 	}
 	// Once started, the reset runs to its end: a client that leaves mid-loop
 	// would leave the node paired to some controllers.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	removed, of, err := h.removeEveryFabric(ctx)
+	type reset struct {
+		removed []datatype.FabricIndex
+		of      int
+	}
+	res, err := finish(r.Context(), h, func(ctx context.Context) (reset, error) {
+		removed, of, err := h.removeEveryFabric(ctx)
+		return reset{removed, of}, err
+	})
+	removed, of := res.removed, res.of
 	if err != nil {
 		// Reported rather than skipped: a partial reset leaves the
 		// node paired to a controller the operator believes removed.
 		h.log.WarnContext(r.Context(), "fabricui.factory_reset.partial",
 			slog.Int("removed", len(removed)), slog.Int("of", of), slog.Any("fabric_indexes", removed))
-		h.serverError(w, r, fmt.Sprintf("Factory reset incomplete: removed %d of %d fabrics", len(removed), of), err)
+		h.detachedError(w, r, fmt.Sprintf("Factory reset incomplete: removed %d of %d fabrics", len(removed), of), err)
 		return
 	}
 	h.log.InfoContext(r.Context(), "fabricui.factory_reset.done", slog.Int("removed", len(removed)))
@@ -540,6 +569,11 @@ func (h *handler) removeEveryFabric(ctx context.Context) (removed []datatype.Fab
 			return removed, of, fmt.Errorf("the node gained a fabric in each of %d rounds", resetRounds)
 		}
 		for _, f := range infos {
+			// go-fabric's RemoveFabric takes a fabric out whether or not ctx has
+			// ended (node/node.go:2219-2221 at v0.52.0).
+			if err := ctx.Err(); err != nil {
+				return removed, of, err
+			}
 			err := h.node.removeFabric(ctx, f.FabricIndex)
 			if errors.Is(err, node.ErrFabricNotFound) {
 				// Removed meanwhile by its controller: gone, as the reset wants;
@@ -585,11 +619,9 @@ func (h *handler) eraseNode(w http.ResponseWriter, r *http.Request) {
 				`and ends the node; every paired controller has to commission it again`)
 		return
 	}
-	// Detached, as the factory reset: a client that leaves would stop the
-	// host's erase half-way.
-	ctx, cancel := detached(r.Context())
-	defer cancel()
-	if err := erase(ctx); err != nil {
+	// As the factory reset: a client that leaves does not stop the host's erase
+	// half-way.
+	if err := finishErr(r.Context(), h, erase); err != nil {
 		h.detachedError(w, r, "Failed to erase the node", err)
 		return
 	}
@@ -818,16 +850,6 @@ func eventSince(since datatype.EventNumber, sinceStr *string) (datatype.EventNum
 		return 0, badRequest("since_str: %q is not an event number", s)
 	}
 	return datatype.EventNumber(v), nil
-}
-
-// detachedTimeout bounds work that outlives its request (detached).
-const detachedTimeout = 2 * time.Minute
-
-// detached is ctx without its cancellation, so the work runs on when the
-// client leaves, bounded by detachedTimeout; its values (the logger's
-// attributes) stay.
-func detached(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), detachedTimeout)
 }
 
 // logFabricsState logs the status's fabric read when its outcome changes:

@@ -3,62 +3,54 @@
 
 <!-- Sharing the node with another system: a commissioning window on it, the
      codes, the QR code (renderQrSvg) and the time left; closing it. The
-     passcode stays on this page; it is not stored. The codes leave the
-     page when the window's time is up, and Close is offered also when the
-     page does not know of an open window (one opened before the tab was
-     left, or elsewhere): there is no route that reads the window. -->
+     passcode is never stored: the codes are in memory (window-codes.ts) until
+     the window's time is up. Close is offered also when the page does not
+     know of an open window (one opened before a reload, or elsewhere): there
+     is no route that reads the window. -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { sendAwake, wakeSubject } from "../wake-subject";
+  import { problemText } from "../../problem";
+  import { windowCodesOf } from "./window-codes";
   import { qrSvgOrNull } from "../../../qr";
-  import type { NodeWindow } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
   import Select from "../../../kit/Select.svelte";
 
-  let { nodeId }: { nodeId: string } = $props();
-  const { t, toast, client } = useFabricUI();
+  let { nodeId: shown }: { nodeId: string } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
+  const { t, toast, controller, wake } = useFabricUI();
 
-  let win = $state<NodeWindow | null>(null);
   let timeout = $state("900");
   let busy = $state(false);
-  // Seconds until the open window's timeout, counted on this page.
-  let left = $state(0);
-  let expired = $state(false);
-  let timer: ReturnType<typeof setInterval> | undefined;
 
-  function stopTimer() {
-    if (timer !== undefined) clearInterval(timer);
-    timer = undefined;
-  }
-  onDestroy(stopTimer);
-
-  function startTimer(seconds: number) {
-    stopTimer();
-    const until = Date.now() + seconds * 1000;
-    left = seconds;
-    timer = setInterval(() => {
-      left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-      if (left === 0) {
-        stopTimer();
-        win = null;
-        expired = true;
-      }
-    }, 1000);
-  }
+  const codes = windowCodesOf(controller);
+  const opened = $derived(codes.of(nodeId));
+  // The seconds until its time is up, counted on this page.
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!opened || opened === "expired") return;
+    now = Date.now();
+    const clock = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(clock);
+  });
+  const left = $derived(opened && opened !== "expired" ? Math.max(0, Math.ceil((opened.until - now) / 1000)) : 0);
+  const win = $derived(opened && opened !== "expired" && left > 0 ? opened.win : null);
 
   const options = $derived(["180", "300", "600", "900"].map((s) => ({ value: s, label: t("controller.window.minutes", { minutes: Number(s) / 60 }) })));
   const qrSvg = $derived(qrSvgOrNull(win?.qr_code));
 
   async function open() {
     busy = true;
+    const keep = codes.opening(nodeId);
+    // Codes of an earlier window go, also where the new ones do not come.
     try {
-      win = await client.openNodeWindow(nodeId, Number(timeout));
-      expired = false;
-      startTimer(win.timeout_seconds);
+      const { answer } = await sendAwake(wake, wakeSubject(t, "window_open", nodeId), (c, op) => c.openNodeWindow(nodeId, Number(timeout), op), () => codes.close(nodeId));
+      keep(answer);
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -67,12 +59,10 @@
   async function close() {
     busy = true;
     try {
-      await client.closeNodeWindow(nodeId);
-      stopTimer();
-      win = null;
-      toast.success(t("controller.window.closed"));
+      const { waited } = await sendAwake(wake, wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op), () => codes.close(nodeId));
+      if (!waited) toast.success(t("controller.window.closed"));
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -92,8 +82,9 @@
   <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.window.title")}</h3>
   <p class="mb-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="window-subtitle">{t("controller.window.subtitle")}</p>
   <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.window.hint")}</p>
+  <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.window.again")}</p>
   {#if !win}
-    {#if expired}
+    {#if opened}
       <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]" role="status">{t("controller.window.expired")}</p>
     {/if}
     <div class="flex flex-wrap items-center gap-2">

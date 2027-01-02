@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -57,7 +58,10 @@ func TestStream_HEADDoesNotSubscribe(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fmt.Fprintf(conn, "HEAD %s%s HTTP/1.1\r\nHost: x\r\n\r\n", DefaultPrefix, c.path)
+			fmt.Fprintf(conn, "HEAD %s%s HTTP/1.1\r\nHost: example.com\r\n%s: %s\r\n\r\n", DefaultPrefix, c.path, TokenHeader, testToken)
+			if line, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.Contains(line, " 200 ") {
+				t.Fatalf("HEAD %s: %q %v", c.path, line, err)
+			}
 			time.Sleep(100 * time.Millisecond)
 			fmt.Fprint(conn, "X")
 			time.Sleep(100 * time.Millisecond)
@@ -115,36 +119,90 @@ func TestStream_InvalidTypeIsLoggedBounded(t *testing.T) {
 	}
 }
 
+// stalledStream opens the node's stream over a connection whose client reads
+// its header and nothing more, and fills the socket buffers.
+func stalledStream(t *testing.T, mux http.Handler, ev *Events) {
+	t.Helper()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close() })
+	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetReadBuffer(4096)
+	}
+	fmt.Fprintf(conn, "GET %s/node/stream HTTP/1.1\r\nHost: example.com\r\n%s: %s\r\n\r\n", DefaultPrefix, TokenHeader, testToken)
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil) //nolint:bodyclose // Close drains the body, which never ends; the connection is closed instead
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("the stream answered %d", resp.StatusCode)
+	}
+	waitFor(t, func() bool { return subsOf(ev) == 1 })
+	big := strings.Repeat("x", 64<<10)
+	for range 300 {
+		ev.Publish(t.Context(), Event{Type: "host_note", Data: big})
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // A client that keeps its connection open and stops reading fills the socket
 // buffers; the stream's next write blocks, the heartbeat with it. A write
 // deadline per round ends such a stream, and its subscriptions go.
 func TestStream_StalledReaderIsReaped(t *testing.T) {
 	ev := NewEvents()
 	h, mux := newTestHandler(t, testOptions{events: ev})
-	h.heartbeat = 50 * time.Millisecond
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	if tc, ok := conn.(*net.TCPConn); ok {
-		_ = tc.SetReadBuffer(4096)
-	}
-	fmt.Fprintf(conn, "GET %s/node/stream HTTP/1.1\r\nHost: x\r\n%s: %s\r\n\r\n", DefaultPrefix, TokenHeader, testToken)
-	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close(); _ = resp.Body.Close() }() // the conn first: Close drains the body
-	// From here on the client reads nothing.
-	big := strings.Repeat("x", 64<<10)
-	for stop := time.Now().Add(time.Second); time.Now().Before(stop); {
-		ev.Publish(t.Context(), Event{Type: "host_note", Data: big})
-		time.Sleep(time.Millisecond)
-	}
+	h.heartbeat = 500 * time.Millisecond
+	stalledStream(t, mux, ev)
 	waitFor(t, func() bool { return subsOf(ev) == 0 })
+}
+
+// A write that waits for such a client ends with the host's stop, not with its
+// deadline.
+func TestStream_StalledReaderDoesNotHoldTheStop(t *testing.T) {
+	ev := NewEvents()
+	h, mux := newTestHandler(t, testOptions{events: ev})
+	h.heartbeat = time.Hour
+	done := make(chan struct{})
+	h.hostDone = done
+	stalledStream(t, mux, ev)
+	if subsOf(ev) != 1 {
+		t.Fatal("the stream ended by itself: the test shows nothing")
+	}
+	close(done)
+	waitFor(t, func() bool { return subsOf(ev) == 0 })
+}
+
+// flushCounter counts the flushes of a recorder.
+type flushCounter struct {
+	*httptest.ResponseRecorder
+	flushes int
+}
+
+func (f *flushCounter) Flush() { f.flushes++ }
+
+// Events that wait together are written with one flush, which a dropped event
+// at their end does not take from them.
+func TestStream_OneFlushForABurst(t *testing.T) {
+	h, _ := newTestHandler(t, testOptions{})
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		time.AfterFunc(time.Second, cancel)
+		w := &flushCounter{ResponseRecorder: httptest.NewRecorder()}
+		h.serveSSE(ctx, w, true, nil, func(fn func(context.Context, Event)) func() {
+			for range streamBuffer - 1 {
+				fn(ctx, Event{Type: "host_note"})
+			}
+			fn(ctx, Event{Type: "NOT VALID"})
+			return func() {}
+		})
+		if n := strings.Count(w.Body.String(), "event: host_note"); n != streamBuffer-1 || w.flushes != 2 {
+			t.Errorf("%d events in %d flushes, want %d in the head's and one more", n, w.flushes, streamBuffer-1)
+		}
+	})
 }
 
 // The shutdown pattern docs/embedding.md gives the hosts: a base context
@@ -268,9 +326,11 @@ func TestStream_EndsWhenTheClientFallsBehind(t *testing.T) {
 			t.Errorf("%d events: %q", events, body)
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
-	if body := serve(ctx, streamBuffer).Body.String(); ctx.Err() == nil || strings.Count(body, "event: ") != streamBuffer {
-		t.Errorf("a client that keeps up: ended early (%v) after %d events", ctx.Err() == nil, strings.Count(body, "event: "))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		if body := serve(ctx, streamBuffer).Body.String(); ctx.Err() == nil || strings.Count(body, "event: ") != streamBuffer {
+			t.Errorf("a client that keeps up: ended early (%v) after %d events", ctx.Err() == nil, strings.Count(body, "event: "))
+		}
+	})
 }

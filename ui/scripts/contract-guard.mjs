@@ -6,8 +6,10 @@
 // path, method, response status, schema or response field (inline objects
 // included), on a request field, parameter or body that became required
 // (or is new and required), on a response field that stopped being
-// required, on a changed type, and
-// on a request parameter or field that got narrower (pattern, maximum,
+// required, on a changed type, on a response value an enum no longer names,
+// on a changed schema or a dropped content type of a response, on a route that
+// became an administrator's (`x-admin`), on a stream event that is gone
+// (`x-events`), and on a request parameter or field that got narrower (pattern, maximum,
 // minimum, length, enum; an enum that became a pattern its every value
 // matches is wider). A minor version only adds; a break the release
 // makes on purpose is listed, sentence for sentence, in the contract's
@@ -49,8 +51,23 @@ export function diffContracts(prev, cur) {
       // A planned operation (`x-status: planned`) promised no answer yet:
       // its placeholder responses may go when it is served.
       if (item[m]["x-status"] === "planned") continue;
+      const at = `${m.toUpperCase()} ${path}`;
       for (const status of Object.keys(item[m].responses ?? {})) {
-        if (!(now[m].responses ?? {})[status]) out.push(`${m.toUpperCase()} ${path}: response ${status} removed`);
+        if (!(now[m].responses ?? {})[status]) {
+          out.push(`${at}: response ${status} removed`);
+          continue;
+        }
+        const was = resolve(prev, item[m].responses[status])?.content ?? {};
+        const is = resolve(cur, now[m].responses[status])?.content ?? {};
+        for (const type of Object.keys(was)) {
+          if (!is[type]) out.push(`${at}: response ${status} ${type} removed`);
+          else compareNode(was[type].schema, is[type].schema, `${at}: response ${status}`, false, out, true, true);
+        }
+      }
+      // An old client without the right loses the route.
+      if (now[m]["x-admin"] === true && item[m]["x-admin"] !== true) out.push(`${at}: became x-admin`);
+      for (const ev of item[m]["x-events"] ?? []) {
+        if (!(now[m]["x-events"] ?? []).includes(ev)) out.push(`${at}: event ${ev} removed`);
       }
       requiredRequestParts(prev, item, m, cur, now, `${m.toUpperCase()} ${path}`, out);
     }
@@ -141,6 +158,12 @@ function compareNode(was, now, at, request, out, response = false, nested = fals
   if (request) {
     const n = narrowed(was, now);
     if (n.length) out.push(`${at}: narrower (${n.join(", ")})`);
+  }
+  if (response && Array.isArray(was.enum)) {
+    // A client reads a value by its name; one the contract no longer names was
+    // renamed or is never sent.
+    const gone = was.enum.filter((v) => !(now.enum ?? []).includes(v));
+    if (gone.length && Array.isArray(now.enum)) out.push(`${at}: value ${gone.join(", ")} removed`);
   }
   if (nested) {
     const wasRequired = new Set(was.required ?? []);
@@ -294,6 +317,7 @@ export function closedResponseSchemas(doc) {
     for (const p of Object.values(s.properties ?? {})) walk(p, via);
     walk(s.items, via);
     if (typeof s.additionalProperties === "object") walk(s.additionalProperties, via);
+    for (const k of ["allOf", "anyOf", "oneOf"]) for (const x of s[k] ?? []) walk(x, via);
   };
   for (const [path, item] of Object.entries(doc.paths ?? {})) {
     for (const m of METHODS) {

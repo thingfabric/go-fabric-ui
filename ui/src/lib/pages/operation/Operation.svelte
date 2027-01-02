@@ -11,7 +11,8 @@
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { ApiError, deniedCode, type LogLevelName, type LogRecord, type OperationInfo } from "../../api/client";
-  import { errorText } from "../../store.svelte";
+  import type { StreamState } from "../../api/stream";
+  import { problemText } from "../problem";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -21,8 +22,9 @@
   import Input from "../../kit/Input.svelte";
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
-  import { appendRecord, formatUptime, KEEP_RECORDS, LEVELS, mergeRecords, recordLine, visibleRecords } from "./log";
+  import { appendRecords, formatUptime, KEEP_RECORDS, LEVELS, mergeRecords, recordLine, visibleRecords } from "./log";
   import { formatDate } from "../../kit/dates";
+  import { elapsed, minutes } from "../follow.svelte";
 
   const { t, toast, client, subscribeLog, node, controller } = useFabricUI();
   // Setting the level is an admin route: admin rights are the token of
@@ -39,71 +41,135 @@
   let logDenied = $state<string | null>(null);
   let closeLog: (() => void) | null = null;
   let info = $state<OperationInfo | null>(null);
+  // When info was read: its uptime counts on from there.
+  let readAt = $state(0);
   let level = $state<LogLevelName>("info");
   let levels = $state<LogLevelName[]>([...LEVELS]);
-  let records = $state<LogRecord[]>([]);
+  // log is the newest KEEP_RECORDS; records are the ones shown, which stand
+  // still while paused. heldCount counts what came meanwhile.
+  let log: LogRecord[] = [];
+  let records = $state.raw<LogRecord[]>([]);
   let paused = $state(false);
-  // held are the newest KEEP_RECORDS the stream delivered while paused;
-  // heldCount counts every one delivered.
-  let held: LogRecord[] = [];
   let heldCount = $state(0);
   let minLevel = $state<LogLevelName>("debug");
   let text = $state("");
   let saving = $state(false);
 
+  // Records come faster than a page can draw them: what arrives within
+  // BATCH_MS is drawn together.
+  const BATCH_MS = 100;
+  let batch: LogRecord[] = [];
+  let batchTimer: ReturnType<typeof setTimeout> | null = null;
   function append(rec: LogRecord) {
     if (adminDenied) return;
-    if (paused) {
-      held.push(rec);
-      if (held.length > KEEP_RECORDS) held.shift();
-      heldCount++;
-      return;
-    }
-    records = appendRecord(records, rec);
+    batch.push(rec);
+    batchTimer ??= setTimeout(take, BATCH_MS);
+  }
+  function take() {
+    if (batchTimer) clearTimeout(batchTimer);
+    batchTimer = null;
+    const got = batch;
+    batch = [];
+    if (got.length === 0) return;
+    streamed = streamed && [...streamed, ...got].slice(-KEEP_RECORDS);
+    show(appendRecords(log, got), got.length);
+  }
+  function show(next: LogRecord[], came: number) {
+    log = next.length > KEEP_RECORDS ? next.slice(-KEEP_RECORDS) : next;
+    if (paused) heldCount += came;
+    else records = log;
+  }
+  // What the open connection streamed while its ring is still awaited; null once that answered.
+  let streamed: LogRecord[] | null = [];
+  function takeRing(ring: LogRecord[]) {
+    if (adminDenied) return;
+    logDenied = null;
+    take();
+    const key = (r: LogRecord) => `${r.seq} ${r.time}`;
+    const had = new Set(log.map(key));
+    const next = mergeRecords(log, ring, streamed ?? []);
+    streamed = null;
+    show(next, next.filter((r) => !had.has(key(r))).length);
+  }
+  function dropBatch() {
+    if (batchTimer) clearTimeout(batchTimer);
+    batchTimer = null;
+    batch = [];
   }
 
   async function load() {
     loading = true;
     error = null;
     try {
-      const [i, l, log] = await Promise.all([client.operationInfo(), client.logLevel(), readLog()]);
-      info = i;
-      level = l.level;
-      levels = l.levels;
-      if (log) records = mergeRecords(log.records, records);
+      const [ring, apply] = await Promise.all([readLog(), readInfo()]);
+      apply();
+      if (ring) takeRing(ring);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 503 || err.status === 404)) unavailable = true;
-      else error = errorText(err);
+      else error = problemText(t, err);
     } finally {
       loading = false;
     }
   }
 
-  // The ring; undefined when it is refused (no admin rights): the stream
-  // then ends too, and the log section says why.
+  // Answers what shows it, so that a first load shows everything at once.
+  async function readInfo() {
+    const before = level;
+    const [i, l] = await Promise.all([client.operationInfo(), client.logLevel()]);
+    const at = Date.now();
+    return () => {
+      info = i;
+      readAt = clock.now = at;
+      levels = l.levels;
+      // One chosen meanwhile stands.
+      if (!saving && level === before) level = l.level;
+    };
+  }
+  // A failed read keeps what is shown.
+  const readAgain = () => (info === null || unavailable ? undefined : readInfo().then((apply) => apply(), () => undefined));
+  const clock = minutes(readAgain);
+
+  // The stream is back: another process may answer, with another version, level and uptime.
+  let opened = false;
+  function onStream(s: StreamState) {
+    if (s.state !== "open") return;
+    if (!adminDenied) logDenied = null;
+    if (opened) {
+      // What the connection before delivered is no longer on its way.
+      take();
+      streamed = [];
+      void readAgain();
+      if (node.status !== null) void node.loadStatus();
+      if (controller.status !== null) void controller.loadStatus();
+    }
+    opened = true;
+  }
+
+  // The ring; undefined when it is refused (no admin rights): the log
+  // section says why. The subscription stays, it asks again by itself.
   async function readLog() {
     try {
-      const log = await client.logRecords({ limit: KEEP_RECORDS });
+      const { records: ring } = await client.logRecords({ limit: KEEP_RECORDS });
       if (adminDenied) return undefined;
       logDenied = null;
-      return log;
+      return ring;
     } catch (err) {
       const code = deniedCode(err);
       if (!code) throw err;
       logDenied = code;
-      closeLog?.();
-      closeLog = null;
       return undefined;
     }
   }
 
   // The stream first: a record logged while the ring is read is kept,
   // and mergeRecords drops the one both deliver.
-  // A stream refused later (a session that lost its rights) ends; the
-  // log section says why.
+  // While a stream is refused (a session that lost its rights) the log
+  // section says why; its next opening ends that.
   function follow() {
     closeLog?.();
-    closeLog = subscribeLog(append, (code) => (logDenied = code));
+    opened = false;
+    streamed = [];
+    closeLog = subscribeLog(append, (code) => (logDenied = code), onStream, takeRing);
   }
 
   // The records go with the admin right, and the stream opened with it
@@ -115,8 +181,8 @@
       untrack(() => {
         closeLog?.();
         closeLog = null;
-        records = [];
-        held = [];
+        log = records = [];
+        dropBatch();
         heldCount = 0;
         logDenied ??= "forbidden";
       });
@@ -132,7 +198,10 @@
 
   onMount(() => {
     if (!adminDenied) follow();
-    const close = () => closeLog?.();
+    const close = () => {
+      closeLog?.();
+      dropBatch();
+    };
     void load();
     // A host page that mounts the operation alone has read no status: the
     // node's first, and on a host without the node family (or a node
@@ -146,12 +215,11 @@
   });
 
   function togglePause() {
+    take();
     paused = !paused;
-    if (!paused && held.length > 0) {
-      records = mergeRecords(records, held);
-      held = [];
-      heldCount = 0;
-    }
+    if (paused) return;
+    records = log;
+    heldCount = 0;
   }
 
   async function changeLevel(next: string) {
@@ -163,7 +231,7 @@
       toast.success(t("operation.level_set", { level: level }));
     } catch (err) {
       level = prev;
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       saving = false;
     }
@@ -199,7 +267,7 @@
           {#if info.go_fabric}
             <span class="text-[var(--ha-secondary-text-color)]">{t("operation.go_fabric", { version: info.go_fabric })}</span>
           {/if}
-          <span class="text-[var(--ha-secondary-text-color)]" title={info.started_at}>{t("operation.uptime", { uptime: formatUptime(t, info.uptime_s) })}</span>
+          <span class="text-[var(--ha-secondary-text-color)]" title={info.started_at}>{t("operation.uptime", { uptime: formatUptime(t, info.uptime_s + elapsed(readAt, clock.now)) })}</span>
         </div>
       </Card>
     {/if}

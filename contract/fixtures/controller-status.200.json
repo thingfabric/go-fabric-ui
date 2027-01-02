@@ -12,13 +12,17 @@
     "body": {
       "capabilities": {
         "ble": false,
+        "commission_operations": true,
         "credentials": true,
         "diagnostic_reports": true,
         "diagnostics": true,
         "links": true,
+        "local_removal": true,
         "onboarding_codes": false,
         "ota": true,
-        "update_images": true
+        "update_images": true,
+        "update_withdrawal": true,
+        "wake_operations": true
       },
       "compressed_fabric_id_hex": "87E1B004E235A130",
       "csrf_token": "test-token",

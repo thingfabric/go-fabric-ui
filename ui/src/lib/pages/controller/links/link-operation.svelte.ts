@@ -7,7 +7,10 @@
 // was lost, events were missed — the server is asked, and only when it does
 // not know the operation the end is not known.
 import { ApiError, type FabricClient, type LinkOutcome, type LinkProgress, type LinkResult } from "../../../api/client";
+import { pauseBefore } from "../../../api/pause";
 import type { ControllerStore } from "../../../controller-store.svelte";
+import type { Place } from "../../../held";
+import { pageHidden } from "../../../reads";
 import { errorText } from "../../../store.svelte";
 
 /** How long a request waits for a sleeping device: time to walk to the switch. */
@@ -16,9 +19,9 @@ export const WAIT_SECONDS = 300;
 /** What the server gives an operation beside that wait, and the way there and back: past both none runs any more. */
 const WORK_MS = 150_000;
 
-/** How often the server is asked while no request is open, and as a precaution while one is. */
-const ASK_MS = 10_000;
-const ASK_OPEN_MS = 30_000;
+/** The pauses before the server is asked while no request is open, and as a precaution while one is. */
+const ASK_MS = [10_000, 10_000, 10_000, 30_000, 60_000];
+const ASK_OPEN_MS = [30_000, 60_000];
 
 type Step = NonNullable<LinkProgress["step"]>;
 
@@ -82,6 +85,9 @@ export function createOperation(client: FabricClient, controller: ControllerStor
   let asking = $state(false);
   // The request is open: its answer may still come.
   let open = false;
+  // Its place among the long ones, and what closes it.
+  let place: Place | null = null;
+  let close = () => {};
   // The number of the last event seen.
   let seen = 0;
   let rowId = 0;
@@ -92,6 +98,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
   let wish: (() => void) | null = null;
   let unsubscribe: (() => void)[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // How often it was asked since something was heard of it.
+  let asks = 0;
 
   const ended = () => phase === "succeeded" || phase === "failed";
 
@@ -105,7 +113,15 @@ export function createOperation(client: FabricClient, controller: ControllerStor
 
   function schedule() {
     if (timer) clearTimeout(timer);
-    timer = operation !== null && phase === "running" ? setTimeout(() => void ask(), open ? ASK_OPEN_MS : ASK_MS) : null;
+    timer = null;
+    if (operation === null || phase !== "running" || controller.closed) return;
+    timer = setTimeout(
+      () => {
+        if (pageHidden()) return schedule();
+        void ask();
+      },
+      pauseBefore(asks++, open ? ASK_OPEN_MS : ASK_MS),
+    );
   }
 
   const waiting = () => rows.find((r) => r.state === "running" && WAITS.includes(r.step));
@@ -138,6 +154,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     if (p.seq !== undefined && p.seq <= seen) return;
     seen = p.seq ?? seen;
     told = true;
+    place?.followed(close);
+    asks = 0;
     wish?.();
     phase = "running";
     schedule();
@@ -181,7 +199,9 @@ export function createOperation(client: FabricClient, controller: ControllerStor
    */
   async function ask(certain = false): Promise<void> {
     const mine = operation;
-    if (mine === null || ended()) return;
+    if (mine === null || ended() || controller.closed) return;
+    // Without the admin right nobody is told; the right's return asks again.
+    if (controller.adminDenied) return schedule();
     asking = true;
     try {
       const op = await client.linkOperation(mine);
@@ -207,6 +227,11 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     }
   }
 
+  function resynced() {
+    asks = 0;
+    void ask();
+  }
+
   return {
     get operation() { return operation; },
     get phase() { return phase; },
@@ -220,7 +245,7 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     get asking() { return asking && rows.length === 0; },
 
     /** Follows an operation from here on: one whose request is sent now, or one found again. */
-    begin(id: string, request?: () => Promise<LinkResult>): Promise<void> {
+    begin(id: string, request?: (client: FabricClient) => Promise<LinkResult>): Promise<void> {
       stop();
       operation = id;
       phase = "running";
@@ -229,13 +254,18 @@ export function createOperation(client: FabricClient, controller: ControllerStor
       cancelling = lost = asking = false;
       seen = 0;
       told = false;
+      asks = 0;
       started = Date.now();
       open = request !== undefined;
-      unsubscribe = [controller.onLinkProgress(follow), controller.onResync(() => void ask())];
+      unsubscribe = [controller.onLinkProgress(follow), controller.onResync(resynced)];
+      place = null;
       if (!request) return ask();
       schedule();
       const mine = () => operation === id && !ended();
-      return request().then(
+      const stopped = new AbortController();
+      const taken = (place = controller.held.take());
+      close = () => stopped.abort();
+      return request(client.withSignal(stopped.signal)).finally(taken.done).then(
         (res) => {
           if (mine()) end("succeeded", null, res);
         },
@@ -243,6 +273,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
           if (!mine()) return;
           const f = failureOf(err);
           open = false;
+          // Closed for another request's sake: the operation goes on.
+          if (stopped.signal.aborted) return schedule();
           // conflict: the server knows the operation already, from a request
           // the network sent twice.
           if (f && f.code !== "conflict") return end("failed", f);

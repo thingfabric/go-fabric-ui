@@ -7,6 +7,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import { useFabricUI } from "../lib/context";
+  import ConnectionNotice from "../lib/kit/ConnectionNotice.svelte";
   import Tabs from "../lib/kit/Tabs.svelte";
   import NodeEndpoint from "../lib/pages/node/Endpoint.svelte";
   import type { Route } from "./route";
@@ -34,10 +35,14 @@
 </script>
 
 {#if node.streamDenied}
-  <!-- A refused stream ends for good: no event reaches the pages until a status grants the rights again. -->
   <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="status" data-testid="stream-denied">
     {t("common.stream_denied")}
   </p>
+{/if}
+{#if node.gone}
+  <p class="mb-3 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="status" data-testid="node-gone">{t("node.gone")}</p>
+{:else}
+  <ConnectionNotice live={node.live} class="mb-3" />
 {/if}
 <Tabs items={tabs} active={page} />
 <div class="mt-4">

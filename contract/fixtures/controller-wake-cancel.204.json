@@ -1,0 +1,13 @@
+{
+  "route": "DELETE /controller/wake/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/wake/operations/op-waiting",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 204
+  }
+}

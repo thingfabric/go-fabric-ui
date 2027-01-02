@@ -162,6 +162,15 @@ export type LinkCheckRequest = S["LinkCheckRequest"];
 export type LinkCheck = S["LinkCheck"];
 export type LinkProgress = S["LinkProgress"];
 export type LinkOperation = S["LinkOperation"];
+export type LinkOperationEnd = S["LinkOperationEnd"];
+export type LinkOperationList = S["LinkOperationList"];
+// The commissionings the server runs apart from their request (contract 0.31.0).
+export type CommissioningOperation = S["CommissioningOperation"];
+export type CommissioningOperationList = S["CommissioningOperationList"];
+// The requests the server holds for a sleeping device (contract 0.31.0).
+export type WakeOperation = components["schemas"]["WakeOperation"];
+export type WakeOperationList = components["schemas"]["WakeOperationList"];
+export type UpdateFailure = S["UpdateFailure"];
 export type PendingUpdate = S["PendingUpdate"];
 export type UpdateQueue = S["UpdateQueue"];
 export type UpdateConsentRequest = S["UpdateConsentRequest"];
@@ -267,6 +276,9 @@ export const FACTORY_RESET_CONFIRMATION = "remove-all-fabrics";
 /** The confirmation POST /node/maintenance/erase requires (0.7.0). */
 export const ERASE_CONFIRMATION = "erase-node";
 
+/** The confirmation POST /controller/nodes/{id}/forget takes for a device that is not told (0.31.0). */
+export const FORGET_CONFIRMATION = "forget-without-device";
+
 /** The contract's NodeKey pattern (a node of GET /nodes). */
 export const NODE_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
@@ -309,6 +321,114 @@ export class ApiError extends Error {
   }
 }
 
+/** What a request asks for, which decides how long the client waits for its answer. */
+export type RequestKind =
+  | "status"
+  | "list"
+  | "device_read"
+  | "interview"
+  | "short_write"
+  | "device_write"
+  | "long_write"
+  | "discovery"
+  | "commission"
+  | "link_operation"
+  | "link_plan"
+  | "link_check"
+  | "topology"
+  | "diagnosis"
+  | "ping"
+  | "update_check"
+  | "wake";
+
+/** How long the client waits for an answer, in ms. The wait a request itself asks of the server comes on top (Call.extra). */
+const LIMITS: Record<RequestKind, number> = {
+  status: 15_000,
+  list: 30_000,
+  device_read: 120_000,
+  interview: 300_000,
+  short_write: 30_000,
+  device_write: 120_000,
+  long_write: 150_000,
+  discovery: 15_000,
+  commission: 150_000,
+  link_operation: 150_000,
+  link_plan: 45_000,
+  link_check: 75_000,
+  topology: 45_000,
+  diagnosis: 30_000,
+  ping: 15_000,
+  update_check: 30_000,
+  // 900 s for the device's check-in, 120 s for the request then, and the way.
+  wake: 1_050_000,
+};
+
+/**
+ * The kinds the server works on for longer than the page waits: at the limit
+ * the waiting ends, and the request here, past the server's own bound, in ms.
+ * A server before 0.31.0 ends the work with the request.
+ */
+const HELD: Partial<Record<RequestKind, number>> = { update_check: 930_000 };
+
+/** The longest a timer runs; it ends anything longer at once. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
+/** The kinds whose request may have changed something. */
+const WRITES: readonly RequestKind[] = ["short_write", "device_write", "long_write", "commission", "link_operation", "wake"];
+
+// What the server waits where the request names no time, in seconds: the
+// longest search (DiscoverFilter.timeout), a commissioning's search and
+// steps, a link operation's sleeping node (LinkRequest.wait_seconds).
+const DISCOVERY_SECONDS = 60;
+const COMMISSION_SECONDS = 780;
+const LINK_WAIT_SECONDS = 120;
+/** What an interview takes beyond any other request once its device is awake: 300 s in place of 120 s (docs/contract.md). */
+const WAKE_INTERVIEW_SECONDS = 180;
+
+export interface ClientOptions {
+  /**
+   * How long the client waits for an answer, in ms by kind, in place of its
+   * own limits (ui/README.md); the time a request itself gives the server
+   * (wait_seconds, timeout) comes on top. false waits for ever.
+   */
+  limits?: Partial<Record<RequestKind, number>> | false;
+}
+
+/**
+ * A request without an answer: its limit ran out, the network failed, or the
+ * caller's signal ended it. Whether a write was done is not known then: read
+ * again, never repeat it unasked.
+ */
+export class NoAnswerError extends Error {
+  readonly reason: "limit" | "network" | "aborted";
+  readonly kind: RequestKind;
+  readonly method: string;
+  readonly path: string;
+  /** Whether the request may have changed something. */
+  readonly write: boolean;
+  /** limit, where the request stays open so that the server's work goes on (update_check): settles when it is over. The caller's signal still ends it. */
+  readonly rest?: Promise<void>;
+  constructor(
+    reason: NoAnswerError["reason"],
+    req: { kind: RequestKind; method: string; path: string; write: boolean },
+    options?: ErrorOptions & { rest?: Promise<void> },
+  ) {
+    super(`${req.method} ${req.path}: no answer (${reason})`, options);
+    this.name = "NoAnswerError";
+    this.reason = reason;
+    this.kind = req.kind;
+    this.method = req.method;
+    this.path = req.path;
+    this.write = req.write;
+    this.rest = options?.rest;
+  }
+}
+
+/** Whether err says that a request got no answer. */
+export function isNoAnswer(err: unknown): err is NoAnswerError {
+  return err instanceof NoAnswerError;
+}
+
 /** Whether err is a 409 `conflict`: the server or the node refused what the state there does not allow. */
 export function isConflict(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && err.problem?.code === "conflict";
@@ -347,6 +467,12 @@ export interface FabricClient {
    * subscribeStream, subscribeControllerStream and subscribeLogStream.
    */
   readonly openStream: EventSourceFactory;
+  /** Answers a stream_check (0.31.0; StreamOptions.onCheck). Never rejects and never repeats: the next check asks again. */
+  streamAlive(id: string): Promise<void>;
+  /** The same client (token, limits, node); its requests end with the signal, as NoAnswerError "aborted", and with those it had. */
+  withSignal(signal: AbortSignal): FabricClient;
+  /** Calls fn with the go-fabric-ui version every status names (ui_version, 0.31.0), null when it names none. Returns the unsubscribe. */
+  onServerVersion?(fn: (version: string | null) => void): () => void;
   status(): Promise<Status>;
   fabrics(): Promise<FabricList>;
   removeFabric(fabricIndex: number): Promise<void>;
@@ -431,40 +557,66 @@ export interface FabricClient {
   clusterModel(clusterHex: string, specificationVersion?: number): Promise<ClusterModel>;
   /** The events the controller received from the node, oldest first; nothing is read from the node. */
   controllerNodeEvents(id: string, window?: EventWindow): Promise<EventRecordList>;
-  decommissionNode(id: string): Promise<void>;
-  /** Drop a node whose decommissioning was interrupted, without reaching its device; 409 for any other (0.27.0). */
-  forgetNode(id: string): Promise<void>;
+  // wakeOperation, here and below (capabilities.wake_operations, 0.31.0): an
+  // id the caller draws. The server then waits up to 15 minutes for a
+  // sleeping device, as an operation that goes on without the request, and
+  // answers at its end. Without it a request to a sleeping device is refused
+  // at once (`node_asleep`). FabricUI.wake does all of it for a page.
+  decommissionNode(id: string, wakeOperation?: string): Promise<void>;
+  /**
+   * Drops a node whose decommissioning was interrupted, without reaching its
+   * device; 409 for any other (0.27.0). withoutDevice: the user confirmed it
+   * for any node (capabilities.local_removal, 0.31.0).
+   */
+  forgetNode(id: string, opts?: { withoutDevice?: boolean }): Promise<void>;
   /** Take an interrupted decommissioning back; 409 without one (0.27.0). */
   keepNode(id: string): Promise<void>;
-  interviewNode(id: string): Promise<void>;
+  interviewNode(id: string, wakeOperation?: string): Promise<void>;
   /** Whether the node answers a Matter read of DataModelRevision, and how fast (admin; 0.5.0). */
   pingNode(id: string): Promise<PingResult>;
   enableNode(id: string): Promise<void>;
   disableNode(id: string): Promise<void>;
   setNodeAutoSubscribe(id: string, enabled: boolean): Promise<void>;
-  openNodeWindow(id: string, timeoutSeconds?: number): Promise<NodeWindow>;
-  closeNodeWindow(id: string): Promise<void>;
+  openNodeWindow(id: string, timeoutSeconds?: number, wakeOperation?: string): Promise<NodeWindow>;
+  closeNodeWindow(id: string, wakeOperation?: string): Promise<void>;
   /** The values as JSON; an integer beyond 2^53 in them is kept as its source text (json.ts), not rounded. */
   readAttributes(id: string, paths: AttributePath[], fabricFiltered?: boolean): Promise<AttributeValueList>;
   /** The value is written as given: a kept integer or a jsonText verbatim; a JS number beyond 2^53 is refused (RangeError). */
-  writeAttribute(id: string, req: WriteRequest): Promise<WriteResult>;
+  writeAttribute(id: string, req: WriteRequest, wakeOperation?: string): Promise<WriteResult>;
   /** The payload as writeAttribute's value; the response's integers as readAttributes'. */
-  invokeCommand(id: string, req: InvokeRequest): Promise<InvokeResult>;
+  invokeCommand(id: string, req: InvokeRequest, wakeOperation?: string): Promise<InvokeResult>;
   nodeAcl(id: string): Promise<AclEntryList>;
   /**
    * Replaces the list. With dataVersion, the data_version entries were read
    * at, only while the node still has it (0.30.0): else 409 `conflict`.
    */
-  setNodeAcl(id: string, entries: AclEntryWrite[], dataVersion?: number): Promise<WriteResult>;
+  setNodeAcl(id: string, entries: AclEntryWrite[], dataVersion?: number, wakeOperation?: string): Promise<WriteResult>;
   nodeBindings(id: string): Promise<BindingList>;
   /** Replaces the endpoint's list; dataVersion as in setNodeAcl, the endpoint's own. */
-  setNodeBindings(id: string, endpoint: number, bindings: BindingTarget[], dataVersion?: number): Promise<WriteResult>;
+  setNodeBindings(id: string, endpoint: number, bindings: BindingTarget[], dataVersion?: number, wakeOperation?: string): Promise<WriteResult>;
   nodeIcd(id: string): Promise<IcdState>;
   registerNodeIcd(id: string, allowMultiAdmin?: boolean): Promise<IcdState>;
-  unregisterNodeIcd(id: string, force?: boolean): Promise<IcdState>;
+  unregisterNodeIcd(id: string, force?: boolean, wakeOperation?: string): Promise<IcdState>;
   nodeFabrics(id: string): Promise<NodeFabricList>;
-  removeNodeFabric(id: string, fabricIndex: number): Promise<void>;
+  removeNodeFabric(id: string, fabricIndex: number, wakeOperation?: string): Promise<void>;
+  /**
+   * Answers when the commissioning ends. On a server with
+   * capabilities.commission_operations (0.31.0) it runs on without the
+   * request: commissioningOperation then says where it stands.
+   */
   commission(req: CommissionRequest): Promise<ControllerNodeDetail>;
+  /** The commissionings that run and the last ones that ended, running ones first (0.31.0). */
+  commissioningOperations(): Promise<CommissioningOperationList>;
+  /** Where a commissioning stands, or how it ended, by its commissioning_id (0.31.0); 404 when that is not known. */
+  commissioningOperation(commissioningId: string): Promise<CommissioningOperation>;
+  /** Tells a running commissioning to end (0.31.0); 409 `conflict` once it cannot be taken back, 404 when none runs. */
+  cancelCommissioning(commissioningId: string): Promise<void>;
+  /** The requests that wait for a sleeping device and the last ones that ended, running ones first (admin; 0.31.0). */
+  listWakeOperations(): Promise<WakeOperationList>;
+  /** Where one stands, or how it ended; 404: it never came, or its end is not known any more — whether it was sent is then not known. */
+  getWakeOperation(operation: string): Promise<WakeOperation>;
+  /** Takes one back: answered, nothing was sent and nothing will be; 409 `conflict`: it was sent already. Asked again it answers the same. */
+  cancelWakeOperation(operation: string): Promise<void>;
   discover(filter?: DiscoverFilter): Promise<DiscoveredList>;
   credentials(): Promise<CredentialList>;
   /** Stores a credential; for a Thread dataset the answer may carry the host's warning about it (0.28.0). */
@@ -486,6 +638,8 @@ export interface FabricClient {
   createLinks(req: LinkRequest): Promise<LinkResult>;
   /** Removes links of one source and grants in one operation (0.28.0); answers as createLinks. */
   removeLinks(req: LinkRemovalRequest): Promise<LinkResult>;
+  /** The link operations that run and the last ones that ended, running ones first (0.31.0); 404 on a server before. */
+  linkOperations(): Promise<LinkOperationList>;
   /** Ends a running createLinks or removeLinks by its operation id (0.28.0); 404 when none runs. */
   cancelLinkOperation(operation: string): Promise<void>;
   /** Where a createLinks or removeLinks stands, or how it ended, by its operation id (0.28.0); 404 when that is not known. */
@@ -495,6 +649,9 @@ export interface FabricClient {
   setFabricLabel(label: string): Promise<void>;
   updates(): Promise<UpdateQueue>;
   consentUpdate(req: UpdateConsentRequest): Promise<void>;
+  /** Withdraws the consent to a node's update and cancels its transfer (capabilities.update_withdrawal, 0.31.0). */
+  withdrawUpdateConsent(nodeIdHex: string, targetSoftwareVersion: number): Promise<void>;
+  /** Searches updates for every node. NoAnswerError "limit" says that the check still runs; the stream's check_finished ends it. */
   checkUpdates(): Promise<AvailableUpdateList>;
   /** The OTA provider's stored images, read-only (admin, 0.19.0). 501 when the host serves none (capabilities.update_images false). */
   updateImages(): Promise<StoredImageList>;
@@ -536,7 +693,7 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
  * "./api/v1" for the bundle the Go module serves). `fetchImpl` is the
  * host's fetch — its authentication, its base path.
  */
-export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fetch(i, init)): FabricClient {
+export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fetch(i, init), opts: ClientOptions = {}): FabricClient {
   // Trailing slashes off without a regex: /\/+$/ is quadratic on many inner
   // slashes (CodeQL js/polynomial-redos).
   let end = baseUrl.length;
@@ -546,8 +703,16 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // secret: the server takes the host's admin secret (a status said
   // admin_secret, 0.18.0); the token is then the user's entry, never one
   // a status hands out, and a refusal is not repaired by a reload.
-  const auth: { token?: string; secret?: boolean } = {};
+  // gen moves with every setToken: an answer to a request from before it
+  // says nothing about the token.
+  const auth: { token?: string; secret?: boolean; gen: number } = { gen: 0 };
+  const limitOf = (kind: RequestKind, extra = 0): number | null => {
+    if (opts.limits === false) return null;
+    const ms = (opts.limits?.[kind] ?? LIMITS[kind]) + extra * 1000;
+    return ms <= TIMER_MAX_MS ? ms : null;
+  };
   const secretListeners = new Set<(need: AdminSecretNeed) => void>();
+  const versionListeners = new Set<(version: string | null) => void>();
   // The secret sent (or none) was refused: drop it unless a newer one is
   // already in place, and tell the listeners.
   function secretRefused(sent: string | undefined, throttled = false) {
@@ -610,6 +775,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     };
     attach();
     return {
+      heartbeats: true,
       addEventListener(type, fn) {
         const l = listeners.get(type);
         if (l) {
@@ -643,9 +809,12 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // rights; it is repeated once with the token. With the host's admin
   // secret (0.18.0) the status hands out no token: its admin says whether
   // the secret sent was right.
-  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean }>(path: string): Promise<T> {
+  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean; ui_version?: string }>(path: string, signals?: readonly AbortSignal[]): Promise<T> {
     const sent = requestHeaders()[TOKEN_HEADER];
-    const s = await call<T>("GET", path);
+    const { gen } = auth;
+    const s = await request<T>("GET", path, { kind: "status", signals });
+    for (const fn of [...versionListeners]) fn(s.ui_version ?? null);
+    if (gen !== auth.gen) return s;
     auth.secret = s.admin_secret === true;
     if (auth.secret) {
       if (s.admin !== true) secretRefused(sent);
@@ -653,15 +822,76 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     }
     if (!s.csrf_token || s.csrf_token === sent) return s;
     auth.token = s.csrf_token;
-    return sameOrigin ? call<T>("GET", path) : s;
+    return sameOrigin ? request<T>("GET", path, { kind: "status", signals }) : s;
   }
 
   // keep names the members whose integers beyond 2^53 are kept exact
   // (json.ts): the generic values of attributes, events and commands.
   // cache is the fetch's cache mode: "no-store" for an answer with secrets.
   // file asks for the answer as text with its media type and file name (a report's download, 0.24.0).
-  type CallOpts = { body?: unknown; keep?: readonly string[]; retried?: boolean; cache?: RequestCache; file?: boolean };
-  async function call<T>(method: string, path: string, opts: CallOpts = {}): Promise<T> {
+  // kind is a list for a GET and a short write for the rest, if not given; extra is the
+  // time in seconds the request gives the server beside what its kind takes.
+  type CallOpts = {
+    body?: unknown;
+    keep?: readonly string[];
+    retried?: boolean;
+    cache?: RequestCache;
+    file?: boolean;
+    kind?: RequestKind;
+    extra?: number;
+    signals?: readonly AbortSignal[];
+  };
+
+  // Sends a request and reads its answer, all of it: within the limit, until
+  // one of the caller's signals, and also where a host's fetch ignores the signal it
+  // is given.
+  function exchange(method: string, path: string, init: RequestInit, opts: CallOpts): Promise<{ res: Response; text: string }> {
+    const kind = opts.kind ?? (method === "GET" ? "list" : "short_write");
+    const signals = opts.signals ?? [];
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort = () => {};
+    let held: ReturnType<typeof setTimeout> | undefined;
+    let over = () => {};
+    const unbind = () => {
+      for (const s of signals) s.removeEventListener("abort", onAbort);
+    };
+    return new Promise<{ res: Response; text: string }>((resolve, reject) => {
+      const noAnswer = (reason: NoAnswerError["reason"], cause?: unknown, rest?: Promise<void>) =>
+        reject(new NoAnswerError(reason, { kind, method, path, write: WRITES.includes(kind) }, { cause, rest }));
+      const giveUp = (reason: NoAnswerError["reason"], cause?: unknown) => {
+        noAnswer(reason, cause);
+        ctrl.abort();
+      };
+      onAbort = () => giveUp("aborted");
+      if (signals.some((s) => s.aborted)) return onAbort();
+      for (const s of signals) s.addEventListener("abort", onAbort);
+      const limit = limitOf(kind, opts.extra);
+      const atLimit = () => {
+        const more = (HELD[kind] ?? 0) - (limit ?? 0);
+        if (more <= 0) return giveUp("limit");
+        held = setTimeout(() => ctrl.abort(), more);
+        noAnswer("limit", undefined, new Promise((resolve) => (over = resolve)));
+      };
+      if (limit !== null) timer = setTimeout(atLimit, limit);
+      void (async () => {
+        try {
+          const res = await fetchImpl(base + path, { ...init, signal: ctrl.signal });
+          resolve({ res, text: res.status === 204 ? "" : await res.text() });
+        } catch (err) {
+          giveUp("network", err);
+        } finally {
+          clearTimeout(held);
+          unbind();
+          over();
+        }
+      })();
+    }).finally(() => {
+      clearTimeout(timer);
+      if (held === undefined) unbind();
+    });
+  }
+  async function request<T>(method: string, path: string, opts: CallOpts = {}): Promise<T> {
     // A controller node id outside the contract's NodeID pattern (a dot
     // segment the browser resolves to another route among them) is
     // refused before anything is sent.
@@ -680,16 +910,13 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const token = headers[TOKEN_HEADER];
     // Serialised before the request: a rounded integer is refused unsent.
     const body = opts.body === undefined ? undefined : stringifyJson(opts.body);
-    const res = await fetchImpl(base + path, {
+    const { res, text } = await exchange(
       method,
-      headers,
-      body,
-      credentials: "same-origin",
-      ...modeOf(sameOrigin),
-      ...(opts.cache ? { cache: opts.cache } : {}),
-    });
+      path,
+      { method, headers, body, credentials: "same-origin", ...modeOf(sameOrigin), ...(opts.cache ? { cache: opts.cache } : {}) },
+      opts,
+    );
     if (res.status === 204) return undefined as T;
-    const text = await res.text();
     if (opts.file && res.ok) {
       const type = res.headers.get("Content-Type") ?? "application/octet-stream";
       const filename = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "report";
@@ -714,7 +941,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       if (auth.secret && res.status === 403 && p?.code === "forbidden") secretRefused(token);
       else if (auth.secret && res.status === 429 && p?.code === "too_many_attempts") secretRefused(token, true);
       else if (res.status === 403 && token && !opts.retried && p?.code === "forbidden" && (await refreshToken(token))) {
-        return call<T>(method, path, { ...opts, retried: true });
+        return request<T>(method, path, { ...opts, retried: true });
       }
       throw new ApiError(res.status, p ? p.detail || p.title : `${method} ${path}: ${res.status}`, p);
     }
@@ -727,14 +954,15 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   let refreshing: Promise<boolean> | null = null;
   function refreshToken(stale: string): Promise<boolean> {
     refreshing ??= (async () => {
+      const { gen } = auth;
       // The token is the process's: the default node's status carries it,
       // or the controller's on a host without the node family. Its reads
       // are not repeated themselves: refused 403 forbidden as well, they
       // would wait on this very reload.
       for (const p of ["/node/status", "/controller/status"]) {
         try {
-          const s = await call<{ csrf_token?: string }>("GET", p, { retried: true });
-          if (s.csrf_token) auth.token = s.csrf_token;
+          const s = await request<{ csrf_token?: string }>("GET", p, { retried: true, kind: "status" });
+          if (s.csrf_token && gen === auth.gen) auth.token = s.csrf_token;
           break;
         } catch {
           // the next source
@@ -758,27 +986,41 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     return c;
   };
 
-  function build(nodeKey: string | undefined): FabricClient {
+  function build(nodeKey: string | undefined, signals: readonly AbortSignal[] = []): FabricClient {
+    const call = <T>(method: string, path: string, opts: CallOpts = {}): Promise<T> => request<T>(method, path, { ...opts, signals });
     // np is the node routes' prefix: the default node's or the keyed node's.
     const np = nodeKey === undefined ? "/node" : `/nodes/${encodeURIComponent(nodeKey)}`;
     const applyExposureResult = async (items: Update[]): Promise<Applied> =>
-      (await call<Applied | undefined>("PUT", np + "/exposure", { body: { items } })) ?? { applied: 0 };
-    return {
+      (await call<Applied | undefined>("PUT", np + "/exposure", { body: { items }, kind: "long_write" })) ?? { applied: 0 };
+    const own: FabricClient = {
       baseUrl: base,
       nodeKey,
-      forNode,
+      forNode: signals.length > 0 ? (key) => signals.reduce((c, s) => c.withSignal(s), forNode(key)) : forNode,
       openStream,
       setToken(t) {
         auth.token = t || undefined;
+        auth.gen++;
       },
       currentToken: () => auth.token,
       onAdminSecret(fn) {
         secretListeners.add(fn);
         return () => secretListeners.delete(fn);
       },
-      status: () => statusWithToken<Status>(np + "/status"),
+      onServerVersion(fn) {
+        versionListeners.add(fn);
+        return () => versionListeners.delete(fn);
+      },
+      // What a host put in a method's place stays.
+      withSignal(s) {
+        const view = build(nodeKey, [...signals, s]);
+        for (const k of Object.keys(made) as (keyof FabricClient)[]) if (this[k] !== made[k]) Object.assign(view, { [k]: this[k] });
+        return view;
+      },
+      // retried: no reload of the token, no second request.
+      streamAlive: (id) => call<void>("POST", "/stream/alive", { body: { id } satisfies S["StreamCheck"], kind: "status", retried: true }).catch(() => undefined),
+      status: () => statusWithToken<Status>(np + "/status", signals),
       fabrics: () => call("GET", np + "/fabrics"),
-      removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`),
+      removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`, { kind: "long_write" }),
       pairing: () => call("GET", np + "/pairing"),
       openWindow: (d) => call("POST", np + "/pairing/window", { body: { duration_seconds: d } }),
       closeWindow: () => call("POST", np + "/pairing/window/close"),
@@ -798,27 +1040,27 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       async applyExposure(items) {
         return (await applyExposureResult(items)).applied;
       },
-      previewExposure: (items) => call("POST", np + "/exposure/preview", { body: { items } }),
-      reassemble: () => call("POST", np + "/maintenance/reassemble"),
+      previewExposure: (items) => call("POST", np + "/exposure/preview", { body: { items }, kind: "list" }),
+      reassemble: () => call("POST", np + "/maintenance/reassemble", { kind: "long_write" }),
       factoryReset: () =>
-        call("POST", np + "/maintenance/factory-reset", { body: { confirm: FACTORY_RESET_CONFIRMATION } }),
-      erase: () => call("POST", np + "/maintenance/erase", { body: { confirm: ERASE_CONFIRMATION } }),
+        call("POST", np + "/maintenance/factory-reset", { body: { confirm: FACTORY_RESET_CONFIRMATION }, kind: "long_write" }),
+      erase: () => call("POST", np + "/maintenance/erase", { body: { confirm: ERASE_CONFIRMATION }, kind: "long_write" }),
       diagnosticReports: (f = {}) => call("GET", np + "/diagnostic-reports" + reportQuery(f)),
       diagnosticReport: (id, variant) => call("GET", reportPath(np, id) + reportQuery({ variant })),
       diagnosticReportFile: (id, variant, format) => call("GET", reportPath(np, id) + reportQuery({ variant, format }), { file: true }),
-      diagnose: (req) => call("POST", np + "/diagnostic-reports", { body: req }),
+      diagnose: (req) => call("POST", np + "/diagnostic-reports", { body: req, kind: "diagnosis" }),
       streamUrl: () => base + np + "/stream",
       nodes: () => call("GET", "/nodes"),
-      createNode: (label) => call("POST", "/nodes", { body: { label } }),
-      renameNode: (key, label) => call("PUT", `/nodes/${encodeURIComponent(key)}/label`, { body: { label } }),
-      deleteNode: (key) => call("DELETE", `/nodes/${encodeURIComponent(key)}`),
+      createNode: (label) => call("POST", "/nodes", { body: { label }, kind: "long_write" }),
+      renameNode: (key, label) => call("PUT", `/nodes/${encodeURIComponent(key)}/label`, { body: { label }, kind: "long_write" }),
+      deleteNode: (key) => call("DELETE", `/nodes/${encodeURIComponent(key)}`, { kind: "long_write" }),
       operationInfo: () => call("GET", "/operation/info"),
       logLevel: () => call("GET", "/operation/log/level"),
       setLogLevel: (level) => call("PUT", "/operation/log/level", { body: { level } }),
       logRecords: (w) => call("GET", `/operation/log${eventQuery(w)}`),
       logStreamUrl: () => base + "/operation/log/stream",
 
-      controllerStatus: () => statusWithToken<ControllerStatus>("/controller/status"),
+      controllerStatus: () => statusWithToken<ControllerStatus>("/controller/status", signals),
       controllerNodes: () => call("GET", "/controller/nodes"),
       controllerNode: (id) => call("GET", node(id)),
       controllerEndpointDetail: (id, endpoint) => call("GET", `${node(id)}/endpoints/${endpoint}`, { keep: VALUE_KEYS }),
@@ -827,44 +1069,53 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       controllerClusterDetail: (id, endpoint, clusterHex) =>
         call("GET", `${node(id)}/endpoints/${endpoint}/clusters/${encodeURIComponent(clusterHex)}`, { keep: VALUE_KEYS }),
       controllerNodeEvents: (id, w) => call("GET", `${node(id)}/events${eventQuery(w)}`, { keep: VALUE_KEYS }),
-      decommissionNode: (id) => call("DELETE", node(id)),
-      forgetNode: (id) => call("POST", node(id) + "/forget"),
-      keepNode: (id) => call("POST", node(id) + "/keep"),
-      interviewNode: (id) => call("POST", node(id) + "/interview"),
-      pingNode: (id) => call("POST", node(id) + "/ping"),
+      decommissionNode: (id, op) => call("DELETE", node(id) + wakeQuery(op), { kind: op ? "wake" : "long_write" }),
+      forgetNode: (id, opts) =>
+        call("POST", node(id) + "/forget", { body: opts?.withoutDevice ? ({ confirm: FORGET_CONFIRMATION } satisfies S["ForgetRequest"]) : undefined, kind: "long_write" }),
+      keepNode: (id) => call("POST", node(id) + "/keep", { kind: "long_write" }),
+      interviewNode: (id, op) => call("POST", node(id) + "/interview" + wakeQuery(op), op ? { kind: "wake", extra: WAKE_INTERVIEW_SECONDS } : { kind: "interview" }),
+      pingNode: (id) => call("POST", node(id) + "/ping", { kind: "ping" }),
       enableNode: (id) => call("POST", node(id) + "/enable"),
       disableNode: (id) => call("POST", node(id) + "/disable"),
       setNodeAutoSubscribe: (id, enabled) => call("POST", node(id) + "/auto-subscribe", { body: { enabled } }),
-      openNodeWindow: (id, timeoutSeconds) =>
-        call("POST", node(id) + "/window", { body: timeoutSeconds === undefined ? {} : { timeout_seconds: timeoutSeconds } }),
-      closeNodeWindow: (id) => call("POST", node(id) + "/window/close"),
+      // A member that is undefined is not sent (stringifyJson).
+      openNodeWindow: (id, timeoutSeconds, op) =>
+        call("POST", node(id) + "/window" + wakeQuery(op), { body: { timeout_seconds: timeoutSeconds } satisfies S["NodeWindowRequest"], kind: op ? "wake" : "device_write" }),
+      closeNodeWindow: (id, op) => call("POST", node(id) + "/window/close" + wakeQuery(op), { kind: op ? "wake" : "device_write" }),
       readAttributes: (id, paths, fabricFiltered) =>
-        call("POST", node(id) + "/attributes", {
-          body: fabricFiltered === undefined ? { paths } : { paths, fabric_filtered: fabricFiltered },
-          keep: VALUE_KEYS,
+        call("POST", node(id) + "/attributes", { body: { paths, fabric_filtered: fabricFiltered } satisfies S["ReadRequest"], keep: VALUE_KEYS, kind: "device_read" }),
+      writeAttribute: (id, req, op) => call("PUT", node(id) + "/attributes" + wakeQuery(op), { body: req, kind: op ? "wake" : "device_write" }),
+      invokeCommand: (id, req, op) => call("POST", node(id) + "/commands" + wakeQuery(op), { body: req, keep: VALUE_KEYS, kind: op ? "wake" : "device_write" }),
+      nodeAcl: (id) => call("GET", node(id) + "/acl", { kind: "device_read" }),
+      setNodeAcl: (id, entries, dataVersion, op) =>
+        call("PUT", node(id) + "/acl" + wakeQuery(op), { body: { entries, data_version: dataVersion } satisfies S["AclWriteRequest"], kind: op ? "wake" : "device_write" }),
+      nodeBindings: (id) => call("GET", node(id) + "/bindings", { kind: "device_read" }),
+      setNodeBindings: (id, endpoint, bindings, dataVersion, op) =>
+        call("PUT", node(id) + "/bindings" + wakeQuery(op), {
+          body: { endpoint, bindings, data_version: dataVersion } satisfies S["EndpointBindingsWrite"],
+          kind: op ? "wake" : "device_write",
         }),
-      writeAttribute: (id, req) => call("PUT", node(id) + "/attributes", { body: req }),
-      invokeCommand: (id, req) => call("POST", node(id) + "/commands", { body: req, keep: VALUE_KEYS }),
-      nodeAcl: (id) => call("GET", node(id) + "/acl"),
-      setNodeAcl: (id, entries, dataVersion) => call("PUT", node(id) + "/acl", { body: { entries, data_version: dataVersion } satisfies S["AclWriteRequest"] }),
-      nodeBindings: (id) => call("GET", node(id) + "/bindings"),
-      setNodeBindings: (id, endpoint, bindings, dataVersion) =>
-        call("PUT", node(id) + "/bindings", { body: { endpoint, bindings, data_version: dataVersion } satisfies S["EndpointBindingsWrite"] }),
-      nodeIcd: (id) => call("GET", node(id) + "/icd"),
+      nodeIcd: (id) => call("GET", node(id) + "/icd", { kind: "device_read" }),
       registerNodeIcd: (id, allowMultiAdmin) =>
-        call("POST", node(id) + "/icd/register", { body: allowMultiAdmin === undefined ? {} : { allow_multi_admin: allowMultiAdmin } }),
-      unregisterNodeIcd: (id, force) =>
-        call("POST", node(id) + "/icd/unregister", { body: force === undefined ? {} : { force } }),
-      nodeFabrics: (id) => call("GET", node(id) + "/fabrics"),
-      removeNodeFabric: (id, i) => call("DELETE", `${node(id)}/fabrics/${encodeURIComponent(String(i))}`),
-      commission: (req) => call("POST", "/controller/commission", { body: req }),
+        call("POST", node(id) + "/icd/register", { body: { allow_multi_admin: allowMultiAdmin }, kind: "device_write" }),
+      unregisterNodeIcd: (id, force, op) =>
+        call("POST", node(id) + "/icd/unregister" + wakeQuery(op), { body: { force } satisfies S["IcdUnregisterRequest"], kind: op ? "wake" : "device_write" }),
+      nodeFabrics: (id) => call("GET", node(id) + "/fabrics", { kind: "device_read" }),
+      removeNodeFabric: (id, i, op) => call("DELETE", `${node(id)}/fabrics/${encodeURIComponent(String(i))}${wakeQuery(op)}`, { kind: op ? "wake" : "device_write" }),
+      listWakeOperations: () => call("GET", "/controller/wake/operations", { kind: "status" }),
+      getWakeOperation: (id) => call("GET", `/controller/wake/operations/${encodeURIComponent(id)}`, { kind: "status" }),
+      cancelWakeOperation: (id) => call("DELETE", `/controller/wake/operations/${encodeURIComponent(id)}`, { kind: "status" }),
+      commission: (req) => call("POST", "/controller/commission", { body: req, kind: "commission", extra: req.timeout_seconds ?? COMMISSION_SECONDS }),
+      commissioningOperations: () => call("GET", "/controller/commission/operations"),
+      commissioningOperation: (id) => call("GET", `/controller/commission/operations/${encodeURIComponent(id)}`),
+      cancelCommissioning: (id) => call("DELETE", `/controller/commission/operations/${encodeURIComponent(id)}`),
       discover(f = {}) {
         const q = new URLSearchParams();
         if (f.filter) q.set("filter", f.filter);
         if (f.value !== undefined) q.set("value", String(f.value));
         if (f.timeout !== undefined) q.set("timeout", String(f.timeout));
         const qs = q.toString();
-        return call("GET", "/controller/discovery" + (qs ? "?" + qs : ""));
+        return call("GET", "/controller/discovery" + (qs ? "?" + qs : ""), { kind: "discovery", extra: f.timeout ?? DISCOVERY_SECONDS });
       },
       credentials: () => call("GET", "/controller/credentials"),
       setCredential: (req) => call("PUT", "/controller/credentials", { body: req }),
@@ -872,19 +1123,22 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         call("DELETE", `/controller/credentials?${new URLSearchParams({ kind, id }).toString()}`),
       links: () => call("GET", "/controller/links"),
       linkEndpoints: () => call("GET", "/controller/links/endpoints"),
-      planLinks: (req) => call("POST", "/controller/links/plan", { body: req }),
-      createLinks: (req) => call("POST", "/controller/links", { body: req }),
-      removeLinks: (req) => call("POST", "/controller/links/remove", { body: req }),
+      planLinks: (req) => call("POST", "/controller/links/plan", { body: req, kind: "link_plan" }),
+      createLinks: (req) => call("POST", "/controller/links", { body: req, kind: "link_operation", extra: req.wait_seconds ?? LINK_WAIT_SECONDS }),
+      removeLinks: (req) => call("POST", "/controller/links/remove", { body: req, kind: "link_operation", extra: req.wait_seconds ?? LINK_WAIT_SECONDS }),
+      linkOperations: () => call("GET", "/controller/links/operations"),
       cancelLinkOperation: (operation) => call("DELETE", `/controller/links/operations/${encodeURIComponent(operation)}`),
       linkOperation: (operation) => call("GET", `/controller/links/operations/${encodeURIComponent(operation)}`),
-      checkLinks: (req) => call("POST", "/controller/links/check", { body: req }),
+      checkLinks: (req) => call("POST", "/controller/links/check", { body: req, kind: "link_check" }),
       setFabricLabel: (label) => call("PUT", "/controller/fabric/label", { body: { label } }),
       updates: () => call("GET", "/controller/updates"),
       consentUpdate: (req) => call("POST", "/controller/updates/consent", { body: req }),
-      checkUpdates: () => call("POST", "/controller/updates/check"),
+      withdrawUpdateConsent: (id, version) =>
+        call("POST", "/controller/updates/consent/withdraw", { body: { node_id_hex: id, target_software_version: version } satisfies S["UpdateConsentWithdrawal"] }),
+      checkUpdates: () => call("POST", "/controller/updates/check", { kind: "update_check" }),
       updateImages: () => call("GET", "/controller/updates/images"),
       controllerTopology: (refresh) =>
-        refresh ? call("GET", "/controller/topology?refresh=true") : call("GET", "/controller/topology"),
+        call("GET", "/controller/topology" + (refresh ? "?refresh=true" : ""), { kind: "topology" }),
       controllerDiagnostics: () => call("GET", "/controller/diagnostics"),
       controllerMdns: () => call("GET", "/controller/mdns"),
       controllerEvents: () => call("GET", "/controller/events"),
@@ -895,9 +1149,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       controllerDiagnosticReport: (id, variant) => call("GET", reportPath("/controller", id) + reportQuery({ variant })),
       controllerDiagnosticReportFile: (id, variant, format) =>
         call("GET", reportPath("/controller", id) + reportQuery({ variant, format }), { file: true }),
-      diagnoseController: (req) => call("POST", "/controller/diagnostic-reports", { body: req }),
+      diagnoseController: (req) => call("POST", "/controller/diagnostic-reports", { body: req, kind: "diagnosis" }),
       controllerStreamUrl: () => base + "/controller/stream",
     };
+    const made = { ...own };
+    return own;
   }
 
   return forNode();
@@ -953,6 +1209,9 @@ function reportQuery(q: Record<string, string | number | undefined>): string {
   const qs = p.toString();
   return qs ? "?" + qs : "";
 }
+
+/** The query that has a request wait for a sleeping device as an operation (0.31.0); empty without one. */
+const wakeQuery = (operation?: string) => (operation ? `?wake_operation=${encodeURIComponent(operation)}` : "");
 
 /** The path of a controller node. */
 function node(id: string): string {

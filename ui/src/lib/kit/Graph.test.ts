@@ -84,6 +84,22 @@ describe("Graph", () => {
     expect(panel).toHaveTextContent("Select a node to see its details.");
   });
 
+  it("draws a sleeping device as asleep, not as one that lost its connection", async () => {
+    const g = graph();
+    const asleep = g.nodes.find((n) => n.id === "fabric:1")!;
+    Object.assign(asleep, { kind: "peer", state: "idle", asleep: true });
+    const awake = g.nodes.find((n) => n.id === "fabric:2")!;
+    Object.assign(awake, { kind: "peer", state: "idle" });
+    render(Graph, { graph: g, hrefOf, label: "Network" });
+    const panel = screen.getByTestId("graph-panel");
+    await fireEvent.click(node("fabric:2"));
+    expect(panel).toHaveTextContent("Idle");
+    await fireEvent.click(node("fabric:1"));
+    expect(panel).not.toHaveTextContent("Idle");
+    expect(panel).toHaveTextContent("Asleep");
+    expect(node("fabric:1").getAttribute("aria-label")).toContain("Asleep");
+  });
+
   it("selects the focused node, follows its ref on Enter and selects without following on Space", async () => {
     const follow = vi.fn();
     render(Graph, { graph: graph(), hrefOf, follow, label: "Topology" });

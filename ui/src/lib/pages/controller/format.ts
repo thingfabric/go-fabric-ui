@@ -3,8 +3,10 @@
 
 // Helpers the controller pages share: a node's display name, the badge of
 // a connection state, ids as the contract carries them.
-import type { ConnectionState, ControllerNodeSummary } from "../../api/client";
+import { named } from "../../i18n";
+import type { ControllerNodeSummary } from "../../api/client";
 import type { Translate } from "../../i18n";
+import { typedMatches } from "../../context";
 import { withId } from "../../kit/utils";
 
 /** A node's name: its label, else its product, else its id. */
@@ -12,6 +14,19 @@ export function nodeName(
   n: Pick<ControllerNodeSummary, "node_label" | "product_name" | "node_id_hex">,
 ): string {
   return n.node_label || n.product_name || `0x${n.node_id_hex}`;
+}
+
+// Controls, format characters, and what Unicode draws as nothing.
+const UNSEEN = /[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/**
+ * What a user types to show which of all nodes n is meant: its name, or its id
+ * where another has the same name or the name has characters that do not show.
+ */
+export function nameToType(n: Parameters<typeof nodeName>[0], all: readonly Parameters<typeof nodeName>[0][]): string {
+  const name = nodeName(n).trim();
+  const same = all.some((x) => x.node_id_hex !== n.node_id_hex && typedMatches(name, nodeName(x)));
+  return !name || same || UNSEEN.test(name) ? `0x${n.node_id_hex}` : name;
 }
 
 /** A node in a question: its name, which the device chooses, and its id. */
@@ -41,9 +56,15 @@ export function vendorLabel(
 export type BadgeVariant =
   "default" | "success" | "warning" | "danger" | "muted";
 
-/** The badge colour of a connection state. */
-export function connectionVariant(s: ConnectionState): BadgeVariant {
-  switch (s) {
+type Connection = Pick<ControllerNodeSummary, "connection" | "asleep">;
+
+/** Whether the node is away: not connected, and not asleep between two check-ins. */
+export const isAway = (n: Connection): boolean => n.connection !== "connected" && !n.asleep;
+
+/** The badge colour of a node's connection. */
+export function connectionVariant(n: Connection): BadgeVariant {
+  if (n.asleep) return "muted";
+  switch (n.connection) {
     case "connected":
       return "success";
     case "reconnecting":
@@ -55,9 +76,9 @@ export function connectionVariant(s: ConnectionState): BadgeVariant {
   }
 }
 
-/** A connection state's label. */
-export function connectionLabel(t: Translate, s: ConnectionState): string {
-  return t(`controller.connection.${s}`);
+/** What a node's connection is called. */
+export function connectionLabel(t: Translate, n: Connection): string {
+  return n.asleep ? t("controller.asleep.badge") : named(t, `controller.connection.${n.connection}`, n.connection);
 }
 
 /** A 32-bit id as "0x0006", the contract's hex form. */

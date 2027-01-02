@@ -9,9 +9,9 @@
      The page idioms are those of Endpoints.svelte and Diagnostics.svelte. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Endpoint, SurfaceCluster, SurfaceDecision, SurfaceElementChange, SurfaceEndpoint, SurfaceReport } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -24,6 +24,9 @@
   import Select from "../../kit/Select.svelte";
   import { hexId, levelOrigin, noReason, reasonText, shortDigest, stateText } from "./surface";
   import { formatDate } from "../../kit/dates";
+  import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   const { t, client, node } = useFabricUI();
 
@@ -32,13 +35,13 @@
   let report = $state<SurfaceReport | null>(null);
   let endpoints = $state<Endpoint[]>([]);
 
-  // A newer load wins: an older answer that arrives last is dropped.
-  let seq = 0;
+  const reads = inOrder();
+  let shown = false;
 
-  async function load() {
-    const mine = ++seq;
-    loading = true;
-    error = null;
+  // A quiet load keeps what is shown until the answer is there, and when it fails.
+  async function load(quiet = false) {
+    const turn = reads.next();
+    if (!quiet) loading = true;
     try {
       // The names are a convenience: a failed endpoints call leaves ids.
       const [r, eps] = await Promise.all([
@@ -48,23 +51,25 @@
           () => [] as Endpoint[],
         ),
       ]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
+      error = null;
+      shown = true;
       report = r;
       endpoints = eps;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (turn.newest && !(quiet && shown)) error = problemText(t, err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
-  onMount(load);
+  onMount(() => void load());
 
   // A reassembly or an announced surface change moves the store's epoch.
-  const startEpoch = untrack(() => node.topologyEpoch);
-  $effect(() => {
-    if (node.topologyEpoch !== startEpoch) untrack(() => void load());
-  });
+  followEpoch(
+    () => node.topologyEpoch,
+    () => load(true),
+  );
 
   // Names joined from the endpoints route by numeric id: the device type
   // names it carries and the cluster names of every endpoint.
@@ -101,7 +106,7 @@
 
   const verdictVariant = (v: string): "muted" | "warning" | "danger" => (v === "refuse" ? "danger" : v === "warn" || v === "remove" ? "warning" : "muted");
   const element = (e: { kind: string; id: string; cluster: string }) => {
-    const own = `${t(`node.surface.kind.${e.kind}`)} ${e.kind === "device-type" ? deviceTypeLabel(e.id) : e.kind === "cluster" ? clusterLabel(e.id) : hexId(e.id)}`;
+    const own = `${named(t, `node.surface.kind.${e.kind}`, e.kind)} ${e.kind === "device-type" ? deviceTypeLabel(e.id) : e.kind === "cluster" ? clusterLabel(e.id) : hexId(e.id)}`;
     return e.kind === "device-type" || e.kind === "cluster" ? own : `${own} · ${clusterLabel(e.cluster)}`;
   };
 
@@ -182,7 +187,7 @@
 
 {#snippet decisionCell(d: DecisionRow, col: DataColumn<DecisionRow>)}
   {#if col.key === "verdict"}
-    <Badge variant={verdictVariant(d.verdict)}>{t(`node.surface.verdict.${d.verdict}`)}</Badge>
+    <Badge variant={verdictVariant(d.verdict)}>{named(t, `node.surface.verdict.${d.verdict}`, d.verdict)}</Badge>
     {#if d.mandatory}<Badge variant="muted">{t("node.surface.mandatory")}</Badge>{/if}
   {:else if col.key === "policy"}
     <span class="font-mono text-xs">{d.policy}</span>

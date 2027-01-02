@@ -1,0 +1,21 @@
+{
+  "route": "DELETE /controller/wake/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/wake/operations/op-sent",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "detail": "the request may have been sent already; its operation tells how it ends",
+      "instance": "/api/v1/controller/wake/operations/op-sent",
+      "status": 409,
+      "title": "Too late to cancel",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-conflict"
+    }
+  }
+}

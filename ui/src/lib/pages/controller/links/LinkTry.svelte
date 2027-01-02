@@ -10,7 +10,7 @@
   import { onDestroy, tick } from "svelte";
   import type { LinkCheck, LinkEnd, LinkTarget } from "../../../api/client";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import Button from "../../../kit/Button.svelte";
   import Icon from "../../../kit/Icon.svelte";
   import Spinner from "../../../kit/Spinner.svelte";
@@ -19,7 +19,7 @@
   import { fromTargets, keyOf } from "./wizard";
 
   let { source, targets, names }: { source: LinkEnd; targets: LinkTarget[]; names: Names } = $props();
-  const { t, client, routes } = useFabricUI();
+  const { t, controller, routes } = useFabricUI();
 
   /** How long one watch lasts without a reaction. */
   const WATCH_SECONDS = 30;
@@ -54,7 +54,7 @@
       while (!gone) {
         const open = targets.filter((x) => !reacted.includes(keyOf(x)));
         if (open.length === 0) break;
-        const res = await client.checkLinks({ targets: open, timeout_seconds: WATCH_SECONDS });
+        const res = await controller.checkLinks({ targets: open, timeout_seconds: WATCH_SECONDS });
         silent = (res.not_observable ?? []).map(keyOf);
         if (res.state !== "reacted") {
           end = res.state;
@@ -64,7 +64,7 @@
         reacted = res.target && !reacted.includes(keyOf(res.target)) ? [...reacted, keyOf(res.target)] : open.map(keyOf);
       }
     } catch (err) {
-      error = errorText(err);
+      error = problemText(t, err);
     } finally {
       watching = false;
     }

@@ -362,18 +362,27 @@ func (s *source) Pair(ctx context.Context, code string, o fabricui.PairOptions) 
 	if o.Transport != nil {
 		o.Transport(context.WithoutCancel(ctx), d)
 	}
-	var started atomic.Bool
-	opts.Progress = markSubscribe(progressFor(opts.Progress, o.Progress), &started)
-	opts.TermsAndConditions = termsOf(o.TermsAndConditions, opts.TermsAndConditions)
-	n, err := s.ctrl.Pair(ctx, controller.ByCode(code), opts)
-	if err != nil && !s.commissionedDespite(n, err, &started) {
-		return nil, commissionError(err)
+	if o.Search != nil {
+		o.Search(context.WithoutCancel(ctx), searchBound(opts.SearchTimeout))
+	}
+	n, err := s.commission(ctx, controller.ByCode(code), opts, o)
+	if err != nil {
+		return nil, err
 	}
 	w, ok := s.nodeOf(n)
 	if !ok {
 		return nil, fmt.Errorf("%w: the commissioned node has no peer address", fabricui.ErrNodeFailed)
 	}
 	return w, nil
+}
+
+// searchBound is how long go-fabric's Pair searches for a code's device with
+// the host template's SearchTimeout (controller/pair_race.go:47-50 at v0.52.0).
+func searchBound(template time.Duration) time.Duration {
+	if template > 0 {
+		return template
+	}
+	return controller.DefaultPairTimeout
 }
 
 // commissionBound is the commissioning's bound after the search: the smaller
@@ -405,19 +414,75 @@ func progressFor(host func(context.Context, controller.PairingStep), port func(c
 	}
 }
 
-// markSubscribe wraps progress so that started is set when this
-// commissioning reports step Subscribe 21.1 started: go-fabric reports it
-// once the commissioning completed and the node starts
-// (commissioner.SubscribeStep).
-func markSubscribe(progress func(context.Context, controller.PairingStep), started *atomic.Bool) func(context.Context, controller.PairingStep) {
+// stepComplete is go-fabric's step that asks the device to join for good
+// (controller/commissioner/flow.go:294 at v0.52.0).
+const stepComplete = "GeneralCommissioning.Complete"
+
+// pairing is what one commissioning's steps say about its end.
+type pairing struct {
+	// asked is set by the Started report of step 20.1, which comes just before
+	// the cut-off (controller/commissioner/flow.go:334-338, :1663 at v0.52.0).
+	// unanswered is set when the command was sent and failed with anything but
+	// the device's refusal.
+	asked, unanswered atomic.Bool
+	// subscribing is set by step Subscribe 21.1: go-fabric reports it once the
+	// commissioning completed and the node starts (commissioner.SubscribeStep).
+	subscribing atomic.Bool
+}
+
+// follow wraps progress with p's marks and committed.
+func (p *pairing) follow(progress func(context.Context, controller.PairingStep), committed func(context.Context)) func(context.Context, controller.PairingStep) {
 	return func(ctx context.Context, st controller.PairingStep) {
-		if step := commissioner.SubscribeStep; st.Number == step.Number && st.Sub == step.Sub && st.Phase == commissioner.StepStarted {
-			started.Store(true)
+		switch sub := commissioner.SubscribeStep; {
+		case st.Number == sub.Number && st.Sub == sub.Sub && st.Phase == commissioner.StepStarted:
+			p.subscribing.Store(true)
+		case st.Name == stepComplete && st.Phase == commissioner.StepStarted:
+			if !p.asked.Swap(true) && committed != nil {
+				committed(ctx)
+			}
+		case st.Name == stepComplete && st.Phase == commissioner.StepFailed:
+			_, refused := errors.AsType[*commissioner.GeneralCommissioningError](st.Err)
+			p.unanswered.Store(!refused && !endedBeforeCutOff(st.Err))
 		}
 		if progress != nil {
 			progress(ctx, st)
 		}
 	}
+}
+
+// endedBeforeCutOff reports whether err of step 20.1 is a cancellation or a
+// bound that came before CommissioningComplete was sent. From the cut-off on the
+// step hears neither: it runs without the caller's cancellation, and the end of
+// its own wait is an exchange.PeerUnresponsiveError (controller/commissioner/
+// flow.go:401-406, :1663-1664, overdue.go:35-45 at v0.52.0).
+func endedBeforeCutOff(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// commission runs controller.Controller.Pair on target and settles its end: a
+// node whose start failed is commissioned, one whose record the store did not
+// take too, with a warning, and a device that did not answer
+// CommissioningComplete may be.
+func (s *source) commission(ctx context.Context, target controller.PairTarget, opts controller.PairOptions, o fabricui.PairOptions) (*client.Node, error) {
+	var p pairing
+	opts.Progress = p.follow(progressFor(opts.Progress, o.Progress), o.Committed)
+	opts.TermsAndConditions = termsOf(o.TermsAndConditions, opts.TermsAndConditions)
+	n, err := s.ctrl.Pair(ctx, target, opts)
+	switch {
+	case err == nil:
+		return n, nil
+	case s.commissionedDespite(n, err, &p.subscribing):
+		if errors.Is(err, client.ErrNotPersisted) && o.Warning != nil {
+			o.Warning(context.WithoutCancel(ctx), fabricui.PairNotSaved)
+		}
+		return n, nil
+	case p.unanswered.Load():
+		return nil, withReport(err, fmt.Errorf("%w: %w", fabricui.ErrCommissioningUnconfirmed, err))
+	case errors.Is(err, controller.ErrNoDevice) && errors.Is(ctx.Err(), context.Canceled):
+		// A cancelled search has found no device.
+		return nil, ctx.Err()
+	}
+	return nil, commissionError(err)
 }
 
 // termsOf is the request's Terms and Conditions acknowledgement as
@@ -459,8 +524,10 @@ func termsOf(tc *fabricui.TermsAcknowledgement, template *commissioner.TermsAndC
 // attempt (a *diagreport.Error in err's chain, go-fabric v0.40.0): the
 // mapped error is wrapped in one again, so the handler's problem and the
 // failed commissioning_progress carry it as report_id (contract 0.24.0).
-func commissionError(err error) error {
-	mapped := commissionKind(err)
+func commissionError(err error) error { return withReport(err, commissionKind(err)) }
+
+// withReport is mapped with the report id err carries.
+func withReport(err, mapped error) error {
 	if id, ok := diagreport.ReportID(err); ok {
 		if _, kept := diagreport.ReportID(mapped); !kept {
 			return &diagreport.Error{ReportID: id, Err: mapped}
@@ -476,6 +543,12 @@ func commissionKind(err error) error {
 		return &fabricui.ErrTermsRequired{Version: terms.Version, Deadline: terms.Deadline}
 	}
 	switch {
+	case errors.Is(err, client.ErrAlreadyCommissioned):
+		return fmt.Errorf("%w: %w", fabricui.ErrAlreadyCommissioned, err)
+	case errors.Is(err, commissioner.ErrDeviceAlreadyCommissionedToThisFabric):
+		return fmt.Errorf("%w: %w", fabricui.ErrAlreadyOnFabric, err)
+	case errors.Is(err, client.ErrFabricOperationInProgress):
+		return fmt.Errorf("%w: %w", fabricui.ErrConflict, err)
 	case errors.Is(err, controller.ErrPairingCode):
 		return fmt.Errorf("%w: %w", fabricui.ErrInvalidArgument, err)
 	case errors.Is(err, controller.ErrConfiguration), errors.Is(err, controller.ErrClosed):
@@ -649,12 +722,9 @@ func (s *source) CommissionDiscovered(ctx context.Context, d fabricui.Discovered
 	opts := s.opts.Pair
 	opts.BLE, opts.Address, opts.WiFi, opts.Thread = nil, nil, wifi, th
 	opts.CommissionTimeout = commissionBound(o.CommissionTimeout, opts.CommissionTimeout)
-	var started atomic.Bool
-	opts.Progress = markSubscribe(progressFor(opts.Progress, o.Progress), &started)
-	opts.TermsAndConditions = termsOf(o.TermsAndConditions, opts.TermsAndConditions)
-	n, err := s.ctrl.Pair(ctx, controller.Discovered(dev, passcode), opts)
-	if err != nil && !s.commissionedDespite(n, err, &started) {
-		return nil, commissionError(err)
+	n, err := s.commission(ctx, controller.Discovered(dev, passcode), opts, o)
+	if err != nil {
+		return nil, err
 	}
 	s.forget(d.InstanceName)
 	w, ok := s.nodeOf(n)
@@ -675,18 +745,22 @@ func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	if reg == nil {
 		return fabricui.ErrNodeNotFound
 	}
-	return decommissionError(reg.Decommission(ctx, n.n))
+	err := reg.Decommission(unheld(ctx), n.n)
+	if _, ok := errors.AsType[*client.ICDPeerAsleepError](err); ok {
+		return n.error(ctx, err)
+	}
+	return decommissionError(err)
 }
 
-// Forget drops a node whose decommissioning was interrupted —
-// client.Registry.Forget, which does not reach the device. go-fabric forgets
-// any node; the port keeps it to those Decommission may never finish.
-func (s *source) Forget(ctx context.Context, id datatype.NodeID) error {
+// Forget drops a node here — client.Registry.Forget, which does not reach the
+// device. go-fabric forgets any node; the port keeps it to those whose
+// decommissioning was interrupted and to what the user confirmed.
+func (s *source) Forget(ctx context.Context, id datatype.NodeID, o fabricui.ForgetOptions) error {
 	n, ok := s.lookup(id)
 	if !ok {
 		return fabricui.ErrNodeNotFound
 	}
-	if !n.n.DecommissionUnfinished() {
+	if !o.WithoutDevice && !n.n.DecommissionUnfinished() {
 		return fmt.Errorf("%w: the node's decommissioning was not interrupted", fabricui.ErrConflict)
 	}
 	reg := s.ctrl.Registry()
@@ -871,7 +945,7 @@ func nodeError(err error) error {
 // through the progress hook), and the node stays commissioned
 // (controller/client/fabricops.go:229-235 at v0.22.2). The commissioning is
 // answered as done and the failed start is logged. started is this call's mark
-// of step Subscribe 21.1 (markSubscribe): a node commissioned before the call
+// of step Subscribe 21.1 ([pairing]): a node commissioned before the call
 // is returned with its refusal too (ErrAlreadyCommissioned), and that call
 // commissioned nothing.
 func (s *source) commissionedDespite(n *client.Node, err error, started *atomic.Bool) bool {

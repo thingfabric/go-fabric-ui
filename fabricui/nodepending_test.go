@@ -29,6 +29,7 @@ func pendingHandler(t *testing.T, sw *NodeSwitch, reg NodeRegistry) (*handler, *
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.uiVersion = "" // as newTestHandler
 	mux := http.NewServeMux()
 	h.register(mux)
 	return h, mux

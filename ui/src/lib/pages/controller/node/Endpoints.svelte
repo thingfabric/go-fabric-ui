@@ -15,6 +15,7 @@
 
   let { detail, onInventory }: { detail: ControllerNodeDetail; onInventory?: (endpoint: number) => void } = $props();
   const { t } = useFabricUI();
+  const away = $derived(detail.node.connection !== "connected");
 
   // Depth first, parts under their parent, each level in number order.
   // Every entry once (seen, by its place in the list): an entry that names
@@ -54,7 +55,7 @@
             <Badge title={dt.id_hex}>{dt.name || dt.id_hex}{dt.revision ? ` r${dt.revision}` : ""}</Badge>
           {/each}
           {#if ep.reachable !== undefined}
-            <Badge variant={ep.reachable ? "success" : "danger"}>{t(ep.reachable ? "controller.endpoints.reachable" : "controller.endpoints.unreachable")}</Badge>
+            <Badge variant={away ? "muted" : ep.reachable ? "success" : "danger"}>{t(ep.reachable ? "controller.endpoints.reachable" : "controller.endpoints.unreachable")}</Badge>
           {/if}
           {#if onInventory}
             <button

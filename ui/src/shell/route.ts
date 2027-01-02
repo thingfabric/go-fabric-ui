@@ -10,6 +10,7 @@
 // that is one (fabricui reservedNodeKeys). Anything else is the default
 // node's first page, as before the controller family.
 import { ENDPOINT_MAX, REPORT_ID_PATTERN } from "../lib/api/client";
+import { controllerNodeScope, nodeScope } from "../lib/unsaved.svelte";
 import { linkPresetOf, NODE_ROUTES, type LinkPreset } from "../lib/context";
 
 export type Route = {
@@ -25,6 +26,17 @@ export type Route = {
   /** The page link-new: what is chosen already (linkWizardHref, contract 0.28.0). */
   linkPreset?: LinkPreset;
 };
+
+/**
+ * The scope of the unsaved input on route's page (FabricUI.unsaved): moving
+ * within one loses nothing. defaultKey names the node the unkeyed routes show.
+ */
+export function scopeOf(route: Route, defaultKey?: string): string {
+  if (route.family === "node") return nodeScope(route.nodeKey === defaultKey ? undefined : route.nodeKey);
+  if (route.family === "operation") return "operation";
+  if (route.nodeId) return controllerNodeScope(route.nodeId);
+  return route.page === "link-new" ? "controller/links/new" : `controller/${route.page}`;
+}
 
 const NODE_PAGES: readonly string[] = NODE_ROUTES;
 

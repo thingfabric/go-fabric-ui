@@ -48,7 +48,7 @@ func TestStreams_MaxStreams(t *testing.T) {
 		t.Fatalf("first stream %d", first.StatusCode)
 	}
 	cancel()
-	waitFor(t, func() bool { return h.streams.open.Load() == 1 })
+	waitFor(t, func() bool { return h.streams.count() == 1 })
 	if res := openStream(context.Background(), t, srv, "/node/stream"); res.StatusCode != http.StatusOK { //nolint:bodyclose // openStream's cleanup closes it
 		t.Fatalf("after one ended: %d", res.StatusCode)
 	}
@@ -92,20 +92,20 @@ func TestStreams_ReadersLeaveHalfToAdmins(t *testing.T) {
 
 // The readers' share is half, rounded down, and at least one place.
 func TestStreamCount_Share(t *testing.T) {
-	for limit, want := range map[int64]int64{1: 1, 2: 1, 3: 1, 4: 2, 64: 32} {
+	for limit, want := range map[int]int{1: 1, 2: 1, 3: 1, 4: 2, 64: 32} {
 		c := &streamCount{max: limit}
-		got := int64(0)
-		for c.acquire(false) {
-			got++
+		var got []*streamPlace
+		for p := c.acquire(false); p != nil; p = c.acquire(false) {
+			got = append(got, p)
 		}
-		if got != want {
-			t.Errorf("max %d: %d places for readers, want %d", limit, got, want)
+		if len(got) != want {
+			t.Errorf("max %d: %d places for readers, want %d", limit, len(got), want)
 		}
-		for range got {
-			c.release(false)
+		for _, p := range got {
+			c.release(p)
 		}
-		if c.open.Load() != 0 || c.readers.Load() != 0 {
-			t.Errorf("max %d: %d open, %d readers after every release", limit, c.open.Load(), c.readers.Load())
+		if c.count() != 0 {
+			t.Errorf("max %d: %d open after every release", limit, c.count())
 		}
 	}
 }
@@ -120,12 +120,12 @@ func TestStreams_DoneEndsThem(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	res := openStream(ctx, t, srv, "/controller/stream") //nolint:bodyclose // openStream's cleanup closes it
-	waitFor(t, func() bool { return h.streams.open.Load() == 1 })
+	waitFor(t, func() bool { return h.streams.count() == 1 })
 	close(done)
 	if _, err := io.ReadAll(res.Body); err != nil {
 		t.Fatalf("the stream did not end cleanly: %v", err)
 	}
-	waitFor(t, func() bool { return h.streams.open.Load() == 0 })
+	waitFor(t, func() bool { return h.streams.count() == 0 })
 }
 
 // NewHandler refuses what Handler panics on: a negative MaxStreams and a

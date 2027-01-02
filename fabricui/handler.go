@@ -24,6 +24,7 @@ import (
 	"thingfabric.dev/go-fabric/node"
 
 	"thingfabric.dev/go-fabric-ui/internal/statusobs"
+	"thingfabric.dev/go-fabric-ui/internal/version"
 )
 
 // TokenHeader carries the admin token in token mode (a nil
@@ -48,9 +49,17 @@ type handler struct {
 	// (commissioning progress).
 	ctrl    ControllerSource
 	ctrlHub *Events
-	// linkOps are the running link operations (contract 0.28.0).
-	linkOps linkOperations
-	admin   func(*http.Request) bool
+	// linkOps are the link operations (contract 0.28.0).
+	linkOps operations[linkRun]
+	// commissionings are the commissionings (contract 0.31.0).
+	commissionings operations[commissioning]
+	// wakes are the requests that wait for a sleeping device (contract 0.31.0).
+	wakes operations[wakeState]
+	// updateLog and updateChecks are beside the source's update queue
+	// (contract 0.31.0).
+	updateLog    updateLog
+	updateChecks updateChecks
+	admin        func(*http.Request) bool
 	// token is the admin token of token mode; empty when Options.Admin is
 	// set. With Options.AdminSecret it is that secret.
 	token string
@@ -68,6 +77,9 @@ type handler struct {
 	counters func(context.Context) []Counter
 	// hostSecrets is Options.HostSecrets: served to an admin only.
 	hostSecrets func(context.Context) []HostSecret
+	// uiVersion is this module's version, which both statuses carry (contract
+	// 0.31.0).
+	uiVersion string
 	// issueURL is Options.IssueURL (contract 0.24.0).
 	issueURL string
 	// hub carries the handler's own events; extra is the host's source
@@ -81,6 +93,11 @@ type handler struct {
 	allowEmpty bool
 	replaceOwn bool
 	heartbeat  time.Duration
+	// selecting is held by the one change of the node's selection or rebuild
+	// of its endpoints that runs ([alone]); reassembleFailed says that the
+	// stored selection is not in effect.
+	selecting        chan struct{}
+	reassembleFailed atomic.Bool
 	// fresh draws the credentials of a window on fresh credentials:
 	// node.NewWindowCredentials.
 	fresh func(time.Duration) (node.WindowCredentials, error)
@@ -110,6 +127,9 @@ type handler struct {
 	// regGen counts the registry deletions (under regMu): a lookup that a
 	// deletion overtook caches nothing.
 	regGen uint64
+	// changing is held, by key, by the one rename or deletion of a registry
+	// node that runs.
+	changing turns
 	// done is closed by stop when the registry deletes this node: its open
 	// streams end. Nil, never closed, on every other handler.
 	done chan struct{}
@@ -130,6 +150,8 @@ type handler struct {
 	// Options.Done.
 	streams  *streamCount
 	hostDone <-chan struct{}
+	// grace is stopGrace; a test shortens it.
+	grace time.Duration
 
 	// allowedHosts and allowHost are Options.AllowedHosts and AllowHost:
 	// the Host check (hostCheck).
@@ -142,39 +164,6 @@ type handler struct {
 	logMu      sync.Mutex
 	fabricsErr string
 	skipped    map[string]bool
-}
-
-// streamCount is the open streams and their bound. Requests without admin
-// rights hold a share of it at most, so they never take every place from
-// the administrators.
-type streamCount struct {
-	open    atomic.Int64
-	readers atomic.Int64
-	max     int64
-}
-
-// share is the places requests without admin rights may hold: half, and at
-// least one, since a single place cannot be shared.
-func (c *streamCount) share() int64 { return max(c.max/2, 1) }
-
-// acquire takes a place for one stream if one is free for it.
-func (c *streamCount) acquire(admin bool) bool {
-	if !admin && c.readers.Add(1) > c.share() {
-		c.readers.Add(-1)
-		return false
-	}
-	if c.open.Add(1) > c.max {
-		c.release(admin)
-		return false
-	}
-	return true
-}
-
-func (c *streamCount) release(admin bool) {
-	c.open.Add(-1)
-	if !admin {
-		c.readers.Add(-1)
-	}
 }
 
 // nodeEntry is one node of the family in the handler's terms.
@@ -353,11 +342,15 @@ func newHandler(o Options) (*handler, error) {
 		exposure:       o.Exposure,
 		ctrl:           o.Controller,
 		ctrlHub:        NewEvents(),
+		linkOps:        operations[linkRun]{limit: maxLinkOperations, full: errLinkOperationsFull},
+		commissionings: operations[commissioning]{limit: maxCommissionings, full: errCommissioningsFull},
+		wakes:          operations[wakeState]{limit: wakesRunning, full: errWakesFull, clash: wakeClash},
 		admin:          o.Admin,
 		warnings:       o.Warnings,
 		counters:       o.Counters,
 		hostSecrets:    o.HostSecrets,
 		issueURL:       o.IssueURL,
+		uiVersion:      version.Version,
 		prefix:         prefix,
 		log:            o.Logger,
 		configured:     o.ConfiguredWindow,
@@ -365,10 +358,18 @@ func newHandler(o Options) (*handler, error) {
 		replaceOwn:     o.ReplaceOwnWindow,
 		heartbeat:      15 * time.Second,
 		fresh:          node.NewWindowCredentials,
-		streams:        &streamCount{max: int64(maxStreams)},
+		streams:        &streamCount{max: maxStreams},
 		hostDone:       o.Done,
+		grace:          stopGrace,
+		selecting:      make(chan struct{}, 1),
 		allowedHosts:   allowed,
 		allowHost:      o.AllowHost,
+	}
+	if h.ctrl != nil {
+		unobserve := h.ctrl.Observe(h.updateLog.note)
+		if h.hostDone != nil && unobserve != nil {
+			go func() { <-h.hostDone; unobserve() }()
+		}
 	}
 	h.hooks.Store(&nodeHooks{reassemble: o.Reassemble, erase: o.Erase, reports: o.NodeReports})
 	if h.log == nil {
@@ -635,6 +636,7 @@ func (h *handler) routes() (api http.Handler, patterns []string) {
 		handle(rt.method+" "+h.prefix+"/nodes"+rt.path, h.adminOnlyBecause(func(w http.ResponseWriter, r *http.Request) { rt.serve(h, w, r) },
 			"this route creates, renames or deletes a node"))
 	}
+	read("POST "+h.prefix+"/stream/alive", h.streamAlive)
 	read("GET "+h.prefix+"/operation/info", h.operationInfo)
 	read("GET "+h.prefix+"/operation/log/level", h.logLevel)
 	handle("PUT "+h.prefix+"/operation/log/level", h.adminOnlyBecause(h.setLogLevel, "this route changes the daemon's log level"))
@@ -693,6 +695,7 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		counters:       h.counters,
 		hostSecrets:    h.hostSecrets,
 		issueURL:       h.issueURL,
+		uiVersion:      h.uiVersion,
 		ctrlHub:        h.ctrlHub,
 		prefix:         h.prefix,
 		log:            h.log,
@@ -705,6 +708,8 @@ func (h *handler) sibling(e nodeEntry) *handler {
 		exposureReason: h.exposureReason,
 		streams:        h.streams,
 		hostDone:       h.hostDone,
+		grace:          h.grace,
+		selecting:      make(chan struct{}, 1),
 		allowedHosts:   h.allowedHosts,
 		allowHost:      h.allowHost,
 	}

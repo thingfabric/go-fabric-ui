@@ -1,0 +1,28 @@
+{
+  "route": "PUT /controller/nodes/{id}/attributes",
+  "request": {
+    "method": "PUT",
+    "path": "/controller/nodes/0000000000000011/attributes",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "endpoint": 0,
+      "cluster_hex": "0x0028",
+      "attribute_hex": "0x0005",
+      "value": "Hall",
+      "data_version": 4000000000
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "detail": "fabricui: conflict: the cluster changed since data_version 4000000000; read it again",
+      "instance": "/api/v1/controller/nodes/0000000000000011/attributes",
+      "status": 409,
+      "title": "Refused by the node",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-conflict"
+    }
+  }
+}

@@ -46,12 +46,18 @@ describe("Controller Nodes", () => {
     expect(screen.queryByTestId("bridged-match-2")).toBeNull();
   });
 
-  it("filters by connection", async () => {
+  it("filters by the state a row shows: a sleeping device is under no other", async () => {
     render(Harness, { ui: testUI({ fixtures: ["controller-nodes.200"] }), page: Nodes });
     await screen.findByText("Kitchen");
-    await fireEvent.change(screen.getByLabelText("controller.nodes.filter_connection"), { target: { value: "waiting_for_discovery" } });
-    await waitFor(() => expect(screen.queryByText("Kitchen")).toBeNull());
-    expect(screen.getByText("Contact Sensor")).toBeInTheDocument();
+    const names = ["Kitchen", "Contact Sensor", "Hallway Bridge"];
+    const under = async (state: string) => {
+      await fireEvent.change(screen.getByLabelText("controller.nodes.filter_connection"), { target: { value: state } });
+      return names.filter((n) => screen.queryByText(n));
+    };
+    expect(await under("connected")).toEqual(["Kitchen", "Hallway Bridge"]);
+    // The sensor waits for its next check-in.
+    expect(await under("asleep")).toEqual(["Contact Sensor"]);
+    for (const state of ["waiting_for_discovery", "reconnecting", "disconnected"]) expect(await under(state), state).toEqual([]);
   });
 
   it("decommissions after the confirmation and reloads", async () => {

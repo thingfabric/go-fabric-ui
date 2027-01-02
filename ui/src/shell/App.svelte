@@ -18,7 +18,8 @@
      node. The API is "./api/v1" relative
      to the page, so the shell works under any base path (an Ingress among
      them). The probes repeat with a backoff while one is undecided (an
-     answer that is neither the family nor a 404); with nothing to show,
+     answer that is neither the family nor a 404), and a refusal is asked
+     again after longer pauses; with nothing to show,
      the shell says the server did not answer and offers a retry. A
      family's stream is open only while its pages are shown;
      the stream helper closes it while the tab is hidden. Contract 0.18.0
@@ -31,6 +32,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { ApiError, createClient, deniedCode } from "../lib/api/client";
+  import { askingAgain, pageHidden } from "../lib/live.svelte";
   import { createFabricUI, provideFabricUI, routesForNode } from "../lib/context";
   import { createTranslator, detectLocale } from "../lib/i18n";
   import { applySkin, isEmbedded, startHaBridge } from "../lib/theme/ha-bridge";
@@ -69,7 +71,13 @@
   import Toaster from "./Toaster.svelte";
   import { createConfirm } from "./confirm.svelte";
   import { createToasts } from "./toast.svelte";
-  import { routeOf, type Route } from "./route";
+  import { nodeScope } from "../lib/unsaved.svelte";
+  import { routeOf, scopeOf, type Route } from "./route";
+  import { createLeave } from "./leave";
+  import ConnectionNotice from "../lib/kit/ConnectionNotice.svelte";
+  import WakeNotice from "../lib/kit/WakeNotice.svelte";
+  import VersionNotice from "../lib/kit/VersionNotice.svelte";
+  import ErrorState from "../lib/kit/ErrorState.svelte";
 
   let locale = $state(detectLocale());
   const t = createTranslator(() => locale);
@@ -94,7 +102,8 @@
       keepSecret(null);
       // The pages were shown with the secret: what they read goes with it.
       // While the families are still probed, the status itself says so.
-      if (probed && secretNeed === null) ui.reset();
+      // What was typed stays for the one who knows the secret.
+      if (probed && secretNeed === null) ui.suspend();
       // The stronger reason stays: throttled over rejected over required.
       if (NEED_RANK[need] >= NEED_RANK[secretNeed ?? "required"]) secretNeed = need;
     }) ?? (() => {});
@@ -122,7 +131,8 @@
   }
   const takesSecret = $derived(node.status?.admin_secret === true || controller.status?.admin_secret === true);
   const signedIn = $derived(secretNeed === null && takesSecret && (node.isAdmin || controller.isAdmin));
-  function signOut() {
+  async function signOut() {
+    if (ui.unsaved.any() && !(await askDiscard("unsaved.sign_out_body"))) return;
     keepSecret(null);
     secretNeed = "required";
     creating = false;
@@ -141,7 +151,44 @@
   // Whether GET /operation/info answered; a failure is no answer.
   let operationServed = $state(false);
   let route = $state<Route>(routeOf(location.hash));
-  const onHash = () => (route = routeOf(location.hash));
+
+  // --- unsaved input ---
+
+  /** The one question before input is lost. It is the shell's own: no page's end answers it. */
+  const askDiscard = async (body: string, scope?: string) =>
+    !!(await confirm.ask({
+      title: t("unsaved.title"),
+      body: t(body, { names: ui.unsaved.names(scope).join(", ") }),
+      confirmLabel: t("unsaved.discard"),
+      cancelLabel: t("unsaved.stay"),
+      destructive: true,
+    }));
+  const scopeAt = (hash: string) => scopeOf(routeOf(hash), ui.nodes.list[0]?.key);
+  let shownHash = location.hash;
+  const onHash = createLeave({
+    loses: (from, to) => scopeAt(from) !== scopeAt(to) && ui.unsaved.any(scopeAt(from)),
+    ask: () => askDiscard("unsaved.leave_body", scopeAt(shownHash)),
+    withdraw: () => confirm.answer(false),
+    discard: (from) => ui.unsaved.discard(scopeAt(from)),
+    show: (to) => {
+      shownHash = to;
+      route = routeOf(to);
+    },
+    // The selector shows the node that was chosen: it is built anew on the one that stays.
+    stayed: () => selectorEpoch++,
+  });
+  // The listener is there only while something would be lost: with one, a
+  // browser keeps no page for its back button.
+  $effect(() => {
+    if (!ui.unsaved.any()) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      if (!ui.unsaved.any()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  });
 
   // The node family shows when the node route answers and either serves a
   // node or no controller is there to show instead.
@@ -149,9 +196,10 @@
   // Without admin rights the controller family has no page to show
   // (0.10.0): beside the node family it is hidden, alone it says why.
   const controllerFamily = $derived(controller.present === true && (controller.isAdmin || !nodeFamily));
-  // A status the server refuses (403, 0.10.0) decides its family too:
-  // the shell says why instead of probing again.
-  let denied = $state<string | null>(null);
+  // A status the server refuses (403, 0.10.0) decides its family too: the
+  // shell says why, and askAgain below asks whether that lasts.
+  let nodeDenied = $state<string | null>(null);
+  const denied = $derived(nodeDenied ?? controller.statusDenied);
   const controllerDecided = $derived(controller.present !== null || controller.statusDenied !== null);
   const probed = $derived(nodeServed !== null && controllerDecided);
   // The Operation page waits for the probes as the families do: its log
@@ -207,18 +255,36 @@
     location.hash = key === defaultKey ? ui.routes.status : routesForNode(ui.routes, key).status;
   }
   async function createNode(label: string) {
+    const from = scopeAt(shownHash);
+    const loses = ui.unsaved.any(from);
+    if (loses && !(await askDiscard("unsaved.leave_body", from))) return;
     const created = await ui.nodes.create(label);
+    // Before the address moves, or leaving the page would ask again.
+    if (loses) ui.unsaved.discard(from);
+    ui.unsaved.discard("shell");
     creating = false;
     location.hash = routesForNode(ui.routes, created.key).selection;
     ui.toast.info(t("shell.node_created", { label: created.label }));
   }
-  // A keyed route whose node the loaded list does not hold — one deleted
-  // here or elsewhere — goes to the default node's status.
+  // A keyed route whose node the server's list does not hold — one deleted
+  // here or elsewhere — goes to the default node's status. Nothing typed for
+  // it can be saved any more, so this does not ask, but says so.
   $effect(() => {
-    if (route.family === "node" && route.nodeKey && ui.nodes.loaded && route.nodeKey !== defaultKey && !nodeList.some((n) => n.key === route.nodeKey)) {
+    const key = route.family === "node" ? route.nodeKey : undefined;
+    if (key && ui.nodes.loaded && ui.nodes.error === null && key !== defaultKey && !nodeList.some((n) => n.key === key)) {
+      untrack(() => {
+        const names = ui.unsaved.names(nodeScope(key));
+        if (names.length > 0) {
+          ui.toast.info(t("unsaved.node_gone", { names: names.join(", ") }));
+          ui.unsaved.discard(nodeScope(key));
+        }
+      });
       location.hash = ui.routes.status;
     }
   });
+  // Which node a keyed route means is known once the list is read: until
+  // then the default node is not shown in its place.
+  const nodeUnknown = $derived(route.family === "node" && !!route.nodeKey && !ui.nodes.loaded);
   const controllerTabs = $derived([
     { key: "nodes", label: t("controller.tab.nodes"), href: ui.routes.controllerNodes },
     // The nodes' software updates and the stored images (0.19.0); the page
@@ -255,10 +321,11 @@
     try {
       await ui.client.status();
       nodeServed = true;
+      nodeDenied = null;
     } catch (err) {
       const code = deniedCode(err);
       if (code) {
-        denied = code;
+        nodeDenied = code;
         nodeServed = false;
         return;
       }
@@ -267,16 +334,17 @@
         probeError = err instanceof Error ? err.message : String(err);
         return;
       }
+      nodeDenied = null;
       nodeServed = false;
     }
+    if (destroyed) return;
     if (nodeServed) void node.loadStatus();
     await ui.nodes.load();
   }
 
   async function probeController() {
     await controller.loadStatus();
-    if (controller.statusDenied) denied ??= controller.statusDenied;
-    else if (controller.present === null) probeError = controller.statusError;
+    if (controller.present === null && controller.statusDenied === null) probeError = controller.statusError;
   }
 
   // Probes what is still undecided, and again with a backoff while
@@ -301,7 +369,8 @@
   }
 
   // The Operation tab shows on an answer only. A refusal (403), no route
-  // (404) or no operations port (503) decides against it; anything else (a
+  // (404) or no operations port (503) decides against it until askAgain;
+  // anything else (a
   // network error, a proxy's 502) is asked again with the families'
   // backoff.
   let operationAttempt = 0;
@@ -319,6 +388,24 @@
       operationTimer = setTimeout(() => void probeOperation(), wait);
     }
   }
+
+  // A host may lack the right for a moment after its start, and a proxy may
+  // answer 403 or 404 for one that is away: a refusal, and a page with
+  // nothing to show, are asked again. Who is asked for the secret is not.
+  const refused = $derived(probed && secretNeed === null && (family === null || nodeDenied !== null || controller.statusDenied !== null));
+  const askAgain = askingAgain(async () => {
+    if (pageHidden()) return false;
+    await Promise.all([
+      nodeServed ? undefined : probeNode(),
+      controller.present ? undefined : probeController(),
+      operationServed || operationTimer ? undefined : probeOperation(),
+    ]);
+    return !refused;
+  });
+  $effect(() => {
+    if (refused) askAgain.later();
+    else askAgain.stop();
+  });
 
   let stopBridge = () => {};
   let media: MediaQueryList | null = null;
@@ -352,6 +439,7 @@
   onDestroy(() => {
     probeGen++;
     destroyed = true;
+    askAgain.stop();
     if (probeTimer) clearTimeout(probeTimer);
     if (operationTimer) clearTimeout(operationTimer);
     window.removeEventListener("hashchange", onHash);
@@ -360,11 +448,14 @@
     offSecret();
     node.close();
     controller.close();
+    ui.nodes.close();
   });
 
   const ControllerCurrent = $derived(controllerPages[controllerPage]);
 </script>
 
+<!-- Behind a dialog nothing takes the focus or a click. -->
+<div inert={confirm.current !== null || creating}>
 <PageShell>
   <PageHeader
     title={family === "controller" ? t("controller.title") : family === "operation" ? t("operation.title") : t("node.title")}
@@ -373,6 +464,8 @@
     {#snippet actions()}
       {#if family === "node" && (nodeList.length > 1 || (canCreate && nodeList.length > 0))}
         {#key selectorEpoch}
+          <!-- Another node's state reaches no stream of this page: the list is read when it is about to be opened. -->
+          <span class="contents" onfocusin={() => void ui.nodes.load()}>
           <Select
             class="w-auto"
             ariaLabel={t("shell.node")}
@@ -380,6 +473,7 @@
             onValueChange={selectNode}
             options={nodeOptions}
           />
+          </span>
         {/key}
       {/if}
       <Select
@@ -393,10 +487,12 @@
         ]}
       />
       {#if signedIn}
-        <Button variant="outline" onclick={signOut}>{t("shell.sign_out")}</Button>
+        <Button variant="outline" onclick={() => void signOut()}>{t("shell.sign_out")}</Button>
       {/if}
     {/snippet}
   </PageHeader>
+  <VersionNotice version={ui.version} onReload={() => void ui.reload()} class="mb-3" />
+  <WakeNotice />
   {#if !probed && family === null && probeError}
     <EmptyState message={t("shell.probe_failed")} description={probeError}>
       {#snippet action()}
@@ -415,7 +511,13 @@
     {#if familyTabs.length > 1}
       <Tabs items={familyTabs} active={family} variant="segmented" class="mb-3" ariaLabel={t("shell.families")} />
     {/if}
-    {#if family === "node"}
+    {#if family === "node" && nodeUnknown}
+      {#if ui.nodes.error !== null}
+        <ErrorState message={ui.nodes.error} onRetry={() => void ui.nodes.load()} />
+      {:else}
+        <LoadingState message={t("common.loading")} />
+      {/if}
+    {:else if family === "node"}
       {#key nodeKey ?? ""}
         <NodeScope {nodeKey}>
           <NodeFamily route={route.family === "node" ? route : { family: "node", page: "status" }} pages={nodePages} />
@@ -433,6 +535,7 @@
           {t("common.stream_denied")}
         </p>
       {/if}
+      <ConnectionNotice live={controller.live} class="mb-3" />
       <Tabs items={controllerTabs} active={route.nodeId ? "nodes" : controllerPage} />
       <div class="mt-4">
         {#if route.nodeId}
@@ -453,6 +556,7 @@
     {/if}
   {/if}
 </PageShell>
+</div>
 
 <Toaster entries={toasts.entries} dismiss={toasts.dismiss} closeLabel={t("common.close")} />
 {#if creating}

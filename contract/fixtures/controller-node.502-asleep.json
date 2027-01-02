@@ -1,0 +1,31 @@
+{
+  "route": "POST /controller/nodes/{id}/commands",
+  "request": {
+    "method": "POST",
+    "path": "/controller/nodes/0000000000000012/commands",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "endpoint": 0,
+      "cluster_hex": "0x0003",
+      "command_hex": "0x00",
+      "payload": {
+        "identifyTime": 5
+      }
+    }
+  },
+  "response": {
+    "status": 502,
+    "body": {
+      "code": "node_asleep",
+      "detail": "the device did not wake in time; nothing was sent",
+      "instance": "/api/v1/controller/nodes/0000000000000012/commands",
+      "next_check_in": "2026-10-20T09:00:00Z",
+      "node_id_hex": "0000000000000012",
+      "status": 502,
+      "title": "The device is asleep",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-node_asleep"
+    }
+  }
+}

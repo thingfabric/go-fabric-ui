@@ -1,0 +1,79 @@
+{
+  "route": "GET /controller/commission/operations",
+  "request": {
+    "method": "GET",
+    "path": "/controller/commission/operations",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "operations": [
+        {
+          "cancellable": true,
+          "commissioning_id": "run-00000004",
+          "phase": "started",
+          "seq": 1,
+          "started_at": "2026-12-24T10:00:08Z",
+          "steps": []
+        },
+        {
+          "cancellable": false,
+          "commissioning_id": "run-00000003",
+          "ended_at": "2026-12-24T10:00:05Z",
+          "phase": "failed",
+          "problem": {
+            "acknowledgements": null,
+            "code": "terms_required",
+            "deadline": null,
+            "status": 409,
+            "title": "Terms and conditions required",
+            "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-terms_required",
+            "version": 3
+          },
+          "seq": 2,
+          "started_at": "2026-12-24T10:00:04Z",
+          "steps": []
+        },
+        {
+          "ble": {
+            "reason": "no_central",
+            "used": false
+          },
+          "cancellable": false,
+          "commissioning_id": "run-00000002",
+          "ended_at": "2026-12-24T10:00:02Z",
+          "node_id_hex": "0000000000000013",
+          "phase": "succeeded",
+          "seq": 10,
+          "started_at": "2026-12-24T10:00:01Z",
+          "steps": [
+            {
+              "name": "Discovery",
+              "number": 2,
+              "phase": "succeeded",
+              "sub": 1
+            },
+            {
+              "name": "PASE",
+              "number": 2,
+              "phase": "succeeded",
+              "sub": 2
+            },
+            {
+              "name": "GeneralCommissioning.Complete",
+              "number": 20,
+              "phase": "succeeded",
+              "sub": 1
+            }
+          ],
+          "warnings": [
+            "not_saved"
+          ]
+        }
+      ]
+    }
+  }
+}

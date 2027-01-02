@@ -168,8 +168,7 @@ describe("Controller Network — reloads", () => {
     ui.controller.applyEvent({ type: "topology_changed", data: {} });
     await vi.advanceTimersByTimeAsync(400);
     await vi.waitFor(() => expect(release).toBeDefined());
-    ui.controller.applyEvent({ type: "topology_changed", data: {} });
-    await vi.advanceTimersByTimeAsync(400);
+    await fireEvent.click(screen.getByText("controller.network.refresh"));
     await vi.waitFor(() => expect(nodeIds()).toHaveLength(small.nodes.length));
     release!();
     await vi.advanceTimersByTimeAsync(20);

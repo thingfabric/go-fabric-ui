@@ -37,6 +37,7 @@ ZIZMOR                ?= zizmor
 # changelog's newest section must agree (version-check).
 VERSION_GO   = $(shell sed -n 's/^const Version = "\(.*\)"$$/\1/p' internal/version/version.go)
 VERSION_NPM  = $(shell node -p 'require("./$(UI_DIR)/package.json").version' 2>/dev/null)
+VERSION_UI   = $(shell sed -n 's/^export const UI_VERSION = "\(.*\)";$$/\1/p' $(UI_DIR)/src/lib/version.svelte.ts)
 VERSION_LOG  = $(shell sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' changelog.md | head -1)
 
 .DEFAULT_GOAL := help
@@ -192,9 +193,9 @@ e2e-web: ## the browser smoke per page (Playwright, Chromium) against the Go e2e
 	cd $(UI_DIR) && npx playwright install chromium
 	cd $(UI_DIR) && FABRIC_UI_E2E_BIN=$(E2E_BIN) npx playwright test
 
-version-check: ## internal/version, ui/package.json and the changelog's newest section agree
-	@if [ -z "$(VERSION_GO)" ] || [ "$(VERSION_GO)" != "$(VERSION_NPM)" ] || [ "$(VERSION_GO)" != "$(VERSION_LOG)" ]; then \
-		echo "version-check: internal/version=$(VERSION_GO) ui/package.json=$(VERSION_NPM) changelog=$(VERSION_LOG)"; exit 1; fi
+version-check: ## internal/version, ui/package.json, the page's UI_VERSION and the changelog's newest section agree
+	@if [ -z "$(VERSION_GO)" ] || [ "$(VERSION_GO)" != "$(VERSION_NPM)" ] || [ "$(VERSION_GO)" != "$(VERSION_UI)" ] || [ "$(VERSION_GO)" != "$(VERSION_LOG)" ]; then \
+		echo "version-check: internal/version=$(VERSION_GO) ui/package.json=$(VERSION_NPM) UI_VERSION=$(VERSION_UI) changelog=$(VERSION_LOG)"; exit 1; fi
 	@echo "version-check: $(VERSION_GO)"
 
 .PHONY: spectext-check

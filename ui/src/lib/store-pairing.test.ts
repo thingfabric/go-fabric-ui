@@ -202,3 +202,41 @@ describe("the codes leave the store with their window", () => {
     expect(h.store.commissioning).toMatchObject({ phase: "success", window: null, addedFabricLabel: "Home" });
   });
 });
+
+describe("the countdown", () => {
+  it("counts the time the device slept", async () => {
+    const h = harness({ pairing: configured });
+    h.set(basic());
+    await h.store.openWindow(300);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(h.store.commissioning.remaining).toBe(298);
+    // No timer runs in a sleeping device; its clock goes on.
+    vi.setSystemTime(Date.now() + 100_000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.store.commissioning.remaining).toBe(197);
+    vi.setSystemTime(Date.now() + 200_000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.store.commissioning).toMatchObject({ phase: "idle", window: null });
+  });
+
+  it("never counts up when the clock is set back", async () => {
+    const h = harness({ pairing: configured });
+    h.set(basic());
+    await h.store.openWindow(300);
+    await vi.advanceTimersByTimeAsync(2000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.store.commissioning.remaining).toBeLessThanOrEqual(298);
+  });
+
+  it("follows what the node counts after a gap", async () => {
+    const h = harness({ pairing: configured });
+    h.set({ ...basic(), window_remaining_seconds: 300 });
+    await h.store.openWindow(300);
+    h.set({ window_remaining_seconds: 120 });
+    h.store.resync();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(h.store.commissioning.remaining).toBe(120);
+    h.store.close();
+  });
+});

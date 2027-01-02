@@ -81,7 +81,7 @@ describe("Fabrics — removing one", () => {
     await fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(ui.sent.some((s) => s.method === "DELETE")).toBe(true));
     expect(ui.confirmSpy).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
-    expect(ui.toastSpy.success).toHaveBeenCalledWith("node.fabric.unpaired");
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("node.fabric.unpaired"));
   });
 });
 
@@ -148,6 +148,26 @@ describe("Fabrics — erasing the node (0.7.0)", () => {
     expect(ui.sent.find((s) => s.path === "/api/v1/node/maintenance/erase")?.body).toEqual({ confirm: "erase-node" });
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalled());
     expect(await screen.findByTestId("node-erased")).toHaveTextContent("node.maint.erase_waiting");
+  });
+
+  it("says that a failed erase may be half done, and reads the state again", async () => {
+    const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation"], answers: { "POST /node/maintenance/erase": { status: 500, body: { title: "Internal", detail: "disk full", code: "internal" } } } });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Fabrics });
+    const gap = ui.node.gapEpoch;
+    await fireEvent.click(await screen.findByTestId("node-erase"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("disk full node.maint.erase_unfinished"));
+    expect(ui.node.gapEpoch).toBe(gap + 1);
+    expect(screen.queryByTestId("node-erased")).toBeNull();
+  });
+
+  it("says nothing of a half done erase when the server refused to begin it", async () => {
+    const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation"], answers: { "POST /node/maintenance/erase": { status: 403, body: { title: "Admin rights required", detail: "not allowed", code: "forbidden" } } } });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Fabrics });
+    await fireEvent.click(await screen.findByTestId("node-erase"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledTimes(1));
+    expect(ui.toastSpy.error).toHaveBeenCalledWith("not allowed");
   });
 
   it("erases nothing when the second confirmation is declined", async () => {

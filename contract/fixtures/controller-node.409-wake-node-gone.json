@@ -1,0 +1,29 @@
+{
+  "route": "POST /controller/nodes/{id}/commands",
+  "request": {
+    "method": "POST",
+    "path": "/controller/nodes/0000000000000012/commands?wake_operation=op-gone",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "endpoint": 0,
+      "cluster_hex": "0x0003",
+      "command_hex": "0x00",
+      "payload": {
+        "identifyTime": 5
+      }
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "wake_node_gone",
+      "detail": "the node was being removed, or its registration for check-ins ended, while the request waited; nothing was sent",
+      "instance": "/api/v1/controller/nodes/0000000000000012/commands",
+      "status": 409,
+      "title": "The device is no longer waited for",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-wake_node_gone"
+    }
+  }
+}

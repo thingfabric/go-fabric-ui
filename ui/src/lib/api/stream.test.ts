@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
+import fs from "node:fs";
+import path from "node:path";
+import { load } from "js-yaml";
 import { describe, expect, it, vi } from "vitest";
 import { STREAM_EVENTS, subscribeStream, type EventSourceLike, type StreamEvent } from "./stream";
 
@@ -26,7 +29,7 @@ describe("subscribeStream", () => {
     const open = vi.fn(() => src);
     const close = subscribeStream("/api/v1/node/stream", (ev) => got.push(ev), open);
     expect(open).toHaveBeenCalledWith("/api/v1/node/stream");
-    expect([...src.listeners.keys()]).toEqual([...STREAM_EVENTS, "open", "error"]);
+    expect([...src.listeners.keys()]).toEqual([...STREAM_EVENTS, "stream_check", "open", "error"]);
     src.emit("fabric_added", '{"fabric_index":3,"label":"Home"}');
     src.emit("exposure_changed", "not json");
     src.emit("window_closed", "{}");
@@ -57,7 +60,7 @@ describe("subscribeControllerStream", () => {
     const src = new FakeSource();
     const got: unknown[] = [];
     const close = subscribeControllerStream("/api/v1/controller/stream", (ev) => got.push(ev), () => src);
-    expect([...src.listeners.keys()]).toEqual([...CONTROLLER_STREAM_EVENTS, "open", "error"]);
+    expect([...src.listeners.keys()]).toEqual([...CONTROLLER_STREAM_EVENTS, "stream_check", "open", "error"]);
     src.emit("connection", '{"node_id_hex":"0000000000000011","connection":"disconnected"}');
     src.emit("node_added", "broken");
     src.emit("topology_changed", "{}");
@@ -78,11 +81,25 @@ describe("subscribeLogStream", () => {
     const src = new FakeSource();
     const got: unknown[] = [];
     const close = subscribeLogStream("/api/v1/operation/log/stream", (r) => got.push(r), () => src);
-    expect([...src.listeners.keys()]).toEqual(["log_record", "open", "error"]);
+    expect([...src.listeners.keys()]).toEqual(["log_record", "stream_check", "open", "error"]);
     src.emit("log_record", '{"seq":5,"level":"warn","msg":"m","attrs":{},"time":"2026-10-25T12:00:00Z"}');
     src.emit("log_record", "broken");
     expect(got).toEqual([{ seq: 5, level: "warn", msg: "m", attrs: {}, time: "2026-10-25T12:00:00Z" }]);
     close();
     expect(src.closed).toBe(true);
+  });
+});
+
+describe("the events of the contract (x-events)", () => {
+  it("are the ones the subscriptions listen for, and the other way round", async () => {
+    const { CONTROLLER_STREAM_EVENTS } = await import("./stream");
+    const spec = load(fs.readFileSync(path.resolve(process.cwd(), "../contract/openapi.yaml"), "utf8")) as {
+      paths: Record<string, { get?: { "x-events"?: string[] } }>;
+    };
+    const named = Object.entries(spec.paths).flatMap(([p, ops]) => (ops.get?.["x-events"] ? [[p, [...ops.get["x-events"]].sort()] as const] : []));
+    const known = (p: string) => ["stream_check", ...of(p)];
+    const of = (p: string) => (p.startsWith("/operation/") ? ["log_record"] : p.startsWith("/controller/") ? [...CONTROLLER_STREAM_EVENTS] : [...STREAM_EVENTS]);
+    expect(named.length).toBeGreaterThan(3);
+    for (const [p, events] of named) expect(known(p).sort(), p).toEqual(events);
   });
 });

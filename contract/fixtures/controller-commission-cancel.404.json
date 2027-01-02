@@ -1,0 +1,21 @@
+{
+  "route": "DELETE /controller/commission/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/commission/operations/run-00000009",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "detail": "no operation with the id runs",
+      "instance": "/api/v1/controller/commission/operations/run-00000009",
+      "status": 404,
+      "title": "No such operation",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"
+    }
+  }
+}

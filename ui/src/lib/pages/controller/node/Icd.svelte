@@ -4,9 +4,10 @@
 <!-- The node's ICD icd; registering this controller as its check-in
      client, or unregistering it. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { sendAwake, wakeSubject } from "../wake-subject";
+  import { problemText } from "../../problem";
   import { ApiError, type ControllerNodeDetail, type IcdState } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
@@ -16,23 +17,32 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { formatDate } from "../../../kit/dates";
   import { nodeWithId } from "../format";
+  import { followEpoch } from "../../follow.svelte";
+  import { named } from "../../../i18n";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  let { nodeId: shown, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
+  const { t, toast, confirm, client, controller, wake } = useFabricUI();
 
   let icd = $state<IcdState | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
       icd = await client.nodeIcd(nodeId);
+      error = null;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = problemText(t, err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch + returns,
+    () => (busy ? undefined : load(true)),
+  );
 
   async function register(allowMultiAdmin = false) {
     busy = true;
@@ -45,11 +55,11 @@
       // 409 is the client's own state.
       if (!allowMultiAdmin && err instanceof ApiError && err.problem?.code === "icd_multi_admin") {
         busy = false;
-        const ok = await confirm({ title: t("controller.icd.multi_admin"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${errorText(err)}`, confirmLabel: t("controller.icd.register") });
+        const ok = await confirm({ title: t("controller.icd.multi_admin"), body: `${t("controller.node.question", { node: nodeWithId(detail.node) })} ${problemText(t, err)}`, confirmLabel: t("controller.icd.register") });
         if (ok) await register(true);
         return;
       }
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -69,10 +79,11 @@
     }
     busy = true;
     try {
-      icd = await client.unregisterNodeIcd(nodeId, force);
-      toast.success(t("controller.icd.unregistered_done"));
+      const sent = await sendAwake(wake, wakeSubject(t, "icd_unregister", detail.node), (c, op) => c.unregisterNodeIcd(nodeId, force, op));
+      icd = sent.answer;
+      if (!sent.waited) toast.success(t("controller.icd.unregistered_done"));
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -89,7 +100,7 @@
   <Card class="p-4" data-testid="node-icd">
     <div class="flex flex-wrap gap-1">
       <Badge variant={icd.registered ? "success" : "muted"}>{icd.registered ? t("controller.icd.registered") : t("controller.icd.unregistered")}</Badge>
-      {#if icd.operating_mode}<Badge>{t(`controller.icd.mode.${icd.operating_mode}`)}</Badge>{/if}
+      {#if icd.operating_mode}<Badge>{named(t, `controller.icd.mode.${icd.operating_mode}`, icd.operating_mode)}</Badge>{/if}
       {#if icd.lit_supported}<Badge variant="muted">{t("controller.icd.lit_supported")}</Badge>{/if}
       {#if icd.awake}<Badge variant="success">{t("controller.icd.awake")}</Badge>{/if}
       {#if icd.available === false}<Badge variant="warning">{t("controller.icd.unavailable")}</Badge>{/if}

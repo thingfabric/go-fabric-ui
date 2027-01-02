@@ -1,0 +1,31 @@
+{
+  "route": "GET /controller/wake/operations/{operation}",
+  "request": {
+    "method": "GET",
+    "path": "/controller/wake/operations/op-unattended",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "cancellable": false,
+      "ended_at": "2026-12-24T10:02:30Z",
+      "kind": "window_open",
+      "node_id_hex": "0000000000000012",
+      "phase": "failed",
+      "problem": {
+        "code": "wake_unattended",
+        "status": 409,
+        "title": "Nobody was left to take the codes",
+        "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-wake_unattended"
+      },
+      "sent": false,
+      "seq": 2,
+      "started_at": "2026-12-24T10:02:30Z",
+      "status": 409,
+      "wake_operation": "op-unattended"
+    }
+  }
+}

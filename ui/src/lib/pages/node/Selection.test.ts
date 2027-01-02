@@ -85,6 +85,19 @@ describe("Selection — status icons and legend", () => {
 });
 
 describe("Selection — empty, search and filters", () => {
+  it("changes every ticked row, also one the search hides, and says how many", async () => {
+    const ui = renderSel();
+    await screen.findByText("Kitchen lamp");
+    for (const b of screen.getAllByLabelText("node.selection.select_row").slice(0, 2)) await fireEvent.click(b);
+    expect(screen.getByTestId("selected-count")).toHaveTextContent('node.selection.selected:{"count":2}');
+    await fireEvent.input(screen.getByPlaceholderText("node.selection.search_placeholder"), { target: { value: "Hall" } });
+    expect(screen.getByTestId("selected-count")).toHaveTextContent('node.selection.selected_hidden:{"count":2,"hidden":1}');
+    await fireEvent.click(screen.getByText("node.selection.bulk_expose"));
+    // The lamp, which the search hides, was off; the sensor was on already.
+    expect([...ui.node.pending.keys()]).toEqual([ui.node.items[0].key]);
+    expect(screen.queryByTestId("selected-count")).toBeNull();
+  });
+
   it("shows the empty state when there are no items", async () => {
     renderSel({ answers: { "GET /node/exposure": { status: 200, body: { items: [] } } } });
     expect(await screen.findByText("node.selection.empty")).toBeInTheDocument();
@@ -189,13 +202,13 @@ describe("Selection — changes, preview, apply", () => {
 
     await fireEvent.click(screen.getByText("node.selection.preview"));
     const panel = await screen.findByTestId("preview");
-    expect(ui.sent.find((s) => s.path.endsWith("/preview"))?.body).toEqual({ items: [{ key: "lamp-1", enabled: true }] });
+    expect(ui.sent.find((s) => s.path.endsWith("/preview"))?.body).toMatchObject({ items: [{ key: "lamp-1", enabled: true }] });
     expect(ui.sent.some((s) => s.method === "PUT")).toBe(false);
     expect(within(panel).getByText(preview.items[0].name)).toBeInTheDocument();
 
     await fireEvent.click(within(panel).getByText("node.selection.apply"));
     await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith('node.selection.saved_toast:{"count":2}'));
-    expect(ui.sent.find((s) => s.method === "PUT")?.body).toEqual({ items: [{ key: "lamp-1", enabled: true }] });
+    expect(ui.sent.find((s) => s.method === "PUT")?.body).toMatchObject({ items: [{ key: "lamp-1", enabled: true }] });
   });
 
   it("marks a verdict that the change moves", async () => {
@@ -216,7 +229,7 @@ describe("Selection — changes, preview, apply", () => {
     await fireEvent.input(name, { target: { value: "Pantry lamp" } });
     await fireEvent.click(screen.getByText("common.save"));
     expect(await screen.findByText("Pantry lamp")).toBeInTheDocument();
-    expect(ui.node.pending.get("lamp-1")).toEqual({ key: "lamp-1", enabled: false, name: "Pantry lamp" });
+    expect(ui.node.pending.get("lamp-1")).toMatchObject({ key: "lamp-1", enabled: false, name: "Pantry lamp" });
     await fireEvent.click(screen.getByText("node.selection.discard"));
     expect(await screen.findByText("Kitchen lamp")).toBeInTheDocument();
     expect(ui.node.hasDirty).toBe(false);
@@ -329,9 +342,84 @@ describe("Selection — Apply writes what a preview showed", () => {
     await settle();
     expect(screen.getByText("node.selection.discard").closest("button")).toBeDisabled();
     expect(screen.getByText("node.selection.back").closest("button")).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Kitchen lamp|one/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^(Kitchen lamp|one)/ })).toBeDisabled();
     for (const box of screen.getAllByLabelText("node.selection.select_row")) expect(box).toBeDisabled();
     release();
     await waitFor(() => expect(ui.node.hasDirty).toBe(false));
+  });
+
+  it("takes none on a page opened again while it still writes either", async () => {
+    const ui = testUI({ fixtures: ["node-exposure-schema.200", "node-exposure.200", "node-status.200"] });
+    const first = render(Harness, { ui, page: Selection });
+    await screen.findByText("Kitchen lamp");
+    let answer: (r: { applied: number }) => void = () => {};
+    ui.client.applyExposureResult = (() => new Promise((r) => (answer = r as typeof answer))) as never;
+    ui.node.markDirty(ui.node.items[0], { name: "one" });
+    const saving = ui.node.saveBulk();
+    first.unmount();
+    render(Harness, { ui, page: Selection });
+    const row = () => screen.getByRole("button", { name: /^(Kitchen lamp|one)/ });
+    await screen.findByText("Hall sensor");
+    await waitFor(() => expect(row()).toBeDisabled());
+    answer({ applied: 1 });
+    await saving;
+    await waitFor(() => expect(row()).toBeEnabled());
+  });
+});
+
+describe("Selection — changes that cannot be applied as they are", () => {
+  const list = (change: (l: ItemList) => void) => {
+    const l = body<ItemList>("node-exposure.200");
+    change(l);
+    return { status: 200, body: l };
+  };
+
+  it("lists one of an item that is gone or no longer mappable, and takes it out alone", async () => {
+    const ui = renderSel();
+    await screen.findByText("Kitchen lamp");
+    ui.node.markDirty(ui.node.items[0], { enabled: true });
+    ui.node.markDirty(ui.node.items[1], { enabled: false });
+    ui.answer(
+      "GET /node/exposure",
+      list((l) => {
+        l.items = l.items.slice(1);
+        l.items[0].verdict.state = "unmappable";
+      }),
+    );
+    await ui.node.loadExposure();
+    const card = await screen.findByTestId("selection-stranded");
+    expect(card).toHaveTextContent("Kitchen lamp node.selection.gone");
+    expect(card).toHaveTextContent("Hall sensor node.selection.unmappable");
+    await fireEvent.click(within(card).getByRole("button", { name: /take_out_label.*Kitchen lamp/ }));
+    await waitFor(() => expect(card).not.toHaveTextContent("Kitchen lamp"));
+    expect([...ui.node.pending.keys()]).toEqual(["sensor-2"]);
+  });
+
+  it("takes one row's change back and keeps the others", async () => {
+    const ui = renderSel();
+    await screen.findByText("Kitchen lamp");
+    ui.node.markDirty(ui.node.items[0], { enabled: true });
+    ui.node.markDirty(ui.node.items[1], { enabled: false });
+    await fireEvent.click(await screen.findByRole("button", { name: /take_out_label.*Kitchen lamp/ }));
+    await waitFor(() => expect([...ui.node.pending.keys()]).toEqual(["sensor-2"]));
+  });
+
+  it("names what somebody else changed meanwhile, and previews anew", async () => {
+    const now = body<ItemList>("node-exposure.200").items[0];
+    now.name = "Renamed elsewhere";
+    const ui = renderSel({
+      answers: {
+        "GET /node/exposure": list((l) => Object.assign(l, { conditional: true })),
+        "POST /node/exposure/preview": { status: 200, body: { items: [now] } },
+        "PUT /node/exposure": { status: 409, body: { code: "conflict", title: "changed", status: 409, type: "x", items: [now] } },
+      },
+    });
+    await screen.findByText("Kitchen lamp");
+    ui.node.markDirty(ui.node.items[0], { enabled: true });
+    await fireEvent.click(await screen.findByText("node.selection.preview"));
+    await fireEvent.click(await screen.findByText("node.selection.apply"));
+    await waitFor(() => expect(screen.queryByTestId("preview")).toBeNull());
+    expect(screen.getByTestId("selection-conflict")).toHaveTextContent("Renamed elsewhere");
+    expect(ui.node.hasDirty).toBe(true);
   });
 });

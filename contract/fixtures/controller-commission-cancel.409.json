@@ -1,0 +1,21 @@
+{
+  "route": "DELETE /controller/commission/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/commission/operations/run-00000001",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "conflict",
+      "detail": "the operation is past the point where it can be cancelled; it ends by itself",
+      "instance": "/api/v1/controller/commission/operations/run-00000001",
+      "status": 409,
+      "title": "Too late to cancel",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-conflict"
+    }
+  }
+}

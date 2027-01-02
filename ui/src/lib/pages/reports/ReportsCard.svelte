@@ -18,7 +18,7 @@
   import { onMount, untrack } from "svelte";
   import { ApiError, type DiagnosticReport, type DiagnosticReportList, type DiagnosticReportSummary, type ReportFile, type ReportFormat, type ReportVariant } from "../../api/client";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -109,7 +109,7 @@
         pending = true;
         hostKinds = [];
       }
-      else error = errorText(err);
+      else error = problemText(t, err);
     } finally {
       if (mine === seq) loading = false;
     }
@@ -145,7 +145,7 @@
       const r = await get(id);
       if (mine === openSeq) open = r;
     } catch (err) {
-      if (mine === openSeq) toast.error(errorText(err));
+      if (mine === openSeq) toast.error(problemText(t, err));
     } finally {
       if (mine === openSeq) opening = false;
     }
@@ -161,7 +161,7 @@
       if (mine === openSeq) open = r;
       void load(true);
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       running = false;
     }

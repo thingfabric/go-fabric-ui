@@ -20,7 +20,7 @@
   import { untrack } from "svelte";
   import type { ReportFile, ReportFormat, ReportVariant } from "../../api/client";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import Button from "../../kit/Button.svelte";
   import { issueText, issueTitle, issueUrl, saveFile, type TitleFields } from "./report";
 
@@ -64,7 +64,7 @@
         body = issueText(md.text, r, json.filename);
       },
       (err: unknown) => {
-        if (mine === seq) bodyError = errorText(err);
+        if (mine === seq) bodyError = problemText(t, err);
       },
     );
   });
@@ -74,7 +74,7 @@
     try {
       saveFile(await file(variant, format));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }

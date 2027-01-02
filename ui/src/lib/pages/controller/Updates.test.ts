@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
 import { body, testUI } from "../../../test/support";
-import type { ControllerStatus } from "../../api/client";
+import { NoAnswerError, type ControllerStatus } from "../../api/client";
 import Updates from "./Updates.svelte";
 
 afterEach(cleanup);
@@ -254,5 +254,61 @@ describe("Controller Updates — the stored images", () => {
     await waitFor(() => expect(calls(ui, "GET", "/controller/updates/images")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByTestId("controller-update-images")).toBeNull());
     expect(ui.toastSpy.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("Controller Updates — an update that does not end well", () => {
+  it("is cancelled after the question, where the server can", async () => {
+    const ui = testUI({ fixtures: FLEET, answers: { "GET /controller/status": statusWith({ update_withdrawal: true }), "POST /controller/updates/consent/withdraw": { status: 204 } } });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: Updates });
+    const button = await screen.findByText("controller.updates.withdraw");
+    ui.answer("GET /controller/updates", EMPTY_QUEUE["GET /controller/updates"]);
+    await fireEvent.click(button);
+    await waitFor(() => expect(ui.toastSpy.success).toHaveBeenCalledWith("controller.updates.withdrawn"));
+    expect(ui.confirmSpy).toHaveBeenCalledTimes(1);
+    expect(calls(ui, "POST", "/controller/updates/consent/withdraw")[0].body).toEqual({ node_id_hex: L, target_software_version: 2 });
+    await waitFor(() => expect(screen.queryByText("controller.updates.withdraw")).toBeNull());
+  });
+
+  it("is not offered a cancel where the server cannot", async () => {
+    render(Harness, { ui: testUI({ fixtures: FLEET }), page: Updates });
+    await screen.findByText("controller.updates.status.queued");
+    expect(screen.queryByText("controller.updates.withdraw")).toBeNull();
+  });
+
+  it("says how the last attempt failed, also later, and since when one waits", async () => {
+    const q = body<{ queue: object[]; failures?: object[] }>("controller-updates.200");
+    q.queue = q.queue.map((u) => ({ ...u, queued_at: "2026-10-20T08:00:00Z" }));
+    q.failures = [{ node_id_hex: S, target_software_version: 5, failed_at: "2026-10-20T09:00:00Z", error: "image refused" }];
+    const ui = testUI({ fixtures: FLEET, answers: { "GET /controller/updates": { status: 200, body: q } } });
+    render(Harness, { ui, page: Updates });
+    await waitFor(() => expect(within(row("Contact Sensor")).getByTestId("update-failed")).toHaveTextContent("image refused"));
+    expect(row("Kitchen")).toHaveTextContent("controller.updates.queued_since");
+  });
+});
+
+describe("Controller Updates — a check that outlasts its request", () => {
+  const check = async (reason: "limit" | "network") => {
+    const ui = testUI({ fixtures: FLEET });
+    ui.client.checkUpdates = () => Promise.reject(new NoAnswerError(reason, { kind: "update_check", method: "POST", path: "/controller/updates/check", write: true }));
+    render(Harness, { ui, page: Updates });
+    await fireEvent.click(await screen.findByText("controller.updates.check_all"));
+    await new Promise((r) => setTimeout(r, 20));
+    return ui;
+  };
+
+  it("runs on, and is no failure, until the server says that it ended", async () => {
+    const ui = await check("limit");
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    expect(screen.getByText("controller.updates.check_all")).toBeDisabled();
+    ui.controller.applyEvent({ type: "update", data: { update_kind: "check_finished" } } as never);
+    await waitFor(() => expect(screen.getByText("controller.updates.check_all")).toBeEnabled());
+  });
+
+  it("is a failure where the server was not reached", async () => {
+    const ui = await check("network");
+    expect(ui.toastSpy.error).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("controller.updates.check_all")).toBeEnabled();
   });
 });

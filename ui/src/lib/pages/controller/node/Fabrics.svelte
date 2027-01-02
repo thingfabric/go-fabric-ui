@@ -4,9 +4,10 @@
 <!-- Every fabric on the node, ours marked; removing another
      administrator's. Ours goes with decommissioning. -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { sendAwake, wakeSubject } from "../wake-subject";
+  import { problemText } from "../../problem";
   import type { ControllerNodeDetail, NodeFabric } from "../../../api/client";
   import type { DataColumn } from "../../../kit/data-table";
   import Badge from "../../../kit/Badge.svelte";
@@ -17,9 +18,13 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { withId } from "../../../kit/utils";
   import { nodeWithId, vendorLabel } from "../format";
+  import { followEpoch } from "../../follow.svelte";
+  import { inOrder } from "../../../reads";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  let { nodeId: shown, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
+  // What this tab asks for goes to its own node, also once the page shows another.
+  const nodeId = untrack(() => shown);
+  const { t, toast, confirm, client, controller, wake } = useFabricUI();
 
   let fabrics = $state<NodeFabric[] | null>(null);
   let error = $state<string | null>(null);
@@ -27,15 +32,25 @@
   // second DELETE, as on the node's fabrics page.
   let busy = $state(false);
 
-  async function load() {
-    error = null;
+  const reads = inOrder();
+
+  async function load(quiet = false) {
+    if (!quiet) error = null;
+    const turn = reads.next();
     try {
-      fabrics = (await client.nodeFabrics(nodeId)).fabrics;
+      const now = await client.nodeFabrics(nodeId);
+      if (!turn.take()) return;
+      fabrics = now.fabrics;
+      error = null;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet && (turn.newest || !fabrics)) error = problemText(t, err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch + returns,
+    () => (busy ? undefined : load(true)),
+  );
 
   async function remove(f: NodeFabric) {
     if (busy) return;
@@ -62,11 +77,11 @@
     });
     if (!ok) return;
     try {
-      await client.removeNodeFabric(nodeId, f.fabric_index);
-      toast.success(t("controller.fabrics.removed"));
+      const { waited } = await sendAwake(wake, wakeSubject(t, "fabric_remove", detail.node), (c, op) => c.removeNodeFabric(nodeId, f.fabric_index, op));
+      if (!waited) toast.success(t("controller.fabrics.removed"));
       await load();
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     }
   }
 
@@ -80,7 +95,7 @@
 </script>
 
 {#if error}
-  <ErrorState message={error} onRetry={() => void load()} />
+  <ErrorState message={error} retryLabel={t("controller.links.read_again")} onRetry={() => void load()} />
 {:else if !fabrics}
   <LoadingState message={t("common.loading")} />
 {:else}

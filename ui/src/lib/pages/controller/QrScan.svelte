@@ -11,8 +11,10 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import Button from "../../kit/Button.svelte";
+  import { loadScan, ScanOutdatedError } from "./scan-chunk";
+  import ScanOutdated from "./ScanOutdated.svelte";
 
   let { onCode, disabled = false, insecureMessage }: { onCode: (payload: string) => void; disabled?: boolean; insecureMessage?: string } = $props();
   const { t, toast } = useFabricUI();
@@ -21,6 +23,7 @@
 
   let open = $state(false);
   let starting = $state(false);
+  let outdated = $state(false);
   let video = $state<HTMLVideoElement | null>(null);
   let stop: (() => void) | null = null;
   // Counts the scans and their ends: a scan Cancel or the page's end
@@ -34,8 +37,9 @@
     const signal = abort.signal;
     open = true;
     starting = true;
+    outdated = false;
     try {
-      const scan = await import("../../scan");
+      const scan = await loadScan();
       // The video element renders once open is true.
       await tick();
       if (mine !== scanGen) return;
@@ -59,7 +63,8 @@
     } catch (err) {
       if (mine !== scanGen) return;
       open = false;
-      toast.error(t("controller.commission.scan_failed", { error: errorText(err) }));
+      if (err instanceof ScanOutdatedError) outdated = true;
+      else toast.error(t("controller.commission.scan_failed", { error: problemText(t, err) }));
     } finally {
       if (mine === scanGen) starting = false;
     }
@@ -91,4 +96,5 @@
   </div>
 {:else}
   <Button type="button" variant="outline" {disabled} onclick={() => void start()}>{t("controller.commission.scan")}</Button>
+  {#if outdated}<ScanOutdated />{/if}
 {/if}

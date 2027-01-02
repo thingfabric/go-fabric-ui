@@ -106,6 +106,17 @@ describe("Node Endpoint", () => {
     expect(ui.sent.map((s) => s.path)).toContain("/api/v1/node/endpoints/2/events?since_str=10");
   });
 
+  it("reads the event log from its start after a gap: an erased node numbers from 1 again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const ui = renderEndpoint(2);
+    await screen.findByTestId("event-9");
+    ui.answer("GET /node/endpoints/2/events", { status: 200, body: { events: [{ number: 1, priority: "info", endpoint: 2, cluster_hex: "0x0039", event_hex: "0x0003", name: "ReachableChanged" }] } });
+    ui.node.resync();
+    expect(await screen.findByTestId("event-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("event-9")).toBeNull();
+    expect(ui.sent.map((s) => s.path)).not.toContain("/api/v1/node/endpoints/2/events?since_str=10");
+  });
+
   it("shows the reason an endpoint has no tags", async () => {
     const d = body<Record<string, unknown>>("node-endpoint.200");
     renderEndpoint(2, { answers: { "GET /node/endpoints/2": { status: 200, body: { ...d, tags: [], scope: undefined } } } });

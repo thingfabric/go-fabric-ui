@@ -15,8 +15,8 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { untrack } from "svelte";
   import { linkWizardHref, useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
-  import type { ControllerNodeDetail } from "../../api/client";
+  import { problemText, timeText } from "../problem";
+  import { ApiError, type ControllerNodeDetail } from "../../api/client";
   import Badge from "../../kit/Badge.svelte";
   import Card from "../../kit/Card.svelte";
   import ErrorState from "../../kit/ErrorState.svelte";
@@ -26,6 +26,8 @@
   import { nodeName } from "./format";
   import { isControllable } from "./link-words";
   import RenameNode from "./RenameNode.svelte";
+  import { labelDraft } from "./node-label";
+  import { controllerNodeScope } from "../../unsaved.svelte";
   import OfflineHint from "./OfflineHint.svelte";
   import Overview from "./node/Overview.svelte";
   import Endpoints from "./node/Endpoints.svelte";
@@ -39,10 +41,13 @@
   import Icd from "./node/Icd.svelte";
   import Fabrics from "./node/Fabrics.svelte";
   import Updates from "./node/Updates.svelte";
+  import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { followEpoch } from "../follow.svelte";
 
   let { nodeId, tab = "overview", endpoint }: { nodeId: string; tab?: string; endpoint?: number } = $props();
 
-  const { t, client, controller, routes } = useFabricUI();
+  const { t, client, controller, routes, unsaved, wake } = useFabricUI();
 
   const TABS = ["overview", "endpoints", "inventory", "events", "attributes", "commands", "acl", "bindings", "icd", "window", "fabrics", "updates"] as const;
   type Tab = (typeof TABS)[number];
@@ -59,6 +64,11 @@
   });
   let detail = $state<ControllerNodeDetail | null>(null);
   let error = $state<string | null>(null);
+  // When the node was seen to leave; null while it is connected, or when it was away from the start.
+  let leftAt = $state<number | null>(null);
+  // Counts what makes old what the tabs read from the device: its returns,
+  // and the ends of requests that waited for it.
+  let returns = $state(0);
   // The endpoint the endpoints tab opened the inventory at.
   // The route's endpoint (?endpoint=, a match in the nodes list) is the
   // first one.
@@ -81,19 +91,27 @@
     void controller.loadNodes();
   }
 
-  // A newer load wins: an older answer (a stream reload, a retry, the
-  // previous node's) that arrives last is dropped.
-  let seq = 0;
+  const reads = inOrder();
 
   async function load() {
-    const mine = ++seq;
-    const id = nodeId;
-    error = null;
+    const turn = reads.next();
     try {
-      const d = await client.controllerNode(id);
-      if (mine === seq) detail = d;
+      const d = await client.controllerNode(nodeId);
+      if (!turn.take()) return;
+      // A label typed on an earlier visit is still in its dialog.
+      if (!detail && labelDraft(unsaved, t, controllerNodeScope(d.node.node_id_hex), d.node).changed) renaming = true;
+      const was = detail?.node.connection;
+      const is = d.node.connection;
+      if (was === "connected" && is !== "connected") leftAt = Date.now();
+      if (is === "connected") {
+        leftAt = null;
+        if (was !== undefined && was !== "connected") returns++;
+      }
+      detail = d;
+      error = null;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      // What is shown stays, with what was typed into it, unless the node is gone.
+      if (turn.newest && (!detail || (err instanceof ApiError && err.status === 404))) error = problemText(t, err);
     }
   }
 
@@ -106,7 +124,9 @@
     untrack(() => {
       if (id !== shown) {
         shown = id;
+        reads.drop();
         detail = null;
+        leftAt = null;
         error = null;
         focus = undefined;
         renaming = false;
@@ -115,11 +135,20 @@
     });
   });
 
-  // An event about this node reloads it.
+  // Whoever sent it: what the tabs read is from before it.
+  const ends = $derived(wake.entries.filter((e) => e.state === "ended" && e.outcome?.sent !== false && e.subject.node.toLowerCase() === nodeId.toLowerCase()).map((e) => e.id));
+  const counted = new Set(untrack(() => ends));
   $effect(() => {
-    void controller.revision;
-    if (untrack(() => controller.changed) === nodeId && untrack(() => detail) !== null) untrack(() => void load());
+    const fresh = ends.filter((id) => !counted.has(id));
+    for (const id of fresh) counted.add(id);
+    if (fresh.length > 0) untrack(() => returns++);
   });
+
+  followEpoch(
+    () => controller.nodeEpoch(nodeId),
+    load,
+    () => nodeId,
+  );
 
   // The ends the link page opens with: the node, and its endpoint when only
   // one fits. Binding (0x001E) and a client cluster make a source.
@@ -154,7 +183,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="text-lg font-medium text-[var(--ha-primary-text-color)]" data-testid="node-title">{nodeName(detail.node)}</h2>
       {#if detail.node.link_source}
-        <Badge variant={detail.node.link_source === "capable" ? "default" : "muted"} title={t(`controller.links.badge.${detail.node.link_source}_hint`)}>{t(`controller.links.badge.${detail.node.link_source}`)}</Badge>
+        <Badge variant={detail.node.link_source === "capable" ? "default" : "muted"} title={named(t, `controller.links.badge.${detail.node.link_source}_hint`, "")}>{named(t, `controller.links.badge.${detail.node.link_source}`, detail.node.link_source)}</Badge>
       {/if}
       {#if !renaming}
         <Button size="sm" variant="ghost" onclick={() => (renaming = true)} data-testid="node-rename">{t("controller.rename.action")}</Button>
@@ -174,7 +203,17 @@
         </div>
       </Card>
     {/if}
-    <OfflineHint {nodeId} connection={detail.node.connection} />
+    <OfflineHint {nodeId} node={detail.node} />
+    {#if detail.node.connection !== "connected" && !detail.node.disabled}
+      <p class="text-sm text-[var(--ha-secondary-text-color)]" role="status" data-testid="node-away">
+        {#if detail.node.asleep}
+          {t("controller.asleep.hint")}
+          {#if detail.node.next_check_in}{t("controller.asleep.next", { time: timeText(t, detail.node.next_check_in) })}{/if}
+        {:else}
+          {leftAt === null ? t("controller.node.away") : t("controller.node.away_since", { time: timeText(t, leftAt) })}
+        {/if}
+      </p>
+    {/if}
     <Tabs {items} {active} onSelect={(k) => (chosen = isTab(k) ? k : "overview")} ariaLabel={t("controller.node.tabs")} />
     <!-- Keyed by the node as well: a tab never outlives the node it loaded. -->
     {#key nodeId}
@@ -198,15 +237,15 @@
       {:else if active === "commands"}
         <Commands {nodeId} {detail} />
       {:else if active === "acl"}
-        <Acl {nodeId} {detail} />
+        <Acl {nodeId} {detail} {returns} />
       {:else if active === "bindings"}
-        <Bindings {nodeId} {detail} />
+        <Bindings {nodeId} {detail} {returns} />
       {:else if active === "window"}
         <Window {nodeId} />
       {:else if active === "icd"}
-        <Icd {nodeId} {detail} />
+        <Icd {nodeId} {detail} {returns} />
       {:else if active === "fabrics"}
-        <Fabrics {nodeId} {detail} />
+        <Fabrics {nodeId} {detail} {returns} />
       {:else if active === "updates"}
         <Updates {nodeId} />
       {/if}

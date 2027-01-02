@@ -15,7 +15,7 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type OnboardingInventoryEntry } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -30,9 +30,12 @@
   import { qrSvgOrNull } from "../../qr";
   import { nodeName, nodeWithId, vendorLabel } from "./format";
   import QrScan from "./QrScan.svelte";
+  import { draft } from "../../unsaved.svelte";
+  import { loadScan, ScanOutdatedError } from "./scan-chunk";
+  import ScanOutdated from "./ScanOutdated.svelte";
 
   type Entry = OnboardingInventoryEntry;
-  const { t, toast, confirm, client, controller, routes } = useFabricUI();
+  const { t, toast, confirm, client, controller, routes, unsaved } = useFabricUI();
 
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -49,11 +52,18 @@
 
   // The attach dialog: the node, the text field, a refusal under it.
   let attachFor = $state<Entry | null>(null);
-  let code = $state("");
+  const typed = draft(unsaved, {
+    scope: "controller/inventory",
+    key: "code",
+    initial: () => ({ node: "", code: "" }),
+    changed: (v) => v.code.trim() !== "",
+    name: () => t("unsaved.name.code"),
+  });
   let sending = $state(false);
   let refusal = $state<{ title: string; detail?: string } | null>(null);
   let photoReading = $state(false);
   let photoNone = $state(false);
+  let scanOutdated = $state(false);
   // Counts the dialog's openings and closings: what was started in one — a
   // photograph, a scan, the request — says nothing to the next, which is
   // about another node.
@@ -77,11 +87,14 @@
       if (mine !== seq) return;
       entries = inv.entries;
       notServed = denied = false;
+      // A code typed on an earlier visit is still in its dialog.
+      const kept = typed.changed && !attachFor && entries.find((e) => e.node_id_hex === typed.value.node);
+      if (kept) attachFor = kept;
     } catch (err) {
       if (mine !== seq) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
       else if (err instanceof ApiError && err.status === 403) denied = true;
-      else error = errorText(err);
+      else error = problemText(t, err);
     } finally {
       if (mine === seq) loading = false;
     }
@@ -159,6 +172,7 @@
   async function openAttach(e: Entry) {
     closeAttach();
     attachFor = e;
+    typed.value.node = e.node_id_hex;
     await tick();
     const input = attachCard?.querySelector("input[data-testid='attach-code']") as HTMLInputElement | null;
     input?.focus();
@@ -169,9 +183,9 @@
     attachGen++;
     photoReading = false;
     attachFor = null;
-    code = "";
+    typed.clear();
     refusal = null;
-    photoNone = false;
+    photoNone = scanOutdated = false;
   }
 
   // The photograph is read in the browser by the scan chunk and uploaded
@@ -183,15 +197,17 @@
     if (!file) return;
     const mine = attachGen;
     photoReading = true;
-    photoNone = false;
+    photoNone = scanOutdated = false;
     try {
-      const scan = await import("../../scan");
+      const scan = await loadScan();
       const text = await scan.decodeImage(file);
       if (mine !== attachGen) return;
-      if (text) code = text;
+      if (text) typed.value.code = text;
       else photoNone = true;
-    } catch {
-      if (mine === attachGen) photoNone = true;
+    } catch (err) {
+      if (mine !== attachGen) return;
+      if (err instanceof ScanOutdatedError) scanOutdated = true;
+      else photoNone = true;
     } finally {
       if (mine === attachGen) photoReading = false;
     }
@@ -210,12 +226,12 @@
         detail: t(`controller.inventory.mismatch_${p.field}`, { code: fmt(p.code_value), node: fmt(p.node_value) }),
       };
     }
-    return { title: errorText(err) };
+    return { title: problemText(t, err) };
   }
 
   async function attach() {
     const e = attachFor;
-    const text = code.trim();
+    const text = typed.value.code.trim();
     if (!e || !text) return;
     const mine = attachGen;
     sending = true;
@@ -251,7 +267,7 @@
       shown = next;
       await load(true);
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       const next = new Set(busy);
       next.delete(e.node_id_hex);
@@ -394,15 +410,16 @@
           >
             <label class="block space-y-1">
               <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.inventory.code_label")}</span>
-              <Input bind:value={code} autocomplete="off" spellcheck={false} autocapitalize="off" placeholder="MT:… / 3497-011-2332" data-testid="attach-code" />
+              <Input bind:value={typed.value.code} autocomplete="off" spellcheck={false} autocapitalize="off" placeholder="MT:… / 3497-011-2332" data-testid="attach-code" />
             </label>
             <div class="flex flex-wrap items-center gap-2">
-              <QrScan onCode={(payload) => (code = payload)} disabled={sending} insecureMessage={t("controller.inventory.camera_note")} />
+              <QrScan onCode={(payload) => (typed.value.code = payload)} disabled={sending} insecureMessage={t("controller.inventory.camera_note")} />
               <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--fui-primary-text)] underline-offset-2 hover:underline">
                 <input type="file" accept="image/*" class="sr-only" onchange={(ev) => void readPhoto(ev)} disabled={sending || photoReading} data-testid="attach-photo" />
                 {t("controller.inventory.photo")}
               </label>
             </div>
+            {#if scanOutdated}<ScanOutdated />{/if}
             {#if photoNone}
               <p class="text-xs text-[var(--fui-warning-text)]" data-testid="photo-none">{t("controller.inventory.photo_none")}</p>
             {/if}
@@ -413,7 +430,7 @@
               </div>
             {/if}
             <div class="flex gap-2">
-              <Button type="submit" disabled={sending || code.trim() === ""}>{t("controller.inventory.attach")}</Button>
+              <Button type="submit" disabled={sending || typed.value.code.trim() === ""}>{t("controller.inventory.attach")}</Button>
               <Button type="button" variant="outline" onclick={closeAttach}>{t("common.cancel")}</Button>
             </div>
           </form>

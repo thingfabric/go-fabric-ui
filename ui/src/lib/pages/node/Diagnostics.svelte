@@ -23,7 +23,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Compatibility, DiagnosticEvent, Mdns, Occupancy, Session, SessionParameters } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -39,6 +39,9 @@
   import ReportsCard from "../reports/ReportsCard.svelte";
   import { runChoices } from "../reports/report";
   import type { DiagnoseRequest, DiagnosticReportSummary } from "../../api/client";
+  import { named } from "../../i18n";
+  import { inOrder } from "../../reads";
+  import { elapsed, followEpoch, minutes } from "../follow.svelte";
 
   let { report }: { report?: string } = $props();
 
@@ -88,7 +91,9 @@
 
   let loading = $state(true);
   let error = $state<string | null>(null);
-  let sessions = $state<Session[]>([]);
+  let sessions = $state.raw<Session[]>([]);
+  // When the sessions were read: their ages count on from there.
+  let readAt = $state(0);
   let occupancy = $state<Occupancy | null>(null);
   let parameters = $state<SessionParameters | null>(null);
   let announcing = $state(false);
@@ -96,22 +101,24 @@
   let compat = $state<Compatibility | null>(null);
   let events = $state<DiagnosticEvent[]>([]);
 
-  // seq guards against an older load landing after a newer one.
-  let seq = 0;
+  const reads = inOrder();
+  let shown = false;
 
-  // A quiet load keeps what the page shows until the answer is there: the
-  // stream's reloads must not blank the page.
+  // A quiet load keeps what the page shows until the answer is there, and
+  // also when it fails: the stream's reloads must not blank the page.
   async function load(quiet = false) {
-    const mine = ++seq;
+    const turn = reads.next();
     if (node.status?.state === "pending") {
       loading = false;
       return;
     }
     if (!quiet) loading = true;
-    error = null;
     try {
       const [s, m, c, ev] = await Promise.all([client.sessions(), client.mdns(), client.compatibility(), client.events()]);
-      if (mine !== seq) return;
+      if (!turn.take()) return;
+      error = null;
+      shown = true;
+      readAt = clock.now = Date.now();
       sessions = s.sessions;
       occupancy = s.occupancy;
       parameters = s.parameters ?? null;
@@ -119,9 +126,9 @@
       compat = c;
       events = ev.events;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (turn.newest && !(quiet && shown)) error = problemText(t, err);
     } finally {
-      if (mine === seq) loading = false;
+      if (turn.newest) loading = false;
     }
   }
 
@@ -142,7 +149,7 @@
       await client.reannounce();
       toast.success(t("node.diag.reannounced"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       announcing = false;
     }
@@ -168,14 +175,12 @@
       : [],
   );
 
-  // The trace moved: reload in place. The first run only records the epoch.
-  let seenEpoch = node.diagnosticEpoch;
-  $effect(() => {
-    const epoch = node.diagnosticEpoch;
-    if (epoch === seenEpoch) return;
-    seenEpoch = epoch;
-    void load(true);
-  });
+  followEpoch(
+    () => node.diagnosticEpoch,
+    () => load(true),
+  );
+  const clock = minutes(() => load(true));
+  const ageOf = (s: Session) => s.peer_idle_seconds + elapsed(readAt, clock.now);
 
   function age(seconds: number): string {
     if (seconds < 60) return t("node.diag.age_seconds", { n: seconds });
@@ -222,7 +227,7 @@
   {:else if col.key === "fabric_index"}
     {s.fabric_index}
   {:else if col.key === "peer_idle"}
-    <Badge variant={peerVariant(s.peer_idle_seconds)}>{age(s.peer_idle_seconds)}</Badge>
+    <Badge variant={peerVariant(ageOf(s))}>{age(ageOf(s))}</Badge>
   {:else if col.key === "subscriptions"}
     {s.subscriptions}
     {#if s.subscriptions === 0 && !s.is_pase}
@@ -268,7 +273,7 @@
         <ul class="mt-2 space-y-2">
           {#each [...errorFindings, ...warningFindings] as finding, i (i)}
             <li class="flex flex-wrap items-start gap-2 text-sm">
-              <Badge variant={finding.severity === "error" ? "danger" : "warning"}>{t(`node.diag.severity.${finding.severity}`)}</Badge>
+              <Badge variant={finding.severity === "error" ? "danger" : "warning"}>{named(t, `node.diag.severity.${finding.severity}`, finding.severity)}</Badge>
               <span class="min-w-[16rem] flex-1 text-[var(--ha-primary-text-color)]">{finding.message}</span>
             </li>
           {/each}
@@ -356,7 +361,7 @@
           {#each events as event, i (i)}
             <li class="flex gap-3 text-sm" data-testid="event">
               <span class="shrink-0 font-mono text-xs text-[var(--ha-secondary-text-color)]">{formatDate(t, event.at, "time")}</span>
-              <span class="shrink-0 rounded px-1.5 py-0.5 text-xs {eventClass(event.severity)}">{t(`node.diag.kind_${event.kind}`)}</span>
+              <span class="shrink-0 rounded px-1.5 py-0.5 text-xs {eventClass(event.severity)}">{named(t, `node.diag.kind_${event.kind}`, event.kind)}</span>
               <span class="text-[var(--ha-primary-text-color)]">{event.message}</span>
             </li>
           {/each}
