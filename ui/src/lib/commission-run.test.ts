@@ -107,6 +107,31 @@ describe("a commissioning", () => {
     expect([run.phase, run.lost, run.problem?.code]).toEqual(["failed", false, "commissioning_unconfirmed"]);
   });
 
+  it("asks less and less often, not while nobody looks, and not after a close", async () => {
+    const { run, h, controller } = await host();
+    h.op = "down";
+    const over = run.start({ code: "34970112332" });
+    h.refuse(noAnswer());
+    await over;
+    await wait(600_000);
+    const before = h.asked.length;
+    await wait(600_000);
+    expect(h.asked.length - before).toBeLessThanOrEqual(21);
+    expect(h.asked.length - before).toBeGreaterThanOrEqual(9);
+    let hidden = true;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    const resting = h.asked.length;
+    await wait(600_000);
+    expect(h.asked).toHaveLength(resting);
+    hidden = false;
+    await wait(61_000);
+    expect(h.asked.length).toBeGreaterThan(resting);
+    controller.close();
+    const closed = h.asked.length;
+    await wait(600_000);
+    expect(h.asked).toHaveLength(closed);
+  });
+
   it("ends unknown where the server does not know it, or is one that cannot say", async () => {
     for (const operations of [true, false]) {
       const { run, h, event } = await host({ operations });
