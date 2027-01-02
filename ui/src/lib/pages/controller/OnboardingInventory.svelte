@@ -30,6 +30,8 @@
   import { qrSvgOrNull } from "../../qr";
   import { nodeName, nodeWithId, vendorLabel } from "./format";
   import QrScan from "./QrScan.svelte";
+  import { loadScan, ScanOutdatedError } from "./scan-chunk";
+  import ScanOutdated from "./ScanOutdated.svelte";
 
   type Entry = OnboardingInventoryEntry;
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
@@ -54,6 +56,7 @@
   let refusal = $state<{ title: string; detail?: string } | null>(null);
   let photoReading = $state(false);
   let photoNone = $state(false);
+  let scanOutdated = $state(false);
   // Counts the dialog's openings and closings: what was started in one — a
   // photograph, a scan, the request — says nothing to the next, which is
   // about another node.
@@ -171,7 +174,7 @@
     attachFor = null;
     code = "";
     refusal = null;
-    photoNone = false;
+    photoNone = scanOutdated = false;
   }
 
   // The photograph is read in the browser by the scan chunk and uploaded
@@ -183,15 +186,17 @@
     if (!file) return;
     const mine = attachGen;
     photoReading = true;
-    photoNone = false;
+    photoNone = scanOutdated = false;
     try {
-      const scan = await import("../../scan");
+      const scan = await loadScan();
       const text = await scan.decodeImage(file);
       if (mine !== attachGen) return;
       if (text) code = text;
       else photoNone = true;
-    } catch {
-      if (mine === attachGen) photoNone = true;
+    } catch (err) {
+      if (mine !== attachGen) return;
+      if (err instanceof ScanOutdatedError) scanOutdated = true;
+      else photoNone = true;
     } finally {
       if (mine === attachGen) photoReading = false;
     }
@@ -403,6 +408,7 @@
                 {t("controller.inventory.photo")}
               </label>
             </div>
+            {#if scanOutdated}<ScanOutdated />{/if}
             {#if photoNone}
               <p class="text-xs text-[var(--fui-warning-text)]" data-testid="photo-none">{t("controller.inventory.photo_none")}</p>
             {/if}

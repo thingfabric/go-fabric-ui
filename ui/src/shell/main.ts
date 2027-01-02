@@ -7,4 +7,5 @@ import "./app.css";
 
 const target = document.getElementById("app");
 if (!target) throw new Error("fabric-ui shell: #app is missing from index.html");
+target.replaceChildren();
 mount(App, { target });
