@@ -22,6 +22,8 @@ import {
 } from "./api/client";
 import { subscribeStream, type StreamEvent, type StreamState } from "./api/stream";
 import { secondsUntil } from "./countdown";
+import { pace } from "./pace";
+import { inOrder } from "./reads";
 import type { Translate } from "./i18n";
 
 export interface Toast {
@@ -78,11 +80,12 @@ const GRAPH_EVENTS = new Set<StreamEvent["type"]>([
   "fabric_updated",
 ]);
 
-/** How long a burst of attribute_changed is coalesced before an endpoint's epoch moves. */
-const ATTRIBUTE_DELAY = 250;
+/** How often events may make the store read a list again, and a page that follows an epoch. */
+const RELOAD_MS = 1000;
 
-/** How long a burst of health_sample or diagnostic_event is coalesced before the reload. */
-const LIVE_DELAY = 300;
+/** Bridged Device Basic Information and its Reachable attribute, as attribute_changed names them. */
+const BRIDGED_INFO = "0x0039";
+const REACHABLE = "0x0011";
 
 const IDLE: Commissioning = { phase: "idle", window: null, remaining: null, addedFabricLabel: null, foreignWindow: false };
 
@@ -128,6 +131,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // node's graph (GET /node/topology): the sessions, the fabrics and the
   // endpoints.
   let graphEpoch = $state(0);
+  // gapEpoch moves when events may have been missed.
+  let gapEpoch = $state(0);
   // attributeEpochs moves an endpoint's counter once per burst of its
   // attribute_changed: the endpoint page refetches when its counter moves.
   let attributeEpochs = $state<Record<number, number>>({});
@@ -149,12 +154,16 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // stream's admin test runs once, at its open.
   let streamToken: string | undefined;
   let countdown: ReturnType<typeof setInterval> | null = null;
-  let exposureReload: ReturnType<typeof setTimeout> | null = null;
   let closedTimer: ReturnType<typeof setTimeout> | null = null;
-  let graphTimer: ReturnType<typeof setTimeout> | null = null;
-  let attributeTimer: ReturnType<typeof setTimeout> | null = null;
-  let healthTimer: ReturnType<typeof setTimeout> | null = null;
-  let diagnosticTimer: ReturnType<typeof setTimeout> | null = null;
+  const exposureReload = pace(RELOAD_MS, () => loadExposure());
+  const healthReload = pace(RELOAD_MS, () => loadStatus());
+  const graphPace = pace(RELOAD_MS, () => graphEpoch++);
+  const topologyPace = pace(RELOAD_MS, () => topologyEpoch++);
+  const diagnosticPace = pace(RELOAD_MS, () => diagnosticEpoch++);
+  const attributePace = pace(RELOAD_MS, () => {
+    for (const ep of attributePending) attributeEpochs[ep] = (attributeEpochs[ep] ?? 0) + 1;
+    attributePending.clear();
+  });
 
   // Whether the last answer about it says there is no admin right. A status
   // that could not be read says nothing: what is held stays.
@@ -165,34 +174,30 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-  // Each loader counts its calls: an answer a newer call overtook is
-  // dropped, as the node list's (nodes-store) is.
-  let statusGen = 0;
-  let fabricsGen = 0;
-  let exposureGen = 0;
+  const statusOrder = inOrder();
+  const fabricsReads = inOrder();
+  const exposureReads = inOrder();
   // Moves when the admin right ends: a write's answer from before says
   // nothing to whoever is there now.
   let adminGen = 0;
 
   // The status has three readers (loadStatus, hydrateCommissioning,
-  // openWindow). They share one count: the answer of the newest read
+  // openWindow). They share one order: the answer of the newest read
   // stands, an older one arriving after it is dropped; statusLoading is
   // true while any read is in flight, so a dropped answer cannot leave it
   // set; and every answer that stands reopens the stream on a new token.
-  let statusApplied = 0;
   let statusReads = 0;
 
   // Reads the status. ownsError: a failure is the store's to show (null
   // status, the message, the 403 code); the other readers throw it to
   // their caller and leave the status as it was.
   async function readStatus(ownsError: boolean): Promise<Status> {
-    const mine = ++statusGen;
+    const turn = statusOrder.next();
     statusReads++;
     statusLoading = true;
     try {
       const s = await client.status();
-      if (mine > statusApplied) {
-        statusApplied = mine;
+      if (turn.take()) {
         const wasAdmin = isAdminStatus(status);
         setStatus(s);
         statusError = null;
@@ -208,8 +213,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     } catch (err) {
       // A refusal (403) is an answer about the right, whoever asked.
       const denied = deniedCode(err) ?? null;
-      if ((ownsError || denied !== null) && mine > statusApplied) {
-        statusApplied = mine;
+      if ((ownsError || denied !== null) && turn.take()) {
         status = null;
         statusError = message(err);
         statusDenied = denied;
@@ -227,8 +231,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   // codes, the fabrics, the selection with its pending changes and the
   // cluster events. An answer still on its way is dropped too.
   function dropAdminData() {
-    fabricsGen++;
-    exposureGen++;
+    fabricsReads.drop();
+    exposureReads.drop();
     adminGen++;
     fabricsLoading = exposureLoading = false;
     fabricsError = exposureError = null;
@@ -238,8 +242,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     if (pending.size > 0) pending = new Map();
     exposureNotInEffect = false;
     clusterEvent = null;
-    if (exposureReload) clearTimeout(exposureReload);
-    exposureReload = null;
+    exposureReload.stop();
     resetCommissioning();
   }
 
@@ -263,7 +266,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     disconnect();
     clearTimers();
     dropAdminData();
-    statusApplied = statusGen;
+    statusOrder.drop();
     status = null;
     statusError = statusDenied = streamDenied = null;
     signedOut = true;
@@ -277,80 +280,33 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   async function loadFabrics() {
-    const mine = ++fabricsGen;
+    const turn = fabricsReads.next();
     fabricsLoading = true;
     fabricsError = null;
     try {
       const list = (await client.fabrics()).fabrics;
-      if (mine === fabricsGen) fabrics = list;
+      if (turn.take()) fabrics = list;
     } catch (err) {
-      if (mine === fabricsGen) fabricsError = message(err);
+      if (turn.newest) fabricsError = message(err);
     } finally {
-      if (mine === fabricsGen) fabricsLoading = false;
+      if (turn.newest) fabricsLoading = false;
     }
   }
 
   async function loadExposure() {
-    const mine = ++exposureGen;
+    const turn = exposureReads.next();
     exposureLoading = true;
     exposureError = null;
     try {
       const [s, list] = await Promise.all([client.exposureSchema(), client.exposure()]);
-      if (mine !== exposureGen) return;
+      if (!turn.take()) return;
       schema = s;
       items = list.items;
     } catch (err) {
-      if (mine === exposureGen) exposureError = message(err);
+      if (turn.newest) exposureError = message(err);
     } finally {
-      if (mine === exposureGen) exposureLoading = false;
+      if (turn.newest) exposureLoading = false;
     }
-  }
-
-  // One exposure_changed may follow a burst of others (a host applying
-  // hundreds of rows); collapse them into one reload.
-  function scheduleExposureReload() {
-    if (exposureReload) clearTimeout(exposureReload);
-    exposureReload = setTimeout(() => {
-      exposureReload = null;
-      void loadExposure();
-    }, 300);
-  }
-
-  // A commissioning opens a session, adds a fabric and its subscriptions
-  // in one breath; collapse them into one move of the graph epoch.
-  function scheduleGraphReload() {
-    if (graphTimer) clearTimeout(graphTimer);
-    graphTimer = setTimeout(() => {
-      graphTimer = null;
-      graphEpoch++;
-    }, 300);
-  }
-
-  function scheduleAttributeReload(endpoint: number) {
-    attributePending.add(endpoint);
-    if (attributeTimer) return;
-    attributeTimer = setTimeout(() => {
-      attributeTimer = null;
-      for (const ep of attributePending) attributeEpochs[ep] = (attributeEpochs[ep] ?? 0) + 1;
-      attributePending.clear();
-    }, ATTRIBUTE_DELAY);
-  }
-
-  // A health verdict changes the status; a burst of them is one reload.
-  function scheduleHealthReload() {
-    if (healthTimer) return;
-    healthTimer = setTimeout(() => {
-      healthTimer = null;
-      void loadStatus();
-    }, LIVE_DELAY);
-  }
-
-  function scheduleDiagnosticReload() {
-    if (diagnosticTimer) return;
-    diagnosticTimer = setTimeout(() => {
-      diagnosticTimer = null;
-      diagnosticEpoch++;
-    }, LIVE_DELAY);
   }
 
   function markDirty(item: Item, patch: { enabled?: boolean; name?: string }) {
@@ -520,7 +476,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
   }
 
   function applyEvent(ev: StreamEvent) {
-    if (GRAPH_EVENTS.has(ev.type)) scheduleGraphReload();
+    if (GRAPH_EVENTS.has(ev.type)) graphPace.moved();
     switch (ev.type) {
       case "fabric_added":
         if (closedTimer) {
@@ -605,16 +561,23 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         }
         break;
       case "exposure_changed":
-        scheduleExposureReload();
+        exposureReload.moved();
         break;
       case "attribute_changed":
-        scheduleAttributeReload(ev.data.endpoint);
+        attributePending.add(ev.data.endpoint);
+        attributePace.moved();
+        // A bridged device went or returned: no endpoint changes with it,
+        // but the endpoint list and the graph show it.
+        if (ev.data.cluster_hex === BRIDGED_INFO && ev.data.attributes?.includes(REACHABLE)) {
+          topologyPace.moved();
+          graphPace.moved();
+        }
         break;
       case "health_sample":
-        scheduleHealthReload();
+        healthReload.moved();
         break;
       case "diagnostic_event":
-        scheduleDiagnosticReload();
+        diagnosticPace.moved();
         break;
       case "diagnostic_report":
         reportEpoch++;
@@ -638,7 +601,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
         if (status !== null && status.state !== "pending" && isAdminStatus(status)) void loadFabrics();
       });
     } else if (!adminDenied()) void loadFabrics();
-    if (schema !== null) scheduleExposureReload();
+    if (schema !== null) exposureReload.moved();
+    gapEpoch++;
     topologyEpoch++;
     graphEpoch++;
     diagnosticEpoch++;
@@ -646,10 +610,13 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     deps.onNodesChanged?.([]);
   }
 
-  // An open flow whose window the reloaded status no longer shows open
+  // A success of a node that holds no fabric any more is the former one's,
+  // erased meanwhile. An open flow whose window the reloaded status no longer shows open
   // closed while the stream was away.
   function syncCommissioning() {
-    if (commissioning.phase === "open" && status !== null && !status.commissioning_window_open) {
+    if (commissioning.phase === "success" && status !== null && status.fabric_count === 0) {
+      resetCommissioning();
+    } else if (commissioning.phase === "open" && status !== null && !status.commissioning_window_open) {
       flowGen++;
       stopCountdown();
       commissioning = { ...IDLE };
@@ -720,8 +687,9 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   function clearTimers() {
     stopCountdown();
-    for (const timer of [exposureReload, closedTimer, graphTimer, attributeTimer, healthTimer, diagnosticTimer]) if (timer) clearTimeout(timer);
-    exposureReload = closedTimer = graphTimer = attributeTimer = healthTimer = diagnosticTimer = null;
+    for (const p of [exposureReload, healthReload, graphPace, topologyPace, diagnosticPace, attributePace]) p.stop();
+    if (closedTimer) clearTimeout(closedTimer);
+    closedTimer = null;
     attributePending.clear();
   }
 
@@ -767,6 +735,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     get adminDenied() { return adminDenied(); },
     get topologyEpoch() { return topologyEpoch; },
     get graphEpoch() { return graphEpoch; },
+    /** Moves when events may have been missed; a list read in parts (the event log) is read from its start then. */
+    get gapEpoch() { return gapEpoch; },
     /** Moves once per burst of diagnostic_event; the diagnostics page refetches when it does. */
     get diagnosticEpoch() { return diagnosticEpoch; },
     /** Moves on every diagnostic_report (0.24.0); the reports card reloads its list when it does. */
