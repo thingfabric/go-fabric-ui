@@ -211,3 +211,47 @@ describe("a list being written", () => {
     expect(writes).toEqual([{ value: 6 }]);
   });
 });
+
+describe("the form of a cluster the model describes", () => {
+  const el = (id: number, name: string) => ({ id, id_hex: `0x000${id}`, name });
+  const value = (type: string, secret = false) => ({ kind: type, type, nullable: false, secret });
+  const attribute = (id: number, name: string, v: object) => ({ ...el(id, name), writable: true, write_privilege: "operate", timed: false, value: v });
+  const MODEL = { ...el(6, "Lock"), revision: 1, structs: [], generated: [], accepted: [], attributes: [attribute(0, "Mode", value("uint")), attribute(1, "Level", value("uint")), attribute(2, "Key", value("bytes", true))] };
+  const LISTS = { ...el(6, "Lock"), revision: 1, feature_map_hex: "0x0", features: [], events: [], generated: [], accepted: [], attributes: [el(0, "Mode"), el(1, "Level"), el(2, "Key")] };
+  const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+
+  /** The page's server: `h` says whether it has the cluster's lists and how a read is answered. */
+  function lock() {
+    const h = { lists: true, puts: [] as { attribute_hex: string; value: unknown }[], read: (id: string): Response => json({ values: [{ endpoint: 1, cluster_hex: "0x0006", attribute_hex: id, value: id === "0x0002" ? "AAAA" : 5 }] }) };
+    const client = createClient("/api/v1", async (url, init) => {
+      if (url.includes("/controller/model/")) return json(MODEL);
+      if ((init?.method ?? "GET") === "GET") return h.lists ? json(LISTS) : json({ code: "internal", title: "x", status: 500, type: "x" }, 500);
+      const b = JSON.parse(String(init?.body));
+      if (init?.method !== "PUT") return h.read(b.paths[0].attribute_hex);
+      h.puts.push(b);
+      return json({ status: 0 });
+    });
+    return { h, client };
+  }
+  async function open(id: string) {
+    await fireEvent.change(screen.getByLabelText("controller.attributes.endpoint"), { target: { value: "1" } });
+    await fireEvent.change(screen.getByLabelText("controller.attributes.cluster"), { target: { value: "0x0006" } });
+    await fireEvent.change(await screen.findByLabelText("controller.attributes.name"), { target: { value: id } });
+    await fireEvent.click(screen.getByText("controller.attributes.read"));
+    await screen.findByTestId("attribute-form");
+  }
+
+  it("is written to the attribute it was typed for, also where a later visit lacks the cluster's lists", async () => {
+    const { h, client } = lock();
+    const ui = renderAttributes(client);
+    await open("0x0001");
+    await fireEvent.input(screen.getByLabelText("Level"), { target: { value: "77" } });
+    cleanup();
+    h.lists = false;
+    render(Harness, { ui, page: Attributes, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await waitFor(() => expect(screen.getByText("controller.attributes.write").closest("button")).toBeEnabled());
+    await fireEvent.click(screen.getByText("controller.attributes.write"));
+    await waitFor(() => expect(h.puts).toHaveLength(1));
+    expect([h.puts[0].attribute_hex, h.puts[0].value]).toEqual(["0x0001", 77]);
+  });
+});

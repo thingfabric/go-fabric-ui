@@ -111,6 +111,7 @@
     form.value.cluster = v;
     clearCluster();
     await loadCluster(v);
+    if (loaded && !listed?.attributes.length) form.value.attribute = OTHER;
   }
 
   async function loadCluster(v: string) {
@@ -122,7 +123,6 @@
       listed = c;
       model = m;
       loaded = true;
-      if (!c?.attributes.length) form.value.attribute = OTHER;
     } catch (err) {
       // Without the model's answer nothing says what is secret.
       if (mine === readSeq) loadError = problemText(t, err);
@@ -132,7 +132,11 @@
   // What was typed on an earlier visit: its path is read again under it.
   async function restore() {
     await loadCluster(form.value.cluster);
-    if (loaded) await read(() => true);
+    if (!loaded) return;
+    // An attribute the lists lack now keeps its id, in the other field.
+    const { attribute } = form.value;
+    if (attribute !== OTHER && !listed?.attributes.some((a) => a.id_hex === attribute)) Object.assign(form.value, { attribute: OTHER, otherId: attribute });
+    await read(() => true);
   }
   onMount(() => {
     if (form.changed) void restore();
