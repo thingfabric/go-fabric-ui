@@ -1444,13 +1444,16 @@ Details the fixtures pin:
 ## A device that sleeps (v0.31.0)
 
 A device with a long idle time that this controller is registered with reports
-awake every so often, up to an hour apart, and hears nothing in between.
-go-fabric holds a request for it until then
-(`controller/client/icd.go:303-314` at v0.52.0), which would run a command
-such as unlock long after the click. So a change is refused at once with 502
+awake every so often and hears nothing in between. The device decides
+how often; the specification allows up to 18 hours
+(`parity/schema.json:50411-50415` at v0.52.0). go-fabric holds a request for it
+until then (`controller/client/icd.go:285-314` at v0.52.0), which would run a
+command such as unlock long after the click. So a change is refused at once with 502
 `node_asleep`, and a read after 15 s. `wait_seconds` (0 to 900) sets another
 wait: in the body of a route that takes one, as a query parameter of the
-others. Nothing is sent before the device reports awake, and a request that
+others. It cannot cover a device that sleeps longer than that; such a request
+still ends with `node_asleep` unless the device happens to report in time.
+Nothing is sent before the device reports awake, and a request that
 ends while it waits sends nothing. A server that stops ends the wait with
 `node_asleep`. `asleep` on a node's summary, on a ping and on its node of the
 topology (`state` `idle`) says that such a device sleeps and missed no

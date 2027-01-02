@@ -128,8 +128,10 @@ const maxUpdateCheck = 15 * time.Minute
 var errCheckCut = &apiProblem{http.StatusInternalServerError, codeInternal, "Took too long", "the update check was ended after 15 minutes and says nothing of the updates there are; check again"}
 
 // updateChecks runs one check at a time, apart from the requests that asked
-// for it: a check cut short can count as one that found nothing and withdraw
-// the updates known.
+// for it: in a store without a ledger, a check cut short can count as one that
+// found nothing and withdraw the updates known (go-fabric
+// controller/softwareupdate/images.go:835-839, :1046-1049,
+// controller/internal/updates/manager_check.go:401-408 at v0.52.0).
 type updateChecks struct {
 	mu      sync.Mutex
 	running *updateCheck

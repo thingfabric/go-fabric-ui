@@ -171,7 +171,7 @@ const dozeWait = time.Second
 
 // unheld keeps go-fabric from holding a request until the node's next
 // check-in, which a read, a write and an invoke do on their own
-// (controller/client/icd.go:303-314 at v0.52.0).
+// (controller/client/icd.go:285-314 at v0.52.0).
 func unheld(ctx context.Context) context.Context { return client.WithICDAwaitTimeout(ctx, dozeWait) }
 
 // error is [nodeError], a node that slept on with its next check-in.
