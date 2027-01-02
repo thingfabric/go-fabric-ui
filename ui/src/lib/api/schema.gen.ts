@@ -4578,7 +4578,7 @@ export interface components {
             im_status?: number;
             /** @description Ended: as the answer's, where it has one. */
             cluster_status?: number;
-            /** @description failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered. */
+            /** @description failed: `type`, `code`, `title`, `status`, `report_id`, `node_id_hex` and `next_check_in` of the problem the request answered. */
             problem?: components["schemas"]["Problem"];
         };
         WakeOperationList: {

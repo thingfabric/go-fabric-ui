@@ -290,6 +290,9 @@ func whenAwake[T any](ctx context.Context, s *controllerServer, n ControllerNode
 		}
 		ended = true
 		o.ended(workCtx, res, err)
+		if err != nil {
+			err = &loggedError{err}
+		}
 		return res, err
 	})
 }
@@ -365,7 +368,7 @@ func (o *wakeRun) wait(asker, waiting context.Context, n ControllerNode) error {
 }
 
 // sentError is a sent request's error: what the stop or the bound cut short as
-// that, and any other so that no log repeats its text.
+// that.
 func sentError(ctx context.Context, err error) error {
 	switch {
 	case err == nil:
@@ -375,11 +378,12 @@ func sentError(ctx context.Context, err error) error {
 	case errors.Is(err, context.Canceled) && errors.Is(context.Cause(ctx), errWorkBound):
 		return context.DeadlineExceeded
 	default:
-		return &untoldError{err}
+		return err
 	}
 }
 
-// ended records how the request ended: res its answer, err its failure.
+// ended records how the request ended: res its answer, err its failure, logged
+// as the route logs one that does not wait.
 func (o *wakeRun) ended(ctx context.Context, res any, err error) {
 	var (
 		doc    json.RawMessage
@@ -389,7 +393,12 @@ func (o *wakeRun) ended(ctx context.Context, res any, err error) {
 	)
 	if err != nil {
 		phase, detail = "failed", ptr(wakeDetail(err))
-		status, doc = wakeProblem(o.h.problemDocument(ctx, "/controller/nodes/"+hex64(o.subj.node), err))
+		log := o.h.log.With(slog.String("wake_operation", o.id))
+		if report, ok := reportIDOf(err); ok {
+			log = log.With(slog.String("report_id", report))
+		}
+		asked := requestLineOf(ctx)
+		status, doc = wakeProblem(problemDocument(ctx, log, asked.method, asked.path, err))
 	}
 	var d controllerEventData
 	if !o.h.wakes.record(o.id, true, func(op *operation[wakeState]) {
@@ -461,6 +470,7 @@ func wakeProblem(doc json.RawMessage) (status int, kept json.RawMessage) {
 		Code        string     `json:"code"`
 		Title       string     `json:"title"`
 		Status      int        `json:"status"`
+		ReportID    string     `json:"report_id,omitempty"`
 		NodeIDHex   string     `json:"node_id_hex,omitempty"`
 		NextCheckIn *time.Time `json:"next_check_in,omitempty"`
 	}
@@ -471,16 +481,8 @@ func wakeProblem(doc json.RawMessage) (status int, kept json.RawMessage) {
 	return p.Status, kept
 }
 
-// untoldError is the error of a request that waited. Its text goes to the one
-// that asked only: it may repeat what the request carried.
-type untoldError struct{ error }
+// loggedError is the failure of an operation that logged it at its end; its
+// request, which may be gone by then, does not log it again.
+type loggedError struct{ error }
 
-func (e *untoldError) Unwrap() error { return e.error }
-
-// logText is err for a log line.
-func logText(err error) string {
-	if _, ok := errors.AsType[*untoldError](err); ok {
-		return "not logged: it may repeat what the request carried; its answer has it"
-	}
-	return err.Error()
-}
+func (e *loggedError) Unwrap() error { return e.error }

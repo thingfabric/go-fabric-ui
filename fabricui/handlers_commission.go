@@ -190,7 +190,7 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 	opts.Warning = func(_ context.Context, k PairWarning) { warnings = append(warnings, string(k)) }
 	publish(ctx, started(), nil)
 	fail := func(ctx context.Context, err error) {
-		doc := keptProblem(s.h.problemDocument(ctx, "/controller/commission", err))
+		doc := keptProblem(problemDocument(ctx, slog.New(slog.DiscardHandler), http.MethodPost, s.h.prefix+"/controller/commission", err))
 		d := controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))}
 		if report, ok := reportIDOf(err); ok {
 			d.ReportID = &report
@@ -297,15 +297,15 @@ func (s *controllerServer) commissioningError(ctx context.Context, err error) er
 	return err
 }
 
-// problemDocument is the problem controllerError answers for err, without its
-// log line.
-func (h *handler) problemDocument(ctx context.Context, route string, err error) json.RawMessage {
-	r, rerr := http.NewRequestWithContext(ctx, http.MethodPost, h.prefix+route, http.NoBody)
+// problemDocument is the problem controllerError answers for err to a request of
+// method and path; its log line goes to log.
+func problemDocument(ctx context.Context, log *slog.Logger, method, path string, err error) json.RawMessage {
+	r, rerr := http.NewRequestWithContext(ctx, method, path, http.NoBody)
 	if rerr != nil {
-		return nil // the handler's own prefix and route
+		return nil // a route's own method and path
 	}
 	w := &capture{header: http.Header{}}
-	(&handler{log: slog.New(slog.DiscardHandler)}).controllerError(w, r, err)
+	(&handler{log: log}).controllerError(w, r, err)
 	return bytes.TrimSpace(w.body.Bytes())
 }
 

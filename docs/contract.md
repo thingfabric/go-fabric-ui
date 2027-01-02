@@ -1504,9 +1504,10 @@ an operation, also when the device is awake:
 - `GET /controller/wake/operations` lists those that run and the last that
   ended (32, each for 15 minutes, not across a restart), `/{operation}` is one
   of them, and `wake_progress` reports the start, the send and the end. They
-  name the request by its kind and the ids of its target. What it carries, what
-  the device answered and the text of an error are in none of them, and in no
-  log line: they go to the request that asked. `im_status` says whether the
+  name the request by its kind and the ids of its target. What it carries and
+  what the device answered go to the request that asked, and are in none of
+  them nor in the log. The reason of a 500 or 502 is in the log, on a line with
+  the operation's id and its problem's `report_id`. `im_status` says whether the
   device accepted it.
 - `DELETE /controller/wake/operations/{operation}` decides. 204: nothing was
   sent and nothing will be. 409: it was sent already, and the operation's end
