@@ -5,60 +5,76 @@
 // writes (contract 0.6.0): one store per context, shared by the shell's
 // selector and every node's pages (NodeScope keeps it), reloaded after each
 // write and on the stream's nodes_changed.
-import type { FabricClient, NodeSummary } from "./api/client";
+import { ApiError, type FabricClient, type NodeSummary } from "./api/client";
+import { inOrder, mayPass, repeat } from "./reads";
 
 export function createNodesStore(client: FabricClient) {
   let list = $state<NodeSummary[]>([]);
   let loaded = $state(false);
-  // A reload that a newer one overtook does not overwrite it.
-  let generation = 0;
+  let error = $state<string | null>(null);
+  const reads = inOrder();
 
-  /** Reloads the list; a server before 0.5.0 (or a failed call) leaves it empty. */
-  async function load() {
-    const mine = ++generation;
-    let next: NodeSummary[];
+  // Reads the list. Only an answer changes it: a failed read says nothing
+  // about the nodes. A 404 is the answer of a server without the route.
+  async function read(): Promise<boolean> {
+    const turn = reads.next();
+    let next: NodeSummary[] = [];
     try {
       next = (await client.nodes()).nodes;
-    } catch {
-      next = [];
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404 && !mayPass(err))) {
+        if (turn.newest) error = err instanceof Error ? err.message : String(err);
+        return !mayPass(err);
+      }
     }
-    if (mine !== generation) return;
-    list = next;
-    loaded = true;
+    if (turn.take()) {
+      list = next;
+      loaded = true;
+      error = null;
+    }
+    return true;
+  }
+  const reading = repeat(read);
+
+  /** Reloads the list. A failed read keeps it, sets error and is repeated until the server answers. */
+  const load = () => reading.now();
+
+  // The list is read after a failure too: a lost answer does not say that
+  // nothing was done.
+  async function written<T>(write: Promise<T>): Promise<T> {
+    try {
+      return await write;
+    } finally {
+      await load();
+    }
   }
 
   /** Creates a node and reloads the list before it answers, so the new key is listed. */
-  async function create(label: string): Promise<NodeSummary> {
-    const node = await client.createNode(label);
-    await load();
-    return node;
-  }
-
-  async function rename(key: string, label: string) {
-    await client.renameNode(key, label);
-    await load();
-  }
-
-  async function remove(key: string) {
-    await client.deleteNode(key);
-    await load();
-  }
+  const create = (label: string): Promise<NodeSummary> => written(client.createNode(label));
+  const rename = (key: string, label: string) => written(client.renameNode(key, label));
+  const remove = (key: string) => written(client.deleteNode(key));
 
   /** Forgets the list, and an answer still on its way (FabricUI.reset). */
   function reset() {
-    generation++;
+    reading.stop();
+    reads.drop();
     list = [];
+    error = null;
     loaded = false;
   }
 
   return {
-    /** The nodes, the default first; empty until loaded. */
+    /** The nodes, the default first; empty until loaded. Without error, as the server last said. */
     get list() {
       return list;
     },
     /** Whether a load has answered. */
     get loaded() {
       return loaded;
+    },
+    /** Why the last read failed, or null; the list is the one from before it. */
+    get error() {
+      return error;
     },
     /** The node of key, if listed. */
     find: (key: string | undefined) => (key === undefined ? undefined : list.find((n) => n.key === key)),
