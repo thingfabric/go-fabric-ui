@@ -1,0 +1,29 @@
+{
+  "route": "POST /controller/nodes/{id}/commands",
+  "request": {
+    "method": "POST",
+    "path": "/controller/nodes/0000000000000012/commands?wake_operation=op-cancelled",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    },
+    "body": {
+      "endpoint": 0,
+      "cluster_hex": "0x0003",
+      "command_hex": "0x00",
+      "payload": {
+        "identifyTime": 5
+      }
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "code": "wake_cancelled",
+      "detail": "the request was cancelled while it waited for the device; nothing was sent",
+      "instance": "/api/v1/controller/nodes/0000000000000012/commands",
+      "status": 409,
+      "title": "Cancelled",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-wake_cancelled"
+    }
+  }
+}

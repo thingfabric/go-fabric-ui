@@ -339,6 +339,8 @@ type operations[P any] struct {
 	// limit is how many run at once; full refuses one more.
 	limit int
 	full  error
+	// clash refuses one that cannot run beside a running one; nil is none.
+	clash func(running *operation[P], next P) error
 	// now is the clock; nil is the system's.
 	now func() time.Time
 
@@ -351,6 +353,8 @@ type operation[P any] struct {
 	// cancel ends the running work; held refuses that.
 	cancel context.CancelCauseFunc
 	held   bool
+	// stopped says that stop ended it, so hold refuses.
+	stopped bool
 	// seq numbers the operation's events.
 	seq     int
 	started time.Time
@@ -386,7 +390,8 @@ func (o *operations[P]) forget() {
 }
 
 // begin adds an operation: refused while its id is known, so that a repeated
-// request does not run twice, and while too many run.
+// request does not run twice, beside one it clashes with, and while too many
+// run.
 func (o *operations[P]) begin(id string, cancel context.CancelCauseFunc, state P) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -396,8 +401,15 @@ func (o *operations[P]) begin(id string, cancel context.CancelCauseFunc, state P
 	}
 	running := 0
 	for _, op := range o.by {
-		if op.ended.IsZero() {
-			running++
+		if !op.ended.IsZero() {
+			continue
+		}
+		running++
+		if o.clash == nil {
+			continue
+		}
+		if err := o.clash(op, state); err != nil {
+			return err
 		}
 	}
 	if running >= o.limit {
@@ -424,6 +436,23 @@ func (o *operations[P]) record(id string, end bool, fn func(*operation[P])) bool
 	if end {
 		op.ended, op.cancel, op.held = o.clock(), nil, true
 	}
+	fn(op)
+	return true
+}
+
+// hold is the operation's point of no return: from now on stop refuses. False
+// when stop came first or the operation ended. The two exclude each other, so
+// what stop ended was never held. It is the operation's next event as record
+// is.
+func (o *operations[P]) hold(id string, fn func(*operation[P])) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	op := o.by[id]
+	if op == nil || op.stopped || !op.ended.IsZero() {
+		return false
+	}
+	op.seq++
+	op.held = true
 	fn(op)
 	return true
 }
@@ -483,6 +512,7 @@ func (o *operations[P]) stop(id string, cause error) error {
 	case op.held:
 		return errOperationHeld
 	}
+	op.stopped = true
 	op.cancel(cause)
 	return nil
 }

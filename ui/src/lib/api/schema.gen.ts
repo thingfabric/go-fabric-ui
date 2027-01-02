@@ -4574,9 +4574,9 @@ export interface components {
             sent: boolean;
             /** @description Ended: the HTTP status its request answered, or would have. */
             status?: number;
-            /** @description Ended, invoke and write: the interaction status of the answer. */
+            /** @description Ended, invoke, write, acl and bindings: the interaction status of the answer. Not 0: the node refused, also when `phase` is succeeded. */
             im_status?: number;
-            /** @description Ended, invoke: as the answer's. */
+            /** @description Ended: as the answer's, where it has one. */
             cluster_status?: number;
             /** @description failed: `type`, `code`, `title`, `status`, `node_id_hex` and `next_check_in` of the problem the request answered. */
             problem?: components["schemas"]["Problem"];
@@ -5185,7 +5185,7 @@ export interface components {
              * @enum {string}
              */
             phase?: "started" | "succeeded" | "failed";
-            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. wake_progress failed (0.31.0): cancelled, asleep, unattended (the client that asked for the window's codes had left), stopping, conflict, timeout, node_failed or failed. */
+            /** @description commissioning_progress failed: the failure's kind, never its text — invalid_argument, no_device, timeout, node_failed, failed, terms_required (0.8.0) for a device that requires an accepted version of its terms and conditions, and (0.31.0) cancelled, unconfirmed, already_commissioned, already_on_fabric, conflict, too_many and stopping. wake_progress failed (0.31.0): cancelled, asleep, unattended (the client that asked for the window's codes had left), stopping, conflict, invalid_argument, timeout, node_failed or failed. */
             detail?: string;
             step?: components["schemas"]["PairingStep"];
             ble?: components["schemas"]["BLEDecision"];

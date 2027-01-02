@@ -3937,7 +3937,7 @@ type WakeOperation struct {
 	// ClusterHex invoke, write.
 	ClusterHex *string `json:"cluster_hex,omitempty"`
 
-	// ClusterStatus Ended, invoke: as the answer's.
+	// ClusterStatus Ended: as the answer's, where it has one.
 	ClusterStatus *int `json:"cluster_status,omitempty"`
 
 	// EndedAt Absent while it runs.
@@ -3946,7 +3946,7 @@ type WakeOperation struct {
 	// Endpoint invoke, write, bindings.
 	Endpoint *int `json:"endpoint,omitempty"`
 
-	// ImStatus Ended, invoke and write: the interaction status of the answer.
+	// ImStatus Ended, invoke, write, acl and bindings: the interaction status of the answer. Not 0: the node refused, also when `phase` is succeeded.
 	ImStatus *int              `json:"im_status,omitempty"`
 	Kind     WakeOperationKind `json:"kind"`
 

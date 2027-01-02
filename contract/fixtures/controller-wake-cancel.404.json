@@ -1,0 +1,21 @@
+{
+  "route": "DELETE /controller/wake/operations/{operation}",
+  "request": {
+    "method": "DELETE",
+    "path": "/controller/wake/operations/op-unknown",
+    "headers": {
+      "X-Fabric-UI-Token": "test-token"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "code": "not_found",
+      "detail": "no request with the id waits, and none is known to have ended; whether it was sent is not known here",
+      "instance": "/api/v1/controller/wake/operations/op-unknown",
+      "status": 404,
+      "title": "No such operation",
+      "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-not_found"
+    }
+  }
+}

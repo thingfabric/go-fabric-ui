@@ -344,7 +344,7 @@ func newHandler(o Options) (*handler, error) {
 		ctrlHub:        NewEvents(),
 		linkOps:        operations[linkRun]{limit: maxLinkOperations, full: errLinkOperationsFull},
 		commissionings: operations[commissioning]{limit: maxCommissionings, full: errCommissioningsFull},
-		wakes:          operations[wakeState]{limit: wakesRunning, full: errWakesFull},
+		wakes:          operations[wakeState]{limit: wakesRunning, full: errWakesFull, clash: wakeClash},
 		admin:          o.Admin,
 		warnings:       o.Warnings,
 		counters:       o.Counters,

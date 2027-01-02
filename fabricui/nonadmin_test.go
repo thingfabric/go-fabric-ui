@@ -265,7 +265,7 @@ func TestContract_EventsOfTheStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	node := nodeEventConstants(t)
-	controller := append(eventConstants(t, "controller.go", "handlers_links.go"), EventDiagnosticReport, EventStreamCheck)
+	controller := append(eventConstants(t, "controller.go", "handlers_links.go", "sleeping.go"), EventDiagnosticReport, EventStreamCheck)
 	want := [][]string{node, node, {"log_record", EventStreamCheck}, controller}
 	ms := regexp.MustCompile(`(?m)^ {6}x-events: \[([^\]]*)\]`).FindAllStringSubmatch(string(b), -1)
 	if len(ms) != len(want) {

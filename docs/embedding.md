@@ -280,7 +280,8 @@ controller. From 0.31.0 every write runs on without its client and hears
 
 1. Close `Options.Done`. The streams end, also one whose client does not read.
    Running link operations, commissionings that can still be cancelled and an
-   update check are cancelled. Any other write (a fabric's removal, a factory
+   update check are cancelled. A request that waits for a sleeping device ends
+   with 503, and nothing of it is sent, also not after the next start. Any other write (a fabric's removal, a factory
    reset, a selection) has four seconds to end by itself and is cancelled then.
    Nothing new begins, a selection that waits for its turn included: 503.
 2. `http.Server.Shutdown` with five seconds or more, and `Close` when it does

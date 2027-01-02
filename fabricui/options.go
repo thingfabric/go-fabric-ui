@@ -427,7 +427,8 @@ type Options struct {
 	// ends the work that runs without its request, and refuses new work (503):
 	// link operations, commissionings and an update check are cancelled, and
 	// take back what they wrote within four seconds; any other write has four
-	// seconds to end by itself. The host gives its server's Shutdown five
+	// seconds to end by itself. A request that waits for a sleeping device ends
+	// at once and is not sent. The host gives its server's Shutdown five
 	// seconds or more, and closes the node and the controller, with what serves
 	// them, only after that. Without it a stream ends with its request only, no
 	// running work hears of a stop, and a handler stays registered with its

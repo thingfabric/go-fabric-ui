@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -15,6 +16,11 @@ import (
 
 	"thingfabric.dev/go-fabric-ui/internal/api"
 )
+
+// EventWakeProgress is the start of a request that waits for a sleeping node,
+// the moment it is sent and its end, on the controller's stream (contract
+// 0.31.0).
+const EventWakeProgress = "wake_progress"
 
 const (
 	// readWake is how long a read waits for a sleeping node.
@@ -34,6 +40,12 @@ var (
 // its request's answer.
 var errWakeCancelled = &apiProblem{http.StatusConflict, codeWakeCancelled, "Cancelled", "the request was cancelled while it waited for the device; nothing was sent"}
 
+// errWakeUnattended is the end of a window_open whose client left.
+var errWakeUnattended = &apiProblem{http.StatusConflict, codeWakeCancelled, "Nobody was left to take the codes", "the client that asked for the window had left when the device woke; nothing was sent"}
+
+// errWakeStopped is the end of a wait at the server's stop.
+var errWakeStopped = stopping("nothing was sent: the server is stopping")
+
 // wakeKind is what a request that waits does (the contract's
 // WakeOperation.kind).
 type wakeKind string
@@ -51,6 +63,16 @@ const (
 	wakeICDUnregister wakeKind = "icd_unregister"
 )
 
+// answers is the status of k's answer when it succeeds.
+func (k wakeKind) answers() int {
+	switch k {
+	case wakeDecommission, wakeInterview, wakeWindowClose, wakeFabricRemove:
+		return http.StatusNoContent
+	default:
+		return http.StatusOK
+	}
+}
+
 // wakeSubject names a request by its target: never a value it carries.
 type wakeSubject struct {
 	kind            wakeKind
@@ -63,7 +85,6 @@ type wakeSubject struct {
 // it, so it has nothing of what the request carries or its answer says.
 type wakeState struct {
 	wakeSubject
-	id    string
 	until time.Time
 	sent  bool
 	phase string
@@ -174,6 +195,29 @@ func (s *controllerServer) CancelWakeOperation(_ context.Context, r api.CancelWa
 	return api.CancelWakeOperation204Response{}, nil
 }
 
+// wakeNodeBusy refuses a request for a node that another one waits for.
+type wakeNodeBusy struct{ operation string }
+
+func (e *wakeNodeBusy) Error() string {
+	return "fabricui: operation " + e.operation + " waits for the node already"
+}
+
+// wakeClash lets one request wait for a node: several would reach it together,
+// in no order, when it wakes.
+func wakeClash(running *operation[wakeState], next wakeState) error {
+	if running.state.node == next.node {
+		return &wakeNodeBusy{running.id}
+	}
+	return nil
+}
+
+func writeWakeNodeBusy(w http.ResponseWriter, r *http.Request, e *wakeNodeBusy) {
+	writeProblemBody(w, http.StatusConflict, codeWakeNodeBusy, struct {
+		problem
+		WakeOperation string `json:"wake_operation"`
+	}{newProblem(r, http.StatusConflict, codeWakeNodeBusy, "A request waits for the device", "another request waits for the device to wake; wait until it has ended, or cancel it"), e.operation})
+}
+
 // awake returns once n can hear a request, for at most wait: nothing for one
 // that changes the node, since a command such as unlock must not run long
 // after the click. Nothing was sent when it fails. The server's stop ends the
@@ -189,6 +233,182 @@ func (s *controllerServer) awake(ctx context.Context, n ControllerNode, wait tim
 	return err
 }
 
+// whenAwake is send, a request that changes n, once n can hear it. Without an
+// id it is refused at once while n sleeps, and send runs in ctx. With one it is
+// an operation that outlives its request and waits wakeWait for n.
+//
+// Its wait has a context of its own, and send never runs in it: cancel, the
+// server's stop and the wait's end cannot reach what was sent, and hold keeps
+// what they ended from being sent.
+func whenAwake[T any](ctx context.Context, s *controllerServer, n ControllerNode, id *string, subj wakeSubject, send func(context.Context) (T, error)) (T, error) { //nolint:contextcheck // the operation outlives the request by design
+	var none T
+	if id == nil {
+		if err := s.awake(ctx, n, 0); err != nil {
+			return none, err
+		}
+		return send(ctx)
+	}
+	if !commissioningIDPattern.MatchString(*id) {
+		return none, badRequest("wake_operation: not 1 to 64 of A-Z, a-z, 0-9, _ and -")
+	}
+	subj.node = n.ID()
+	w, err := s.h.begin(ctx, 0, stopFinish)
+	if err != nil {
+		return none, err
+	}
+	defer w.end()
+	waiting, endWait := context.WithCancelCause(w.ctx)
+	defer endWait(nil)
+	wakes := &s.h.wakes
+	if err := wakes.begin(*id, endWait, wakeState{wakeSubject: subj, until: wakes.clock().Add(wakeWait)}); err != nil {
+		return none, err
+	}
+	// A source that waits on when the request is answered sends nothing later.
+	defer func() { _ = wakes.stop(*id, errWorkBound) }()
+	w.limit(wakeWait+detachedTimeout, errWorkBound)
+	go func() {
+		select {
+		case <-s.h.hostDone:
+			_ = wakes.stop(*id, errServerStopping) // one that is held ends by the work's rule
+		case <-waiting.Done():
+		}
+	}()
+	o := &wakeRun{h: s.h, id: *id, subj: subj}
+	return run(w, func(workCtx context.Context) (T, error) {
+		o.started(workCtx)
+		ended := false
+		defer func() {
+			if !ended {
+				o.ended(workCtx, nil, errors.New("the source panicked"))
+			}
+		}()
+		res, err := none, o.wait(ctx, waiting, n)
+		if err == nil {
+			w.limit(detachedTimeout, errWorkBound)
+			res, err = send(workCtx)
+			err = sentError(workCtx, err)
+		}
+		ended = true
+		o.ended(workCtx, res, err)
+		return res, err
+	})
+}
+
+// whenAwakeErr is whenAwake for a request without an answer of its own.
+func whenAwakeErr(ctx context.Context, s *controllerServer, n ControllerNode, id *string, subj wakeSubject, send func(context.Context) error) error {
+	_, err := whenAwake(ctx, s, n, id, subj, func(ctx context.Context) (struct{}, error) { return struct{}{}, send(ctx) })
+	return err
+}
+
+// wakeRun is a request that waits, for its events and its record.
+type wakeRun struct {
+	h    *handler
+	id   string
+	subj wakeSubject
+}
+
+// event is the operation's event for op, which the caller has locked.
+func (o *wakeRun) event(op *operation[wakeState]) controllerEventData {
+	return controllerEventData{
+		NodeIDHex: ptr(hex64(o.subj.node)), Phase: ptr(op.state.phase), Seq: ptr(op.seq), Cancellable: ptr(!op.held),
+		WakeOperation: &o.id, Kind: &o.subj.kind, Sent: ptr(op.state.sent),
+	}
+}
+
+// tell logs the event and sends it to the stream.
+func (o *wakeRun) tell(ctx context.Context, d controllerEventData) {
+	attrs := []any{slog.String("wake_operation", o.id), slog.String("kind", string(o.subj.kind)), slog.String("node", *d.NodeIDHex), slog.String("phase", *d.Phase), slog.Bool("sent", *d.Sent)}
+	if d.Detail != nil {
+		attrs = append(attrs, slog.String("detail", *d.Detail))
+	}
+	o.h.log.InfoContext(ctx, "fabricui.controller.wake_operation", attrs...)
+	o.h.ctrlHub.Publish(context.WithoutCancel(ctx), Event{Type: EventWakeProgress, Data: d})
+}
+
+func (o *wakeRun) started(ctx context.Context) {
+	var d controllerEventData
+	o.h.wakes.record(o.id, false, func(op *operation[wakeState]) {
+		op.state.phase = "started"
+		d = o.event(op)
+		d.LeftSeconds = ptr(op.state.left(o.h.wakes.clock()))
+	})
+	o.tell(ctx, d)
+}
+
+// wait returns nil when the request is to be sent, and only then: the node is
+// awake, whoever would get a window's codes is there, and nothing ended the
+// wait. asker is the request's context.
+func (o *wakeRun) wait(asker, waiting context.Context, n ControllerNode) error {
+	err := n.AwaitAwake(waiting, wakeWait)
+	if err != nil && waiting.Err() == nil {
+		return err
+	}
+	if err == nil {
+		if o.subj.kind == wakeWindowOpen && asker.Err() != nil {
+			return errWakeUnattended
+		}
+		var d controllerEventData
+		if o.h.wakes.hold(o.id, func(op *operation[wakeState]) { op.state.sent = true; d = o.event(op) }) {
+			o.tell(waiting, d)
+			return nil
+		}
+	}
+	switch cause := context.Cause(waiting); {
+	case errors.Is(cause, errServerStopping):
+		return errWakeStopped
+	case errors.Is(cause, errWorkBound):
+		next, _ := n.Asleep()
+		return &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
+	default:
+		return cause
+	}
+}
+
+// sentError is a sent request's error: what the stop or the bound cut short as
+// that, and any other so that no log repeats its text.
+func sentError(ctx context.Context, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.Canceled) && isStopping(ctx):
+		return errUnfinished
+	case errors.Is(err, context.Canceled) && errors.Is(context.Cause(ctx), errWorkBound):
+		return context.DeadlineExceeded
+	default:
+		return &untoldError{err}
+	}
+}
+
+// ended records how the request ended: res its answer, err its failure.
+func (o *wakeRun) ended(ctx context.Context, res any, err error) {
+	var (
+		doc    json.RawMessage
+		detail *string
+		status = o.subj.kind.answers()
+		phase  = "succeeded"
+	)
+	if err != nil {
+		phase, detail = "failed", ptr(wakeDetail(err))
+		status, doc = wakeProblem(o.h.problemDocument(ctx, "/controller/nodes/"+hex64(o.subj.node), err))
+	}
+	var d controllerEventData
+	if !o.h.wakes.record(o.id, true, func(op *operation[wakeState]) {
+		st := &op.state
+		st.phase, st.status, st.problem = phase, status, doc
+		switch r := res.(type) {
+		case InvokeResult:
+			st.judged(err, r.Status, r.ClusterStatus)
+		case WriteStatus:
+			st.judged(err, r.Status, r.ClusterStatus)
+		}
+		d = o.event(op)
+		d.Detail = detail
+	}) {
+		return
+	}
+	o.tell(ctx, d)
+}
+
 // asleepBody is node_asleep: the problem and the node with its next check-in.
 type asleepBody struct {
 	problem
@@ -202,4 +422,65 @@ func writeNodeAsleep(w http.ResponseWriter, r *http.Request, err error) {
 		p.NodeIDHex, p.NextCheckIn = hex64(e.Node), optTime(e.NextCheckIn)
 	}
 	writeProblemBody(w, http.StatusBadGateway, codeNodeAsleep, p)
+}
+
+// judged keeps what the node answered for the request.
+func (s *wakeState) judged(err error, status uint8, clusterStatus *uint8) {
+	if err != nil {
+		return
+	}
+	s.imStatus = ptr(int(status))
+	if clusterStatus != nil {
+		s.clusterStatus = ptr(int(*clusterStatus))
+	}
+}
+
+// wakeDetail is a failed request's word for the stream.
+func wakeDetail(err error) string {
+	switch {
+	case errors.Is(err, errWakeCancelled):
+		return "cancelled"
+	case errors.Is(err, errWakeUnattended):
+		return "unattended"
+	case errors.Is(err, errWakeStopped), errors.Is(err, errUnfinished):
+		return "stopping"
+	case errors.Is(err, ErrNodeAsleep):
+		return "asleep"
+	case errors.Is(err, ErrConflict):
+		return "conflict"
+	default:
+		return progressDetail(err)
+	}
+}
+
+// wakeProblem is what an operation keeps of a problem document: no detail,
+// which may repeat what the node sent or the request carried.
+func wakeProblem(doc json.RawMessage) (status int, kept json.RawMessage) {
+	var p struct {
+		Type        string     `json:"type"`
+		Code        string     `json:"code"`
+		Title       string     `json:"title"`
+		Status      int        `json:"status"`
+		NodeIDHex   string     `json:"node_id_hex,omitempty"`
+		NextCheckIn *time.Time `json:"next_check_in,omitempty"`
+	}
+	if json.Unmarshal(doc, &p) != nil {
+		return http.StatusInternalServerError, nil // problemDocument built none
+	}
+	kept, _ = json.Marshal(p) //nolint:errchkjson // strings, a number and a time
+	return p.Status, kept
+}
+
+// untoldError is the error of a request that waited. Its text goes to the one
+// that asked only: it may repeat what the request carried.
+type untoldError struct{ error }
+
+func (e *untoldError) Unwrap() error { return e.error }
+
+// logText is err for a log line.
+func logText(err error) string {
+	if _, ok := errors.AsType[*untoldError](err); ok {
+		return "not logged: it may repeat what the request carried; its answer has it"
+	}
+	return err.Error()
 }
