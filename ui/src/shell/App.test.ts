@@ -152,6 +152,20 @@ describe("a first answer that does not last", () => {
     });
   }
 
+  it("asks at once when the page is looked at again", async () => {
+    vi.useFakeTimers();
+    let away = true;
+    serve(["node-status.200", "nodes.200"], (url) => (away && !url.endsWith("/stream") ? early(403)() : undefined));
+    render(App);
+    // Long after the start the pauses are long, too.
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    away = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(50);
+    expect(screen.queryByTestId("denied")).toBeNull();
+    expect(screen.queryByTestId("node-status")).not.toBeNull();
+  });
+
   it("asks no more for a family the host does not serve beside one it does", async () => {
     vi.useFakeTimers();
     const fetchImpl = serve(["node-status.200", "nodes.200"]);
@@ -161,6 +175,19 @@ describe("a first answer that does not last", () => {
     const before = asked();
     await vi.advanceTimersByTimeAsync(120_000);
     expect(asked()).toBe(before);
+  });
+
+  it("repeats no failed read of the node list after the shell is gone", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = serve(["node-status.200"], (url) => (url.endsWith("/nodes") ? early(502)() : undefined));
+    const reads = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/nodes")).length;
+    const view = render(App);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reads()).toBeGreaterThan(1);
+    view.unmount();
+    const before = reads();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reads()).toBe(before);
   });
 
   it("asks nothing after the shell is gone", async () => {
@@ -679,7 +706,16 @@ describe("what the shell says of its connection", () => {
     fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
       if (down) throw new TypeError("Failed to fetch");
       if (!url.endsWith("/stream")) return inner(url, init);
-      return new Response(new ReadableStream({ start: (c) => void (end = () => c.close()) }), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      // The comments the server keeps a quiet stream alive with.
+      let beat: ReturnType<typeof setInterval>;
+      const stream = new ReadableStream({
+        start(c) {
+          beat = setInterval(() => c.enqueue(new TextEncoder().encode(": ping\n\n")), 5000);
+          end = () => (clearInterval(beat), c.close());
+        },
+        cancel: () => clearInterval(beat),
+      });
+      return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     });
     render(App);
     await screen.findByTestId("node-status");
