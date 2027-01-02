@@ -149,6 +149,8 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   let now = $state(performance.now());
   let mounted = $state(0);
   const offers = $derived(mounted > 0 && controller.status?.capabilities.wake_operations === true && controller.isAdmin);
+  // Another version of the server came back: it knows none of them.
+  const lacking = $derived(controller.isAdmin && controller.status?.capabilities.wake_operations !== true);
 
   const places = controller.held;
   const told = new WeakSet<object>();
@@ -349,6 +351,19 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     }
   });
 
+  /** Ends what runs as not known, and turns the offers down. */
+  function giveUp() {
+    for (const w of all) {
+      if (runs(w)) {
+        end(w.id, say(false, null, "wake.unknown"));
+        w.held?.abort();
+      } else if (w.state === "offered") {
+        w.choose?.(false);
+        drop(w.id);
+      }
+    }
+  }
+
   /** Ends the entry id, new or offered, as one that does not get to wait. */
   function refuse(id: string, key: string, subject: WakeSubject, err: object): never {
     add({ id, subject, own: true, state: "waiting", until: null });
@@ -424,6 +439,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
       const stop = $effect.root(() => {
         $effect(() => {
           if (offers) untrack(() => void look());
+          if (lacking) untrack(giveUp);
         });
       });
       let over = false;
