@@ -572,6 +572,7 @@
   "controller.nodes.forget_confirm": "Forget this node?",
   "controller.nodes.forget_confirm_body": "{name} is dropped here without reaching the device. A device that was only switched off still holds the fabric and needs a factory reset.",
   "controller.nodes.forget_local": "Remove without the device",
+  "controller.nodes.forget_local_confirm": "Remove this node without the device?",
   "controller.nodes.forget_local_hint": "For a device that is broken or was reset and never answers again.",
   "controller.nodes.forgotten": "The node is forgotten.",
   "controller.nodes.icd": "ICD",
