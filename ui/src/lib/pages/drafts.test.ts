@@ -21,6 +21,7 @@ import Selection from "./node/Selection.svelte";
 beforeEach(() => void stubInView());
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -109,6 +110,7 @@ describe("a page opened again", () => {
 
   it("does not ask for a code while it is being used, and asks again once that failed", async () => {
     const ui = testUI({ fixtures: ["controller-status.200", "controller-credentials.200"] });
+    await ui.controller.loadStatus();
     let fail: (err: Error) => void = () => {};
     ui.client.commission = () => new Promise((_, reject) => (fail = reject));
     render(Harness, { ui, page: Commission });

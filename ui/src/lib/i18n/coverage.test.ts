@@ -14,6 +14,7 @@ import {
   DENIED_CODES,
   type AclEntry,
   type BLEDecision,
+  type CommissioningOperation,
   type ConformanceVerdict,
   type ConnectionState,
   type ControllerCapabilities,
@@ -53,6 +54,9 @@ const TEMPLATE_KEYS: Record<string, readonly (string | number)[]> = {
   "controller.acl.mode.": of<AclEntry["auth_mode"]>({ pase: true, case: true, group: true, unknown: true }),
   "controller.acl.privilege.": of<AclEntry["privilege"]>({ view: true, proxy_view: true, operate: true, manage: true, administer: true, unknown: true }),
   "controller.commission.ble_skipped.": of<NonNullable<BLEDecision["reason"]>>({ no_central: true, network_only: true, code_without_ble: true, no_network: true }),
+  // The words of ControllerEvent.detail the page has a text for, and CommissioningOperation.warnings.
+  "controller.commission.reason.": ["already_commissioned", "already_on_fabric", "cancelled", "conflict", "no_device", "stopping", "timeout", "too_many", "unconfirmed"],
+  "controller.commission.warning.": of<NonNullable<CommissioningOperation["warnings"]>[number]>({ not_saved: true }),
   "controller.commission.step.": of<PairingStep["phase"]>({ started: true, succeeded: true, failed: true, skipped: true }),
   "controller.connection.": of<ConnectionState>({ connected: true, disconnected: true, reconnecting: true, waiting_for_discovery: true }),
   "controller.credential.kind_": of<Credential["kind"]>({ wifi: true, thread: true }),

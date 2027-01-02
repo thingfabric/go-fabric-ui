@@ -7,7 +7,11 @@
      and the result. A camera scan fills the code (QrScan, contract 0.5.0;
      the decoder is a chunk loaded on demand). The code and the passcode go
      to the admin route only; they stay after a failure, for the next
-     attempt, and are cleared once the device is commissioned. The steps the
+     attempt, and are cleared once the device is commissioned. The
+     commissioning goes on without this page and without its request
+     (commission-run.svelte.ts): a page opened again shows it or its end, a
+     server that can (0.31.0) is told to cancel it, and an end nobody knows is
+     said as that. The steps the
      controller reports come under the progress as they start and end, and
      a collapsed block sends a Terms and Conditions acknowledgement — the
      two values chip-tool's --tc-acknowledgements-version and
@@ -28,10 +32,11 @@
      the issue. -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { commissionRunOf } from "../../commission-run.svelte";
   import { useFabricUI } from "../../context";
   import { problemText } from "../problem";
-  import { ApiError, isValidPasscode, type CommissionRequest, type ControllerNodeDetail, type DiagnosticReport, type Discovered } from "../../api/client";
+  import { isValidPasscode, type CommissionRequest, type DiagnosticReport, type Discovered } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -80,9 +85,13 @@
   $effect(() => {
     if (!termsOpen) untrack(() => (retry = null));
   });
-  let running = $state(false);
-  let result = $state<ControllerNodeDetail | null>(null);
-  let failure = $state<string | null>(null);
+  // The commissioning begun here, on this visit or an earlier one: it goes
+  // on without the page and without its request.
+  const run = commissionRunOf(client, controller);
+  const running = $derived(run.phase === "running");
+  // What was sent, until its end is known: a success uses it up, a terms
+  // requirement holds it for the retry.
+  let sent: CommissionRequest | null = null;
   // The report a failed commissioning left, in its public variant: the
   // panel shows what any reader of an issue would see.
   let failedReport = $state<DiagnosticReport | null>(null);
@@ -105,7 +114,7 @@
   let searching = $state(false);
 
   onMount(() => {
-    controller.resetProgress();
+    if (!run.resume()) controller.resetProgress();
     if (controller.status?.capabilities.credentials) void controller.loadCredentials().then(preselect);
   });
 
@@ -157,35 +166,81 @@
   const deadlineText = (s: number) => formatDate(t, (MATTER_EPOCH + s) * 1000, "date");
 
   async function commission(req: CommissionRequest) {
-    running = true;
     form.value.sending = req.code ?? String(req.passcode);
-    result = null;
-    failure = null;
     failedReport = null;
     reportSeq++;
     retry = null;
     termsRequired = null;
-    try {
-      // A copy: the request held for a terms retry stays without the
-      // network and terms of this attempt, which the retry sets anew.
-      // Each attempt is a run of its own: its id matches its progress
-      // events.
-      result = await client.commission(withNetwork({ ...req, commissioning_id: controller.beginCommissioning() }));
-      toast.success(t("controller.commission.done", { name: nodeName(result.node) }));
-      spend(req);
-      void controller.loadNodes();
-    } catch (err) {
-      if (err instanceof ApiError && err.problem?.code === "terms_required") {
-        await requireTerms(req, err.problem.version ?? 0, err.problem.deadline ?? null);
-      } else {
-        failure = problemText(t, err);
-        await loadReport((err instanceof ApiError ? err.problem?.report_id : undefined) ?? controller.progress.reportId ?? undefined);
+    sent = req;
+    // A copy: the request held for a terms retry stays without the
+    // network and terms of this attempt, which the retry sets anew.
+    await run.start(withNetwork({ ...req }));
+    // Also where the page was left meanwhile: what failed can be used again.
+    if (run.phase !== "running") form.value.sending = null;
+  }
+
+  // The end, whichever way it was learnt: the answer, an event, or the
+  // server asked. The problem may follow the phase.
+  let reported: string | null = null;
+  $effect(() => {
+    const phase = run.phase;
+    const problem = run.problem;
+    const report = problem?.report_id ?? run.progress?.reportId ?? null;
+    untrack(() => {
+      if (phase === "succeeded" || phase === "failed" || phase === "unknown") form.value.sending = null;
+      if (phase === "succeeded") {
+        if (sent) void succeeded(sent);
+        sent = null;
       }
-    } finally {
-      running = false;
-      form.value.sending = null;
+      if (phase === "failed" && problem?.code === "terms_required" && sent) {
+        void requireTerms(sent, problem.version ?? 0, problem.deadline ?? null);
+        sent = null;
+      }
+      const mine = phase === "failed" ? report : null;
+      if (mine !== reported) {
+        reported = mine;
+        if (mine) void loadReport(mine);
+      }
+    });
+  });
+  // An end the user has seen is not shown again; one that comes later is.
+  onDestroy(() => {
+    if (run.phase !== null && run.phase !== "running") run.clear();
+  });
+
+  async function succeeded(req: CommissionRequest) {
+    const id = run.progress?.nodeIdHex;
+    spend(req);
+    await controller.loadNodes();
+    toast.success(t("controller.commission.done", { name: nameOf(id) }));
+  }
+
+  function nameOf(id: string | null | undefined): string {
+    const node = controller.nodes.find((n) => n.node_id_hex === id);
+    return node ? nodeName(node) : id ? `0x${id}` : "";
+  }
+
+  async function cancel() {
+    try {
+      await run.cancel();
+    } catch (err) {
+      toast.error(problemText(t, err));
     }
   }
+
+  // Why it failed. The problem's codes and the events' words name the same;
+  // where the page has no words of its own, the server's stand.
+  const WORDS: Record<string, string> = {
+    commissioning_cancelled: "cancelled",
+    commissioning_unconfirmed: "unconfirmed",
+    commissioning_too_many_operations: "too_many",
+  };
+  const failure = $derived.by(() => {
+    const p = run.problem;
+    if (p?.code === "terms_required") return t("controller.commission.terms_required", { version: p.version ?? 0 });
+    const word = p ? (WORDS[p.code] ?? p.code) : progress.detail;
+    return word ? named(t, `controller.commission.reason.${word}`, p ? p.detail || p.title : "") : "";
+  });
 
   // What commissioned a device is used up, the acknowledgement of its terms
   // too; a code typed meanwhile is not.
@@ -207,7 +262,6 @@
     retry = req;
     form.value.tcVersion = String(version);
     termsOpen = true;
-    failure = t("controller.commission.terms_required", { version });
     await tick();
     document.getElementById("commission-terms-acknowledgements")?.focus();
   }
@@ -271,9 +325,11 @@
     { key: "action", label: "", align: "right", cellClass: "reflow-actions" },
   ]);
 
-  const phase = $derived(controller.progress.phase);
-  const steps = $derived(controller.progress.steps);
-  const ble = $derived(controller.progress.ble);
+  // The one begun here, else one started elsewhere.
+  const progress = $derived(run.progress ?? controller.progress);
+  const phase = $derived(run.phase ?? progress.phase);
+  const steps = $derived(progress.steps);
+  const ble = $derived(progress.ble);
   const stepVariant = (p: string): "success" | "danger" | "muted" | "default" =>
     p === "succeeded" ? "success" : p === "failed" ? "danger" : p === "skipped" ? "muted" : "default";
 </script>
@@ -328,19 +384,36 @@
     </details>
   </Card>
 
-  {#if running || phase !== "idle" || result || failure}
+  {#if phase !== "idle"}
     <Card class="p-4" data-testid="commission-progress">
-      {#if running}
-        <span class="inline-flex items-center gap-2 text-sm text-[var(--ha-secondary-text-color)]"><Spinner size={16} />{t("controller.commission.running")}</span>
-      {:else if result}
-        <p class="text-sm text-[var(--ha-primary-text-color)]">
+      {#if run.phase === null}
+        <p class="mb-1 text-xs text-[var(--ha-secondary-text-color)]">{t("controller.commission.other")}</p>
+      {/if}
+      {#if phase === "running" || phase === "started"}
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-2 text-sm text-[var(--ha-secondary-text-color)]" role="status"><Spinner size={16} />{t(run.cancelling ? "controller.commission.cancelling" : "controller.commission.running")}</span>
+          {#if run.cancellable}<Button size="sm" variant="outline" onclick={() => void cancel()}>{t("common.cancel")}</Button>{/if}
+        </div>
+        {#if run.lost}
+          <p class="mt-1 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commission.lost")}</p>
+        {:else if running && controller.status?.capabilities.commission_operations}
+          <p class="mt-1 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commission.leave_hint")}</p>
+        {/if}
+      {:else if phase === "succeeded"}
+        <p class="text-sm text-[var(--ha-primary-text-color)]" role="status">
           <Badge variant="success">{t("controller.commission.succeeded")}</Badge>
-          <a class="ml-2 font-medium text-[var(--fui-primary-text)] hover:underline" href={routes.controllerNode + result.node.node_id_hex}>{nodeName(result.node)}</a>
+          {#if progress.nodeIdHex}<a class="ml-2 font-medium text-[var(--fui-primary-text)] hover:underline" href={routes.controllerNode + progress.nodeIdHex}>{nameOf(progress.nodeIdHex)}</a>{/if}
         </p>
-      {:else if failure}
-        <p class="text-sm text-[var(--fui-error-text)]"><Badge variant="danger">{t("controller.commission.failed")}</Badge> {failure}</p>
+        {#each progress.warnings as w, i (i)}
+          <p class="mt-2 rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="commission-warning">{named(t, `controller.commission.warning.${w}`, w)}</p>
+        {/each}
+      {:else if phase === "unknown"}
+        <p class="text-sm text-[var(--ha-primary-text-color)]" role="status" data-testid="commission-unknown">
+          {t("controller.commission.unknown")}
+          <a class="ml-1 font-medium text-[var(--fui-primary-text)] hover:underline" href={routes.controllerNodes}>{t("controller.commission.nodes")}</a>
+        </p>
       {:else if phase === "failed"}
-        <p class="text-sm text-[var(--fui-error-text)]">{t("controller.commission.failed")}</p>
+        <p class="text-sm text-[var(--fui-error-text)]" role="alert"><Badge variant="danger">{t("controller.commission.failed")}</Badge> {failure}</p>
       {/if}
       {#if ble}
         <p class="mt-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="commission-ble">
