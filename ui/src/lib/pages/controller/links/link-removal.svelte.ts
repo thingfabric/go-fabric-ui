@@ -54,7 +54,7 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
     rest = rest.slice(1);
     if (rest.length > 0) {
       partly = true;
-      if (found || controller.adminDenied) {
+      if (found || controller.adminDenied || controller.closed) {
         offered = true;
         op.clear();
         keep({ operation: "", rest, partly, started: Date.now() });
@@ -91,7 +91,7 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
   resume();
 
   // What is left names nodes: without the admin right it is not shown, and
-  // the rest is offered, not sent. It goes with the user; the request the
+  // the rest is offered, not sent, as after the store's close. It goes with the user; the request the
   // server has goes on there.
   controller.onReset(close);
   const shown = () => !controller.adminDenied;
@@ -108,6 +108,8 @@ function createLinkRemoval(client: FabricClient, controller: ControllerStore) {
     get active() { return shown() && (offered || op.operation !== null); },
     /** What is left of a removal a reload came into waits for "remove again". */
     get offered() { return shown() && offered; },
+    /** The operation of the request under way, or null. */
+    get operation() { return shown() ? op.operation : null; },
     get ends() { return ends; },
     get running() { return shown() && op.operation !== null && op.phase === "running"; },
     get phase() { return op.phase; },

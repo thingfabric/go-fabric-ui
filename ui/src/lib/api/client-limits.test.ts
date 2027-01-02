@@ -168,3 +168,66 @@ describe("the requests of contract 0.31.0", () => {
     expect(await sent(ask)).toEqual(want);
   });
 });
+
+describe("a check whose limit is below what the server takes", () => {
+  it("goes on at the server while the page has stopped waiting, and is ended past the server's own bound", async () => {
+    let signal: AbortSignal | null | undefined;
+    const client = createClient("/api/v1", (_url, init) => ((signal = init?.signal), never()));
+    const check = client.checkUpdates().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await check).toMatchObject({ reason: "limit", kind: "update_check" });
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(870_000);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signal?.aborted).toBe(true);
+  });
+});
+
+describe("limits a host sets", () => {
+  it("are none where they are not finite, and the client's where they are undefined", async () => {
+    for (const list of [Infinity, 2 ** 40]) expect((await givenUp((c) => c.fabrics(), { limits: { list } })).err).toBeUndefined();
+    expect((await givenUp((c) => c.fabrics(), { limits: { list: undefined } })).seconds).toBe(30);
+  });
+});
+
+describe("a client with several signals", () => {
+  it("ends its requests with each of them", async () => {
+    for (const which of [0, 1]) {
+      const ctrls = [new AbortController(), new AbortController()];
+      const client = createClient("/api/v1", never).withSignal(ctrls[0].signal).withSignal(ctrls[1].signal);
+      const asked = [client.fabrics(), client.status(), client.forNode("kitchen").fabrics()].map((p) => p.catch((e: unknown) => e));
+      ctrls[which].abort();
+      for (const a of asked) expect(await a).toMatchObject({ reason: "aborted" });
+    }
+  });
+});
+
+describe("a token the host took back", () => {
+  it("does not come back with a status that was on its way", async () => {
+    let answer!: (r: Response) => void;
+    const sent: string[] = [];
+    const client = createClient("/api/v1", (url) => (sent.push(url), new Promise((ok) => (answer = ok))));
+    client.setToken("old");
+    const status = client.status();
+    client.setToken(undefined);
+    answer(json({ csrf_token: "new", admin: true }));
+    await status;
+    expect([client.currentToken?.(), sent.length]).toEqual([undefined, 1]);
+  });
+
+  it("does not come back with a reload of it either", async () => {
+    let answer!: (r: Response) => void;
+    const client = createClient("/api/v1", async (url) => {
+      if (url.endsWith("/status")) return new Promise((ok) => (answer = ok));
+      return json({ code: "forbidden", title: "x", status: 403, type: "x" }, 403);
+    });
+    client.setToken("old");
+    const list = client.fabrics().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(0);
+    client.setToken(undefined);
+    answer(json({ csrf_token: "new" }));
+    expect(await list).toBeInstanceOf(ApiError);
+    expect(client.currentToken?.()).toBeUndefined();
+  });
+});

@@ -20,7 +20,7 @@ import type {
   WindowEvent,
 } from "./client";
 import { parseJson } from "./json";
-import { pauseBefore } from "./pause";
+import { PAUSES_MS, pauseBefore, SLOW_MS } from "./pause";
 
 /** The event types of the stream, as the contract names them. */
 export const STREAM_EVENTS = [
@@ -277,6 +277,8 @@ export const RESYNC_MIN_MS = 5000;
 
 /** How long a connection may be silent, and how long an open may take: two of the server's heartbeats. */
 const SILENCE_MS = 30000;
+/** The pauses after streams that opened and never said anything: each open reloads what the page shows. */
+const MUTE_PAUSES_MS = [...PAUSES_MS, SLOW_MS];
 /** How often the silence is looked at. */
 const WATCH_MS = 5000;
 const CLOSED = 2;
@@ -311,7 +313,13 @@ function openStream(
   // loads, so that open resyncs too.
   let resyncDue = !!doc?.hidden || !!opts.resyncOnFirstOpen;
   let attempt = 0;
+  // Whether es read something after its open: a proxy may pass the open on
+  // and hold back what follows, which another open does not repair.
+  let proved = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // The server asked for no open before then.
+  let notBefore = 0;
+  let notBeforeWait = 0;
   let done = false;
   // A stream that opens and drops repeatedly (a proxy cutting idle
   // connections) reloads once per RESYNC_MIN_MS, not on every open.
@@ -344,25 +352,30 @@ function openStream(
   // ran none.
   let quietSince = 0;
   const alive = () => (lastAlive = quietSince = Date.now());
+  const prove = () => {
+    alive();
+    proved = true;
+    attempt = 0;
+  };
   const look = () => {
     if (!es || silence <= 0 || (isOpen && !es.heartbeats)) return;
     const now = Date.now();
     // The clock was set back: the span starts over.
     if (now < quietSince) quietSince = now;
     if (now - quietSince < silence) return;
-    if (isOpen) {
-      say("lost");
+    if (isOpen) say("lost");
+    if (proved) {
       stop();
       start();
     } else {
-      failed();
+      failed(0, isOpen ? MUTE_PAUSES_MS : undefined);
     }
   };
 
   const stop = () => {
     es?.close();
     es = null;
-    isOpen = false;
+    isOpen = proved = false;
   };
   const start = () => {
     if (timer) clearTimeout(timer);
@@ -374,16 +387,16 @@ function openStream(
     for (const type of types) {
       src.addEventListener(type, (msg) => {
         if (es !== src) return;
-        alive();
+        prove();
         deliver(type, msg);
       });
     }
-    if (src.heartbeats) src.addEventListener("alive", () => es === src && alive());
+    if (src.heartbeats) src.addEventListener("alive", () => es === src && prove());
     src.addEventListener("open", () => {
       if (es !== src) return;
-      attempt = 0;
       isOpen = true;
-      alive();
+      if (src.heartbeats) alive();
+      else prove();
       say("open");
       if (resyncDue) resync();
       resyncDue = true;
@@ -413,7 +426,7 @@ function openStream(
     });
   };
   // The source ended, or its open did not come: the next one after a pause.
-  const failed = (atLeast = 0) => {
+  const failed = (atLeast = 0, pauses?: readonly number[]) => {
     const wasOpen = isOpen;
     stop();
     // The end of an open stream is ordinary (a restart, a switched node);
@@ -421,10 +434,24 @@ function openStream(
     if (!wasOpen && resyncDue) say("lost");
     else if (state !== "lost") say("connecting");
     resyncDue = true;
+    notBefore = Date.now() + atLeast;
+    notBeforeWait = atLeast;
+    startAfter(Math.max(atLeast, pauseBefore(attempt++, pauses)));
+  };
+  const startAfter = (ms: number) => {
+    if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
       if (!done && !doc?.hidden) start();
-    }, Math.max(atLeast, pauseBefore(attempt++)));
+    }, ms);
+  };
+  // Opens without waiting out a pause, but for the one the server asked for.
+  const startNow = () => {
+    attempt = 0;
+    // Never longer than the whole: the clock may have been set back.
+    const left = Math.min(notBefore - Date.now(), notBeforeWait);
+    if (left > 0) startAfter(left);
+    else start();
   };
   const onVisibility = () => {
     if (done || !doc) return;
@@ -435,17 +462,14 @@ function openStream(
       stop();
       if (state !== null) say("connecting");
     } else if (!es && !timer) {
-      start();
+      startNow();
     }
   };
   // The network is back, or the page is: no use in waiting out a pause.
   const onReturn = () => {
     if (done || doc?.hidden) return;
     if (es) look();
-    else {
-      attempt = 0;
-      start();
-    }
+    else startNow();
   };
 
   const watch = setInterval(look, WATCH_MS);

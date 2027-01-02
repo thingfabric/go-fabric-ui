@@ -357,6 +357,16 @@ const LIMITS: Record<RequestKind, number> = {
   update_check: 30_000,
 };
 
+/**
+ * The kinds the server works on for longer than the page waits: at the limit
+ * the waiting ends, and the request here, past the server's own bound, in ms.
+ * A server before 0.31.0 ends the work with the request.
+ */
+const HELD: Partial<Record<RequestKind, number>> = { update_check: 930_000 };
+
+/** The longest a timer runs; it ends anything longer at once. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
 /** The kinds whose request may have changed something. */
 const WRITES: readonly RequestKind[] = ["short_write", "device_write", "long_write", "commission", "link_operation"];
 
@@ -442,7 +452,7 @@ export interface FabricClient {
    * subscribeStream, subscribeControllerStream and subscribeLogStream.
    */
   readonly openStream: EventSourceFactory;
-  /** The same client (token, limits, node); its requests end with the signal, as NoAnswerError "aborted". */
+  /** The same client (token, limits, node); its requests end with the signal, as NoAnswerError "aborted", and with those it had. */
   withSignal(signal: AbortSignal): FabricClient;
   /** Calls fn with the go-fabric-ui version every status names (ui_version, 0.31.0), null when it names none. Returns the unsubscribe. */
   onServerVersion?(fn: (version: string | null) => void): () => void;
@@ -669,8 +679,14 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // secret: the server takes the host's admin secret (a status said
   // admin_secret, 0.18.0); the token is then the user's entry, never one
   // a status hands out, and a refusal is not repaired by a reload.
-  const auth: { token?: string; secret?: boolean } = {};
-  const limits = opts.limits === false ? null : { ...LIMITS, ...opts.limits };
+  // gen moves with every setToken: an answer to a request from before it
+  // says nothing about the token.
+  const auth: { token?: string; secret?: boolean; gen: number } = { gen: 0 };
+  const limitOf = (kind: RequestKind, extra = 0): number | null => {
+    if (opts.limits === false) return null;
+    const ms = (opts.limits?.[kind] ?? LIMITS[kind]) + extra * 1000;
+    return ms <= TIMER_MAX_MS ? ms : null;
+  };
   const secretListeners = new Set<(need: AdminSecretNeed) => void>();
   const versionListeners = new Set<(version: string | null) => void>();
   // The secret sent (or none) was refused: drop it unless a newer one is
@@ -769,10 +785,12 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // rights; it is repeated once with the token. With the host's admin
   // secret (0.18.0) the status hands out no token: its admin says whether
   // the secret sent was right.
-  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean; ui_version?: string }>(path: string, signal?: AbortSignal): Promise<T> {
+  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean; ui_version?: string }>(path: string, signals?: readonly AbortSignal[]): Promise<T> {
     const sent = requestHeaders()[TOKEN_HEADER];
-    const s = await request<T>("GET", path, { kind: "status", signal });
+    const { gen } = auth;
+    const s = await request<T>("GET", path, { kind: "status", signals });
     for (const fn of [...versionListeners]) fn(s.ui_version ?? null);
+    if (gen !== auth.gen) return s;
     auth.secret = s.admin_secret === true;
     if (auth.secret) {
       if (s.admin !== true) secretRefused(sent);
@@ -780,7 +798,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     }
     if (!s.csrf_token || s.csrf_token === sent) return s;
     auth.token = s.csrf_token;
-    return sameOrigin ? request<T>("GET", path, { kind: "status", signal }) : s;
+    return sameOrigin ? request<T>("GET", path, { kind: "status", signals }) : s;
   }
 
   // keep names the members whose integers beyond 2^53 are kept exact
@@ -797,37 +815,50 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     file?: boolean;
     kind?: RequestKind;
     extra?: number;
-    signal?: AbortSignal;
+    signals?: readonly AbortSignal[];
   };
 
   // Sends a request and reads its answer, all of it: within the limit, until
-  // the caller's signal, and also where a host's fetch ignores the signal it
+  // one of the caller's signals, and also where a host's fetch ignores the signal it
   // is given.
   function exchange(method: string, path: string, init: RequestInit, opts: CallOpts): Promise<{ res: Response; text: string }> {
     const kind = opts.kind ?? (method === "GET" ? "list" : "short_write");
+    const signals = opts.signals ?? [];
     const ctrl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort = () => {};
     return new Promise<{ res: Response; text: string }>((resolve, reject) => {
-      const giveUp = (reason: NoAnswerError["reason"], cause?: unknown) => {
+      const noAnswer = (reason: NoAnswerError["reason"], cause?: unknown) =>
         reject(new NoAnswerError(reason, { kind, method, path, write: WRITES.includes(kind) }, { cause }));
+      const giveUp = (reason: NoAnswerError["reason"], cause?: unknown) => {
+        noAnswer(reason, cause);
         ctrl.abort();
       };
       onAbort = () => giveUp("aborted");
-      if (opts.signal?.aborted) return onAbort();
-      opts.signal?.addEventListener("abort", onAbort);
-      if (limits) timer = setTimeout(() => giveUp("limit"), limits[kind] + (opts.extra ?? 0) * 1000);
+      if (signals.some((s) => s.aborted)) return onAbort();
+      for (const s of signals) s.addEventListener("abort", onAbort);
+      const limit = limitOf(kind, opts.extra);
+      let held: ReturnType<typeof setTimeout> | undefined;
+      const atLimit = () => {
+        const more = (HELD[kind] ?? 0) - (limit ?? 0);
+        if (more <= 0) return giveUp("limit");
+        noAnswer("limit");
+        held = setTimeout(() => ctrl.abort(), more);
+      };
+      if (limit !== null) timer = setTimeout(atLimit, limit);
       void (async () => {
         try {
           const res = await fetchImpl(base + path, { ...init, signal: ctrl.signal });
           resolve({ res, text: res.status === 204 ? "" : await res.text() });
         } catch (err) {
           giveUp("network", err);
+        } finally {
+          clearTimeout(held);
         }
       })();
     }).finally(() => {
       clearTimeout(timer);
-      opts.signal?.removeEventListener("abort", onAbort);
+      for (const s of signals) s.removeEventListener("abort", onAbort);
     });
   }
   async function request<T>(method: string, path: string, opts: CallOpts = {}): Promise<T> {
@@ -893,6 +924,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   let refreshing: Promise<boolean> | null = null;
   function refreshToken(stale: string): Promise<boolean> {
     refreshing ??= (async () => {
+      const { gen } = auth;
       // The token is the process's: the default node's status carries it,
       // or the controller's on a host without the node family. Its reads
       // are not repeated themselves: refused 403 forbidden as well, they
@@ -900,7 +932,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       for (const p of ["/node/status", "/controller/status"]) {
         try {
           const s = await request<{ csrf_token?: string }>("GET", p, { retried: true, kind: "status" });
-          if (s.csrf_token) auth.token = s.csrf_token;
+          if (s.csrf_token && gen === auth.gen) auth.token = s.csrf_token;
           break;
         } catch {
           // the next source
@@ -924,8 +956,8 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     return c;
   };
 
-  function build(nodeKey: string | undefined, signal?: AbortSignal): FabricClient {
-    const call = <T>(method: string, path: string, opts: CallOpts = {}): Promise<T> => request<T>(method, path, { ...opts, signal });
+  function build(nodeKey: string | undefined, signals: readonly AbortSignal[] = []): FabricClient {
+    const call = <T>(method: string, path: string, opts: CallOpts = {}): Promise<T> => request<T>(method, path, { ...opts, signals });
     // np is the node routes' prefix: the default node's or the keyed node's.
     const np = nodeKey === undefined ? "/node" : `/nodes/${encodeURIComponent(nodeKey)}`;
     const applyExposureResult = async (items: Update[]): Promise<Applied> =>
@@ -933,10 +965,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     const own: FabricClient = {
       baseUrl: base,
       nodeKey,
-      forNode: signal ? (key) => forNode(key).withSignal(signal) : forNode,
+      forNode: signals.length > 0 ? (key) => signals.reduce((c, s) => c.withSignal(s), forNode(key)) : forNode,
       openStream,
       setToken(t) {
         auth.token = t || undefined;
+        auth.gen++;
       },
       currentToken: () => auth.token,
       onAdminSecret(fn) {
@@ -949,11 +982,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       },
       // What a host put in a method's place stays.
       withSignal(s) {
-        const view = build(nodeKey, s);
+        const view = build(nodeKey, [...signals, s]);
         for (const k of Object.keys(made) as (keyof FabricClient)[]) if (this[k] !== made[k]) Object.assign(view, { [k]: this[k] });
         return view;
       },
-      status: () => statusWithToken<Status>(np + "/status", signal),
+      status: () => statusWithToken<Status>(np + "/status", signals),
       fabrics: () => call("GET", np + "/fabrics"),
       removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`, { kind: "long_write" }),
       pairing: () => call("GET", np + "/pairing"),
@@ -995,7 +1028,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       logRecords: (w) => call("GET", `/operation/log${eventQuery(w)}`),
       logStreamUrl: () => base + "/operation/log/stream",
 
-      controllerStatus: () => statusWithToken<ControllerStatus>("/controller/status", signal),
+      controllerStatus: () => statusWithToken<ControllerStatus>("/controller/status", signals),
       controllerNodes: () => call("GET", "/controller/nodes"),
       controllerNode: (id) => call("GET", node(id)),
       controllerEndpointDetail: (id, endpoint) => call("GET", `${node(id)}/endpoints/${endpoint}`, { keep: VALUE_KEYS }),

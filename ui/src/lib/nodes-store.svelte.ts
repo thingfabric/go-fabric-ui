@@ -15,16 +15,19 @@ export function createNodesStore(client: FabricClient) {
   const reads = inOrder();
 
   // Reads the list. Only an answer changes it: a failed read says nothing
-  // about the nodes. A 404 is the answer of a server without the route.
+  // about the nodes. A 404 is the answer of a server without the route; one
+  // that is no problem of the server may be a proxy's, whose host is away,
+  // once the list was read. A 401 is for the user, not for another try.
   async function read(): Promise<boolean> {
     const turn = reads.next();
     let next: NodeSummary[] = [];
     try {
       next = (await client.nodes()).nodes;
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 404 && !mayPass(err))) {
+      const status = err instanceof ApiError ? err.status : 0;
+      if (status !== 404 || (loaded && mayPass(err))) {
         if (turn.newest) error = err instanceof Error ? err.message : String(err);
-        return !mayPass(err);
+        return status === 401 || !mayPass(err);
       }
     }
     if (turn.take()) {
@@ -37,7 +40,18 @@ export function createNodesStore(client: FabricClient) {
   const reading = repeat(read);
 
   /** Reloads the list. A failed read keeps it, sets error and is repeated until the server answers. */
-  const load = () => reading.now();
+  const load = () => {
+    closed = false;
+    return reading.now();
+  };
+  let closed = false;
+
+  /** Ends the repeated read of a list that failed (the context's teardown); load() starts again. */
+  function close() {
+    closed = true;
+    reading.stop();
+    reads.drop();
+  }
 
   // The list is read after a failure too: a lost answer does not say that
   // nothing was done.
@@ -45,7 +59,7 @@ export function createNodesStore(client: FabricClient) {
     try {
       return await write;
     } finally {
-      await load();
+      if (!closed) await load();
     }
   }
 
@@ -79,6 +93,7 @@ export function createNodesStore(client: FabricClient) {
     /** The node of key, if listed. */
     find: (key: string | undefined) => (key === undefined ? undefined : list.find((n) => n.key === key)),
     load,
+    close,
     reset,
     create,
     rename,

@@ -63,4 +63,33 @@ describe("repeat", () => {
     await vi.advanceTimersByTimeAsync(600_000);
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  it("ends with a run that throws, says so, and can be started again", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi.fn(async (): Promise<boolean> => {
+      throw new Error("a callback's");
+    });
+    const r = repeat(run, [1000]);
+    await r.now();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenCalledTimes(1);
+    r.later();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run).toHaveBeenCalledTimes(2);
+    said.mockRestore();
+  });
+
+  it("rests while nobody looks, but for a run asked for now", async () => {
+    vi.stubGlobal("document", { hidden: true });
+    const run = vi.fn(async () => false);
+    const r = repeat(run, [1000]);
+    await r.now();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run.mock.calls.length).toBeGreaterThan(1);
+    r.stop();
+  });
 });
