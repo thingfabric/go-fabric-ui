@@ -637,7 +637,8 @@ export interface paths {
          *     session_opened reported.
          *     A comment line arrives every 15 s. No payload carries a passcode.
          *     A request without admin rights receives `nodes_changed`,
-         *     `window_opened` and `window_closed` only (`x-non-admin-events`, 0.10.0);
+         *     `window_opened` and `window_closed` (`x-non-admin-events`, 0.10.0) and
+         *     `stream_check` only;
          *     a host's own events reach admin requests only.
          *     The stream is served while the node is pending (0.23.0) and ends
          *     when the node's state moves (pending to running, running to
@@ -647,9 +648,11 @@ export interface paths {
          *     set one (0.26.0).
          *     The stream of a client that falls 1024 events behind ends too
          *     (0.30.0), so no event is lost unnoticed: the client reconnects and
-         *     reads again what it shows. At the limit of open streams the oldest
-         *     one of the same class that is open for more than two minutes ends
-         *     in favour of a new one (0.31.0).
+         *     reads again what it shows. `stream_check` (0.31.0, `StreamCheck`)
+         *     comes only while every place of the request's class is taken and
+         *     another stream wants one: the client answers it once, with
+         *     `POST /stream/alive`, and keeps its place. Of the clients that do
+         *     not answer within 4 s the oldest give theirs away: their streams end.
          *     A 404 `not_found` of `/nodes/{node}/stream` is final: the node is
          *     gone, and the page reads `GET /nodes`. `nodes_changed` also follows
          *     a creation or deletion that failed after the host wrote (0.31.0).
@@ -1415,11 +1418,37 @@ export interface paths {
          *     `GET /operation/log` first and appends from here; the stream of a
          *     client that falls 64 records behind ends, as the other streams do
          *     (0.30.0), and `seq` says which records to read. A
-         *     comment line arrives every 15 s.
+         *     comment line arrives every 15 s. `stream_check` (0.31.0) is as on
+         *     `GET /node/stream`.
          */
         get: operations["logStream"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stream/alive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A client's answer to `stream_check` (0.31.0).
+         * @description At `Options.MaxStreams` the server asks the open streams of the
+         *     newcomer's class with a `stream_check` event, each with an id of its
+         *     own. A stream whose client answers within 4 s keeps its place; of the
+         *     others the oldest give theirs to newcomers. Open: every reader has a
+         *     stream. Always 204, whether or not the id was known. The body is at
+         *     most 64 bytes.
+         */
+        post: operations["answerStreamCheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4500,6 +4529,11 @@ export interface components {
         CommissioningOperationList: {
             operations: components["schemas"]["CommissioningOperation"][];
         };
+        /** @description The payload of the event `stream_check` and its answer (0.31.0). */
+        StreamCheck: {
+            /** @description Drawn for one stream and one check. */
+            id: string;
+        };
         /** @description The Terms and Conditions acknowledgement the commissioning sends with GeneralCommissioning's SetTCAcknowledgements (0.7.0; go-fabric commissioner.Options.TermsAndConditions, chip-tool's --tc-acknowledgements-version and --tc-acknowledgements). A device that requires terms fails the commissioning without one, or with one below its version, with 409 terms_required (0.8.0; before 0.8.0 a 502 at CommissioningComplete); absent sends none. */
         TermsAcknowledgement: {
             /** @description The version of the terms the user accepted. */
@@ -5318,7 +5352,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), and none of them is open for more than two minutes (0.31.0), with `Retry-After`; else the problem the operation names. */
+        /** @description 503 (0.10.0): `too_many_streams` while the handler serves its limit of open event streams, or half of it to requests without admin rights and the request is one (0.30.0), with `Retry-After`. The server then asks those streams whether their clients still answer (`stream_check`, 0.31.0), at most once in 30 s, and a later try takes the place of one that does not; else the problem the operation names. */
         StreamUnavailable: {
             headers: {
                 /** @description Seconds after which to try again; present with `too_many_streams`. */
@@ -7106,6 +7140,32 @@ export interface operations {
             };
             403: components["responses"]["Problem"];
             503: components["responses"]["StreamUnavailable"];
+        };
+    };
+    answerStreamCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamCheck"];
+            };
+        };
+        responses: {
+            /** @description Taken. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
         };
     };
     getControllerStatus: {
