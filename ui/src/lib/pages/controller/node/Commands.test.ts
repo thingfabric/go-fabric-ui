@@ -269,6 +269,21 @@ describe("a command on its way when the tab is left", () => {
     expect(await screen.findByTitle("FAILURE (0x01)")).toBeInTheDocument();
   });
 
+  it("says that its answer will not come when its request was closed to free a connection", async () => {
+    const { ui } = show(Commands);
+    const { wake } = fakeWake(ui);
+    cleanup();
+    const closed = new Error("released");
+    wake.run = () => Promise.reject(closed);
+    wake.told = wake.released = (e) => e === closed;
+    render(Harness, { ui, page: Commands, pageProps: { nodeId: L, detail: body<ControllerNodeDetail>("controller-node.200") } });
+    await pick("commands.command", "0x0000");
+    await sendIt();
+    expect(await screen.findByTestId("command-earlier")).toHaveTextContent("wake.released");
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    expect(screen.getByText("controller.commands.send").closest("button")).toBeEnabled();
+  });
+
   it("is named to the context's wake without its fields", async () => {
     const { ui, sent } = show(Commands);
     const { subjects } = fakeWake(ui);

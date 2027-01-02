@@ -10,8 +10,9 @@ import type { Component } from "svelte";
 import Harness from "../../../test/Harness.svelte";
 import NodeHarness from "../../../test/NodeHarness.svelte";
 import { fakeWake, wakeEntry } from "../../../test/fake-wake.svelte";
-import { body, testUI } from "../../../test/support";
-import { ApiError, type AclEntry, type AclEntryList, type ControllerNodeDetail, type IcdState, type NodeWindow, type Problem } from "../../api/client";
+import { body, fixtureFetch, testUI } from "../../../test/support";
+import { ApiError, createClient, type AclEntry, type AclEntryList, type ControllerNodeDetail, type ControllerStatus, type IcdState, type NodeWindow, type Problem } from "../../api/client";
+import { WakeNotice } from "../../kit";
 import Nodes from "./Nodes.svelte";
 import RenameNode from "./RenameNode.svelte";
 import Acl from "./node/Acl.svelte";
@@ -234,4 +235,53 @@ it("an error the notice reports is not reported twice", async () => {
   await click("controller.window.open");
   await waitFor(() => expect(screen.getByText("controller.window.open")).toBeEnabled());
   expect(ui.toastSpy.error).not.toHaveBeenCalled();
+});
+
+describe("with the context's own wake", () => {
+  const problem = (code: string) => ({ code, title: code, status: 409, type: "x", node_id_hex: ID });
+  async function removal() {
+    const status = body<ControllerStatus>("controller-status.200");
+    const held: ((r: Response) => void)[] = [];
+    const cancels: ((r: Response) => void)[] = [];
+    const ff = fixtureFetch(FIXTURES);
+    const client = createClient("/api/v1", (url, init) => {
+      const path = String(url);
+      if (path.endsWith("/controller/status")) return Promise.resolve(Response.json({ ...status, capabilities: { ...status.capabilities, wake_operations: true } }));
+      if (path.includes("wake_operation=")) return new Promise((r) => held.push(r));
+      if (path.includes("/wake/operations/")) return new Promise((r) => cancels.push(r));
+      if (init?.method === "DELETE") return Promise.resolve(Response.json({ ...problem("node_asleep"), status: 502 }, { status: 502 }));
+      return ff.fetch(path, init);
+    });
+    const ui = testUI({ client });
+    await ui.controller.loadStatus();
+    render(Harness, { ui, page: WakeNotice });
+    const page = render(Harness, { ui, page: Nodes });
+    await inRow("common.remove");
+    await click("wake.send");
+    await waitFor(() => expect(held).toHaveLength(1));
+    page.unmount();
+    expect(screen.getByTestId("wake-entry")).toHaveTextContent("wake.waiting");
+    await click("common.cancel");
+    await waitFor(() => expect(cancels).toHaveLength(1));
+    return { ui, held, cancels, notice: () => screen.getByTestId("wake-entry") };
+  }
+
+  it("a removal goes on in sight when its page is left, and a cancel in time ends it", async () => {
+    const { ui, cancels, notice } = await removal();
+    cancels[0](new Response(null, { status: 204 }));
+    await waitFor(() => expect(notice()).toHaveTextContent("wake.nothing_sent"));
+    await settled();
+    expect(ui.toastSpy.success).not.toHaveBeenCalled();
+    expect(ui.toastSpy.error).not.toHaveBeenCalled();
+    await click("common.close");
+    await waitFor(() => expect(screen.queryByTestId("wake-entry")).toBeNull());
+  });
+
+  it("a cancel that comes too late says so, and the end is told", async () => {
+    const { held, cancels, notice } = await removal();
+    cancels[0](Response.json(problem("conflict"), { status: 409 }));
+    await waitFor(() => expect(notice()).toHaveTextContent("wake.already_sent"));
+    held[0](new Response(null, { status: 204 }));
+    await waitFor(() => expect(notice()).toHaveTextContent("wake.succeeded"));
+  });
 });

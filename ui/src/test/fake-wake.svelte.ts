@@ -22,6 +22,7 @@ export function fakeWake(ui: TestUI) {
       return request(ui.client, "op-1");
     },
     told: () => false,
+    released: () => false,
     mount,
   };
   ui.wake = wake;

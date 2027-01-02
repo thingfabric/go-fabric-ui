@@ -26,10 +26,10 @@ const UNIQUE: Record<string, string> = {
   "lib/pages/node/EcosystemHints.svelte :: #each hint.links as link (link.key)": "ECOSYSTEM_HINTS, a constant of the page",
   'lib/pages/node/Surface.svelte :: #each [["col_attributes", c.attributes], ["col_accepted", c.accepted], ["col_generated", c.generated], ["col_events", c.events]] as [label, ids] (label)':
     "the four list names the page writes out",
-  'lib/pages/controller/Settings.svelte :: #each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links", "commission_operations", "local_removal", "update_withdrawal"] as const).filter((k) => s.capabilities[k]) as k (k)':
+  'lib/pages/controller/Settings.svelte :: #each (["ota", "credentials", "ble", "diagnostics", "onboarding_codes", "update_images", "diagnostic_reports", "links", "commission_operations", "local_removal", "wake_operations", "update_withdrawal"] as const).filter((k) => s.capabilities[k]) as k (k)':
     "a constant list of the page",
   "lib/pages/controller/node/Overview.svelte :: #each flags as f (f)": "a constant list of the page, filtered",
-  "lib/pages/controller/AsleepNotice.svelte :: #each wake.waiting as w (w.id)": "the helper's own counter (wake.svelte.ts)",
+  "lib/kit/WakeNotice.svelte :: #each wake.entries as entry (entry.id)": "an entry takes the place of one with its id (wake.svelte.ts add)",
   "lib/pages/controller/Links.svelte :: #each list.links as l (linkKey(l))": "the server lists one entry per source and target (fabricui linkRows)",
   "lib/pages/controller/Links.svelte :: #each list.grants as g (grantKey(g))": "the server lists one entry per subject and target (fabricui grantRows)",
   "lib/pages/controller/Links.svelte :: #each unreadNodes as id (id)": "the values of a Set",

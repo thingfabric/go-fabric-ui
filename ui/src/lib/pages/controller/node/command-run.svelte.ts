@@ -17,8 +17,8 @@ export interface Outcome {
 }
 
 export class CommandRun {
-  /** The answer, or why there is none; null while it runs. */
-  end = $state.raw<{ outcome: Outcome } | { error: string } | null>(null);
+  /** The answer, or why there is none; note: no failure, but the answer will not come. Null while it runs. */
+  end = $state.raw<{ outcome: Outcome } | { error: string } | { note: string } | null>(null);
   /** The command's name, or its id. */
   readonly command: string;
   constructor(command: string) {

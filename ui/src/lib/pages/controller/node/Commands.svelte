@@ -254,6 +254,7 @@
       outcome = got;
     } catch (err) {
       // A refused payload is quoted in the server's text.
+      if (wake.released(err)) return leave(run, { note: t("wake.released") });
       if (wake.told(err)) return;
       const error = hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err);
       if (gone || mine !== seq) leave(run, { error });
@@ -284,6 +285,8 @@
     <p class="text-[var(--ha-primary-text-color)]">{t(earlier.end ? "controller.commands.earlier" : "controller.commands.earlier_running", { command: earlier.command })}</p>
     {#if earlier.end && "outcome" in earlier.end}
       {@render answerOf(earlier.end.outcome)}
+    {:else if earlier.end && "note" in earlier.end}
+      <p>{earlier.end.note}</p>
     {:else if earlier.end}
       <p class="text-[var(--fui-error-text)]">{earlier.end.error}</p>
     {/if}
