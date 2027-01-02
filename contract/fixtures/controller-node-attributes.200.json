@@ -28,12 +28,14 @@
         {
           "attribute_hex": "0x0000",
           "cluster_hex": "0x0006",
+          "data_version": 7,
           "endpoint": 1,
           "value": true
         },
         {
           "attribute_hex": "0x4000",
           "cluster_hex": "0x0006",
+          "data_version": 7,
           "endpoint": 1,
           "value": true
         }

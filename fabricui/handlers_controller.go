@@ -1030,7 +1030,7 @@ func (s *controllerServer) ReadNodeAttributes(ctx context.Context, req api.ReadN
 		if v.Status != 0 {
 			e.Status = ptr(int(v.Status))
 		} else {
-			e.Value = ptr(v.Value)
+			e.Value, e.DataVersion = ptr(v.Value), versionOut(v.DataVersion)
 		}
 		out.Values = append(out.Values, e)
 	}
@@ -1062,7 +1062,7 @@ func (s *controllerServer) WriteNodeAttribute(ctx context.Context, req api.Write
 	if err != nil {
 		return nil, err
 	}
-	st, err := n.Write(ctx, path, b.Value, WriteOptions{Timed: timed})
+	st, err := writeAt(ctx, n, path, b.Value, WriteOptions{Timed: timed}, b.DataVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -1154,21 +1154,25 @@ func versionOut(v *datatype.DataVersion) *int64 {
 	return ptr(int64(*v))
 }
 
-// writeList writes a whole list, with version only while the cluster still
-// has it. A version that moved on is ErrConflict rather than a status in the
-// answer: the node did not judge the list, someone else changed it since the
-// caller read it.
+// writeList is writeAt for a whole list.
 func writeList(ctx context.Context, n ControllerNode, path AttributePath, list any, version *int64) (WriteStatus, error) {
-	var opts WriteOptions
+	return writeAt(ctx, n, path, list, WriteOptions{}, version)
+}
+
+// writeAt writes a value, with version only while the cluster still has it. A
+// version that moved on is ErrConflict rather than a status in the answer: the
+// node did not judge the value, someone else changed the cluster since the
+// caller read it.
+func writeAt(ctx context.Context, n ControllerNode, path AttributePath, value any, opts WriteOptions, version *int64) (WriteStatus, error) {
 	if version != nil {
 		if *version < 0 || *version > math.MaxUint32 {
 			return WriteStatus{}, badRequest("data_version: %d is outside 0..%d", *version, uint32(math.MaxUint32))
 		}
 		opts.DataVersion = ptr(datatype.DataVersion(*version))
 	}
-	st, err := n.Write(ctx, path, list, opts)
+	st, err := n.Write(ctx, path, value, opts)
 	if err == nil && version != nil && st.Status == uint8(contract.StatusDataVersionMismatch) {
-		return st, fmt.Errorf("%w: the list changed since data_version %d; read it again", ErrConflict, *version)
+		return st, fmt.Errorf("%w: the cluster changed since data_version %d; read it again", ErrConflict, *version)
 	}
 	return st, err
 }
