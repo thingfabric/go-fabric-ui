@@ -46,16 +46,32 @@
   import ReportActions from "../reports/ReportActions.svelte";
   import ReportView from "../reports/ReportView.svelte";
   import { named } from "../../i18n";
+  import { draft } from "../../unsaved.svelte";
 
-  const { t, toast, client, controller, routes } = useFabricUI();
+  const { t, toast, client, controller, routes, unsaved } = useFabricUI();
 
-  let code = $state("");
+  // What was typed, with the search a passcode was typed into. sending is
+  // the code on its way: until it failed it is no unsaved input.
+  const form = draft(unsaved, {
+    scope: "controller/commission",
+    key: "code",
+    initial: () => ({
+      code: "",
+      passcodes: {} as Record<string, string>,
+      devices: [] as Discovered[],
+      searched: false,
+      // The Terms and Conditions acknowledgement, sent when both are set.
+      tcVersion: "",
+      tcAcknowledgements: "",
+      sending: null as string | null,
+    }),
+    changed: (v) =>
+      [v.code, ...Object.values(v.passcodes)].some((x) => x.trim() !== "" && x.trim() !== v.sending) || (v.sending === null && v.tcAcknowledgements.trim() !== ""),
+    name: () => t("unsaved.name.code"),
+  });
   let network = $state("");
   let networkOnly = $state(false);
-  // The Terms and Conditions acknowledgement, sent when both are set.
-  let tcVersion = $state("");
-  let tcAcknowledgements = $state("");
-  let termsOpen = $state(false);
+  let termsOpen = $state(form.value.tcAcknowledgements !== "");
   // A device's terms requirement from a 409 terms_required, and the
   // request it refused, held for the one retry with the acknowledgement.
   let termsRequired = $state<{ version: number; deadline: number | null } | null>(null);
@@ -86,10 +102,7 @@
     }
   }
 
-  let devices = $state<Discovered[]>([]);
   let searching = $state(false);
-  let searched = $state(false);
-  let passcodes = $state<Record<string, string>>({});
 
   onMount(() => {
     controller.resetProgress();
@@ -128,15 +141,15 @@
   // The acknowledgement when both fields hold a 16-bit integer; undefined
   // otherwise, and then nothing is sent.
   function terms(): { version: number; acknowledgements: number } | undefined {
-    const v = tcVersion.trim();
-    const a = tcAcknowledgements.trim();
+    const v = form.value.tcVersion.trim();
+    const a = form.value.tcAcknowledgements.trim();
     if (v === "" || a === "") return undefined;
     const version = Number(v);
     const acknowledgements = Number(a);
     const ok = (n: number) => Number.isInteger(n) && n >= 0 && n <= 0xffff;
     return ok(version) && ok(acknowledgements) ? { version, acknowledgements } : undefined;
   }
-  const termsInvalid = $derived((tcVersion.trim() !== "" || tcAcknowledgements.trim() !== "") && !terms());
+  const termsInvalid = $derived((form.value.tcVersion.trim() !== "" || form.value.tcAcknowledgements.trim() !== "") && !terms());
 
   // The Matter epoch (2000-01-01T00:00:00Z) in Unix seconds: a terms
   // deadline counts from it.
@@ -145,6 +158,7 @@
 
   async function commission(req: CommissionRequest) {
     running = true;
+    form.value.sending = req.code ?? String(req.passcode);
     result = null;
     failure = null;
     failedReport = null;
@@ -169,16 +183,20 @@
       }
     } finally {
       running = false;
+      form.value.sending = null;
     }
   }
 
-  // What commissioned a device is used up; a code typed meanwhile is not.
+  // What commissioned a device is used up, the acknowledgement of its terms
+  // too; a code typed meanwhile is not.
   function spend(req: CommissionRequest) {
-    if (req.code !== undefined && code.trim() === req.code) code = "";
+    const v = form.value;
+    if (req.code !== undefined && v.code.trim() === req.code) v.code = "";
+    v.tcVersion = v.tcAcknowledgements = "";
     const name = req.discovered?.instance_name;
     if (name === undefined) return;
-    passcodes = { ...passcodes, [name]: "" };
-    devices = devices.filter((d) => d.instance_name !== name);
+    delete v.passcodes[name];
+    v.devices = v.devices.filter((d) => d.instance_name !== name);
   }
 
   // The device requires terms: the block opens with its version, the
@@ -187,7 +205,7 @@
   async function requireTerms(req: CommissionRequest, version: number, deadline: number | null) {
     termsRequired = { version, deadline };
     retry = req;
-    tcVersion = String(version);
+    form.value.tcVersion = String(version);
     termsOpen = true;
     failure = t("controller.commission.terms_required", { version });
     await tick();
@@ -205,7 +223,7 @@
   }
 
   async function byCode() {
-    const c = code.trim();
+    const c = form.value.code.trim();
     if (!c) return;
     if (termsInvalid) {
       toast.error(t("controller.commission.terms_invalid"));
@@ -217,12 +235,13 @@
   async function search() {
     searching = true;
     try {
-      devices = (await client.discover({ timeout: 5 })).devices;
+      const { devices } = await client.discover({ timeout: 5 });
+      form.value.devices = devices;
       // A passcode typed for a device this search no longer lists goes
       // with it.
       const listed = new Set(devices.map((d) => d.instance_name));
-      passcodes = Object.fromEntries(Object.entries(passcodes).filter(([name]) => listed.has(name)));
-      searched = true;
+      form.value.passcodes = Object.fromEntries(Object.entries(form.value.passcodes).filter(([name]) => listed.has(name)));
+      form.value.searched = true;
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -231,7 +250,7 @@
   }
 
   async function pair(d: Discovered) {
-    const pin = Number((passcodes[d.instance_name] ?? "").trim());
+    const pin = Number((form.value.passcodes[d.instance_name] ?? "").trim());
     // A passcode the contract refuses (400) is refused here first.
     if (!isValidPasscode(pin)) {
       toast.error(t("controller.commission.passcode_invalid"));
@@ -268,9 +287,9 @@
     <h3 class="mb-1 font-medium text-[var(--ha-primary-text-color)]">{t("controller.commission.by_code")}</h3>
     <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commission.by_code_hint")}</p>
     <form class="flex flex-wrap items-center gap-3" onsubmit={(e) => { e.preventDefault(); void byCode(); }}>
-      <Input class="max-w-sm font-mono" bind:value={code} placeholder={t("controller.commission.code_placeholder")} aria-label={t("controller.commission.code")} autocomplete="off" />
-      <Button type="submit" disabled={running || !code.trim()}>{t("controller.commission.start")}</Button>
-      <QrScan disabled={running} onCode={(payload) => (code = payload)} />
+      <Input class="max-w-sm font-mono" bind:value={form.value.code} placeholder={t("controller.commission.code_placeholder")} aria-label={t("controller.commission.code")} autocomplete="off" />
+      <Button type="submit" disabled={running || !form.value.code.trim()}>{t("controller.commission.start")}</Button>
+      <QrScan disabled={running} onCode={(payload) => (form.value.code = payload)} />
     </form>
     <div class="mt-3 flex flex-wrap items-center gap-3">
       <Select class="w-auto" ariaLabel={t("controller.commission.network")} value={network} onValueChange={(v) => (network = v as typeof network)} options={networkOptions} />
@@ -288,11 +307,11 @@
       <div class="mt-2 flex flex-wrap items-center gap-3">
         <label class="text-xs text-[var(--ha-secondary-text-color)]">
           {t("controller.commission.terms_version")}
-          <Input class="mt-1 w-28 font-mono" inputmode="numeric" autocomplete="off" bind:value={tcVersion} data-testid="commission-terms-version" />
+          <Input class="mt-1 w-28 font-mono" inputmode="numeric" autocomplete="off" bind:value={form.value.tcVersion} data-testid="commission-terms-version" />
         </label>
         <label class="text-xs text-[var(--ha-secondary-text-color)]">
           {t("controller.commission.terms_acknowledgements")}
-          <Input class="mt-1 w-28 font-mono" inputmode="numeric" autocomplete="off" bind:value={tcAcknowledgements} id="commission-terms-acknowledgements" data-testid="commission-terms-acknowledgements" />
+          <Input class="mt-1 w-28 font-mono" inputmode="numeric" autocomplete="off" bind:value={form.value.tcAcknowledgements} id="commission-terms-acknowledgements" data-testid="commission-terms-acknowledgements" />
         </label>
         {#if retry}
           <Button size="sm" class="self-end" disabled={running} onclick={() => void sendTerms()} data-testid="commission-terms-retry">{t("controller.commission.terms_retry")}</Button>
@@ -359,8 +378,8 @@
         {searching ? t("controller.commission.searching") : t("controller.commission.search")}
       </Button>
     </div>
-    {#if searched}
-      <DataTable rows={devices} {columns} rowKey={(d) => d.instance_name} emptyMessage={t("controller.commission.none_found")}>
+    {#if form.value.searched}
+      <DataTable rows={form.value.devices} {columns} rowKey={(d) => d.instance_name} emptyMessage={t("controller.commission.none_found")}>
         {#snippet cell(d, col)}
           {#if col.key === "device"}
             <span class="text-[var(--ha-primary-text-color)]">{d.device_name || d.instance_name}</span>
@@ -378,8 +397,8 @@
                 autocomplete="off"
                 aria-label={t("controller.commission.passcode")}
                 placeholder={t("controller.commission.passcode")}
-                value={passcodes[d.instance_name] ?? ""}
-                oninput={(e) => (passcodes = { ...passcodes, [d.instance_name]: (e.currentTarget as HTMLInputElement).value })}
+                value={form.value.passcodes[d.instance_name] ?? ""}
+                oninput={(e) => (form.value.passcodes[d.instance_name] = (e.currentTarget as HTMLInputElement).value)}
               />
               <Button size="sm" disabled={running} onclick={() => void pair(d)}>{t("controller.commission.pair")}</Button>
             </span>

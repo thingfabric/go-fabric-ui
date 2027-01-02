@@ -17,9 +17,10 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { withId } from "../../../kit/utils";
   import { nodeWithId, vendorLabel } from "../format";
+  import { followEpoch } from "../../follow.svelte";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  const { t, toast, confirm, client, controller } = useFabricUI();
 
   let fabrics = $state<NodeFabric[] | null>(null);
   let error = $state<string | null>(null);
@@ -27,15 +28,19 @@
   // second DELETE, as on the node's fabrics page.
   let busy = $state(false);
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
       fabrics = (await client.nodeFabrics(nodeId)).fabrics;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = errorText(err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch,
+    () => (busy ? undefined : load(true)),
+  );
 
   async function remove(f: NodeFabric) {
     if (busy) return;

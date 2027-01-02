@@ -175,6 +175,7 @@
     {#if renaming}
       {#key renaming.node_id_hex}
         <RenameNode
+          scope="controller/nodes"
           node={renaming}
           onDone={() => {
             renaming = null;

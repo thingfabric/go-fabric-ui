@@ -16,24 +16,29 @@
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { formatDate } from "../../../kit/dates";
   import { nodeWithId } from "../format";
+  import { followEpoch } from "../../follow.svelte";
   import { named } from "../../../i18n";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client } = useFabricUI();
+  const { t, toast, confirm, client, controller } = useFabricUI();
 
   let icd = $state<IcdState | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
       icd = await client.nodeIcd(nodeId);
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = errorText(err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch,
+    () => (busy ? undefined : load(true)),
+  );
 
   async function register(allowMultiAdmin = false) {
     busy = true;

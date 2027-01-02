@@ -9,7 +9,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { useFabricUI, type LinkPreset } from "../../../context";
-  import { ApiError, type LinkChange, type LinkEnd, type LinkEndpoint, type LinkPlan } from "../../../api/client";
+  import { ApiError, type LinkChange, type LinkEnd, type LinkEndpoint, type LinkPlan, type LinkTarget } from "../../../api/client";
   import { errorText } from "../../../store.svelte";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -17,6 +17,7 @@
   import ErrorState from "../../../kit/ErrorState.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { cn } from "../../../kit/utils";
+  import { draft } from "../../../unsaved.svelte";
   import LinkRunView from "./LinkRunView.svelte";
   import ReviewStep from "./ReviewStep.svelte";
   import SourceStep from "./SourceStep.svelte";
@@ -27,20 +28,40 @@
   import { fromTargets, keyOf, listed, openingOf, planRequest, rechoose, sourceGroups, STEPS, targetRows, type Chosen, type WizardStep } from "./wizard";
 
   let { preset = {} }: { preset?: LinkPreset } = $props();
-  const { t, client, controller, routes } = useFabricUI();
+  const { t, client, controller, routes, unsaved } = useFabricUI();
   const run = linkRunOf(client, controller);
 
   let endpoints = $state<LinkEndpoint[] | null>(null);
   let error = $state<string | null>(null);
   let denied = $state<string | null>(null);
 
-  let step = $state<WizardStep>("source");
-  let sourceEnd = $state<LinkEnd | undefined>();
-  let chosen = $state<Chosen[]>([]);
-  // The node a target was asked for whose part is still open.
-  let targetNode = $state<string | undefined>();
+  type Choice = {
+    /** The preset the page was opened with. */
+    preset: string;
+    step: WizardStep;
+    sourceEnd?: LinkEnd;
+    chosen: Chosen[];
+    /** The node a target was asked for whose part is still open. */
+    targetNode?: string;
+    existing: boolean;
+    /** What was chosen by the page's address, or was sent. */
+    from: string;
+  };
+  const picks = (v: Choice) => JSON.stringify([v.sourceEnd ?? null, v.chosen]);
+  const NOTHING: Choice = { preset: "", step: "source", chosen: [], existing: false, from: "" };
+  const kept = draft<Choice>(unsaved, {
+    scope: "controller/links/new",
+    key: "link",
+    initial: () => ({ ...NOTHING, from: picks(NOTHING) }),
+    changed: (v) => picks(v) !== v.from,
+    name: () => t("unsaved.name.link"),
+  });
+  const step = $derived(kept.value.step);
+  const sourceEnd = $derived(kept.value.sourceEnd);
+  const chosen = $derived(kept.value.chosen);
+  const targetNode = $derived(kept.value.targetNode);
+  const existing = $derived(kept.value.existing);
   let missing = $state(false);
-  let existing = $state(false);
 
   let plan = $state<LinkPlan | null>(null);
   let planFailure = $state<RunFailure | null>(null);
@@ -86,11 +107,15 @@
   }
 
   function open() {
-    const o = openingOf(preset, all);
-    ({ step, missing, existing, targetNode } = o);
-    sourceEnd = o.source;
-    chosen = o.targets;
-    if (step === "review") void makePlan();
+    const asked = JSON.stringify(preset);
+    // What was chosen on an earlier visit goes on, unless the address asks for another link.
+    if (!kept.changed || (Object.keys(preset).length > 0 && kept.value.preset !== asked)) {
+      const o = openingOf(preset, all);
+      missing = o.missing;
+      const next: Choice = { preset: asked, step: o.step, sourceEnd: o.source, chosen: o.targets, targetNode: o.targetNode, existing: o.existing, from: "" };
+      kept.value = { ...next, from: picks(next) };
+    }
+    if (kept.value.step === "review") void makePlan();
   }
 
   // The latest question counts.
@@ -115,22 +140,22 @@
 
   function go(to: WizardStep) {
     before = null;
-    step = to;
+    kept.value.step = to;
     missing = false;
     if (to === "review") void makePlan();
   }
 
   function selectSource(end: LinkEnd) {
-    sourceEnd = end;
+    kept.value.sourceEnd = end;
     missing = false;
     const e = find(end);
-    if (e) chosen = rechoose(chosen, e, all);
+    if (e) kept.value.chosen = rechoose(chosen, e, all);
   }
 
   function next() {
     if (step === "source" && source) {
       // A target chosen before the source gets its functions here.
-      if (wanted.length === 1 && chosen.length === 0) chosen = rechoose([{ node_id_hex: wanted[0].node_id_hex, endpoint: wanted[0].endpoint, functions: [] }], source, all);
+      if (wanted.length === 1 && chosen.length === 0) kept.value.chosen = rechoose([{ node_id_hex: wanted[0].node_id_hex, endpoint: wanted[0].endpoint, functions: [] }], source, all);
       go("target");
     } else if (step === "target" && complete) go("review");
     else if (step === "review" && plan && !plan.empty && sourceEnd) apply(plan);
@@ -140,7 +165,14 @@
     if (!sourceEnd) return;
     before = null;
     const req = planRequest(sourceEnd, chosen);
+    kept.value.from = picks(kept.value);
     void run.create(req.source, req.targets, p);
+  }
+
+  /** The links of an operation, chosen again. */
+  function resume(r: { source: LinkEnd; targets: LinkTarget[] }) {
+    Object.assign(kept.value, { sourceEnd: r.source, chosen: fromTargets(r.targets) });
+    kept.value.from = picks(kept.value);
   }
 
   /** From an operation back to the review of the same links with a new plan. */
@@ -148,10 +180,9 @@
     const r = run.record;
     if (!r) return;
     const agreed = r.changes;
-    sourceEnd = r.source;
-    chosen = fromTargets(r.targets);
+    resume(r);
     run.clear();
-    step = "review";
+    kept.value.step = "review";
     missing = false;
     before = changed ? agreed : null;
     await makePlan();
@@ -162,12 +193,11 @@
     const r = run.record;
     if (!r) return;
     const { plan: agreed, changes } = r;
-    sourceEnd = r.source;
-    chosen = fromTargets(r.targets);
+    resume(r);
     const p = await makePlan();
     if (p && !p.empty && p.plan === agreed) return apply(p);
     run.clear();
-    step = "review";
+    kept.value.step = "review";
     before = p && !p.empty ? changes : null;
   }
 
@@ -269,7 +299,7 @@
         {#if wantedName}<p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]" data-testid="link-chosen-target">{t("controller.links.wizard.chosen_target", { target: wantedName })}</p>{/if}
         <SourceStep {groups} {names} selected={sourceEnd} wanted={wantedName} onSelect={selectSource} />
       {:else if step === "target" && source}
-        <TargetStep {source} rows={targets} {names} {chosen} onChange={(c) => (chosen = c)} />
+        <TargetStep {source} rows={targets} {names} {chosen} onChange={(c) => (kept.value.chosen = c)} />
       {:else if sourceEnd}
         <ReviewStep source={sourceEnd} {chosen} {names} {plan} failure={planFailure} {before} onRetry={() => void makePlan()} />
       {/if}

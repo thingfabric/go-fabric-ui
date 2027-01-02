@@ -20,17 +20,28 @@
   import Input from "../../kit/Input.svelte";
   import Select from "../../kit/Select.svelte";
   import { withId } from "../../kit/utils";
+  import { draft } from "../../unsaved.svelte";
   import { vendorLabel } from "./format";
   import { named } from "../../i18n";
 
-  const { t, toast, confirm, client, controller } = useFabricUI();
+  const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
 
   // null until it is edited: the field shows the status's label until then.
-  let typed = $state<string | null>(null);
-  let kind = $state<Credential["kind"]>("wifi");
-  let id = $state("");
-  let ssid = $state("");
-  let secret = $state("");
+  const fabric = draft(unsaved, {
+    scope: "controller/settings",
+    key: "label",
+    initial: () => ({ label: null as string | null }),
+    changed: (v) => v.label !== null && v.label.trim() !== controller.status?.label,
+    name: () => t("unsaved.name.label"),
+  });
+  const typed = $derived(fabric.value.label);
+  const added = draft(unsaved, {
+    scope: "controller/settings",
+    key: "credential",
+    initial: () => ({ kind: "wifi" as Credential["kind"], id: "", ssid: "", secret: "" }),
+    changed: (v) => v.id.trim() !== "" || v.ssid.trim() !== "" || v.secret !== "",
+    name: () => t("unsaved.name.credential"),
+  });
   let busy = $state(false);
   // The server's doubt about the dataset stored last; it stays until the next one.
   let warning = $state<string | null>(null);
@@ -59,7 +70,7 @@
       await client.setFabricLabel(sent.trim());
       toast.success(t("controller.settings.label_saved"));
       await controller.loadStatus();
-      if (typed === sent && controller.status?.label === sent.trim()) typed = null;
+      if (fabric.value.label === sent && controller.status?.label === sent.trim()) fabric.clear();
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -68,6 +79,7 @@
   }
 
   async function addCredential() {
+    const { kind, id, ssid, secret } = added.value;
     const req: CredentialRequest = { kind, id: id.trim() };
     if (kind === "wifi") {
       req.ssid = ssid.trim();
@@ -83,15 +95,14 @@
     }
     busy = true;
     warning = null;
-    const sent = { id, ssid, secret };
     try {
       const stored = await client.setCredential(req);
       if (stored?.warning) warning = stored.warning;
       else toast.success(t("controller.settings.credential_saved"));
       // What was typed for the next one meanwhile stays.
-      if (id === sent.id) id = "";
-      if (ssid === sent.ssid) ssid = "";
-      if (secret === sent.secret) secret = "";
+      if (added.value.id === id) added.value.id = "";
+      if (added.value.ssid === ssid) added.value.ssid = "";
+      if (added.value.secret === secret) added.value.secret = "";
       await controller.loadCredentials();
     } catch (err) {
       toast.error(errorText(err));
@@ -149,7 +160,7 @@
   <Card class="p-4">
     <h3 class="mb-2 font-medium text-[var(--ha-primary-text-color)]">{t("controller.settings.label")}</h3>
     <form class="flex flex-wrap items-center gap-2" onsubmit={(e) => { e.preventDefault(); void saveLabel(); }}>
-      <Input class="max-w-xs" value={label} oninput={(e) => (typed = e.currentTarget.value)} maxlength={32} aria-label={t("controller.settings.label")} />
+      <Input class="max-w-xs" value={label} oninput={(e) => (fabric.value.label = e.currentTarget.value)} maxlength={32} aria-label={t("controller.settings.label")} />
       <Button type="submit" disabled={busy || labelTooLong || !labelKnown}>{t("common.save")}</Button>
     </form>
     {#if labelTooLong}
@@ -191,22 +202,22 @@
         <Select
           class="w-auto"
           ariaLabel={t("controller.settings.col_kind")}
-          value={kind}
+          value={added.value.kind}
           onValueChange={(v) => {
             // A passphrase is never sent as a dataset, nor the other way.
-            if (v !== kind) ssid = secret = "";
-            kind = v as typeof kind;
+            if (v !== added.value.kind) Object.assign(added.value, { ssid: "", secret: "" });
+            added.value.kind = v as Credential["kind"];
           }}
           options={kindOptions}
         />
-        <Input class="w-32" bind:value={id} placeholder={t("controller.settings.col_id")} aria-label={t("controller.settings.col_id")} />
-        {#if kind === "wifi"}
-          <Input class="w-40" bind:value={ssid} placeholder={t("controller.settings.ssid")} aria-label={t("controller.settings.ssid")} />
-          <Input class="w-48" type="password" autocomplete="new-password" bind:value={secret} placeholder={t("controller.settings.passphrase")} aria-label={t("controller.settings.passphrase")} />
+        <Input class="w-32" bind:value={added.value.id} placeholder={t("controller.settings.col_id")} aria-label={t("controller.settings.col_id")} />
+        {#if added.value.kind === "wifi"}
+          <Input class="w-40" bind:value={added.value.ssid} placeholder={t("controller.settings.ssid")} aria-label={t("controller.settings.ssid")} />
+          <Input class="w-48" type="password" autocomplete="new-password" bind:value={added.value.secret} placeholder={t("controller.settings.passphrase")} aria-label={t("controller.settings.passphrase")} />
         {:else}
-          <Input class="w-72 font-mono" type="password" autocomplete="off" bind:value={secret} placeholder={t("controller.settings.dataset")} aria-label={t("controller.settings.dataset")} />
+          <Input class="w-72 font-mono" type="password" autocomplete="off" bind:value={added.value.secret} placeholder={t("controller.settings.dataset")} aria-label={t("controller.settings.dataset")} />
         {/if}
-        <Button type="submit" disabled={busy || !id.trim()}>{t("controller.settings.credential_add")}</Button>
+        <Button type="submit" disabled={busy || !added.value.id.trim()}>{t("controller.settings.credential_add")}</Button>
       </form>
       {#if warning}
         <p class="mt-3 rounded-md border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="credential-warning">{t("controller.credential.stored_warning", { warning })}</p>

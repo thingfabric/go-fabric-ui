@@ -16,7 +16,7 @@
      same when it says why (Status.exposure_reason, 0.5.0). -->
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { useFabricUI } from "../../context";
   import { errorText } from "../../store.svelte";
   import type { Item, VerdictState } from "../../api/client";
@@ -35,8 +35,10 @@
   import Select from "../../kit/Select.svelte";
   import HostWarnings from "./HostWarnings.svelte";
   import { distinctValues, fieldMatches, itemValues } from "./fields";
+  import { ticksOf } from "./ticks.svelte";
+  import { draft, nodeScope } from "../../unsaved.svelte";
 
-  const { t, toast, node } = useFabricUI();
+  const { t, toast, node, client, unsaved } = useFabricUI();
   // Preview and apply are admin routes: without admin rights (the token of
   // token mode, or the host's verdict) the list is read-only.
   const isAdmin = $derived(node.isAdmin);
@@ -66,10 +68,22 @@
   let search = $state("");
   let showUnmappable = $state(false);
   let filterValues = $state<Record<string, string>>({});
-  let selected = $state<Set<string>>(new Set());
-  let drawer = $state<Item | null>(null);
-  let drawerName = $state("");
-  let drawerEnabled = $state(false);
+  const ticks = ticksOf(node);
+  const selected = $derived(ticks.keys);
+  // The open drawer: the item's key and what was typed over it.
+  type Drawer = { key: string | null; name: string; enabled: boolean };
+  const edit = draft<Drawer & { from: string }>(unsaved, {
+    scope: nodeScope(client.nodeKey),
+    key: "drawer",
+    initial: () => ({ key: null, name: "", enabled: false, from: "" }),
+    changed: (v) => v.key !== null && JSON.stringify([v.name, v.enabled]) !== v.from,
+    name: () => t("unsaved.name.label"),
+  });
+  const drawer = $derived(edit.value.key === null ? undefined : node.items.find((i) => i.key === edit.value.key));
+  // An item the host no longer offers takes its drawer with it.
+  $effect(() => {
+    if (edit.value.key !== null && !drawer && node.schema !== null && !node.exposureLoading) untrack(() => edit.clear());
+  });
   let previewItems = $state<Item[] | null>(null);
   let previewing = $state(false);
   let saving = $state(false);
@@ -152,11 +166,11 @@
     const next = new Set(selected);
     if (next.has(item.key)) next.delete(item.key);
     else next.add(item.key);
-    selected = next;
+    ticks.keys = next;
   }
 
   function selectAll() {
-    selected = new Set([...selected, ...filtered.filter(bulkable).map((i) => i.key)]);
+    ticks.keys = new Set([...selected, ...filtered.filter(bulkable).map((i) => i.key)]);
   }
 
   // The ticked rows, those the filter hides among them.
@@ -170,7 +184,7 @@
   // never writes what was not previewed.
   function bulkSet(enabled: boolean) {
     for (const item of ticked) node.markDirty(item, { enabled });
-    selected = new Set();
+    ticks.keys = new Set();
     previewItems = null;
   }
 
@@ -182,14 +196,12 @@
   function openDrawer(item: Item) {
     const it = current(item);
     drawerOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    drawer = item;
-    drawerName = it.name;
-    drawerEnabled = it.enabled;
+    edit.value = { key: item.key, name: it.name, enabled: it.enabled, from: JSON.stringify([it.name, it.enabled]) };
     void tick().then(() => document.getElementById("fui-drawer-name")?.focus());
   }
 
   function closeDrawer() {
-    drawer = null;
+    edit.clear();
     const back = drawerOpener;
     drawerOpener = null;
     if (back?.isConnected) void tick().then(() => back.focus());
@@ -219,7 +231,7 @@
 
   function saveDrawer() {
     if (!drawer) return;
-    node.markDirty(drawer, { enabled: drawerEnabled, name: drawerName });
+    node.markDirty(drawer, { enabled: edit.value.enabled, name: edit.value.name });
     previewItems = null;
     closeDrawer();
   }
@@ -382,7 +394,7 @@
         </span>
         <Button size="sm" disabled={saving} onclick={() => bulkSet(true)}>{t("node.selection.bulk_expose")}</Button>
         <Button size="sm" variant="outline" disabled={saving} onclick={() => bulkSet(false)}>{t("node.selection.bulk_hide")}</Button>
-        <Button size="sm" variant="ghost" onclick={() => (selected = new Set())}>{t("common.cancel")}</Button>
+        <Button size="sm" variant="ghost" onclick={() => (ticks.keys = new Set())}>{t("common.cancel")}</Button>
       {:else}
         <Button size="sm" variant="ghost" onclick={selectAll}>{t("node.selection.select_all")}</Button>
       {/if}
@@ -472,13 +484,13 @@
     <div class="flex-1 space-y-4 p-4">
       <div>
         <label for="fui-drawer-name" class="mb-1 block text-xs font-semibold text-[var(--ha-secondary-text-color)]">{t("node.selection.name")}</label>
-        <Input id="fui-drawer-name" bind:value={drawerName} placeholder={drawer.name} />
+        <Input id="fui-drawer-name" bind:value={edit.value.name} placeholder={drawer.name} />
       </div>
       <div class="flex items-center gap-3">
         <input
           type="checkbox"
           id="fui-drawer-enabled"
-          bind:checked={drawerEnabled}
+          bind:checked={edit.value.enabled}
           disabled={item.verdict.state === "unmappable"}
           title={item.verdict.state === "unmappable" ? t("node.selection.unmappable_checkbox_title") : undefined}
           class="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"

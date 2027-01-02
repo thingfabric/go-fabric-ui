@@ -26,6 +26,8 @@
   import { nodeName } from "./format";
   import { isControllable } from "./link-words";
   import RenameNode from "./RenameNode.svelte";
+  import { labelDraft } from "./node-label";
+  import { controllerNodeScope } from "../../unsaved.svelte";
   import OfflineHint from "./OfflineHint.svelte";
   import Overview from "./node/Overview.svelte";
   import Endpoints from "./node/Endpoints.svelte";
@@ -45,7 +47,7 @@
 
   let { nodeId, tab = "overview", endpoint }: { nodeId: string; tab?: string; endpoint?: number } = $props();
 
-  const { t, client, controller, routes } = useFabricUI();
+  const { t, client, controller, routes, unsaved } = useFabricUI();
 
   const TABS = ["overview", "endpoints", "inventory", "events", "attributes", "commands", "acl", "bindings", "icd", "window", "fabrics", "updates"] as const;
   type Tab = (typeof TABS)[number];
@@ -91,6 +93,8 @@
     try {
       const d = await client.controllerNode(nodeId);
       if (!turn.take()) return;
+      // A label typed on an earlier visit is still in its dialog.
+      if (!detail && labelDraft(unsaved, t, controllerNodeScope(d.node.node_id_hex), d.node).changed) renaming = true;
       detail = d;
       error = null;
     } catch (err) {

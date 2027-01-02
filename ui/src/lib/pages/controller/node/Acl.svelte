@@ -28,13 +28,20 @@
   import Select from "../../../kit/Select.svelte";
   import { hexId, MAX_ENDPOINT, nodeWithId, parseHexId, parseUint16 } from "../format";
   import { named } from "../../../i18n";
+  import { controllerNodeScope, draft } from "../../../unsaved.svelte";
+  import { followEpoch } from "../../follow.svelte";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, confirm, client, controller } = useFabricUI();
+  const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
 
+  // svelte-ignore state_referenced_locally
+  const scope = controllerNodeScope(nodeId);
   // The list as it was read, and as the page shows it with the edit.
-  let read = $state.raw<AclEntryList | null>(null);
-  let entries = $state.raw<AclEntry[] | null>(null);
+  type Edit = { read: AclEntryList | null; entries: AclEntry[] | null };
+  const isEdited = ({ read, entries }: Edit) => !!read && !!entries && (without(entries, read.entries).length > 0 || without(read.entries, entries).length > 0);
+  const edit = draft<Edit>(unsaved, { scope, key: "acl", initial: () => ({ read: null, entries: null }), changed: isEdited, name: () => t("unsaved.name.acl") });
+  const read = $derived(edit.value.read);
+  const entries = $derived(edit.value.entries);
   // Somebody else changed the list: the last write was not done.
   let conflict = $state(false);
   // The status the node refused the last write with.
@@ -42,33 +49,40 @@
   let error = $state<string | null>(null);
   let busy = $state(false);
 
-  let privilege = $state<AclEntryWrite["privilege"]>("operate");
-  let authMode = $state<(typeof MODES)[number]>("case");
-  let subjects = $state("");
-  let targetCluster = $state("");
-  let targetEndpoint = $state("");
-
   const PRIVILEGES = ["view", "proxy_view", "operate", "manage", "administer"] as const;
   // The add form's modes: no PASE.
   const MODES = ["case", "group"] as const;
+  const entry = draft(unsaved, {
+    scope,
+    key: "acl-entry",
+    initial: () => ({ privilege: "operate" as AclEntryWrite["privilege"], authMode: "case" as (typeof MODES)[number], subjects: "", targetCluster: "", targetEndpoint: "" }),
+    changed: (v) => [v.subjects, v.targetCluster, v.targetEndpoint].some((x) => x.trim() !== ""),
+    name: () => t("unsaved.name.acl"),
+  });
 
   const added = $derived(read && entries ? without(entries, read.entries) : []);
-  const dirty = $derived(!!read && !!entries && (added.length > 0 || without(read.entries, entries).length > 0));
+  const dirty = $derived(edit.changed);
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
-      read = await client.nodeAcl(nodeId);
-      entries = read.entries;
+      const now = await client.nodeAcl(nodeId);
+      edit.value = { read: now, entries: now.entries };
       conflict = false;
       refused = null;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = errorText(err);
     }
   }
-  onMount(() => void load());
+  // An edit kept from an earlier visit goes onto the list as it is now.
+  onMount(() => void (edit.changed ? follow() : load()));
+  followEpoch(
+    () => controller.gapEpoch,
+    () => (edit.changed || busy ? undefined : load(true)),
+  );
 
   function add() {
+    const { privilege, authMode, subjects, targetCluster, targetEndpoint } = entry.value;
     const subs = subjects.split(/[\s,]+/).filter(Boolean);
     if (subs.some((s) => !/^(0x)?[0-9a-f]{1,16}$/i.test(s))) {
       toast.error(t("controller.acl.invalid_subject"));
@@ -97,12 +111,12 @@
       subjects_hex: subs.map((s) => s.replace(/^0x/i, "").toUpperCase().padStart(16, "0")),
       targets: Object.keys(target).length ? [target] : [],
     };
-    entries = [...(entries ?? []), e];
-    subjects = targetCluster = targetEndpoint = "";
+    edit.value.entries = [...(entries ?? []), e];
+    Object.assign(entry.value, { subjects: "", targetCluster: "", targetEndpoint: "" });
   }
 
   function remove(i: number) {
-    entries = (entries ?? []).filter((_, j) => j !== i);
+    edit.value.entries = (entries ?? []).filter((_, j) => j !== i);
   }
 
   // Does the list keep this controller's Administer access? An entry for
@@ -162,23 +176,24 @@
   async function afterRefusal() {
     const now = await client.nodeAcl(nodeId).catch(() => null);
     if (!now || !read || !entries) return;
-    entries = keep(read.entries, entries, now.entries);
-    read = now;
+    edit.value = { read: now, entries: keep(read.entries, entries, now.entries) };
   }
 
-  // After a write refused as outdated: reads the list again and puts the edit on it.
-  // False when the list is still the one the write was made for, or cannot
-  // be read: the refusal then has another reason, or the edit stays as it is.
-  async function follow(version: number): Promise<boolean> {
+  // Reads the list again and puts the edit on it, after a write refused as
+  // outdated (version: the one the write was made for) or a page that was left.
+  // False when the list is still the same, or cannot be read: a refusal then
+  // has another reason, or the edit stays as it is.
+  async function follow(version = edit.value.read?.data_version): Promise<boolean> {
     let now: AclEntryList;
     try {
       now = await client.nodeAcl(nodeId);
     } catch {
       return false;
     }
-    if (now.data_version === version) return false;
-    if (read && entries) entries = rebase(read.entries, entries, now.entries);
-    read = now;
+    const was = edit.value;
+    const moved = !was.read || without(now.entries, was.read.entries).length > 0 || without(was.read.entries, now.entries).length > 0;
+    if (version === undefined ? !moved : now.data_version === version) return false;
+    edit.value = { read: now, entries: was.read && was.entries ? rebase(was.read.entries, was.entries, now.entries) : now.entries };
     conflict = true;
     refused = null;
     return true;
@@ -230,11 +245,11 @@
     <Card class="p-4">
       <h3 class="mb-2 font-medium text-[var(--ha-primary-text-color)]">{t("controller.acl.add")}</h3>
       <div class="flex flex-wrap items-center gap-2">
-        <Select class="w-auto" ariaLabel={t("controller.acl.privilege_label")} value={privilege} onValueChange={(v) => (privilege = v as typeof privilege)} options={privilegeOptions} />
-        <Select class="w-auto" ariaLabel={t("controller.acl.mode_label")} value={authMode} onValueChange={(v) => (authMode = v as typeof authMode)} options={modeOptions} />
-        <Input class="w-64 font-mono" bind:value={subjects} placeholder={t("controller.acl.subjects")} aria-label={t("controller.acl.subjects")} />
-        <Input class="w-28 font-mono" bind:value={targetCluster} placeholder={t("controller.acl.target_cluster")} aria-label={t("controller.acl.target_cluster")} />
-        <Input class="w-24" bind:value={targetEndpoint} placeholder={t("controller.acl.target_endpoint")} aria-label={t("controller.acl.target_endpoint")} inputmode="numeric" />
+        <Select class="w-auto" ariaLabel={t("controller.acl.privilege_label")} value={entry.value.privilege} onValueChange={(v) => (entry.value.privilege = v as AclEntryWrite["privilege"])} options={privilegeOptions} />
+        <Select class="w-auto" ariaLabel={t("controller.acl.mode_label")} value={entry.value.authMode} onValueChange={(v) => (entry.value.authMode = v as (typeof MODES)[number])} options={modeOptions} />
+        <Input class="w-64 font-mono" bind:value={entry.value.subjects} placeholder={t("controller.acl.subjects")} aria-label={t("controller.acl.subjects")} />
+        <Input class="w-28 font-mono" bind:value={entry.value.targetCluster} placeholder={t("controller.acl.target_cluster")} aria-label={t("controller.acl.target_cluster")} />
+        <Input class="w-24" bind:value={entry.value.targetEndpoint} placeholder={t("controller.acl.target_endpoint")} aria-label={t("controller.acl.target_endpoint")} inputmode="numeric" />
         <Button variant="outline" disabled={busy} onclick={add}>{t("controller.acl.add_entry")}</Button>
       </div>
       <div class="mt-3 flex gap-2">

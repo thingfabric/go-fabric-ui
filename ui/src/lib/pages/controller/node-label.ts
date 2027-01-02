@@ -9,7 +9,9 @@
 // trimmed, and a write status other than success is an error. The length
 // in bytes, which that function refuses, is checked by the dialog here
 // (nodeLabelTooLong).
-import { utf8Length, type FabricClient } from "../../api/client";
+import { utf8Length, type ControllerNodeSummary, type FabricClient } from "../../api/client";
+import type { Translate } from "../../i18n";
+import { draft, type Draft, type Unsaved } from "../../unsaved.svelte";
 import { imStatusName, statusHex } from "../../kit/im-status";
 
 export const NODE_LABEL_ENDPOINT = 0;
@@ -33,6 +35,17 @@ export class NodeLabelWriteError extends Error {
     this.name = "NodeLabelWriteError";
     this.status = status;
   }
+}
+
+/** The label typed for node in the rename dialog of scope's page; the page opens the dialog again when it is changed. */
+export function labelDraft(unsaved: Unsaved, t: Translate, scope: string, node: Pick<ControllerNodeSummary, "node_id_hex" | "node_label">): Draft<{ label: string }> {
+  return draft(unsaved, {
+    scope,
+    key: `label:${node.node_id_hex}`,
+    initial: () => ({ label: node.node_label ?? "" }),
+    changed: (v, from) => v.label.trim() !== from.label.trim(),
+    name: () => t("unsaved.name.label"),
+  });
 }
 
 /** Whether label, trimmed, is longer than the device takes. */

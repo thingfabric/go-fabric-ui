@@ -30,11 +30,12 @@
   import { qrSvgOrNull } from "../../qr";
   import { nodeName, nodeWithId, vendorLabel } from "./format";
   import QrScan from "./QrScan.svelte";
+  import { draft } from "../../unsaved.svelte";
   import { loadScan, ScanOutdatedError } from "./scan-chunk";
   import ScanOutdated from "./ScanOutdated.svelte";
 
   type Entry = OnboardingInventoryEntry;
-  const { t, toast, confirm, client, controller, routes } = useFabricUI();
+  const { t, toast, confirm, client, controller, routes, unsaved } = useFabricUI();
 
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -51,7 +52,13 @@
 
   // The attach dialog: the node, the text field, a refusal under it.
   let attachFor = $state<Entry | null>(null);
-  let code = $state("");
+  const typed = draft(unsaved, {
+    scope: "controller/inventory",
+    key: "code",
+    initial: () => ({ node: "", code: "" }),
+    changed: (v) => v.code.trim() !== "",
+    name: () => t("unsaved.name.code"),
+  });
   let sending = $state(false);
   let refusal = $state<{ title: string; detail?: string } | null>(null);
   let photoReading = $state(false);
@@ -80,6 +87,9 @@
       if (mine !== seq) return;
       entries = inv.entries;
       notServed = denied = false;
+      // A code typed on an earlier visit is still in its dialog.
+      const kept = typed.changed && !attachFor && entries.find((e) => e.node_id_hex === typed.value.node);
+      if (kept) attachFor = kept;
     } catch (err) {
       if (mine !== seq) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
@@ -162,6 +172,7 @@
   async function openAttach(e: Entry) {
     closeAttach();
     attachFor = e;
+    typed.value.node = e.node_id_hex;
     await tick();
     const input = attachCard?.querySelector("input[data-testid='attach-code']") as HTMLInputElement | null;
     input?.focus();
@@ -172,7 +183,7 @@
     attachGen++;
     photoReading = false;
     attachFor = null;
-    code = "";
+    typed.clear();
     refusal = null;
     photoNone = scanOutdated = false;
   }
@@ -191,7 +202,7 @@
       const scan = await loadScan();
       const text = await scan.decodeImage(file);
       if (mine !== attachGen) return;
-      if (text) code = text;
+      if (text) typed.value.code = text;
       else photoNone = true;
     } catch (err) {
       if (mine !== attachGen) return;
@@ -220,7 +231,7 @@
 
   async function attach() {
     const e = attachFor;
-    const text = code.trim();
+    const text = typed.value.code.trim();
     if (!e || !text) return;
     const mine = attachGen;
     sending = true;
@@ -399,10 +410,10 @@
           >
             <label class="block space-y-1">
               <span class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.inventory.code_label")}</span>
-              <Input bind:value={code} autocomplete="off" spellcheck={false} autocapitalize="off" placeholder="MT:… / 3497-011-2332" data-testid="attach-code" />
+              <Input bind:value={typed.value.code} autocomplete="off" spellcheck={false} autocapitalize="off" placeholder="MT:… / 3497-011-2332" data-testid="attach-code" />
             </label>
             <div class="flex flex-wrap items-center gap-2">
-              <QrScan onCode={(payload) => (code = payload)} disabled={sending} insecureMessage={t("controller.inventory.camera_note")} />
+              <QrScan onCode={(payload) => (typed.value.code = payload)} disabled={sending} insecureMessage={t("controller.inventory.camera_note")} />
               <label class="inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--fui-primary-text)] underline-offset-2 hover:underline">
                 <input type="file" accept="image/*" class="sr-only" onchange={(ev) => void readPhoto(ev)} disabled={sending || photoReading} data-testid="attach-photo" />
                 {t("controller.inventory.photo")}
@@ -419,7 +430,7 @@
               </div>
             {/if}
             <div class="flex gap-2">
-              <Button type="submit" disabled={sending || code.trim() === ""}>{t("controller.inventory.attach")}</Button>
+              <Button type="submit" disabled={sending || typed.value.code.trim() === ""}>{t("controller.inventory.attach")}</Button>
               <Button type="button" variant="outline" onclick={closeAttach}>{t("common.cancel")}</Button>
             </div>
           </form>

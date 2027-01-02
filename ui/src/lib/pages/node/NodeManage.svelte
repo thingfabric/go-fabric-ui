@@ -20,9 +20,10 @@
   import Card from "../../kit/Card.svelte";
   import Input from "../../kit/Input.svelte";
   import { withId } from "../../kit/utils";
+  import { draft, nodeScope } from "../../unsaved.svelte";
   import { NODE_LABEL_INPUT_MAX, nodeLabelFits } from "./fields";
 
-  const { t, client, node, nodes, toast, confirm } = useFabricUI();
+  const { t, client, node, nodes, toast, confirm, unsaved } = useFabricUI();
 
   const HINT_SOURCE =
     "https://github.com/RiDDiX/home-assistant-matter-hub/blob/8bcefc2c1b8dae6578389be6338471762684f923/docs-site/docs/getting-started/bridge-configuration.md";
@@ -31,13 +32,16 @@
   const entry = $derived(nodes.find(key));
   const isAdmin = $derived(node.isAdmin);
 
-  let label = $state("");
   let busy = $state(false);
-  // The field follows the node's label until the operator edits it.
-  let edited = $state(false);
-  $effect(() => {
-    if (!edited && entry) label = entry.label;
+  // null until the operator edits it: the field follows the node's label until then.
+  const typed = draft(unsaved, {
+    scope: nodeScope(key),
+    key: "label",
+    initial: () => ({ label: null as string | null }),
+    changed: (v) => v.label !== null && v.label.trim() !== nodes.find(key)?.label,
+    name: () => t("unsaved.name.label"),
   });
+  const label = $derived(typed.value.label ?? entry?.label ?? "");
   const trimmed = $derived(label.trim());
   const canRename = $derived(!!entry && nodeLabelFits(trimmed) && trimmed !== entry.label && !busy);
 
@@ -52,7 +56,7 @@
     const sent = trimmed;
     try {
       await nodes.rename(key, sent);
-      if (trimmed === sent) edited = false;
+      if (typed.value.label?.trim() === sent) typed.clear();
       toast.success(t("node.manage.renamed", { label: sent }));
     } catch (err) {
       toast.error(errorText(err));
@@ -99,7 +103,7 @@
       <form class="flex flex-wrap items-end gap-2" onsubmit={rename}>
         <label class="min-w-[12rem] flex-1 text-sm text-[var(--ha-secondary-text-color)]">
           {t("node.manage.label")}
-          <Input class="mt-1" maxlength={NODE_LABEL_INPUT_MAX} bind:value={label} oninput={() => (edited = true)} data-testid="node-manage-label" />
+          <Input class="mt-1" maxlength={NODE_LABEL_INPUT_MAX} value={label} oninput={(e) => (typed.value.label = e.currentTarget.value)} data-testid="node-manage-label" />
         </label>
         <Button type="submit" variant="outline" disabled={!canRename}>{t("node.manage.rename")}</Button>
         <Button type="button" variant="outline-destructive" disabled={busy} onclick={() => void remove()} data-testid="node-manage-delete">

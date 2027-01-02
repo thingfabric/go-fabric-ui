@@ -21,29 +21,44 @@
   import Input from "../../../kit/Input.svelte";
   import LoadingState from "../../../kit/LoadingState.svelte";
   import { imStatusText } from "../../../kit/im-status";
+  import { controllerNodeScope, draft } from "../../../unsaved.svelte";
+  import { followEpoch } from "../../follow.svelte";
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
-  const { t, toast, client } = useFabricUI();
+  const { t, toast, client, controller, unsaved } = useFabricUI();
 
   let lists = $state<EndpointBindings[] | null>(null);
   let error = $state<string | null>(null);
-  let drafts = $state.raw<Record<number, { target: string; endpoint: string; cluster: string }>>({});
+  // The new target's fields, by endpoint.
+  type Fields = { target: string; endpoint: string; cluster: string };
+  const typed = draft(unsaved, {
+    // svelte-ignore state_referenced_locally
+    scope: controllerNodeScope(nodeId),
+    key: "bindings",
+    initial: (): Record<number, Fields> => ({}),
+    changed: (v) => Object.values(v).some((d) => [d.target, d.endpoint, d.cluster].some((x) => x.trim() !== "")),
+    name: () => t("unsaved.name.binding"),
+  });
 
   // The endpoint whose last write was not done, as somebody else changed its list.
   let conflict = $state<number | null>(null);
 
   const hasBinding = $derived(detail.endpoints.some((e) => e.clusters.some((c) => c.id === 0x001e)));
 
-  async function load() {
-    error = null;
+  async function load(quiet = false) {
+    if (!quiet) error = null;
     try {
       lists = (await client.nodeBindings(nodeId)).endpoints;
     } catch (err) {
-      error = errorText(err);
+      if (!quiet) error = errorText(err);
     }
   }
   onMount(() => void load());
+  followEpoch(
+    () => controller.gapEpoch,
+    () => (busy ? undefined : load(true)),
+  );
 
   function describe(b: BindingTarget): string {
     const where = b.group !== undefined ? t("controller.bindings.group", { group: b.group }) : `0x${b.node_id_hex ?? ""} · ${t("controller.endpoints.endpoint", { number: b.endpoint ?? 0 })}`;
@@ -93,7 +108,7 @@
   }
 
   async function add(eb: EndpointBindings) {
-    const d = drafts[eb.endpoint] ?? { target: "", endpoint: "", cluster: "" };
+    const d = typed.value[eb.endpoint] ?? { target: "", endpoint: "", cluster: "" };
     const b: BindingTarget = {};
     const target = d.target.trim();
     const group = /^g:/i.test(target) ? parseUint16(target.slice(2), MAX_GROUP) : null;
@@ -115,14 +130,11 @@
       b.cluster_hex = hexId(c);
     }
     // The fields keep what was typed until the node has it.
-    if ((await write(eb, [...eb.bindings, b])) && drafts[eb.endpoint] === d) {
-      drafts = { ...drafts, [eb.endpoint]: { target: "", endpoint: "", cluster: "" } };
-    }
+    if ((await write(eb, [...eb.bindings, b])) && typed.value[eb.endpoint] === d) delete typed.value[eb.endpoint];
   }
 
-  function draft(ep: number, key: "target" | "endpoint" | "cluster", value: string) {
-    const d = drafts[ep] ?? { target: "", endpoint: "", cluster: "" };
-    drafts = { ...drafts, [ep]: { ...d, [key]: value } };
+  function type(ep: number, key: keyof Fields, value: string) {
+    typed.value[ep] = { ...(typed.value[ep] ?? { target: "", endpoint: "", cluster: "" }), [key]: value };
   }
 </script>
 
@@ -159,9 +171,9 @@
         {/if}
         {#if eb.status === undefined}
         <div class="mt-3 flex flex-wrap items-center gap-2">
-          <Input class="w-56 font-mono" placeholder={t("controller.bindings.target")} aria-label={t("controller.bindings.target")} value={drafts[eb.endpoint]?.target ?? ""} oninput={(e) => draft(eb.endpoint, "target", (e.currentTarget as HTMLInputElement).value)} />
-          <Input class="w-24" placeholder={t("controller.bindings.endpoint")} aria-label={t("controller.bindings.endpoint")} inputmode="numeric" value={drafts[eb.endpoint]?.endpoint ?? ""} oninput={(e) => draft(eb.endpoint, "endpoint", (e.currentTarget as HTMLInputElement).value)} />
-          <Input class="w-28 font-mono" placeholder={t("controller.bindings.cluster")} aria-label={t("controller.bindings.cluster")} value={drafts[eb.endpoint]?.cluster ?? ""} oninput={(e) => draft(eb.endpoint, "cluster", (e.currentTarget as HTMLInputElement).value)} />
+          <Input class="w-56 font-mono" placeholder={t("controller.bindings.target")} aria-label={t("controller.bindings.target")} value={typed.value[eb.endpoint]?.target ?? ""} oninput={(e) => type(eb.endpoint, "target", (e.currentTarget as HTMLInputElement).value)} />
+          <Input class="w-24" placeholder={t("controller.bindings.endpoint")} aria-label={t("controller.bindings.endpoint")} inputmode="numeric" value={typed.value[eb.endpoint]?.endpoint ?? ""} oninput={(e) => type(eb.endpoint, "endpoint", (e.currentTarget as HTMLInputElement).value)} />
+          <Input class="w-28 font-mono" placeholder={t("controller.bindings.cluster")} aria-label={t("controller.bindings.cluster")} value={typed.value[eb.endpoint]?.cluster ?? ""} oninput={(e) => type(eb.endpoint, "cluster", (e.currentTarget as HTMLInputElement).value)} />
           <Button variant="outline" disabled={busy} onclick={() => void add(eb)}>{t("controller.bindings.add")}</Button>
         </div>
         {/if}
