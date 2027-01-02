@@ -853,7 +853,7 @@ func TestLinks_NotServed(t *testing.T) {
 			t.Errorf("%s %s: %d %s", op.method, op.path, rec.Code, rec.Body)
 		}
 	}
-	if checked != 8 {
+	if checked != 9 {
 		t.Errorf("%d link routes", checked)
 	}
 }
