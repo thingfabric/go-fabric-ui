@@ -33,7 +33,7 @@
 <script lang="ts">
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onDestroy, onMount, tick, untrack } from "svelte";
-  import { commissionRunOf } from "../../commission-run.svelte";
+  import { commissionRunOf, type RunEnd } from "../../commission-run.svelte";
   import { useFabricUI } from "../../context";
   import { problemText } from "../problem";
   import { isValidPasscode, type CommissionRequest, type DiagnosticReport, type Discovered } from "../../api/client";
@@ -55,8 +55,9 @@
 
   const { t, toast, client, controller, routes, unsaved } = useFabricUI();
 
-  // What was typed, with the search a passcode was typed into. sending is
-  // the code on its way: until it failed it is no unsaved input.
+  // What was typed, with the search a passcode was typed into, and what was
+  // sent of it: a success uses it up, a terms requirement holds it for the
+  // retry. Until it failed a code on its way is no unsaved input.
   const form = draft(unsaved, {
     scope: "controller/commission",
     key: "code",
@@ -68,30 +69,35 @@
       // The Terms and Conditions acknowledgement, sent when both are set.
       tcVersion: "",
       tcAcknowledgements: "",
-      sending: null as string | null,
+      sent: null as CommissionRequest | null,
+      underway: false,
+      // What a device that answered terms_required asks for.
+      terms: null as { version: number; deadline: number | null } | null,
     }),
-    changed: (v) =>
-      [v.code, ...Object.values(v.passcodes)].some((x) => x.trim() !== "" && x.trim() !== v.sending) || (v.sending === null && v.tcAcknowledgements.trim() !== ""),
+    changed: (v) => {
+      const sending = v.underway && v.sent ? (v.sent.code ?? String(v.sent.passcode)) : null;
+      return [v.code, ...Object.values(v.passcodes)].some((x) => x.trim() !== "" && x.trim() !== sending) || (!v.underway && v.tcAcknowledgements.trim() !== "");
+    },
     name: () => t("unsaved.name.code"),
   });
   let network = $state("");
   let networkOnly = $state(false);
-  let termsOpen = $state(form.value.tcAcknowledgements !== "");
-  // A device's terms requirement from a 409 terms_required, and the
-  // request it refused, held for the one retry with the acknowledgement.
-  let termsRequired = $state<{ version: number; deadline: number | null } | null>(null);
-  let retry = $state<CommissionRequest | null>(null);
+  let termsOpen = $state(form.value.tcAcknowledgements !== "" || form.value.terms !== null);
+  const termsRequired = $derived(form.value.terms);
+  // The request the device refused waits for the one retry with the
+  // acknowledgement.
+  const retry = $derived(termsRequired !== null && form.value.sent !== null);
+  $effect(() => {
+    if (retry) untrack(() => void askTerms());
+  });
   // Closing the terms block ends the retry: the code it holds goes.
   $effect(() => {
-    if (!termsOpen) untrack(() => (retry = null));
+    if (!termsOpen) untrack(() => retry && (form.value.sent = null));
   });
   // The commissioning begun here, on this visit or an earlier one: it goes
   // on without the page and without its request.
   const run = commissionRunOf(client, controller);
   const running = $derived(run.phase === "running");
-  // What was sent, until its end is known: a success uses it up, a terms
-  // requirement holds it for the retry.
-  let sent: CommissionRequest | null = null;
   // The report a failed commissioning left, in its public variant: the
   // panel shows what any reader of an issue would see.
   let failedReport = $state<DiagnosticReport | null>(null);
@@ -166,36 +172,37 @@
   const deadlineText = (s: number) => formatDate(t, (MATTER_EPOCH + s) * 1000, "date");
 
   async function commission(req: CommissionRequest) {
-    form.value.sending = req.code ?? String(req.passcode);
     failedReport = null;
     reportSeq++;
-    retry = null;
-    termsRequired = null;
-    sent = req;
+    Object.assign(form.value, { sent: req, underway: true, terms: null });
     // A copy: the request held for a terms retry stays without the
     // network and terms of this attempt, which the retry sets anew.
-    await run.start(withNetwork({ ...req }));
-    // Also where the page was left meanwhile: what failed can be used again.
-    if (run.phase !== "running") form.value.sending = null;
+    await run.start(withNetwork({ ...req }), settle);
+  }
+
+  // What the end means for the input, also where the page was left
+  // meanwhile. A failure without its problem, or an unknown end, may still
+  // turn out as another.
+  function settle({ phase, problem }: RunEnd) {
+    const v = form.value;
+    v.underway = false;
+    if (phase === "succeeded") spend();
+    else if (problem?.code === "terms_required" && v.sent) {
+      v.terms = { version: problem.version ?? 0, deadline: problem.deadline ?? null };
+      v.tcVersion = String(v.terms.version);
+    } else if (problem) v.sent = null;
   }
 
   // The end, whichever way it was learnt: the answer, an event, or the
   // server asked. The problem may follow the phase.
   let reported: string | null = null;
+  let seenRunning = false;
   $effect(() => {
     const phase = run.phase;
-    const problem = run.problem;
-    const report = problem?.report_id ?? run.progress?.reportId ?? null;
+    const report = run.problem?.report_id ?? run.progress?.reportId ?? null;
     untrack(() => {
-      if (phase === "succeeded" || phase === "failed" || phase === "unknown") form.value.sending = null;
-      if (phase === "succeeded") {
-        if (sent) void succeeded(sent);
-        sent = null;
-      }
-      if (phase === "failed" && problem?.code === "terms_required" && sent) {
-        void requireTerms(sent, problem.version ?? 0, problem.deadline ?? null);
-        sent = null;
-      }
+      if (phase === "succeeded" && seenRunning) void succeeded();
+      if (phase !== "unknown") seenRunning = phase === "running";
       const mine = phase === "failed" ? report : null;
       if (mine !== reported) {
         reported = mine;
@@ -205,12 +212,13 @@
   });
   // An end the user has seen is not shown again; one that comes later is.
   onDestroy(() => {
-    if (run.phase !== null && run.phase !== "running") run.clear();
+    if (run.phase === null || run.phase === "running") return;
+    run.clear();
+    if (!retry) form.value.sent = null;
   });
 
-  async function succeeded(req: CommissionRequest) {
+  async function succeeded() {
     const id = run.progress?.nodeIdHex;
-    spend(req);
     await controller.loadNodes();
     toast.success(t("controller.commission.done", { name: nameOf(id) }));
   }
@@ -244,8 +252,11 @@
 
   // What commissioned a device is used up, the acknowledgement of its terms
   // too; a code typed meanwhile is not.
-  function spend(req: CommissionRequest) {
+  function spend() {
     const v = form.value;
+    const req = v.sent;
+    v.sent = null;
+    if (!req) return;
     if (req.code !== undefined && v.code.trim() === req.code) v.code = "";
     v.tcVersion = v.tcAcknowledgements = "";
     const name = req.discovered?.instance_name;
@@ -254,21 +265,17 @@
     v.devices = v.devices.filter((d) => d.instance_name !== name);
   }
 
-  // The device requires terms: the block opens with its version, the
-  // acknowledgements field takes the focus, and the request waits for
-  // the retry.
-  async function requireTerms(req: CommissionRequest, version: number, deadline: number | null) {
-    termsRequired = { version, deadline };
-    retry = req;
-    form.value.tcVersion = String(version);
+  // The device requires terms: the block opens, and the acknowledgements
+  // field takes the focus.
+  async function askTerms() {
     termsOpen = true;
     await tick();
     document.getElementById("commission-terms-acknowledgements")?.focus();
   }
 
   async function sendTerms() {
-    const req = retry;
-    if (!req) return;
+    const req = $state.snapshot(form.value.sent);
+    if (!retry || !req) return;
     if (!terms()) {
       toast.error(t("controller.commission.terms_invalid"));
       return;

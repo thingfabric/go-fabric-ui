@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import Harness from "../../../test/Harness.svelte";
-import { fixture, fixtureFetch, testUI } from "../../../test/support";
+import { body, fixture, fixtureFetch, testUI } from "../../../test/support";
 import { createClient } from "../../api/client";
 import Commission from "./Commission.svelte";
 
@@ -383,6 +383,46 @@ describe("Commission — apart from its request", () => {
     again.unmount();
     render(Harness, { ui, page: Commission });
     expect(screen.queryByTestId("commission-progress")).toBeNull();
+  });
+
+  it("uses the code up where the page was left meanwhile", async () => {
+    const { ui, view, answer } = await begin();
+    view.unmount();
+    answer(200, body("controller-commission.200"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ui.unsaved.any()).toBe(false);
+    render(Harness, { ui, page: Commission });
+    expect(await screen.findByText("controller.commission.succeeded")).toBeInTheDocument();
+    expect(code().value).toBe("");
+  });
+
+  it("keeps the code for the terms a device asked for while the page was left", async () => {
+    const { ui, view, answer } = await begin();
+    view.unmount();
+    answer(409, body("controller-commission.409-terms-required"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ui.unsaved.any()).toBe(true);
+    render(Harness, { ui, page: Commission });
+    expect(await screen.findByTestId("commission-terms-retry")).toBeInTheDocument();
+    expect(screen.getByTestId("commission-terms-version")).toHaveValue("1");
+    expect(code().value).toBe("34970112332");
+  });
+
+  it("uses a passcode up where the page was left meanwhile", async () => {
+    const ff = fixtureFetch(["controller-nodes.200"]);
+    ff.routes.set("GET /api/v1/controller/discovery?timeout=5", { route: "", request: { method: "GET", path: "" }, response: fixture("controller-discovery.200").response });
+    let answer: (r: Response) => void = () => {};
+    const ui = testUI({ client: createClient("/api/v1", (u, init) => (init?.method === "POST" ? new Promise<Response>((r) => (answer = r)) : ff.fetch(u, init))) });
+    const view = render(Harness, { ui, page: Commission });
+    await fireEvent.click(screen.getByText("controller.commission.search"));
+    await fireEvent.input(await screen.findByLabelText("controller.commission.passcode"), { target: { value: "20202021" } });
+    await fireEvent.click(screen.getByText("controller.commission.pair"));
+    view.unmount();
+    answer(new Response(JSON.stringify(body("controller-commission.200"))));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ui.unsaved.any()).toBe(false);
+    render(Harness, { ui, page: Commission });
+    expect(screen.queryByText("Plug")).toBeNull();
   });
 
   it("leaves no code to the next user when somebody signs out while it runs", async () => {

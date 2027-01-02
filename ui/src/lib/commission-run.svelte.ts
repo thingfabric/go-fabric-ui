@@ -21,6 +21,12 @@ const FORGET_MS = 3_600_000;
 /** unknown: neither this page nor the server knows how it ended; the node list shows what stands. */
 export type CommissionRunPhase = "running" | "unknown" | "succeeded" | "failed";
 
+/** How a run ended as far as it is known. A failure learnt from an event has no problem yet. */
+export interface RunEnd {
+  phase: "succeeded" | "failed" | "unknown";
+  problem: Problem | null;
+}
+
 interface RunRecord {
   operation: string;
   started: number;
@@ -37,6 +43,8 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   // The server had it: an event was seen, or it was found in the storage.
   let told = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Told the end of the run it was given to.
+  let onEnd: ((end: RunEnd) => void) | null = null;
   // How often it was asked since something was heard of it.
   let asks = 0;
 
@@ -75,11 +83,17 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
     if (ended()) {
       unknown = lost = cancelling = false;
       keep(null);
+      tell(progress()?.phase === "succeeded" ? "succeeded" : "failed");
     }
     schedule();
   }
 
+  function tell(phase: RunEnd["phase"]) {
+    onEnd?.({ phase, problem: progress()?.problem ?? null });
+  }
+
   function follow(operation: string) {
+    onEnd = null;
     id = controller.beginCommissioning(operation);
     unknown = lost = cancelling = false;
     told = false;
@@ -89,6 +103,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   function endUnknown() {
     unknown = true;
     lost = cancelling = false;
+    tell("unknown");
     schedule();
   }
 
@@ -136,6 +151,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   function clear() {
     keep(null);
     id = null;
+    onEnd = null;
     open = unknown = lost = cancelling = false;
     schedule();
   }
@@ -163,11 +179,14 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
      * Commissions a device; the code and the passcode are in the request
      * only. Resolves once the request is over, with the phase and the problem
      * as they are then: a request without an answer is no failure, the run
-     * goes on and asks.
+     * goes on and asks. tellEnd is called with the end, whoever shows the run by
+     * then, and again when more is known: a failure's problem, or the real
+     * end of one that was unknown. After clear() it is not called any more.
      */
-    async start(req: Omit<CommissionRequest, "commissioning_id">): Promise<void> {
+    async start(req: Omit<CommissionRequest, "commissioning_id">, tellEnd?: (end: RunEnd) => void): Promise<void> {
       const before = controller.beginCommissioning();
       follow(before);
+      onEnd = tellEnd ?? null;
       keep(before);
       open = true;
       schedule();
