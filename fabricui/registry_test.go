@@ -702,3 +702,57 @@ func TestRegistry_DeleteOutlivesTheRequest(t *testing.T) {
 		t.Fatalf("the registry's Delete ended with the request: %v; listed %d", reg.got, len(reg.List()))
 	}
 }
+
+// stepRegistry fails as its hooks say.
+type stepRegistry struct {
+	*memoryRegistry
+	create func(NodeSpec) error
+	delete func(key string) error
+}
+
+func (r *stepRegistry) Create(ctx context.Context, s NodeSpec) (NodeEntry, error) {
+	e, err := r.memoryRegistry.Create(ctx, s)
+	if r.create != nil {
+		return NodeEntry{}, r.create(s)
+	}
+	return e, err
+}
+
+func (r *stepRegistry) Delete(_ context.Context, key string) error { return r.delete(key) }
+
+// Two administrators delete one node, or one renames what the other deleted:
+// the later one is told that the node is gone, not that the host failed.
+func TestRegistry_TheNodeIsGoneMeanwhile(t *testing.T) {
+	reg := &stepRegistry{memoryRegistry: newMemoryRegistry(0)}
+	reg.delete = func(key string) error {
+		_ = reg.memoryRegistry.Delete(t.Context(), key) // the other one's
+		return errors.New("no such node")
+	}
+	_, mux := newTestHandler(t, testOptions{registry: reg})
+	do(t, mux, http.MethodPost, "/nodes", `{"label":"Garden"}`)
+	if rec := do(t, mux, http.MethodDelete, "/nodes/garden", ""); rec.Code != http.StatusNotFound || problemOf(t, rec).Code != codeNotFound {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// A creation or a deletion that failed after the host wrote has changed the
+// list: the pages are told to read it again. One that wrote nothing has not.
+func TestRegistry_AFailureThatWroteIsPublished(t *testing.T) {
+	reg := &stepRegistry{memoryRegistry: newMemoryRegistry(0), delete: func(string) error { return errors.New("reset failed") }}
+	h, mux := newTestHandler(t, testOptions{registry: reg})
+	do(t, mux, http.MethodPost, "/nodes", `{"label":"Garden"}`)
+	events := &recorder{}
+	defer h.nodesHub.Subscribe(events.add)()
+	reg.create = func(NodeSpec) error { return errors.New("start failed") }
+	do(t, mux, http.MethodPost, "/nodes", `{"label":"Shed"}`)
+	do(t, mux, http.MethodDelete, "/nodes/garden", "")
+	reg.delete = func(string) error { return ErrDefaultNode }
+	do(t, mux, http.MethodDelete, "/nodes/garden", "")
+	var got []string
+	for _, e := range events.events {
+		got = append(got, e.Data.(NodesChangedEvent).Keys...)
+	}
+	if !slices.Equal(got, []string{"shed", "garden"}) {
+		t.Errorf("nodes_changed for %v, want the created and the half-deleted node", got)
+	}
+}
