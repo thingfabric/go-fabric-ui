@@ -144,15 +144,16 @@
   }
 
   // Any node can be dropped once the user confirmed it (0.31.0); offered
-  // where the ordinary removal has little hope. One that is connecting
-  // again, as every node is after a start of the server, may be back at once.
-  const forgettable = (n: ControllerNodeSummary) => controller.status?.capabilities.local_removal === true && isAway(n) && n.connection !== "reconnecting";
+  // where the ordinary removal has little hope. Nothing bounds how long a
+  // dead device counts as connecting again, so that is no reason against it.
+  const forgettable = (n: ControllerNodeSummary) => controller.status?.capabilities.local_removal === true && isAway(n);
 
   async function forget(n: ControllerNodeSummary) {
     const withoutDevice = !n.decommission_unfinished;
+    const text = t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) });
     const ok = await confirm({
       title: t(withoutDevice ? "controller.nodes.forget_local_confirm" : "controller.nodes.forget_confirm"),
-      body: withCode(n, t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) })),
+      body: withCode(n, withoutDevice && n.connection === "reconnecting" ? `${t("controller.nodes.forget_local_reconnecting")} ${text}` : text),
       destructive: true,
       confirmLabel: t(withoutDevice ? "controller.nodes.forget_local" : "controller.nodes.forget"),
     });

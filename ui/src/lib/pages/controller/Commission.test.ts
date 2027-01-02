@@ -464,6 +464,35 @@ describe("Commission — apart from its request", () => {
     expect(screen.getByTestId("commission-progress")).toHaveTextContent("controller.commission.reason.unconfirmed");
   });
 
+  // The operation carries its problem without detail.
+  it.each([
+    ["not_found", 404, undefined, "not_found"],
+    ["node_error", 502, undefined, "node_error"],
+    ["internal", 500, undefined, "internal"],
+    ["bad_request", 400, undefined, "bad_request"],
+    ["service_unready", 503, undefined, "stopping"],
+    // The event told the end: the operation is not read any more.
+    ["not_found", 404, "no_device", "no_device"],
+    ["node_error", 502, "timeout", "timeout"],
+    ["node_error", 502, "node_failed", "node_error"],
+  ])("says in the page's words why one read back failed: %s %s %s", async (code, status, word, reason) => {
+    const { ui, id, cut, operation } = await begin();
+    if (word) event(ui, { commissioning_id: id, seq: 2, phase: "failed", detail: word });
+    operation({ phase: "failed", cancellable: false, ended_at: "2030-01-01T00:01:00Z", problem: { code, title: "An English title", status, type: "x" } });
+    cut();
+    if (word) ui.controller.resync();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByTestId("commission-progress")).toHaveTextContent(`controller.commission.reason.${reason}`);
+    expect(screen.getByTestId("commission-progress")).not.toHaveTextContent("An English title");
+  });
+
+  it("shows the title of a problem the page has no words for", async () => {
+    const { cut, operation } = await begin();
+    operation({ phase: "failed", cancellable: false, problem: { code: "later_code", title: "Something newer", status: 409, type: "x" } });
+    cut();
+    await waitFor(() => expect(screen.getByTestId("commission-progress")).toHaveTextContent("Something newer"));
+  });
+
   it("says so where the device is in the list already, and where it may be lost at a restart", async () => {
     const { answer, view } = await begin();
     answer(409, { code: "already_commissioned", title: "x", status: 409, type: "x" });

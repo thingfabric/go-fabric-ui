@@ -242,12 +242,21 @@
     commissioning_cancelled: "cancelled",
     commissioning_unconfirmed: "unconfirmed",
     commissioning_too_many_operations: "too_many",
+    node_failed: "node_error",
+    failed: "internal",
+    invalid_argument: "bad_request",
   };
+  // Codes that say little: the request's own answer explains them in its
+  // detail, the operation read back has none.
+  const BROAD: Record<string, string> = { not_found: "not_found", node_error: "node_error", internal: "internal", bad_request: "bad_request", service_unready: "stopping" };
   const failure = $derived.by(() => {
     const p = run.problem;
     if (p?.code === "terms_required") return t("controller.commission.terms_required", { version: p.version ?? 0 });
-    const word = p ? (WORDS[p.code] ?? p.code) : progress.detail;
-    return word ? named(t, `controller.commission.reason.${word}`, p ? p.detail || p.title : "") : "";
+    if (p?.detail && p.code in BROAD) return p.detail;
+    const said = p ? p.code : progress.detail;
+    if (!said) return "";
+    const word = WORDS[said] ?? BROAD[said] ?? said;
+    return named(t, `controller.commission.reason.${word}`, p ? p.detail || p.title : "");
   });
 
   // What commissioned a device is used up, the acknowledgement of its terms
