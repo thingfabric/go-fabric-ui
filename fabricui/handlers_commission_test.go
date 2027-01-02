@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -259,7 +260,7 @@ func TestCommission_TooMany(t *testing.T) {
 }
 
 // Each way a commissioning can end that a repetition does not mend has its own
-// code, its own word on the stream, and the same problem in the record.
+// code, its own word on the stream, and its problem in the record.
 func TestCommission_Outcomes(t *testing.T) {
 	for _, c := range []struct {
 		err          error
@@ -287,8 +288,15 @@ func TestCommission_Outcomes(t *testing.T) {
 		if got := progressOn(events); *got[len(got)-1].Detail != c.detail {
 			t.Errorf("%v: %s, want %s", c.err, wireOf(got[len(got)-1]), c.detail)
 		}
-		if op := commissioningAt(t, mux, "run-00000001"); string(normaliseJSON(t, op.Problem)) != string(normaliseJSON(t, rec.Body.Bytes())) {
-			t.Errorf("%v: recorded %s, answered %s", c.err, op.Problem, rec.Body)
+		// The record keeps what the problem is, not the source's text.
+		var want, got map[string]any
+		if err := errors.Join(json.Unmarshal(rec.Body.Bytes(), &want), json.Unmarshal(commissioningAt(t, mux, "run-00000001").Problem, &got)); err != nil {
+			t.Fatal(err)
+		}
+		delete(want, "detail")
+		delete(want, "instance")
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%v: recorded %v, answered %v", c.err, got, want)
 		}
 	}
 }

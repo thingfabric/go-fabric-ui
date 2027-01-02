@@ -39,7 +39,7 @@ type commissioning struct {
 	ble      *bleDecision
 	node     *string
 	warnings []string
-	// problem is the document the request answered.
+	// problem is keptProblem of the document the request answered.
 	problem json.RawMessage
 }
 
@@ -190,7 +190,7 @@ func (s *controllerServer) commissionNode(ctx context.Context, b *api.Commission
 	opts.Warning = func(_ context.Context, k PairWarning) { warnings = append(warnings, string(k)) }
 	publish(ctx, started(), nil)
 	fail := func(ctx context.Context, err error) {
-		doc := s.h.problemDocument(ctx, "/controller/commission", err)
+		doc := keptProblem(s.h.problemDocument(ctx, "/controller/commission", err))
 		d := controllerEventData{Phase: ptr("failed"), Detail: ptr(progressDetail(err))}
 		if report, ok := reportIDOf(err); ok {
 			d.ReportID = &report
@@ -307,6 +307,28 @@ func (h *handler) problemDocument(ctx context.Context, route string, err error) 
 	w := &capture{header: http.Header{}}
 	(&handler{log: slog.New(slog.DiscardHandler)}).controllerError(w, r, err)
 	return bytes.TrimSpace(w.body.Bytes())
+}
+
+// keptProblem is a problem document without its texts about this one failure:
+// a source's error text may repeat what the device sent, and the record
+// outlives the request that asked. The members of terms_required stay, which
+// the repetition needs.
+func keptProblem(doc json.RawMessage) json.RawMessage {
+	var p struct {
+		Type             string          `json:"type"`
+		Code             string          `json:"code"`
+		Title            string          `json:"title"`
+		Status           int             `json:"status"`
+		ReportID         string          `json:"report_id,omitempty"`
+		Version          *uint16         `json:"version,omitempty"`
+		Acknowledgements json.RawMessage `json:"acknowledgements,omitempty"`
+		Deadline         json.RawMessage `json:"deadline,omitempty"`
+	}
+	if json.Unmarshal(doc, &p) != nil {
+		return nil // problemDocument built none
+	}
+	kept, _ := json.Marshal(p) //nolint:errchkjson // strings, numbers and what was JSON
+	return kept
 }
 
 // capture is an answer kept in memory.

@@ -1871,7 +1871,7 @@ type CommissioningOperation struct {
 	NodeIDHex *string                     `json:"node_id_hex,omitempty"`
 	Phase     CommissioningOperationPhase `json:"phase"`
 
-	// Problem failed: the problem the request answered, with its members (`report_id`, terms_required's `version` and `deadline`).
+	// Problem failed: the problem the request answered, as `type`, `code`, `title`, `status`, `report_id` and terms_required's members. Without `detail`, which only the request's own answer carries.
 	Problem *Problem `json:"problem,omitempty"`
 
 	// Seq The number of its last commissioning_progress event.

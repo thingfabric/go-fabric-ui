@@ -4490,7 +4490,7 @@ export interface components {
             node_id_hex?: string;
             /** @description succeeded. not_saved: the node works and its record could not be stored; it is gone after a restart unless the store works again. */
             warnings?: "not_saved"[];
-            /** @description failed: the problem the request answered, with its members (`report_id`, terms_required's `version` and `deadline`). */
+            /** @description failed: the problem the request answered, as `type`, `code`, `title`, `status`, `report_id` and terms_required's members. Without `detail`, which only the request's own answer carries. */
             problem?: components["schemas"]["Problem"];
         };
         CommissioningOperationList: {

@@ -28,8 +28,6 @@
             "acknowledgements": null,
             "code": "terms_required",
             "deadline": null,
-            "detail": "fabricui: the device requires acknowledgement of its terms and conditions, version 3 or later",
-            "instance": "/api/v1/controller/commission",
             "status": 409,
             "title": "Terms and conditions required",
             "type": "https://thingfabric.dev/go-fabric-ui/problems#problem-terms_required",
