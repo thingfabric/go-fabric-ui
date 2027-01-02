@@ -83,6 +83,7 @@
   let streamed: LogRecord[] | null = [];
   function takeRing(ring: LogRecord[]) {
     if (adminDenied) return;
+    logDenied = null;
     take();
     const key = (r: LogRecord) => `${r.seq} ${r.time}`;
     const had = new Set(log.map(key));
@@ -132,6 +133,7 @@
   let opened = false;
   function onStream(s: StreamState) {
     if (s.state !== "open") return;
+    if (!adminDenied) logDenied = null;
     if (opened) {
       // What the connection before delivered is no longer on its way.
       take();
@@ -143,8 +145,8 @@
     opened = true;
   }
 
-  // The ring; undefined when it is refused (no admin rights): the stream
-  // then ends too, and the log section says why.
+  // The ring; undefined when it is refused (no admin rights): the log
+  // section says why. The subscription stays, it asks again by itself.
   async function readLog() {
     try {
       const { records: ring } = await client.logRecords({ limit: KEEP_RECORDS });
@@ -155,16 +157,14 @@
       const code = deniedCode(err);
       if (!code) throw err;
       logDenied = code;
-      closeLog?.();
-      closeLog = null;
       return undefined;
     }
   }
 
   // The stream first: a record logged while the ring is read is kept,
   // and mergeRecords drops the one both deliver.
-  // A stream refused later (a session that lost its rights) ends; the
-  // log section says why.
+  // While a stream is refused (a session that lost its rights) the log
+  // section says why; its next opening ends that.
   function follow() {
     closeLog?.();
     opened = false;
