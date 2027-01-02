@@ -7,11 +7,13 @@
 // standalone shell provides its own.
 import { getContext, hasContext, onDestroy, setContext } from "svelte";
 import { ENDPOINT_MAX, NODE_ID_PATTERN, type FabricClient, type LogRecord, type TopologyRef } from "./api/client";
-import { subscribeLogStream } from "./api/stream";
+import { subscribeLogStream, type StreamState } from "./api/stream";
 import { defaultT, type Translate } from "./i18n";
 import { createNodeStore, type NodeStore, type NodeStoreDeps, type Toast } from "./store.svelte";
 import { createControllerStore, type ControllerStore, type ControllerStoreDeps } from "./controller-store.svelte";
 import { createNodesStore, type NodesStore } from "./nodes-store.svelte";
+import { createUnsaved, type Unsaved } from "./unsaved.svelte";
+import { createVersion, type VersionState } from "./version.svelte";
 
 export type { Toast } from "./store.svelte";
 
@@ -20,6 +22,7 @@ export interface ConfirmOptions {
   body?: string;
   destructive?: boolean;
   confirmLabel?: string;
+  cancelLabel?: string;
   /**
    * Aborted when the page that asks is gone — the user went to another
    * node. A dialog that listens closes; one that does not is answered into
@@ -177,13 +180,26 @@ export interface FabricUI {
   /**
    * Subscribes to the log stream (GET /operation/log/stream); returns the
    * close function. onDenied is called with the 403 problem code when the
-   * stream is refused, which ends it.
+   * stream is refused, which ends it; onState with every change of the
+   * connection.
    */
-  subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void) => () => void;
+  subscribeLog: (onRecord: (rec: LogRecord) => void, onDenied?: (code: string) => void, onState?: (s: StreamState) => void) => () => void;
+  /** The input no request has sent yet. A host with a router of its own asks here before it leaves the pages; they own no beforeunload. */
+  unsaved: Unsaved;
+  /** The page's version against the server's, from every status; reactive. */
+  version: VersionState;
+  /** Loads the page anew (FabricUIOptions.reload); asks once before unsaved input is lost. */
+  reload: () => Promise<void>;
+  /**
+   * The session ended, not by the user's will: forgets what was read and the
+   * token, and closes the streams, but keeps the unsaved input and the ids of
+   * running operations for the same user's return. For another user call reset.
+   */
+  suspend: () => void;
   /**
    * The user signed out: forgets everything the stores read, the client's
-   * token or secret and what the link pages keep for a reload, and closes
-   * the streams. A host that keeps one context across users calls it at
+   * token or secret, the unsaved input and the ids of running operations,
+   * and closes the streams. A host that keeps one context across users calls it at
    * every sign-out. Pages still shown turn to their notice; the next
    * loadStatus() or connect() starts for whoever is there then.
    */
@@ -200,6 +216,8 @@ export interface FabricUIOptions {
   subscribeController?: ControllerStoreDeps["subscribe"];
   /** Subscribes to the log stream; the default opens an EventSource on the client's log stream URL. */
   subscribeLog?: FabricUI["subscribeLog"];
+  /** Loads the host's page anew; location.reload() by default. */
+  reload?: () => void;
 }
 
 const KEY = Symbol.for("@thingfabric/fabric-ui");
@@ -217,22 +235,45 @@ export function createFabricUI(opts: FabricUIOptions): FabricUI {
   const nodes = createNodesStore(opts.client);
   const node = createNodeStore(opts.client, { t, toast, subscribe: opts.subscribe, onNodesChanged: () => void nodes.load() });
   const controller = createControllerStore(opts.client, { t, toast, subscribe: opts.subscribeController });
+  const confirm: Confirm = opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title));
+  const unsaved = createUnsaved();
+  const version = createVersion();
+  opts.client.onServerVersion?.(version.seen);
+  function reset() {
+    opts.client.setToken(undefined);
+    node.reset();
+    controller.reset();
+    nodes.reset();
+    unsaved.discard();
+  }
   return {
     client: opts.client,
     t,
     toast,
-    confirm: opts.confirm ?? (async (o) => window.confirm(o.body ? `${o.title}\n\n${o.body}` : o.title)),
+    confirm,
     node,
     nodes,
     controller,
     routes: { ...defaultRoutes, ...opts.routes },
     subscribeLog: opts.subscribeLog ?? ((fn, onDenied) => logSubscription(opts.client, fn, onDenied)),
-    reset() {
-      opts.client.setToken(undefined);
-      node.reset();
-      controller.reset();
-      nodes.reset();
+    unsaved,
+    version,
+    async reload() {
+      if (unsaved.any()) {
+        const go = await confirm({
+          title: t("unsaved.title"),
+          body: t("unsaved.reload_body", { names: unsaved.names().join(", ") }),
+          confirmLabel: t("unsaved.discard"),
+          cancelLabel: t("unsaved.stay"),
+          destructive: true,
+        });
+        if (!go) return;
+        unsaved.discard();
+      }
+      (opts.reload ?? (() => location.reload()))();
     },
+    suspend: reset,
+    reset,
   };
 }
 

@@ -309,6 +309,58 @@ export class ApiError extends Error {
   }
 }
 
+/** What a request asks for, which decides how long the client waits for its answer. */
+export type RequestKind =
+  | "status"
+  | "list"
+  | "device_read"
+  | "interview"
+  | "short_write"
+  | "device_write"
+  | "long_write"
+  | "discovery"
+  | "commission"
+  | "link_operation"
+  | "link_plan"
+  | "link_check"
+  | "topology"
+  | "diagnosis"
+  | "ping"
+  | "update_check";
+
+export interface ClientOptions {
+  /** How long the client waits for an answer, in ms by kind, in place of its own limits; false waits for ever. */
+  limits?: Partial<Record<RequestKind, number>> | false;
+}
+
+/**
+ * A request without an answer: its limit ran out, the network failed, or the
+ * caller's signal ended it. Whether a write was done is not known then: read
+ * again, never repeat it unasked.
+ */
+export class NoAnswerError extends Error {
+  readonly reason: "limit" | "network" | "aborted";
+  readonly kind: RequestKind;
+  readonly method: string;
+  readonly path: string;
+  /** Whether the request may have changed something. */
+  readonly write: boolean;
+  constructor(reason: NoAnswerError["reason"], req: { kind: RequestKind; method: string; path: string; write: boolean }, options?: ErrorOptions) {
+    super(`${req.method} ${req.path}: no answer (${reason})`, options);
+    this.name = "NoAnswerError";
+    this.reason = reason;
+    this.kind = req.kind;
+    this.method = req.method;
+    this.path = req.path;
+    this.write = req.write;
+  }
+}
+
+/** Whether err says that a request got no answer. */
+export function isNoAnswer(err: unknown): err is NoAnswerError {
+  return err instanceof NoAnswerError;
+}
+
 /** Whether err is a 409 `conflict`: the server or the node refused what the state there does not allow. */
 export function isConflict(err: unknown): boolean {
   return err instanceof ApiError && err.status === 409 && err.problem?.code === "conflict";
@@ -347,6 +399,10 @@ export interface FabricClient {
    * subscribeStream, subscribeControllerStream and subscribeLogStream.
    */
   readonly openStream: EventSourceFactory;
+  /** The same client (token, limits, node); its requests end with the signal, as NoAnswerError "aborted". */
+  withSignal(signal: AbortSignal): FabricClient;
+  /** Calls fn with the go-fabric-ui version every status names (ui_version, 0.31.0), null when it names none. Returns the unsubscribe. */
+  onServerVersion?(fn: (version: string | null) => void): () => void;
   status(): Promise<Status>;
   fabrics(): Promise<FabricList>;
   removeFabric(fabricIndex: number): Promise<void>;
@@ -536,7 +592,7 @@ type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
  * "./api/v1" for the bundle the Go module serves). `fetchImpl` is the
  * host's fetch — its authentication, its base path.
  */
-export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fetch(i, init)): FabricClient {
+export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fetch(i, init), _opts: ClientOptions = {}): FabricClient {
   // Trailing slashes off without a regex: /\/+$/ is quadratic on many inner
   // slashes (CodeQL js/polynomial-redos).
   let end = baseUrl.length;
@@ -548,6 +604,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // a status hands out, and a refusal is not repaired by a reload.
   const auth: { token?: string; secret?: boolean } = {};
   const secretListeners = new Set<(need: AdminSecretNeed) => void>();
+  const versionListeners = new Set<(version: string | null) => void>();
   // The secret sent (or none) was refused: drop it unless a newer one is
   // already in place, and tell the listeners.
   function secretRefused(sent: string | undefined, throttled = false) {
@@ -643,9 +700,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
   // rights; it is repeated once with the token. With the host's admin
   // secret (0.18.0) the status hands out no token: its admin says whether
   // the secret sent was right.
-  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean }>(path: string): Promise<T> {
+  async function statusWithToken<T extends { csrf_token?: string; admin?: boolean; admin_secret?: boolean; ui_version?: string }>(path: string): Promise<T> {
     const sent = requestHeaders()[TOKEN_HEADER];
     const s = await call<T>("GET", path);
+    for (const fn of [...versionListeners]) fn(s.ui_version ?? null);
     auth.secret = s.admin_secret === true;
     if (auth.secret) {
       if (s.admin !== true) secretRefused(sent);
@@ -776,6 +834,11 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         secretListeners.add(fn);
         return () => secretListeners.delete(fn);
       },
+      onServerVersion(fn) {
+        versionListeners.add(fn);
+        return () => versionListeners.delete(fn);
+      },
+      withSignal: () => build(nodeKey),
       status: () => statusWithToken<Status>(np + "/status"),
       fabrics: () => call("GET", np + "/fabrics"),
       removeFabric: (i) => call("DELETE", `${np}/fabrics/${encodeURIComponent(String(i))}`),

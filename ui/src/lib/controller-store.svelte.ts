@@ -21,8 +21,8 @@ import {
   type PairingStep,
   type UpdateQueue,
 } from "./api/client";
-import { subscribeControllerStream, type ControllerStreamEvent } from "./api/stream";
-import { isAdminStatus, type Toast } from "./store.svelte";
+import { subscribeControllerStream, type ControllerStreamEvent, type StreamState } from "./api/stream";
+import { isAdminStatus, type LiveState, type Toast } from "./store.svelte";
 import type { Translate } from "./i18n";
 
 export type CommissionPhase = "idle" | "started" | "succeeded" | "failed";
@@ -45,7 +45,7 @@ export interface ControllerStoreDeps {
   t: Translate;
   toast: Toast;
   /** Subscribes to the controller stream, as NodeStoreDeps.subscribe; the default opens an EventSource on the client's URL. */
-  subscribe?: (onEvent: (ev: ControllerStreamEvent) => void, onResync?: () => void) => () => void;
+  subscribe?: (onEvent: (ev: ControllerStreamEvent) => void, onResync?: () => void, onState?: (s: StreamState) => void) => () => void;
 }
 
 /** The session storage's records of the link pages (pages/controller/links), which a reload picks up; they go with the admin right. */
@@ -59,6 +59,7 @@ const RELOAD_DELAY = 250;
 
 export function createControllerStore(client: FabricClient, deps: ControllerStoreDeps) {
   let status = $state<ControllerStatus | null>(null);
+  const live = $state<LiveState>({ state: "unknown", asOf: null });
   // null until probed; false when the host serves no controller (404).
   let present = $state<boolean | null>(null);
   let statusError = $state<string | null>(null);
@@ -531,6 +532,8 @@ export function createControllerStore(client: FabricClient, deps: ControllerStor
 
   return {
     get status() { return status; },
+    /** Whether what the store holds is live, as the node store's. */
+    get live() { return live; },
     get present() { return present; },
     get statusError() { return statusError; },
     /** The 403 problem code of the last status read, or null (0.10.0). */
