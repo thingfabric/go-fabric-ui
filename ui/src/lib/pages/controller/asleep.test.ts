@@ -167,7 +167,7 @@ describe("removing a node whose device never answers again", () => {
     return { ui, id };
   };
 
-  it.each(["disconnected", "waiting_for_discovery"])("is confirmed and tells the server so: %s", async (connection) => {
+  it.each(["disconnected", "waiting_for_discovery", "reconnecting"])("is confirmed and tells the server so: %s", async (connection) => {
     const { ui, id } = show({ connection });
     await ui.controller.loadStatus();
     await fireEvent.click(await screen.findByText("controller.nodes.forget_local"));
@@ -177,10 +177,21 @@ describe("removing a node whose device never answers again", () => {
     expect(ui.sent.find((s) => s.path.endsWith(`${id}/forget`))?.body).toEqual({ confirm: "forget-without-device" });
   });
 
+  it.each([
+    ["reconnecting", true],
+    ["disconnected", false],
+  ])("points at the ordinary removal while the device may be back at once: %s", async (connection, said) => {
+    const { ui } = show({ connection });
+    await ui.controller.loadStatus();
+    await fireEvent.click(await screen.findByText("controller.nodes.forget_local"));
+    await waitFor(() => expect(ui.confirmSpy).toHaveBeenCalled());
+    const [{ body: text }] = ui.confirmSpy.mock.calls[0] as unknown as [{ body: string }];
+    expect(text.includes("controller.nodes.forget_local_reconnecting")).toBe(said);
+  });
+
   for (const [why, change, capable] of [
     ["the device is connected", { connection: "connected" }, true],
     ["it only sleeps", { connection: "disconnected", asleep: true }, true],
-    ["it is only connecting again", { connection: "reconnecting" }, true],
     ["the server cannot", { connection: "disconnected" }, false],
   ] as const) {
     it(`is not offered where ${why}`, async () => {
