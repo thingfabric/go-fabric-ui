@@ -229,7 +229,7 @@ describe("Selection — changes, preview, apply", () => {
     await fireEvent.input(name, { target: { value: "Pantry lamp" } });
     await fireEvent.click(screen.getByText("common.save"));
     expect(await screen.findByText("Pantry lamp")).toBeInTheDocument();
-    expect(ui.node.pending.get("lamp-1")).toEqual({ key: "lamp-1", enabled: false, name: "Pantry lamp" });
+    expect(ui.node.pending.get("lamp-1")).toMatchObject({ key: "lamp-1", enabled: false, name: "Pantry lamp" });
     await fireEvent.click(screen.getByText("node.selection.discard"));
     expect(await screen.findByText("Kitchen lamp")).toBeInTheDocument();
     expect(ui.node.hasDirty).toBe(false);

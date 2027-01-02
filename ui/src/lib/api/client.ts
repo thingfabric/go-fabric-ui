@@ -947,10 +947,10 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
         versionListeners.add(fn);
         return () => versionListeners.delete(fn);
       },
-      // What a host put in a method's place (a spread client) stays.
+      // What a host put in a method's place stays.
       withSignal(s) {
         const view = build(nodeKey, s);
-        for (const k of Object.keys(own) as (keyof FabricClient)[]) if (this[k] !== own[k]) Object.assign(view, { [k]: this[k] });
+        for (const k of Object.keys(made) as (keyof FabricClient)[]) if (this[k] !== made[k]) Object.assign(view, { [k]: this[k] });
         return view;
       },
       status: () => statusWithToken<Status>(np + "/status", signal),
@@ -1099,6 +1099,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
       diagnoseController: (req) => call("POST", "/controller/diagnostic-reports", { body: req, kind: "diagnosis" }),
       controllerStreamUrl: () => base + "/controller/stream",
     };
+    const made = { ...own };
     return own;
   }
 
