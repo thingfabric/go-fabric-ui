@@ -11,7 +11,7 @@ import { subscribeLogStream, type StreamState } from "./api/stream";
 import { defaultT, type Translate } from "./i18n";
 import { createNodeStore, type NodeStore, type NodeStoreDeps, type Toast } from "./store.svelte";
 import { createControllerStore, type ControllerStore, type ControllerStoreDeps } from "./controller-store.svelte";
-import { ASK_AGAIN_MS, pageHidden } from "./live.svelte";
+import { askingAgain } from "./live.svelte";
 import { mayPass, repeat } from "./reads";
 import { createNodesStore, type NodesStore } from "./nodes-store.svelte";
 import { createUnsaved, type Unsaved } from "./unsaved.svelte";
@@ -307,33 +307,39 @@ function logSubscription(...[client, onRecord, onDenied, onState, onRing]: [Fabr
   let unsub = () => {};
   let closed = false;
   let opened = false;
+  // The server refused the stream, and none has been opened since.
+  let over = false;
   const ring = repeat(async () => {
+    let records: LogRecord[];
     try {
-      const { records } = await client.logRecords({ limit: LOG_RESYNC_LIMIT });
-      if (closed) return true;
-      if (onRing) onRing(records);
-      else records.forEach(onRecord);
-      return true;
+      records = (await client.logRecords({ limit: LOG_RESYNC_LIMIT })).records;
     } catch (err) {
       return !mayPass(err);
     }
+    if (closed) return true;
+    if (onRing) onRing(records);
+    else records.forEach(onRecord);
+    return true;
   });
-  const openAgain = repeat(() => {
-    if (pageHidden()) return Promise.resolve(false);
-    open();
-    return Promise.resolve(true);
-  }, ASK_AGAIN_MS);
+  // The stream's open ends it.
+  const openAgain = askingAgain(async () => {
+    if (over) open();
+    return false;
+  });
   function open() {
+    over = false;
     unsub();
     unsub = subscribeLogStream(client.logStreamUrl(), onRecord, client.openStream, {
       resyncOnFirstOpen: opened,
       onResync: () => void ring.now(),
       onDenied: (code) => {
+        over = true;
         onDenied?.(code ?? "forbidden");
         openAgain.later();
       },
       onState: (s) => {
-        if (s.state !== "open") ring.stop();
+        if (s.state === "open") openAgain.stop();
+        else ring.stop();
         onState?.(s);
       },
     });

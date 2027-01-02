@@ -53,6 +53,9 @@ export function mayPass(err: unknown): boolean {
   return err.status >= 500 && err.status !== 501;
 }
 
+/** Whether nobody looks at the page. */
+export const pageHidden = () => typeof document !== "undefined" && document.hidden;
+
 export interface Repeat {
   /** Runs now, and again after growing pauses for as long as run answers false. Resolves after the first run. */
   now(): Promise<void>;
@@ -61,7 +64,10 @@ export interface Repeat {
   stop(): void;
 }
 
-/** Repeats run until it answers true. */
+/**
+ * Repeats run until it answers true. It rests while nobody looks at the
+ * page, but for the run now() asks for. A run that throws ends it.
+ */
 export function repeat(run: () => Promise<boolean>, pauses?: readonly number[]): Repeat {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let attempt = 0;
@@ -81,7 +87,13 @@ export function repeat(run: () => Promise<boolean>, pauses?: readonly number[]):
   async function once() {
     timer = null;
     const mine = gen;
-    const done = await run();
+    let done = false;
+    try {
+      done = attempt > 0 && pageHidden() ? false : await run();
+    } catch (err) {
+      console.error(err);
+      done = true;
+    }
     if (mine !== gen) return;
     if (done) active = false;
     else wait();

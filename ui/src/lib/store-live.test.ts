@@ -29,7 +29,7 @@ const FIXTURES: Record<string, string> = {
   "/node/fabrics": "node-fabrics.200",
   "/node/exposure/schema": "node-exposure-schema.200",
   "/node/exposure": "node-exposure.200",
-  "/nodes": "nodes-list.200",
+  "/nodes": "nodes.200",
   "/controller/status": "controller-status.200",
   "/controller/nodes": "controller-nodes.200",
   "/controller/updates": "controller-updates.200",
@@ -45,6 +45,8 @@ function server(opts: { subscribe?: boolean; secret?: boolean } = {}) {
     /** The status of a stream's answer, by path. */
     stream: {} as Record<string, number>,
     fail: new Map<string, () => Response>(),
+    /** Holds an answer back. */
+    slow: (): Promise<void> | undefined => undefined,
     sent: [] as string[],
     opens: [] as string[],
     ends: new Map<string, () => void>(),
@@ -68,6 +70,7 @@ function server(opts: { subscribe?: boolean; secret?: boolean } = {}) {
       });
       return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     }
+    await s.slow();
     const failing = s.fail.get(path);
     if (failing) return failing();
     if (path.endsWith("/status")) {
@@ -89,7 +92,7 @@ function server(opts: { subscribe?: boolean; secret?: boolean } = {}) {
     }),
   });
   const count = (path: string) => s.sent.filter((p) => p === path).length;
-  return { s, ui, client, toast, host, count, fetchImpl, close: () => (ui.node.close(), ui.controller.close()) };
+  return { s, ui, client, toast, host, count, fetchImpl, close: () => (ui.node.close(), ui.controller.close(), ui.nodes.close()) };
 }
 const gateway = () => new Response("<html>bad gateway</html>", { status: 502 });
 
@@ -256,6 +259,175 @@ for (const [which, status, list, stream] of STORES) {
   });
 }
 
+describe("a session that starts again on the same stores", () => {
+  const held = (ui: ReturnType<typeof server>["ui"]) => [ui.node.items.length > 0, ui.node.fabrics.length > 0, ui.controller.nodes.length > 0, ui.controller.credentials.length > 0];
+
+  for (const subscribe of [true, false]) {
+    it(`reads what the pages had asked for, on ${subscribe ? "a host's channel" : "its own stream"}, and tells them`, async () => {
+      const { ui, close } = server({ subscribe });
+      await Promise.all([ui.node.loadStatus(), ui.controller.loadStatus()]);
+      ui.node.connect();
+      ui.controller.connect();
+      await Promise.all([ui.node.loadExposure(), ui.node.loadFabrics(), ui.controller.loadNodes(), ui.controller.loadCredentials()]);
+      await wait(20);
+      expect(held(ui)).toEqual([true, true, true, true]);
+      const told = vi.fn();
+      ui.controller.onResync(told);
+      ui.suspend();
+      expect(held(ui)).toEqual([false, false, false, false]);
+      ui.node.connect();
+      ui.controller.connect();
+      await wait(7000);
+      expect(held(ui)).toEqual([true, true, true, true]);
+      expect(told).toHaveBeenCalled();
+      close();
+    });
+  }
+
+  it("asks for the controller's status until the host answers", async () => {
+    const { s, ui, close } = server();
+    await ui.controller.loadStatus();
+    ui.controller.connect();
+    await wait(20);
+    ui.suspend();
+    s.net = "down";
+    ui.controller.connect();
+    await wait(20);
+    s.net = "up";
+    await wait(40_000);
+    expect([ui.controller.isAdmin, ui.controller.live.state]).toEqual([true, "open"]);
+    close();
+  });
+});
+
+describe("a page that stays without the right", () => {
+  const denied = async (which: "node" | "controller") => {
+    const h = server();
+    h.s.admin = false;
+    const store = h.ui[which];
+    await store.loadStatus();
+    store.connect();
+    await wait(20);
+    return { ...h, store, asked: () => h.count(`/${which}/status`) };
+  };
+  for (const which of ["node", "controller"] as const) {
+    it(`asks for the ${which}'s status often at first and seldom later`, async () => {
+      const { asked, close } = await denied(which);
+      const before = asked();
+      await wait(120_000);
+      expect(asked() - before).toBeGreaterThanOrEqual(5);
+      await wait(480_000);
+      const settled = asked();
+      await wait(3_600_000);
+      expect(asked() - settled).toBeLessThanOrEqual(25);
+      expect(asked() - settled).toBeGreaterThanOrEqual(11);
+      close();
+    });
+
+    it(`asks for the ${which}'s status at once when the page or the network is back, and goes on as at first`, async () => {
+      const { s, store, asked, close } = await denied(which);
+      await wait(1_200_000);
+      hidden = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await wait(600_000);
+      const resting = asked();
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await wait(10);
+      expect(asked()).toBeGreaterThan(resting);
+      await wait(1_200_000);
+      const slow = asked();
+      window.dispatchEvent(new Event("online"));
+      await wait(10);
+      expect(asked()).toBeGreaterThan(slow);
+      s.admin = true;
+      await wait(6000);
+      expect(store.adminDenied).toBe(false);
+      close();
+    });
+
+    it(`starts anew for the ${which} when the refusal changes`, async () => {
+      const { s, store, close } = await denied(which);
+      await wait(1_200_000);
+      s.fail.set(`/${which}/status`, () => problem(403, "host_not_allowed"));
+      await store.loadStatus();
+      s.fail.clear();
+      s.admin = true;
+      await wait(6000);
+      expect(store.adminDenied).toBe(false);
+      close();
+    });
+  }
+
+  it("does so too when the node's stream is open again", async () => {
+    const { s, store, close } = await denied("node");
+    await wait(1_200_000);
+    s.ends.get("/node/stream")!();
+    await wait(1500);
+    expect(store.live.state).toBe("open");
+    s.admin = true;
+    await wait(6000);
+    expect(store.adminDenied).toBe(false);
+    close();
+  });
+});
+
+describe("after close()", () => {
+  it("nothing is sent, whatever was under way", async () => {
+    for (const subscribe of [true, false]) {
+      const { s, ui, host, close } = server({ subscribe });
+      const open = { ...body<Status>("node-status.200"), csrf_token: "fresh", commissioning_window_open: true };
+      await Promise.all([ui.node.loadStatus(), ui.controller.loadStatus()]);
+      ui.node.connect();
+      ui.controller.connect();
+      await wait(20);
+      let answer: () => void = () => {};
+      const held = new Promise<void>((ok) => (answer = ok));
+      s.fail.set("/nodes", gateway);
+      const status = s.slow;
+      s.slow = () => held;
+      s.fail.set("/node/status", () => json(open));
+      if (subscribe) {
+        host.node.resync!();
+        host.controller.resync!();
+      } else {
+        ui.node.resync();
+        ui.controller.resync();
+      }
+      await wait(0);
+      close();
+      const sent = [...s.sent, ...s.opens];
+      answer();
+      s.slow = status;
+      await wait(600_000);
+      expect([...s.sent, ...s.opens]).toEqual(sent);
+    }
+  });
+});
+
+describe("a host whose callback throws", () => {
+  it("does not keep the store from saying that it is live", async () => {
+    const h = server();
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const store = createNodeStore(h.client, {
+      t: (k) => k,
+      toast: h.toast,
+      onNodesChanged: () => {
+        throw new Error("the host's");
+      },
+    });
+    await store.loadStatus();
+    store.connect();
+    await wait(20);
+    h.s.ends.get("/node/stream")!();
+    await wait(1500);
+    expect(store.live.state).toBe("open");
+    expect(said).toHaveBeenCalled();
+    said.mockRestore();
+    store.close();
+  });
+});
+
 describe("what the page asked for once", () => {
   it("is read again after a gap, also when the first read failed", async () => {
     const h = server();
@@ -379,5 +551,47 @@ describe("the log after a gap", () => {
     await wait(60_000);
     expect(s.opens).toHaveLength(opens);
   });
-});
 
+  it("is opened again after growing pauses while it is refused, and not while it is being opened", async () => {
+    const { s, ui } = server();
+    s.stream[LOG] = 403;
+    const close = ui.subscribeLog(() => {});
+    await wait(300_000);
+    expect(s.opens.length).toBeLessThanOrEqual(17);
+    expect(s.opens.length).toBeGreaterThan(5);
+    close();
+
+    const b = server();
+    b.s.stream[LOG] = 403;
+    const end = b.ui.subscribeLog(() => {});
+    await wait(20);
+    b.s.net = "hang";
+    await wait(5100);
+    expect(b.s.opens).toHaveLength(2);
+    await wait(22_000);
+    expect(b.s.opens).toHaveLength(2);
+    end();
+  });
+
+  it("is not read again for a page that throws on it", async () => {
+    const { s, ui } = server();
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ring = "/operation/log?limit=2000";
+    s.fail.set(ring, () => json({ records: [rec(1)] }));
+    const close = ui.subscribeLog(
+      () => {},
+      undefined,
+      undefined,
+      () => {
+        throw new Error("the page's");
+      },
+    );
+    await wait(20);
+    s.ends.get(LOG)!();
+    await wait(60_000);
+    expect(s.sent.filter((p) => p === ring)).toHaveLength(1);
+    expect(said).toHaveBeenCalled();
+    said.mockRestore();
+    close();
+  });
+});

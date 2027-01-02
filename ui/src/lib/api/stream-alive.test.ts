@@ -26,16 +26,18 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 /** A server whose stream answers as `mode` says; say() writes to the last one. */
 function server() {
-  const s = { mode: "ok" as "ok" | "down" | "hang", opens: 0, say: (_: string) => {}, end: () => {} };
+  const s = { mode: "ok" as "ok" | "down" | "hang" | "mute" | "busy", opens: 0, say: (_: string) => {}, end: () => {} };
   const fetchImpl = async (_url: string, init?: RequestInit) => {
     s.opens++;
     if (s.mode === "down") throw new TypeError("network");
     if (s.mode === "hang") return new Promise<Response>((_, no) => init?.signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))));
+    if (s.mode === "busy") return new Response("", { status: 503, headers: { "Retry-After": "120" } });
     const body = new ReadableStream<Uint8Array>({
       start: (c) => {
         s.say = (t) => c.enqueue(enc.encode(t));
         s.end = () => c.close();
-        s.say(": connected\n\n");
+        // A proxy that holds the bytes back passes the headers on.
+        if (s.mode !== "mute") s.say(": connected\n\n");
       },
     });
     return new Response(body, SSE);
@@ -257,4 +259,49 @@ describe("a stream whose subject is gone", () => {
     expect([opens, onGone.mock.calls.length]).toEqual([4, 0]);
     closes.forEach((c) => c());
   });
+});
+
+describe("a stream whose bytes never arrive", () => {
+  it("is opened again after growing pauses, and lost meanwhile", async () => {
+    const { s, open } = server();
+    s.mode = "mute";
+    const onResync = vi.fn();
+    const states: StreamState["state"][] = [];
+    const close = subscribeStream("/s", () => {}, open, { onResync, onState: (x) => states.push(x.state) });
+    await wait(36_000);
+    expect(states).toContain("lost");
+    await wait(600_000);
+    const settled = s.opens;
+    await wait(3_600_000);
+    expect(s.opens - settled).toBeLessThanOrEqual(24);
+    expect(s.opens - settled).toBeGreaterThanOrEqual(9);
+    // The bytes come: from then on a silence is repaired at once.
+    s.mode = "ok";
+    await wait(340_000);
+    const proved = s.opens;
+    await wait(110_000);
+    expect(s.opens - proved).toBeGreaterThanOrEqual(3);
+    close();
+  });
+});
+
+it("a server that is full is not asked before its time, whoever comes back", async () => {
+  const { s, open } = server();
+  s.mode = "busy";
+  const close = subscribeStream("/s", () => {}, open);
+  await wait(10);
+  s.mode = "ok";
+  for (let i = 0; i < 3; i++) {
+    window.dispatchEvent(new Event("online"));
+    show(true);
+    await wait(1000);
+    show(false);
+    await wait(1000);
+  }
+  expect(s.opens).toBe(1);
+  await wait(110_000);
+  expect(s.opens).toBe(1);
+  await wait(5000);
+  expect(s.opens).toBe(2);
+  close();
 });
