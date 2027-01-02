@@ -464,14 +464,12 @@ func (h *handler) maintenanceReassemble(w http.ResponseWriter, r *http.Request) 
 		unready(w, r, "Reassembly not available", "the host wires no Options.Reassemble")
 		return
 	}
-	if _, err := alone(r.Context(), h, func(ctx context.Context) (struct{}, error) { return struct{}{}, reassemble(ctx) }); err != nil {
+	if _, err := alone(r.Context(), h, func(ctx context.Context) (struct{}, error) { return struct{}{}, h.rebuild(ctx, reassemble) }); err != nil {
 		// A silent success would tell the operator the list is correct
 		// now, which is the one thing they came to check.
 		h.detachedError(w, r, "Failed to reassemble the endpoints", err)
 		return
 	}
-	h.reassembleFailed.Store(false)
-	h.publish(context.WithoutCancel(r.Context()), Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -324,3 +324,29 @@ func TestCommissionFixtures(t *testing.T) {
 		<-answer
 	})
 }
+
+// A device that may have joined is that, also when a cancellation or the bound
+// ended the commissioning's context meanwhile.
+func TestCommission_UnconfirmedBeforeItsCause(t *testing.T) {
+	for _, cancelled := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			src := &pairSource{MemoryController: NewMemoryController(), pair: func(ctx context.Context, o PairOptions) error {
+				if cancelled {
+					<-ctx.Done()
+				}
+				o.Committed(ctx)
+				<-ctx.Done()
+				return fmt.Errorf("%w: %w", ErrCommissioningUnconfirmed, ctx.Err())
+			}}
+			_, mux := newTestHandler(t, testOptions{controller: src})
+			answer := commissionAsync(t.Context(), mux, "run-00000001")
+			synctest.Wait()
+			if cancelled {
+				do(t, mux, http.MethodDelete, "/controller/commission/operations/run-00000001", "")
+			}
+			if rec := <-answer; problemOf(t, rec).Code != codeCommissioningUnconfirmed {
+				t.Errorf("cancelled %t: %d %s", cancelled, rec.Code, rec.Body)
+			}
+		})
+	}
+}

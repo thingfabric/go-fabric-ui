@@ -1074,6 +1074,10 @@ func TestLinkOperation_Bounds(t *testing.T) {
 				step(LinkStepWriteBinding)
 				return hang(ctx)
 			}, http.StatusBadGateway, codeLinkNodeAsleep, wait + linkWork},
+			"hears nothing": {func(context.Context, func(LinkStepKind)) (LinkResult, error) {
+				time.Sleep(time.Hour)
+				return LinkResult{}, nil
+			}, http.StatusInternalServerError, codeInternal, wait + 2*linkWork},
 			"queued for ever": {func(ctx context.Context, step func(LinkStepKind)) (LinkResult, error) {
 				step(LinkStepQueued)
 				return hang(ctx)
@@ -1100,6 +1104,7 @@ func TestLinkOperation_Bounds(t *testing.T) {
 				}
 			}
 		}
+		time.Sleep(time.Hour) // the one that hears nothing returns
 	})
 }
 
@@ -1120,4 +1125,31 @@ func TestLinkOperation_CancelKeepsTheFailure(t *testing.T) {
 	if rec := <-out; problemOf(t, rec).Code != codeLinkBindingFull {
 		t.Errorf("answered %s", rec.Body)
 	}
+}
+
+// A source that hears no stop goes on telling steps while the operation's end
+// is published.
+func TestLinkOperation_StepsAfterTheStop(t *testing.T) {
+	release, returned := make(chan struct{}), make(chan struct{})
+	h, mux := stubHandler(t, stubLinks{removeSteps: func(ctx context.Context, progress func(context.Context, LinkStep)) (LinkResult, error) {
+		defer close(returned)
+		kinds := []LinkStepKind{LinkStepQueued, LinkStepRead}
+		for i := 0; ; i++ {
+			select {
+			case <-release:
+				return LinkResult{}, nil
+			default:
+				progress(ctx, LinkStep{Kind: kinds[i%2], Node: 0x21})
+			}
+		}
+	}})
+	stopped := make(chan struct{})
+	h.grace = 20 * time.Millisecond
+	h.hostDone = stopped
+	time.AfterFunc(20*time.Millisecond, func() { close(stopped) })
+	if rec := do(t, mux, http.MethodPost, "/controller/links/remove", removeBody("op-00001")); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	close(release)
+	<-returned
 }

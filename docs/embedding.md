@@ -282,7 +282,7 @@ controller. From 0.31.0 every write runs on without its client and hears
    Running link operations, commissionings that can still be cancelled and an
    update check are cancelled. Any other write (a fabric's removal, a factory
    reset, a selection) has four seconds to end by itself and is cancelled then.
-   Nothing new begins: 503.
+   Nothing new begins, a selection that waits for its turn included: 503.
 2. `http.Server.Shutdown` with five seconds or more, and `Close` when it does
    not return in time: Shutdown gives up waiting, it does not end a request. An
    operation has four seconds to take back what it wrote; its request then

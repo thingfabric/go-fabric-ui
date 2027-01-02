@@ -266,12 +266,16 @@ func (p *commissioningProblem) Error() string { return p.apiProblem.Error() }
 
 func (p *commissioningProblem) Unwrap() []error { return []error{&p.apiProblem, p.err} }
 
-// commissioningError is the source's error as the commissioning's problem: by
+// commissioningError is the source's error as the commissioning's problem: a
+// device that may have joined is that whatever ended the wait for it, else by
 // the reason its context ended when that is the error, else by the source's
 // kinds.
 func (s *controllerServer) commissioningError(ctx context.Context, err error) error {
 	own := func(status int, code, title, detail, word string) error {
 		return &commissioningProblem{apiProblem{status, code, title, detail}, word, err}
+	}
+	if errors.Is(err, ErrCommissioningUnconfirmed) {
+		return own(http.StatusBadGateway, codeCommissioningUnconfirmed, "Not confirmed", "the device did not answer the last message; it may have joined. If its code no longer works, it needs a factory reset", "unconfirmed")
 	}
 	if errors.Is(err, context.Canceled) {
 		cause := context.Cause(ctx)
@@ -285,8 +289,6 @@ func (s *controllerServer) commissioningError(ctx context.Context, err error) er
 		}
 	}
 	switch {
-	case errors.Is(err, ErrCommissioningUnconfirmed):
-		return own(http.StatusBadGateway, codeCommissioningUnconfirmed, "Not confirmed", "the device did not answer the last message; it may have joined. If its code no longer works, it needs a factory reset", "unconfirmed")
 	case errors.Is(err, ErrAlreadyCommissioned):
 		return own(http.StatusConflict, codeAlreadyCommissioned, "Already commissioned", "the node list shows the device already", "already_commissioned")
 	case errors.Is(err, ErrAlreadyOnFabric):

@@ -326,9 +326,11 @@ func TestStream_EndsWhenTheClientFallsBehind(t *testing.T) {
 			t.Errorf("%d events: %q", events, body)
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
-	if body := serve(ctx, streamBuffer).Body.String(); ctx.Err() == nil || strings.Count(body, "event: ") != streamBuffer {
-		t.Errorf("a client that keeps up: ended early (%v) after %d events", ctx.Err() == nil, strings.Count(body, "event: "))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		if body := serve(ctx, streamBuffer).Body.String(); ctx.Err() == nil || strings.Count(body, "event: ") != streamBuffer {
+			t.Errorf("a client that keeps up: ended early (%v) after %d events", ctx.Err() == nil, strings.Count(body, "event: "))
+		}
+	})
 }

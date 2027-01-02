@@ -7,9 +7,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log/slog"
 	"maps"
-	"runtime/debug"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -76,11 +75,19 @@ func (l *updateLog) note(_ context.Context, e ControllerEvent) {
 	}
 }
 
-// consented drops the node's failure: the user asked for the update again.
-func (l *updateLog) consented(id datatype.NodeID) {
+// asked is called before the user asks for the node's update again; consented
+// then drops the failure there was before.
+func (l *updateLog) asked(id datatype.NodeID) (consented func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.failed, id)
+	before := l.failed[id]
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.failed[id] == before {
+			delete(l.failed, id)
+		}
+	}
 }
 
 // queuedAt is since when the node's update to version is queued; the zero
@@ -116,6 +123,9 @@ func (l *updateLog) failures() *[]api.UpdateFailure {
 // maxUpdateCheck bounds one check of every node, its downloads included
 // (contract 0.31.0).
 const maxUpdateCheck = 15 * time.Minute
+
+// errCheckCut is a check that its bound ended, whatever the source made of it.
+var errCheckCut = &apiProblem{http.StatusInternalServerError, codeInternal, "Took too long", "the update check was ended after 15 minutes and says nothing of the updates there are; check again"}
 
 // updateChecks runs one check at a time, apart from the requests that asked
 // for it: a check cut short can count as one that found nothing and withdraw
@@ -163,8 +173,7 @@ func (c *updateChecks) start(ctx context.Context, h *handler, check func(context
 		defer func() {
 			if p := recover(); p != nil {
 				// No request stands behind this goroutine, whose server would
-				// recover it.
-				h.log.ErrorContext(w.ctx, "fabricui.updates.check_panic", slog.Any("panic", p), slog.String("stack", string(debug.Stack())))
+				// recover it; run has logged it.
 				r.err = fmt.Errorf("panic: %v", p)
 			}
 			w.end()
@@ -173,7 +182,16 @@ func (c *updateChecks) start(ctx context.Context, h *handler, check func(context
 			c.mu.Unlock()
 			close(r.done)
 		}()
-		r.found, r.err = settle(w, check)
+		r.found, r.err = settle(w, func(ctx context.Context) ([]AvailableUpdate, error) {
+			found, err := check(ctx)
+			switch {
+			case ctx.Err() == nil:
+				return found, err
+			case isStopping(ctx):
+				return nil, errUnfinished
+			}
+			return nil, errCheckCut
+		})
 	}()
 	return r, nil
 }

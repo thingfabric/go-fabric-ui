@@ -87,6 +87,53 @@ func TestEndToEnd_UpdateQueueStatusIsTheContractEnum(t *testing.T) {
 	})
 }
 
+// The update of a device that never comes back stays queued until its consent
+// is withdrawn; that is no failure, and withdrawing once more no error.
+func TestEndToEnd_WithdrawnConsentLeavesTheQueue(t *testing.T) {
+	dir := t.TempDir()
+	s := newCtrlSiteWith(t, ctrlSiteOptions{
+		ota:       &controller.OTAConfig{},
+		configure: func(cfg *node.Config) { cfg.OTA = &node.OTAConfig{Dir: dir, Applier: testApplier{}} },
+	})
+	id := commissionSiteDevice(t, s)
+	b := s.src.Nodes()[0].Basic()
+	s.site.Net().Filter(func(fabrictest.Datagram) bool { return false })
+	s.json(http.MethodPost, "/controller/updates/consent",
+		fmt.Sprintf(`{"node_id_hex":%q,"vendor_id":%d,"product_id":%d,"target_software_version":2}`, id, b.VendorID, b.ProductID),
+		http.StatusNoContent, nil)
+	queue := func() (queued, failed int) {
+		t.Helper()
+		var list struct {
+			Queue []struct {
+				QueuedAt time.Time `json:"queued_at"`
+			} `json:"queue"`
+			Failures []json.RawMessage `json:"failures"`
+		}
+		s.json(http.MethodGet, "/controller/updates", "", http.StatusOK, &list)
+		for _, q := range list.Queue {
+			if q.QueuedAt.IsZero() {
+				t.Error("a queued update without queued_at")
+			}
+		}
+		return len(list.Queue), len(list.Failures)
+	}
+	withdraw := func(version int) {
+		t.Helper()
+		s.json(http.MethodPost, "/controller/updates/consent/withdraw", fmt.Sprintf(`{"node_id_hex":%q,"target_software_version":%d}`, id, version), http.StatusNoContent, nil)
+	}
+	within(t, "the update queued", func() bool { n, _ := queue(); return n == 1 })
+	withdraw(3)
+	if n, _ := queue(); n != 1 {
+		t.Errorf("another version's withdrawal left %d updates in the queue, want 1", n)
+	}
+	withdraw(2)
+	within(t, "the queue empty", func() bool { n, _ := queue(); return n == 0 })
+	withdraw(2)
+	if _, failed := queue(); failed != 0 {
+		t.Errorf("the withdrawn update is listed as %d failures", failed)
+	}
+}
+
 // A write value that does not fit the attribute's type is the request's
 // error: 400 bad_request, not the node's 502.
 func TestEndToEnd_MistypedAttributeWriteIsABadRequest(t *testing.T) {
