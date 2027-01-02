@@ -15,7 +15,7 @@
   import { createWake } from "../wake.svelte";
   import AsleepNotice from "../AsleepNotice.svelte";
   import { problemText } from "../../problem";
-  import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
+  import { ApiError, isConflict, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
   import { jsonText, parseJson, stringifyJson } from "../../../api/json";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -33,15 +33,16 @@
 
   const OTHER = "other";
 
-  // The path and the form for its value. from is the form as the page filled it.
-  type Form = { endpoint: string; cluster: string; attribute: string; otherId: string; fields: Draft | null; asJson: boolean; edit: string; timed: boolean; from: string };
+  // The path and the form for its value. from is the form as the page filled
+  // it, from the value base, a list read at version.
+  type Form = { endpoint: string; cluster: string; attribute: string; otherId: string; fields: Draft | null; asJson: boolean; edit: string; timed: boolean; from: string; base: string; version: number | null };
   // The form as it stands, to tell whether it was changed since.
   const input = (v: Form) => JSON.stringify([v.edit, v.fields]);
   const form = draft<Form>(unsaved, {
     // svelte-ignore state_referenced_locally
     scope: controllerNodeScope(nodeId),
     key: "attribute",
-    initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", attribute: "", otherId: "0x0000", fields: null, asJson: false, edit: "", timed: false, from: "" }),
+    initial: () => ({ endpoint: String(detail.endpoints[0]?.endpoint ?? 0), cluster: "", attribute: "", otherId: "0x0000", fields: null, asJson: false, edit: "", timed: false, from: "", base: "", version: null }),
     changed: (v) => v.from !== "" && input(v) !== v.from,
     name: () => t("unsaved.name.attribute"),
   });
@@ -59,6 +60,12 @@
   let busy = $state(false);
   // The status the node refused the last write with.
   let refused = $state<number | null>(null);
+  // Somebody else changed the list: the last write was not done.
+  let conflict = $state(false);
+  // The version the last read found a list at (0.31.0), else null. A plain
+  // value is written as it is: the version is the whole cluster's, and a
+  // value that moves beside it would refuse the write for nothing.
+  let listVersion: number | null = null;
   const wake = createWake();
 
   // Counts the reads and the path's changes: a read answered after the
@@ -80,7 +87,8 @@
     result = null;
     answered = false;
     refused = null;
-    Object.assign(form.value, { fields: null, edit: "", asJson: false, timed: false, from: "" });
+    Object.assign(form.value, { fields: null, edit: "", asJson: false, timed: false, from: "", base: "", version: null });
+    conflict = false;
   }
 
   function clearCluster() {
@@ -167,7 +175,8 @@
       const kept = keep();
       if (!kept) {
         refused = null;
-        Object.assign(form.value, { fields: null, edit: "", from: "" });
+        conflict = false;
+        Object.assign(form.value, { fields: null, edit: "", from: "", base: "", version: null });
       }
       if (!v || v.status !== undefined || v.value === undefined) {
         result = v?.status === undefined ? null : { status: v.status };
@@ -177,11 +186,12 @@
       // ACL subject): shown and seeded as the node sent them. A form of a
       // value with a secret starts empty.
       result = { text: stringifyJson(known ? redact(known.value, v.value, structs) : v.value, 2) };
+      listVersion = Array.isArray(v.value) ? (v.data_version ?? null) : null;
       if (kept) return;
       if (known && !isOpaque(known.value)) form.value.fields = (secret ? newDraft(known.value, structs) : fromValue(known.value, v.value, structs)) ?? null;
       if (!secret) form.value.edit = stringifyJson(v.value);
       form.value.asJson ||= form.value.fields === null;
-      form.value.from = input(form.value);
+      Object.assign(form.value, { from: input(form.value), base: result.text, version: listVersion });
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
@@ -240,7 +250,7 @@
       toast.error(err instanceof FormError ? t(`controller.form.error.${err.key}`, { field: err.field, ...err.vars }) : t("controller.attributes.invalid_json"));
       return;
     }
-    const mine = readSeq;
+    let mine = readSeq;
     const hidden = secret;
     const attr = known;
     if (asksFirst(attr && { privilege: attr.write_privilege, timed: attr.timed })) {
@@ -254,16 +264,40 @@
     }
     busy = true;
     refused = null;
+    conflict = false;
     const sent = input(form.value);
+    const req = { ...p, value, ...(!attr && form.value.timed ? { timed_ms: TIMED_MS } : {}) };
     try {
-      const req = { ...p, value, ...(!attr && form.value.timed ? { timed_ms: TIMED_MS } : {}) };
-      const res = await wake.run("send", (c, wait) => c.writeAttribute(nodeId, { ...req, wait_seconds: wait }));
-      if (res.status === 0) toast.success(t("controller.attributes.written"));
-      else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
-      // The path may have changed while the write was on its way.
-      if (mine !== readSeq) return;
-      if (res.status !== 0) refused = res.status;
-      await read(() => res.status !== 0 || input(form.value) !== sent);
+      let again = true;
+      for (;;) {
+        const version = form.value.version;
+        try {
+          const res = await wake.run("send", (c, wait) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }), wait_seconds: wait }));
+          if (res.status === 0) toast.success(t("controller.attributes.written"));
+          else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+          // The path may have changed while the write was on its way.
+          if (mine !== readSeq) return;
+          if (res.status !== 0) refused = res.status;
+          await read(() => res.status !== 0 || input(form.value) !== sent);
+          return;
+        } catch (err) {
+          if (!isConflict(err) || version === null || mine !== readSeq) throw err;
+          await read(() => true);
+          if (mine + 1 !== readSeq || !hasValue || listVersion === null) throw err;
+          form.value.version = listVersion;
+          busy = true;
+          // Another value of the cluster moved, not the list. What a secret
+          // hides cannot be compared.
+          if (again && !hidden && result?.text === form.value.base) {
+            again = false;
+            mine = readSeq;
+            continue;
+          }
+          form.value.base = result?.text ?? "";
+          conflict = true;
+          return;
+        }
+      }
     } catch (err) {
       // A refused value is quoted in the server's text.
       if (!wake.told(err)) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err));
@@ -320,6 +354,9 @@
               </label>
             {:else if known.timed}
               <p class="text-xs text-[var(--ha-secondary-text-color)]">{t("controller.form.timed_hint")}</p>
+            {/if}
+            {#if conflict}
+              <p class="rounded border border-[var(--ha-warning-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="attribute-conflict">{t("controller.attributes.conflict")}</p>
             {/if}
             {#if refused !== null}
               <p class="rounded border border-[var(--ha-error-color)] p-3 text-sm text-[var(--ha-primary-text-color)]" role="alert" data-testid="attribute-refused">
