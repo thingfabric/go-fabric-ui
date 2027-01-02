@@ -14,7 +14,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { isConflict, type AclEntry, type AclEntryList, type AclEntryWrite, type ControllerNodeDetail } from "../../../api/client";
   import { imStatusText } from "../../../kit/im-status";
@@ -166,14 +166,14 @@
     }
     busy = true;
     try {
-      const res = await wake.run(wakeSubject(t, "acl", detail.node), (c, op) => c.setNodeAcl(nodeId, list, version, op));
+      const { answer: res, waited } = await sendAwake(wake, wakeSubject(t, "acl", detail.node), (c, op) => c.setNodeAcl(nodeId, list, version, op));
       if (res.status === 0) {
-        toast.success(t("controller.acl.saved"));
+        if (!waited) toast.success(t("controller.acl.saved"));
         reads.drop();
         await taken(from, sent);
         return;
       }
-      toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+      if (!waited) toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
       refused = res.status;
       await afterRefusal();
     } catch (err) {

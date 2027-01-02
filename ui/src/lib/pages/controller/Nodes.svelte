@@ -16,7 +16,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { wakeSubject } from "./wake-subject";
+  import { sendAwake, wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import { isNoAnswer, type ControllerNodeSummary } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
@@ -108,12 +108,11 @@
     (follow ?? ((href: string) => location.assign(href)))(routes.controllerNode + n.node_id_hex);
   }
 
-  async function act(n: ControllerNodeSummary, run: () => Promise<unknown>, done: string) {
+  async function act(n: ControllerNodeSummary, run: () => Promise<{ waited: boolean } | void>, done: string) {
     if (busy.has(n.node_id_hex)) return;
     busy = new Set([...busy, n.node_id_hex]);
     try {
-      await run();
-      toast.success(t(done));
+      if (!(await run())?.waited) toast.success(t(done));
       await controller.loadNodes();
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
@@ -136,7 +135,7 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await act(n, () => wake.run(wakeSubject(t, "decommission", n), (c, op) => c.decommissionNode(n.node_id_hex, op)), "controller.nodes.removed");
+    if (ok) await act(n, () => sendAwake(wake, wakeSubject(t, "decommission", n), (c, op) => c.decommissionNode(n.node_id_hex, op)), "controller.nodes.removed");
   }
 
   // Any node can be dropped once the user confirmed it (0.31.0); offered
@@ -271,7 +270,7 @@
                   <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
                     {t("controller.rename.action")}
                   </Button>
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => wake.run(wakeSubject(t, "interview", n), (c, op) => c.interviewNode(n.node_id_hex, op)), "controller.nodes.interviewed")}>
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => sendAwake(wake, wakeSubject(t, "interview", n), (c, op) => c.interviewNode(n.node_id_hex, op)), "controller.nodes.interviewed")}>
                     {t("controller.nodes.interview")}
                   </Button>
                   <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>

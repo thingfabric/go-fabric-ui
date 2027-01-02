@@ -458,3 +458,41 @@ describe("the text that confirms a removal", () => {
     expect(nameToType(node("11", label), [])).toBe("0x11");
   });
 });
+
+describe("a request that waited", () => {
+  const P = `/controller/nodes/${ID}`;
+  const OP = "?wake_operation=op-1";
+  const cases: [string, Component<any>, () => Promise<unknown>, string, number][] = [
+    ["removal", Nodes, () => inRow("common.remove"), `DELETE ${P}`, 204],
+    ["window", Window, () => click("controller.window.close"), `POST ${P}/window/close`, 204],
+    ["fabric", Fabrics, () => click("common.remove"), `DELETE ${P}/fabrics/2`, 204],
+    ["access list", Acl, async () => (await click("common.remove"), click("common.save")), `PUT ${P}/acl`, 200],
+    ["bindings", Bindings, () => click("common.remove"), `PUT ${P}/bindings`, 200],
+    ["registration", Icd, () => click("controller.icd.unregister"), `POST ${P}/icd/unregister`, 200],
+  ];
+  const run = async (page: Component<any>, go: () => Promise<unknown>, key: string, status: number, answer: object, waits: boolean) => {
+    const ui = testUI({ fixtures: FIXTURES, answers: { [`GET ${P}/icd`]: { status: 200, body: body<IcdState>("controller-node-icd.200") } } });
+    if (waits) fakeWake(ui);
+    await ui.controller.loadStatus();
+    ui.answer(key + (waits ? OP : ""), { status, body: status === 200 ? answer : undefined });
+    render(Harness, { ui, page, pageProps: page === Nodes ? {} : { nodeId: ID, detail: detail() } });
+    await go();
+    const method = key.split(" ")[0];
+    await waitFor(() => expect(ui.sent.some((s) => s.method === method && `${s.method} ${s.path}`.startsWith(key.replace(" ", " /api/v1")))).toBe(true));
+    await settled();
+    return ui.toastSpy;
+  };
+  it.each(cases)("is reported by the notice alone, one that did not by the page: %s", async (_, page, go, key, status) => {
+    const ok = key.includes("icd") ? { ...body<IcdState>("controller-node-icd.200"), registered: false } : { status: 0 };
+    const told = await run(page, go, key, status, ok, true);
+    expect(told.success).not.toHaveBeenCalled();
+    expect(told.error).not.toHaveBeenCalled();
+    cleanup();
+    expect((await run(page, go, key, status, ok, false)).success).toHaveBeenCalledTimes(1);
+  });
+  it.each(cases.filter(([, , , key]) => key.startsWith("PUT")))("also where the device refused it: %s", async (_, page, go, key, status) => {
+    expect((await run(page, go, key, status, { status: 1 }, true)).error).not.toHaveBeenCalled();
+    cleanup();
+    expect((await run(page, go, key, status, { status: 1 }, false)).error).toHaveBeenCalledTimes(1);
+  });
+});

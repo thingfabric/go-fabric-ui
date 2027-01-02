@@ -203,6 +203,13 @@ describe("WakeNotice", () => {
       expect(names()).toEqual(["a"]);
     });
   });
+
+  it("stays in sight on a page that scrolls, below a dialog", async () => {
+    await show(wakeEntry());
+    const classes = screen.getByTestId("wake-notice").className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["sticky", "top-0", "overflow-y-auto"]));
+    expect(Number(classes.find((c) => c.startsWith("z-"))?.slice(2))).toBeLessThan(50);
+  });
 });
 
 describe("the words of a wait", () => {

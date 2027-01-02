@@ -51,7 +51,7 @@
 {/snippet}
 
 <!-- There before its first entry, or that one is not read out. -->
-<div bind:this={region} role="status" aria-atomic="false" tabindex="-1" data-testid="wake-notice">
+<div bind:this={region} role="status" aria-atomic="false" tabindex="-1" class="sticky top-0 z-30 -mx-1 max-h-[50dvh] overflow-y-auto px-1" data-testid="wake-notice">
   {#each shown.filter((e) => !older.has(e.id)) as entry (entry.id)}
     {@render card(entry)}
   {/each}

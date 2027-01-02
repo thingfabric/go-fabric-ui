@@ -11,7 +11,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { windowCodesOf } from "./window-codes";
   import { qrSvgOrNull } from "../../../qr";
@@ -71,7 +71,7 @@
   async function open() {
     busy = true;
     try {
-      const opened = await wake.run(wakeSubject(t, "window_open", nodeId), (c, op) => c.openNodeWindow(nodeId, Number(timeout), op));
+      const { answer: opened } = await sendAwake(wake, wakeSubject(t, "window_open", nodeId), (c, op) => c.openNodeWindow(nodeId, Number(timeout), op));
       if (gone) return codes.keep(nodeId, opened);
       win = opened;
       expired = false;
@@ -86,11 +86,11 @@
   async function close() {
     busy = true;
     try {
-      await wake.run(wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op));
+      const { waited } = await sendAwake(wake, wakeSubject(t, "window_close", nodeId), (c, op) => c.closeNodeWindow(nodeId, op));
       codes.take(nodeId);
       stopTimer();
       win = null;
-      toast.success(t("controller.window.closed"));
+      if (!waited) toast.success(t("controller.window.closed"));
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {

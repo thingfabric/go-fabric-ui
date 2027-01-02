@@ -12,7 +12,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { ApiError, isConflict, type ClusterDetail, type ClusterModel, type ControllerNodeDetail } from "../../../api/client";
   import { JsonText, jsonText, parseJson, stringifyJson } from "../../../api/json";
@@ -286,9 +286,11 @@
       for (;;) {
         const version = form.value.version;
         try {
-          const res = await wake.run(subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op));
-          if (res.status === 0) toast.success(t("controller.attributes.written"));
-          else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+          const { answer: res, waited } = await sendAwake(wake, subject, (c, op) => c.writeAttribute(nodeId, { ...req, ...(version === null ? {} : { data_version: version }) }, op));
+          if (!waited) {
+            if (res.status === 0) toast.success(t("controller.attributes.written"));
+            else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+          }
           // The path may have changed while the write was on its way.
           if (mine !== readSeq || JSON.stringify(path()) !== at) return;
           if (res.status === 0) settle(sent, value);

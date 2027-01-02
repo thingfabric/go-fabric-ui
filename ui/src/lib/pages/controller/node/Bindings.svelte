@@ -12,7 +12,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { isConflict, type BindingTarget, type ControllerNodeDetail, type EndpointBindings } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
@@ -88,9 +88,11 @@
     busy = true;
     conflict = null;
     try {
-      const res = await wake.run(wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op));
-      if (res.status === 0) toast.success(t("controller.bindings.saved"));
-      else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+      const { answer: res, waited } = await sendAwake(wake, wakeSubject(t, "bindings", detail.node, { endpoint: eb.endpoint }), (c, op) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, op));
+      if (!waited) {
+        if (res.status === 0) toast.success(t("controller.bindings.saved"));
+        else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
+      }
       await load();
       return res.status === 0;
     } catch (err) {

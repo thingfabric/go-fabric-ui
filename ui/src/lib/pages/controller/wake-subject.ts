@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
-// How a page names a request that may wait for its device.
+// How a page names and sends a request that may wait for its device.
 import type { Translate } from "../../i18n";
-import type { WakeKind, WakeSubject } from "../../wake.svelte";
+import type { FabricClient } from "../../api/client";
+import type { Wake, WakeKind, WakeSubject } from "../../wake.svelte";
 import { nodeName } from "./format";
 
 /** The request kind to node; path names what it is about on the device, never a value. */
@@ -16,4 +17,14 @@ export function wakeSubject(
   const what = t(`wake.kind.${kind}`, { endpoint: path.endpoint ?? "", cluster: path.cluster ?? "", member: path.member ?? "" });
   // Without a name the context takes the one of its node list.
   return typeof node === "string" ? { kind, node, what } : { kind, node: node.node_id_hex, nodeName: nodeName(node), what };
+}
+
+/** Sends request through wake. waited: the notice reports how it ended, and the page does not. */
+export async function sendAwake<T>(wake: Wake, subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<{ answer: T; waited: boolean }> {
+  let waited = false;
+  const answer = await wake.run(subject, (client, op) => {
+    waited = op !== undefined;
+    return request(client, op);
+  });
+  return { answer, waited };
 }

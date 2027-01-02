@@ -12,7 +12,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { wakeSubject } from "./wake-subject";
+  import { sendAwake, wakeSubject } from "./wake-subject";
   import { problemText } from "../problem";
   import type { ControllerNodeSummary } from "../../api/client";
   import Button from "../../kit/Button.svelte";
@@ -62,10 +62,10 @@
     const id = node.node_id_hex;
     try {
       const label = typed.value.label;
-      const written = await wake.run({ ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, id, label, op));
+      const { answer: written, waited } = await sendAwake(wake, { ...wakeSubject(t, "write", node), what: t("controller.rename.action") }, (c, op) => writeNodeLabel(c, id, label, op));
       // Another visit to the page may have typed another name since.
       if (typed.value.label === label) typed.clear();
-      toast.success(t("controller.rename.saved"));
+      if (!waited) toast.success(t("controller.rename.saved"));
       onDone(written, id);
     } catch (err) {
       if (!wake.told(err)) refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : problemText(t, err);

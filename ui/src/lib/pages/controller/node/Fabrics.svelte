@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import type { ControllerNodeDetail, NodeFabric } from "../../../api/client";
   import type { DataColumn } from "../../../kit/data-table";
@@ -77,8 +77,8 @@
     });
     if (!ok) return;
     try {
-      await wake.run(wakeSubject(t, "fabric_remove", detail.node), (c, op) => c.removeNodeFabric(nodeId, f.fabric_index, op));
-      toast.success(t("controller.fabrics.removed"));
+      const { waited } = await sendAwake(wake, wakeSubject(t, "fabric_remove", detail.node), (c, op) => c.removeNodeFabric(nodeId, f.fabric_index, op));
+      if (!waited) toast.success(t("controller.fabrics.removed"));
       await load();
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));

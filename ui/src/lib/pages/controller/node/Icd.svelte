@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { wakeSubject } from "../wake-subject";
+  import { sendAwake, wakeSubject } from "../wake-subject";
   import { problemText } from "../../problem";
   import { ApiError, type ControllerNodeDetail, type IcdState } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
@@ -79,8 +79,9 @@
     }
     busy = true;
     try {
-      icd = await wake.run(wakeSubject(t, "icd_unregister", detail.node), (c, op) => c.unregisterNodeIcd(nodeId, force, op));
-      toast.success(t("controller.icd.unregistered_done"));
+      const sent = await sendAwake(wake, wakeSubject(t, "icd_unregister", detail.node), (c, op) => c.unregisterNodeIcd(nodeId, force, op));
+      icd = sent.answer;
+      if (!sent.waited) toast.success(t("controller.icd.unregistered_done"));
     } catch (err) {
       if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
