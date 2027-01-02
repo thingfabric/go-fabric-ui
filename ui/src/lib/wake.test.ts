@@ -9,6 +9,8 @@ import { createClient, type ControllerEvent, type ControllerStatus, type FabricC
 import type { ControllerStreamEvent } from "./api/stream";
 import { commissionRunOf } from "./commission-run.svelte";
 import { createFabricUI } from "./context";
+import { linkRemovalOf } from "./pages/controller/links/link-removal.svelte";
+import { linkRunOf } from "./pages/controller/links/link-run.svelte";
 import type { WakeSubject } from "./wake.svelte";
 
 beforeEach(() => {
@@ -31,9 +33,10 @@ interface Held {
   signal?: AbortSignal | null;
   answer: (r: Response) => void;
   lose: () => void;
+  over?: boolean;
 }
 
-async function host(opts: { capability?: boolean; notice?: boolean; connect?: boolean } = {}) {
+async function host(opts: { capability?: boolean; notice?: boolean; operations?: boolean } = {}) {
   const status = body<ControllerStatus>("controller-status.200");
   const h = {
     admin: true,
@@ -41,6 +44,7 @@ async function host(opts: { capability?: boolean; notice?: boolean; connect?: bo
     held: [] as Held[],
     ops: [] as WakeOperation[],
     lists: 0,
+    links: 0,
     list: () => json(200, { operations: h.ops }) as Response | Promise<Response>,
     cancels: [] as string[],
     cancel: () => json(204) as Response | Promise<Response>,
@@ -50,14 +54,18 @@ async function host(opts: { capability?: boolean; notice?: boolean; connect?: bo
   const client = createClient("/api/v1", async (input, init) => {
     const url = new URL(String(input), "http://x");
     const path = url.pathname.replace("/api/v1", "");
-    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: true, wake_operations: opts.capability !== false } });
+    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: opts.operations !== false, wake_operations: opts.capability !== false } });
     if (path === "/controller/nodes") return json(200, { nodes: [{ node_id_hex: NODE, node_label: "Porch" }] });
     if (path === "/controller/wake/operations") return h.lists++, h.list();
     if (path.startsWith("/controller/wake/operations/") && init?.method === "DELETE") return h.cancels.push(path.split("/").at(-1)!), h.cancel();
-    const id = path === "/controller/commission" ? (JSON.parse(String(init?.body)) as { commissioning_id: string }).commissioning_id : url.searchParams.get("wake_operation");
+    if (path.startsWith("/controller/links/operations/")) return h.links++, json(200, { progress: { operation: path.split("/").at(-1), phase: "started", seq: 1 } });
+    const sent = init?.body ? (JSON.parse(String(init.body)) as { commissioning_id?: string; operation?: string }) : {};
+    const long = ["/controller/commission", "/controller/links", "/controller/links/remove", "/controller/links/check", "/controller/updates/check"].includes(path);
+    const id = long ? (sent.commissioning_id ?? sent.operation ?? path) : url.searchParams.get("wake_operation");
     if (id === null) return h.plain++, ASLEEP();
     return new Promise<Response>((answer, refuse) => {
-      h.held.push({ id, signal: init?.signal, answer, lose: () => refuse(new TypeError("network")) });
+      const held: Held = { id, signal: init?.signal, answer: (r) => ((held.over = true), answer(r)), lose: () => refuse(new TypeError("network")) };
+      h.held.push(held);
       init?.signal?.addEventListener("abort", () => refuse(new DOMException("aborted", "AbortError")));
     });
   });
@@ -404,8 +412,8 @@ describe("the server's list", () => {
 
 describe("the connections the browser has", () => {
   const nodes = [1, 2, 3].map((n) => `00000000000000A${n}`);
-  async function several() {
-    const x = await host();
+  async function several(opts: { operations?: boolean } = {}) {
+    const x = await host(opts);
     /** The n-th device's request, which waits; seen: the server's event tells so. */
     const begin = async (n: number, more: { kind?: WakeSubject["kind"]; seen?: boolean } = {}) => {
       const kind = more.kind ?? "invoke";
@@ -419,7 +427,7 @@ describe("the connections the browser has", () => {
       if (more.seen !== false) x.event(op as ControllerEvent);
       return { r, id };
     };
-    const open = () => x.h.held.filter((h) => !h.signal?.aborted).map((h) => h.id);
+    const open = () => x.h.held.filter((h) => !h.signal?.aborted && !h.over).map((h) => h.id);
     const at = (id: string) => x.wake.entries.find((e) => e.id === id)!;
     return { ...x, begin, open, at };
   }
@@ -513,6 +521,94 @@ describe("the connections the browser has", () => {
     expect(open()).toEqual([b.id, run.id]);
     h.held.at(-1)!.answer(problem(502, "node_error"));
     await again;
+  });
+
+  const SOURCE = { node_id_hex: NODE, endpoint: 1 };
+  const TARGETS = [{ node_id_hex: nodes[0], endpoint: 1, clusters_hex: ["0x0006"] }];
+  const progress = (operation: string, data: object) => ({ type: "link_progress", data: { operation, ...data } }) as never;
+
+  it("count a link's set-up, which is followed by its id once the server has shown it", async () => {
+    const { ui, h, begin, open } = await several();
+    const run = linkRunOf(ui.client, ui.controller);
+    const over = run.create(SOURCE, TARGETS, { plan: "p", changes: [] } as never);
+    await wait();
+    const { operation } = run.record!;
+    const a = await begin(0);
+    ui.controller.applyEvent(progress(operation, { phase: "started", seq: 1 }));
+    expect(open()).toEqual([operation, a.id]);
+    const b = await begin(1);
+    expect(open()).toEqual([a.id, b.id]);
+    await over;
+    expect([run.phase, run.lost, run.failure, h.cancels.length]).toEqual(["running", false, null, 0]);
+    await wait(11_000);
+    expect(h.links).toBeGreaterThan(0);
+    ui.controller.applyEvent(progress(operation, { phase: "succeeded", seq: 2, result: { unknown_nodes: [], changes: [] } }));
+    expect(run.phase).toBe("succeeded");
+  });
+
+  it("count a link's removal, which is sent without room and lets go of itself when it can", async () => {
+    const { ui, begin, open } = await several();
+    const a = await begin(0, { kind: "window_open" });
+    const b = await begin(1, { kind: "window_open" });
+    const removal = linkRemovalOf(ui.client, ui.controller);
+    removal.start([{ source: SOURCE, targets: TARGETS }], () => {});
+    await wait();
+    const operation = removal.operation!;
+    expect(open()).toEqual([a.id, b.id, operation]);
+    ui.controller.applyEvent(progress(operation, { phase: "started", seq: 1 }));
+    await wait();
+    expect(open()).toEqual([a.id, b.id]);
+    expect([removal.running, removal.lost, removal.failure]).toEqual([true, false, null]);
+  });
+
+  it("count the watch of a link's try, which nothing else tells the end of", async () => {
+    const { ui, begin, open, run, entry, h } = await several();
+    const watch = ui.controller.checkLinks({ targets: TARGETS, timeout_seconds: 30 });
+    const a = await begin(0);
+    const b = await begin(1);
+    expect(open()).toEqual(["/controller/links/check", b.id]);
+    await begin(2, { kind: "window_open" });
+    run(invoke, { ...SUBJECT, node: "00000000000000A9" });
+    await wait();
+    expect(entry().outcome?.text).toBe("wake.no_room");
+    h.held[0].answer(json(200, { state: "silent" }));
+    expect(await watch).toEqual({ state: "silent" });
+    run(invoke, { ...SUBJECT, node: "00000000000000A9" });
+    await wait();
+    expect(entry().state).toBe("offered");
+    expect(a.r.over).toBe(true);
+  });
+
+  it("count an update check, closed once the page waits for it no more, and the check runs on", async () => {
+    const { ui, h, begin, open } = await several();
+    const check = ui.controller.checkUpdates().catch((e: unknown) => e);
+    const a = await begin(0);
+    const b = await begin(1);
+    expect(open()).toEqual(["/controller/updates/check", b.id]);
+    await wait(31_000);
+    expect(await check).toMatchObject({ reason: "limit" });
+    expect(open()).toEqual(["/controller/updates/check", b.id]);
+    const c = await begin(2);
+    expect(open()).toEqual([b.id, c.id]);
+    expect(a.r.over).toBe(true);
+    expect(ui.controller.checking).toBe(true);
+    ui.controller.applyEvent({ type: "update", data: { update_kind: "check_finished" } } as never);
+    expect(ui.controller.checking).toBe(false);
+    expect(h.cancels).toEqual([]);
+  });
+
+  it("are not taken from an update check that ends with its request, before 0.31.0", async () => {
+    const { ui, h, begin, open } = await several({ operations: false });
+    void ui.controller.checkUpdates().catch(() => {});
+    await wait(31_000);
+    await begin(0);
+    const b = await begin(1);
+    expect(open()).toEqual(["/controller/updates/check", b.id]);
+    // Its place is free once it is over, not when the page stopped waiting.
+    h.held[0].answer(json(200, { updates: [] }));
+    await wait();
+    const c = await begin(2);
+    expect(open()).toEqual(expect.arrayContaining([b.id, c.id]));
   });
 });
 

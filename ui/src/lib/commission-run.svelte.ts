@@ -9,7 +9,7 @@
 import { ApiError, type CommissionRequest, type FabricClient, type Problem } from "./api/client";
 import { pauseBefore } from "./api/pause";
 import { commissionRunKey, type CommissionProgress, type ControllerStore } from "./controller-store.svelte";
-import { heldOf, type Place } from "./held";
+import type { Place } from "./held";
 import { pageHidden } from "./reads";
 
 /** The pauses before the server is asked while no request is open, and as a precaution while one is. */
@@ -212,7 +212,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
       keep(before);
       open = true;
       const mine = (stop = new AbortController());
-      const taken = (place = heldOf(controller).take());
+      const taken = (place = controller.held.take());
       schedule();
       try {
         const node = await client.withSignal(mine.signal).commission({ ...req, commissioning_id: before });

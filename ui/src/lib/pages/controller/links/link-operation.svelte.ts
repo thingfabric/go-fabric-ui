@@ -9,6 +9,7 @@
 import { ApiError, type FabricClient, type LinkOutcome, type LinkProgress, type LinkResult } from "../../../api/client";
 import { pauseBefore } from "../../../api/pause";
 import type { ControllerStore } from "../../../controller-store.svelte";
+import type { Place } from "../../../held";
 import { pageHidden } from "../../../reads";
 import { errorText } from "../../../store.svelte";
 
@@ -84,6 +85,9 @@ export function createOperation(client: FabricClient, controller: ControllerStor
   let asking = $state(false);
   // The request is open: its answer may still come.
   let open = false;
+  // Its place among the long ones, and what closes it.
+  let place: Place | null = null;
+  let close = () => {};
   // The number of the last event seen.
   let seen = 0;
   let rowId = 0;
@@ -150,6 +154,7 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     if (p.seq !== undefined && p.seq <= seen) return;
     seen = p.seq ?? seen;
     told = true;
+    place?.followed(close);
     asks = 0;
     wish?.();
     phase = "running";
@@ -240,7 +245,7 @@ export function createOperation(client: FabricClient, controller: ControllerStor
     get asking() { return asking && rows.length === 0; },
 
     /** Follows an operation from here on: one whose request is sent now, or one found again. */
-    begin(id: string, request?: () => Promise<LinkResult>): Promise<void> {
+    begin(id: string, request?: (client: FabricClient) => Promise<LinkResult>): Promise<void> {
       stop();
       operation = id;
       phase = "running";
@@ -253,10 +258,14 @@ export function createOperation(client: FabricClient, controller: ControllerStor
       started = Date.now();
       open = request !== undefined;
       unsubscribe = [controller.onLinkProgress(follow), controller.onResync(resynced)];
+      place = null;
       if (!request) return ask();
       schedule();
       const mine = () => operation === id && !ended();
-      return request().then(
+      const stopped = new AbortController();
+      const taken = (place = controller.held.take());
+      close = () => stopped.abort();
+      return request(client.withSignal(stopped.signal)).finally(taken.done).then(
         (res) => {
           if (mine()) end("succeeded", null, res);
         },
@@ -264,6 +273,8 @@ export function createOperation(client: FabricClient, controller: ControllerStor
           if (!mine()) return;
           const f = failureOf(err);
           open = false;
+          // Closed for another request's sake: the operation goes on.
+          if (stopped.signal.aborted) return schedule();
           // conflict: the server knows the operation already, from a request
           // the network sent twice.
           if (f && f.code !== "conflict") return end("failed", f);

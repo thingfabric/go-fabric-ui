@@ -49,7 +49,6 @@ async function host(opts: { operations?: boolean } = {}) {
       h.refuse = no;
     });
   };
-  ui.client.withSignal = () => ui.client;
   ui.client.commissioningOperation = async (id) => {
     h.asked.push(id);
     if (h.op === "down") throw noAnswer();

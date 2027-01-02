@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 The go-fabric-ui Authors.
 
-// The requests that stay open for minutes: each keeps one of the connections
+// The requests that may stay open for long: each keeps one of the connections
 // a browser has for an origin over HTTP/1.1 — six in Chromium, which the event
 // streams share. With none left nothing else is sent, a cancel included.
-import type { ControllerStore } from "./controller-store.svelte";
 
 /** With the three streams (node, controller, log) this leaves one connection for everything else. */
 const MOST = 2;
@@ -27,7 +26,7 @@ export interface Held {
   take(): Place;
 }
 
-function createHeld(): Held {
+export function createHeld(): Held {
   interface Taken {
     release?: () => void;
   }
@@ -61,13 +60,4 @@ function createHeld(): Held {
       };
     },
   };
-}
-
-const all = new WeakMap<ControllerStore, Held>();
-
-/** The places of a context, by its controller store. */
-export function heldOf(controller: ControllerStore): Held {
-  let held = all.get(controller);
-  if (!held) all.set(controller, (held = createHeld()));
-  return held;
 }

@@ -10,7 +10,7 @@ import { untrack } from "svelte";
 import { ApiError, type FabricClient, type WakeOperation } from "./api/client";
 import { pauseBefore } from "./api/pause";
 import { newOperationId, type ControllerStore } from "./controller-store.svelte";
-import { heldOf, type Place } from "./held";
+import type { Place } from "./held";
 import type { Translate } from "./i18n";
 import { nodeName } from "./pages/controller/format";
 import { isAsleep, problemText } from "./pages/problem";
@@ -145,7 +145,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   let mounted = $state(0);
   const offers = $derived(mounted > 0 && controller.status?.capabilities.wake_operations === true && controller.isAdmin);
 
-  const places = heldOf(controller);
+  const places = controller.held;
   const told = new WeakSet<object>();
   const released = new WeakSet<object>();
   // Dropped here; the server's list may still have them.

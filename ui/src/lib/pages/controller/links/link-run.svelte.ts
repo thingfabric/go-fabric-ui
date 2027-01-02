@@ -70,13 +70,13 @@ function createLinkRun(client: FabricClient, controller: ControllerStore) {
     /** Writes a plan the user agreed to. */
     create(source: LinkEnd, targets: LinkTarget[], plan: LinkPlan): Promise<void> {
       const operation = start("create", source, targets, plan);
-      return op.begin(operation, () => client.createLinks({ source, targets, plan: plan.plan, operation, wait_seconds: WAIT_SECONDS }));
+      return op.begin(operation, (c) => c.createLinks({ source, targets, plan: plan.plan, operation, wait_seconds: WAIT_SECONDS }));
     },
 
     /** Takes off what a set-up left. */
     undo(source: LinkEnd, targets: LinkTarget[]): Promise<void> {
       const operation = start("undo", source, targets);
-      return op.begin(operation, () => client.removeLinks({ source, targets, operation, wait_seconds: WAIT_SECONDS }));
+      return op.begin(operation, (c) => c.removeLinks({ source, targets, operation, wait_seconds: WAIT_SECONDS }));
     },
 
     cancel: op.cancel,
