@@ -251,6 +251,9 @@ type NetworkNode struct {
 	// NodeID is a commissioned node's operational id; 0 for the
 	// controller and a node it did not commission.
 	NodeID datatype.NodeID
+	// Asleep: the commissioned node is [ControllerNode].Asleep, and State
+	// idle (contract 0.31.0).
+	Asleep bool
 	// Role is the Thread routing role or the network kind; RLOC16 the
 	// Thread RLOC16, nil when unknown; SSID and BSSID the Wi-Fi network.
 	Role        string
@@ -292,6 +295,18 @@ type ControllerNode interface {
 	ConnectionState() ConnectionState
 	SubscriptionActive() bool
 	Disabled() bool
+	// Asleep reports a node that sleeps between its check-ins, whose
+	// check-in client this controller is and that missed none: that it is not
+	// connected is then no failure. nextCheckIn is when it should report
+	// awake, the zero time when nothing tells (contract 0.31.0).
+	Asleep() (nextCheckIn time.Time, asleep bool)
+	// AwaitAwake returns once a request would reach the node now, for at most
+	// wait; a node that sleeps on is a [*NodeAsleepError], and wait 0 does not
+	// wait for one. It ends with ctx. The handler calls it before a request
+	// that the node must be awake for, so the methods below need not wait and
+	// must not hold a request for a node that sleeps: one sent hours after the
+	// user asked is not what they asked for (contract 0.31.0).
+	AwaitAwake(ctx context.Context, wait time.Duration) error
 	// DecommissionUnfinished reports that a Decommission of the node was
 	// interrupted, so its device may have left the fabric. The controller
 	// does not connect to such a node; Decommission, Forget or
@@ -907,6 +922,20 @@ type ICDState struct {
 	LastCheckIn   time.Time
 }
 
+// NodeAsleepError is ErrNodeAsleep with what the problem tells of it.
+type NodeAsleepError struct {
+	Node datatype.NodeID
+	// NextCheckIn is when the node should report awake; the zero time when
+	// nothing tells.
+	NextCheckIn time.Time
+}
+
+func (e *NodeAsleepError) Error() string {
+	return fmt.Sprintf("node %016X is asleep; nothing was sent", uint64(e.Node))
+}
+
+func (e *NodeAsleepError) Unwrap() error { return ErrNodeAsleep }
+
 // ACLEntry is one access control entry of our fabric on a node. Subjects
 // are node ids, group ids or CATs; empty is every subject of the auth
 // mode. Targets empty is the whole node.
@@ -1350,6 +1379,11 @@ var (
 	// ErrNodeFailed: the interaction with the node failed (502); its
 	// text is the problem's detail.
 	ErrNodeFailed = errors.New("fabricui: the node failed")
+	// ErrNodeAsleep: the node sleeps and nothing was sent to it (502
+	// node_asleep); a [*NodeAsleepError] also names it and its next check-in.
+	// It is an ErrNodeFailed, so errors.Is(err, ErrNodeFailed) holds for it
+	// too.
+	ErrNodeAsleep = fmt.Errorf("%w: it is asleep", ErrNodeFailed)
 	// ErrInvalidCredential: a credential the store refuses (400).
 	ErrInvalidCredential = errors.New("fabricui: invalid credential")
 	// ErrUnknownCredential: no stored credential with the kind and id

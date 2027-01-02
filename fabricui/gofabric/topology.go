@@ -48,15 +48,16 @@ func (s *source) NetworkTopology(ctx context.Context, refresh bool) (fabricui.Ne
 	if f := s.Fabric(); f.Label != "" {
 		root = f.Label
 	}
-	names := map[datatype.NodeID]string{}
+	names, asleep := map[datatype.NodeID]string{}, map[datatype.NodeID]bool{}
 	for _, n := range s.Nodes() {
+		_, asleep[n.ID()] = n.Asleep()
 		if b := n.Basic(); b.NodeLabel != "" {
 			names[n.ID()] = b.NodeLabel
 		} else if b.ProductName != "" {
 			names[n.ID()] = b.ProductName
 		}
 	}
-	return networkTopologyOf(t, root, names), nil
+	return networkTopologyOf(t, root, names, asleep), nil
 }
 
 // watchTopology subscribes the source to the service's changes: every
@@ -105,8 +106,9 @@ type topoState struct {
 // thread_router or thread_end_device, the access points as wifi_ap, a
 // node of a kind this adapter does not know by its network with its
 // details, never dropped, and one link edge per connection. root labels the controller, names the commissioned
-// nodes by node id (as the Nodes page names them; the hex id otherwise).
-func networkTopologyOf(t topology.Topology, root string, names map[datatype.NodeID]string) fabricui.NetworkTopology {
+// nodes by node id (as the Nodes page names them; the hex id otherwise), and
+// asleep are those that sleep.
+func networkTopologyOf(t topology.Topology, root string, names map[datatype.NodeID]string, asleep map[datatype.NodeID]bool) fabricui.NetworkTopology {
 	ids := make(map[string]string, len(t.Nodes))
 	peers := 0
 	for i := range t.Nodes {
@@ -132,7 +134,7 @@ func networkTopologyOf(t topology.Topology, root string, names map[datatype.Node
 		n := &t.Nodes[i]
 		switch n.Kind {
 		case topology.KindMatter:
-			out.Nodes = append(out.Nodes, peerOf(n, ids[n.ID], names))
+			out.Nodes = append(out.Nodes, peerOf(n, ids[n.ID], names, asleep[n.NodeID]))
 			out.Connections = append(out.Connections, fabricui.NetworkConnection{Source: controllerID, Target: ids[n.ID], Kind: "session"})
 		case topology.KindThreadUnknown:
 			out.Nodes = append(out.Nodes, threadUnknownOf(n))
@@ -163,13 +165,16 @@ func hex16[T ~uint64](v T) string { return fmt.Sprintf("%016X", v) }
 
 // peerOf is a commissioned node: its role is the Thread or Wi-Fi role,
 // else its network (an Ethernet node is a peer with role ethernet).
-func peerOf(n *topology.Node, id string, names map[datatype.NodeID]string) fabricui.NetworkNode {
+func peerOf(n *topology.Node, id string, names map[datatype.NodeID]string, asleep bool) fabricui.NetworkNode {
 	label := names[n.NodeID]
 	if label == "" {
 		label = "0x" + hex16(n.NodeID)
 	}
 	state := "ok"
-	if !n.Available {
+	switch {
+	case asleep:
+		state = "idle"
+	case !n.Available:
 		state = "unreachable"
 	}
 	role := string(n.Role)
@@ -198,7 +203,7 @@ func peerOf(n *topology.Node, id string, names map[datatype.NodeID]string) fabri
 		d.add("addresses", strings.Join(addrs, ", "))
 	}
 	return fabricui.NetworkNode{
-		ID: id, Kind: "peer", Label: label, State: state, NodeID: n.NodeID,
+		ID: id, Kind: "peer", Label: label, State: state, NodeID: n.NodeID, Asleep: asleep,
 		Role: role, RLOC16: n.Rloc16, SSID: n.SSID, BSSID: n.BSSID, Details: d.list(),
 	}
 }

@@ -140,6 +140,48 @@ func (w *node) ConnectionState() fabricui.ConnectionState { return connectionOf(
 func (w *node) SubscriptionActive() bool { return w.n.SubscriptionActive() }
 func (w *node) Disabled() bool           { return w.n.Disabled() }
 
+// Asleep is a node whose next request go-fabric would hold
+// (client.DeliverHeld, controller/client/delivery.go:20-22 at v0.52.0) while
+// its check-ins arrive as agreed.
+func (w *node) Asleep() (nextCheckIn time.Time, asleep bool) {
+	d := w.n.Delivery(context.Background())
+	if c := w.n.ICD(); d.Kind != client.DeliverHeld || c == nil || !c.Available() {
+		return time.Time{}, false
+	}
+	return d.CheckIn, true
+}
+
+// AwaitAwake waits with client.Node.AwaitAwake, which sends nothing
+// (controller/client/interact.go:115-121 at v0.52.0).
+func (w *node) AwaitAwake(ctx context.Context, wait time.Duration) error {
+	d := w.n.Delivery(ctx)
+	if d.Kind != client.DeliverHeld {
+		return nil
+	}
+	if wait <= 0 {
+		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: d.CheckIn}
+	}
+	return w.error(w.n.AwaitAwake(client.WithICDAwaitTimeout(ctx, wait)))
+}
+
+// dozeWait is what is left of a request's wait once AwaitAwake returned: a
+// node that fell asleep again between two requests of one route is refused,
+// not waited for.
+const dozeWait = time.Second
+
+// unheld keeps go-fabric from holding a request until the node's next
+// check-in, which a read, a write and an invoke do on their own
+// (controller/client/icd.go:303-314 at v0.52.0).
+func unheld(ctx context.Context) context.Context { return client.WithICDAwaitTimeout(ctx, dozeWait) }
+
+// error is [nodeError], a node that slept on with its next check-in.
+func (w *node) error(err error) error {
+	if _, ok := errors.AsType[*client.ICDPeerAsleepError](err); ok {
+		return &fabricui.NodeAsleepError{Node: w.id, NextCheckIn: w.n.Delivery(context.Background()).CheckIn}
+	}
+	return nodeError(err)
+}
+
 // DecommissionUnfinished is client.Node.DecommissionUnfinished.
 func (w *node) DecommissionUnfinished() bool { return w.n.DecommissionUnfinished() }
 
@@ -462,9 +504,9 @@ func (w *node) Read(ctx context.Context, paths []fabricui.AttributePath, fabricF
 		req.Attributes = append(req.Attributes, client.AttributeAt(p.Endpoint, p.Cluster, p.Attribute))
 	}
 	req.NoFabricFilter = !fabricFiltered
-	rep, err := w.n.Read(ctx, req)
+	rep, err := w.n.Read(unheld(ctx), req)
 	if err != nil {
-		return nil, nodeError(err)
+		return nil, w.error(err)
 	}
 	version := w.n.Version()
 	got := map[fabricui.AttributePath]fabricui.AttributeValue{}
@@ -571,7 +613,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 	case json.RawMessage:
 		e, err := client.EncodeJSON(client.AttributeField(w.n.Version(), p.Cluster, p.Attribute), v)
 		if err != nil {
-			return fabricui.WriteStatus{}, nodeError(err)
+			return fabricui.WriteStatus{}, w.error(err)
 		}
 		enc = e
 	case []fabricui.ACLEntry:
@@ -597,7 +639,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 	}
 	opts := client.WriteOptions{Timed: o.Timed > 0 || attributeTimed(w.n.Version(), p.Cluster, p.Attribute), TimedTimeout: o.Timed}
 	path := client.AttributeAt(p.Endpoint, p.Cluster, p.Attribute)
-	statuses, err := w.n.Write(ctx, []client.WriteRequest{{Path: path, Value: enc, DataVersion: o.DataVersion}}, opts)
+	statuses, err := w.n.Write(unheld(ctx), []client.WriteRequest{{Path: path, Value: enc, DataVersion: o.DataVersion}}, opts)
 	if len(statuses) > 0 {
 		// A list not ACL or Extension is written as REPLACE-ALL and one append
 		// per element, each with its status (go-fabric
@@ -613,7 +655,7 @@ func (w *node) Write(ctx context.Context, p fabricui.AttributePath, value any, o
 		return fabricui.WriteStatus{Status: uint8(se.Status), ClusterStatus: se.ClusterStatus}, nil
 	}
 	if err != nil {
-		return fabricui.WriteStatus{}, nodeError(err)
+		return fabricui.WriteStatus{}, w.error(err)
 	}
 	return fabricui.WriteStatus{}, fmt.Errorf("%w: the node answered the write with no status", fabricui.ErrNodeFailed)
 }
@@ -644,18 +686,18 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 	if t := bytes.TrimSpace(payload); field.Typed() || (len(t) > 0 && string(t) != "null") {
 		e, err := client.EncodeJSON(field, payload)
 		if err != nil {
-			return fabricui.InvokeResult{}, nodeError(err)
+			return fabricui.InvokeResult{}, w.error(err)
 		}
 		fields = e
 	}
 	opts := client.InvokeOptions{Timed: timed > 0 || commandTimed(version, p.Cluster, p.Command), TimedTimeout: timed}
 	req := spec.CustomRequest{Cluster: p.Cluster, Command: p.Command, Fields: fields}
-	res, err := w.n.Invoke(ctx, p.Endpoint, req, opts)
+	res, err := w.n.Invoke(unheld(ctx), p.Endpoint, req, opts)
 	if se, ok := errors.AsType[*client.StatusError](err); ok {
 		return fabricui.InvokeResult{Status: uint8(se.Status), ClusterStatus: se.ClusterStatus}, nil
 	}
 	if err != nil {
-		return fabricui.InvokeResult{}, nodeError(err)
+		return fabricui.InvokeResult{}, w.error(err)
 	}
 	out := fabricui.InvokeResult{Status: uint8(res.Status), ClusterStatus: res.ClusterStatus}
 	if res.HasFields {
@@ -671,9 +713,9 @@ func (w *node) Invoke(ctx context.Context, p fabricui.CommandPath, payload json.
 // OpenCommissioningWindow opens an enhanced window — client.Node.OpenCommissioningWindow,
 // as go-fabric-server's open_commissioning_window (controllerapi/cmd_node.go:303-334 at v0.3.2).
 func (w *node) OpenCommissioningWindow(ctx context.Context, timeout time.Duration) (fabricui.WindowInfo, error) {
-	cw, err := w.n.OpenCommissioningWindow(ctx, timeout, client.WindowOptions{})
+	cw, err := w.n.OpenCommissioningWindow(unheld(ctx), timeout, client.WindowOptions{})
 	if err != nil {
-		return fabricui.WindowInfo{}, nodeError(err)
+		return fabricui.WindowInfo{}, w.error(err)
 	}
 	return fabricui.WindowInfo{
 		ManualCode: cw.ManualCode, QRCode: cw.QRCode, Passcode: cw.Passcode, Discriminator: cw.Discriminator,
@@ -682,8 +724,8 @@ func (w *node) OpenCommissioningWindow(ctx context.Context, timeout time.Duratio
 }
 
 func (w *node) RevokeCommissioningWindow(ctx context.Context) error {
-	_, err := w.n.RevokeCommissioningWindow(ctx)
-	return nodeError(err)
+	_, err := w.n.RevokeCommissioningWindow(unheld(ctx))
+	return w.error(err)
 }
 
 // Interview reads the whole node again without data version filters —
@@ -691,8 +733,8 @@ func (w *node) RevokeCommissioningWindow(ctx context.Context) error {
 func (w *node) Interview(ctx context.Context) error {
 	req := client.ReadRequest{IncludeKnownVersions: true}
 	req.Attributes = []client.AttributePath{{}}
-	if _, err := w.n.Read(ctx, req); err != nil {
-		return nodeError(err)
+	if _, err := w.n.Read(unheld(ctx), req); err != nil {
+		return w.error(err)
 	}
 	w.s.publish(context.WithoutCancel(ctx), fabricui.ControllerEvent{Type: fabricui.EventNodeUpdated, Node: w.id})
 	return nil
@@ -791,7 +833,7 @@ func (w *node) pingSession(ctx context.Context) (fabricui.PingResult, error) {
 	req := client.ReadRequest{IncludeKnownVersions: true}
 	req.Attributes = []client.AttributePath{client.AttributeAt(0, basicinformation.ClusterID, basicinformation.AttrDataModelRevision)}
 	start := time.Now()
-	_, err := w.n.Read(ctx, req)
+	_, err := w.n.Read(unheld(ctx), req)
 	rtt := time.Since(start)
 	// An answer is reachable, a status in place of the value included, as
 	// ping_node counts it (cmd_node.go:193-195 at e8bcd86: err == nil).
@@ -811,8 +853,8 @@ func (w *node) pingSession(ctx context.Context) (fabricui.PingResult, error) {
 	return res, nil
 }
 
-func (w *node) Enable(ctx context.Context) error  { return nodeError(w.n.Enable(ctx)) }
-func (w *node) Disable(ctx context.Context) error { return nodeError(w.n.Disable(ctx)) }
+func (w *node) Enable(ctx context.Context) error  { return w.error(w.n.Enable(ctx)) }
+func (w *node) Disable(ctx context.Context) error { return w.error(w.n.Disable(ctx)) }
 
 // KeepCommissioned is client.Registry.KeepCommissioned and the start the
 // registry left out. A start that fails is logged: the decommissioning is
@@ -838,7 +880,7 @@ func (w *node) KeepCommissioned(ctx context.Context) error {
 }
 
 func (w *node) SetAutoSubscribe(ctx context.Context, on bool) error {
-	return nodeError(w.n.SetAutoSubscribe(ctx, on))
+	return w.error(w.n.SetAutoSubscribe(ctx, on))
 }
 
 // AutoSubscribe is the node's auto-subscribe setting (client.Node.
@@ -882,7 +924,7 @@ func (w *node) RegisterICD(ctx context.Context, allowMultiAdmin bool) error {
 	if c == nil {
 		return fmt.Errorf("%w: the node has no ICD client", fabricui.ErrInvalidArgument)
 	}
-	return nodeError(c.Register(ctx, client.ICDRegisterOptions{AllowMultiAdmin: allowMultiAdmin}))
+	return w.error(c.Register(ctx, client.ICDRegisterOptions{AllowMultiAdmin: allowMultiAdmin}))
 }
 
 // UnregisterICD unregisters us, or with force forgets the registration
@@ -894,9 +936,9 @@ func (w *node) UnregisterICD(ctx context.Context, force bool) error {
 		return fmt.Errorf("%w: the node has no ICD client", fabricui.ErrInvalidArgument)
 	}
 	if force {
-		return nodeError(c.Forget(ctx))
+		return w.error(c.Forget(ctx))
 	}
-	return nodeError(c.Unregister(ctx))
+	return w.error(c.Unregister(ctx))
 }
 
 // epochMS is an event's epoch timestamp as the port carries it; nil without

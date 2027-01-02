@@ -285,6 +285,9 @@ func (h *handler) controllerError(w http.ResponseWriter, r *http.Request, err er
 		writeProblem(w, r, http.StatusConflict, codeICDMultiAdmin, "Other administrators may not support LIT", err.Error())
 	case errors.Is(err, ErrConflict):
 		writeProblem(w, r, http.StatusConflict, codeConflict, "Refused by the node", err.Error())
+	case errors.Is(err, ErrNodeAsleep):
+		// Before ErrNodeFailed, which it wraps.
+		writeNodeAsleep(w, r, err)
 	case errors.Is(err, ErrNodeFailed), errors.Is(err, context.DeadlineExceeded):
 		h.log.WarnContext(r.Context(), "fabricui.controller.node_failed", slog.String("path", r.URL.Path), slog.String("error", err.Error()))
 		writeProblem(w, r, http.StatusBadGateway, codeNodeError, "The node failed", err.Error())
@@ -531,8 +534,11 @@ func nodeSummary(n ControllerNode, eps []NodeEndpoint) api.ControllerNodeSummary
 	if a, ok := n.(autoSubscriber); ok {
 		auto = ptr(a.AutoSubscribe())
 	}
+	next, asleep := n.Asleep()
 	return api.ControllerNodeSummary{
 		AutoSubscribe:      auto,
+		Asleep:             optTrue(asleep),
+		NextCheckIn:        optTime(next),
 		NodeIDHex:          hex64(n.ID()),
 		VendorID:           nonZero(b.VendorID),
 		VendorName:         optString(b.VendorName),
@@ -817,6 +823,9 @@ func (s *controllerServer) DecommissionNode(ctx context.Context, req api.Decommi
 	if err != nil {
 		return nil, err
 	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
 	// A client that leaves between the node's RemoveFabric and its deletion
 	// would leave a record of a node that is no longer on the fabric.
 	if err := finishErr(ctx, s.h, func(ctx context.Context) error { return s.src.Decommission(ctx, n.ID()) }); err != nil {
@@ -872,7 +881,10 @@ func (s *controllerServer) PingNode(ctx context.Context, req api.PingNodeRequest
 		// 409 and 502 declared since contract 0.16.0.
 		return nil, declared(err, kinds400, kinds404, kinds409, kinds502)
 	}
-	return api.PingNode200JSONResponse(pingResult(&res)), nil
+	out := pingResult(&res)
+	_, asleep := n.Asleep()
+	out.Asleep = optTrue(asleep)
+	return api.PingNode200JSONResponse(out), nil
 }
 
 // pingResult is the contract's PingResult of the port's.
@@ -900,6 +912,9 @@ func rttMS(d time.Duration) float32 { return float32(d.Microseconds()) / 1000 }
 func (s *controllerServer) InterviewNode(ctx context.Context, req api.InterviewNodeRequestObject) (api.InterviewNodeResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
 		return nil, err
 	}
 	if err := n.Interview(ctx); err != nil {
@@ -959,6 +974,13 @@ func (s *controllerServer) OpenNodeWindow(ctx context.Context, req api.OpenNodeW
 		}
 		timeout = time.Duration(t) * time.Second
 	}
+	var wait *int
+	if req.Body != nil {
+		wait = req.Body.WaitSeconds
+	}
+	if err := s.awake(ctx, n, wait, 0); err != nil {
+		return nil, err
+	}
 	w, err := n.OpenCommissioningWindow(ctx, timeout)
 	if err != nil {
 		return nil, err
@@ -974,6 +996,9 @@ func (s *controllerServer) OpenNodeWindow(ctx context.Context, req api.OpenNodeW
 func (s *controllerServer) CloseNodeWindow(ctx context.Context, req api.CloseNodeWindowRequestObject) (api.CloseNodeWindowResponseObject, error) {
 	n, err := s.node(req.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
 		return nil, err
 	}
 	if err := n.RevokeCommissioningWindow(ctx); err != nil {
@@ -1019,6 +1044,9 @@ func (s *controllerServer) ReadNodeAttributes(ctx context.Context, req api.ReadN
 		}
 		paths = append(paths, ap)
 	}
+	if err := s.awake(ctx, n, req.Body.WaitSeconds, readWake); err != nil {
+		return nil, err
+	}
 	filtered := req.Body.FabricFiltered == nil || *req.Body.FabricFiltered
 	values, err := n.Read(ctx, paths, filtered)
 	if err != nil {
@@ -1062,6 +1090,9 @@ func (s *controllerServer) WriteNodeAttribute(ctx context.Context, req api.Write
 	if err != nil {
 		return nil, err
 	}
+	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
 	st, err := writeAt(ctx, n, path, b.Value, WriteOptions{Timed: timed}, b.DataVersion)
 	if err != nil {
 		return nil, err
@@ -1097,6 +1128,9 @@ func (s *controllerServer) InvokeNodeCommand(ctx context.Context, req api.Invoke
 	var payload json.RawMessage
 	if b.Payload != nil {
 		payload = *b.Payload
+	}
+	if err := s.awake(ctx, n, b.WaitSeconds, 0); err != nil {
+		return nil, err
 	}
 	res, err := n.Invoke(ctx, CommandPath{Endpoint: ep, Cluster: c, Command: cmd}, payload, timed)
 	if err != nil {
@@ -1220,6 +1254,9 @@ func (s *controllerServer) GetNodeACL(ctx context.Context, req api.GetNodeACLReq
 	if err != nil {
 		return nil, err
 	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+		return nil, err
+	}
 	acl, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, true)
 	if err != nil {
 		return nil, err
@@ -1329,6 +1366,9 @@ func (s *controllerServer) SetNodeACL(ctx context.Context, req api.SetNodeACLReq
 		}
 		entries = append(entries, entry)
 	}
+	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
 	st, err := writeList(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterAccessControl, Attribute: attributeACL}, entries, req.Body.DataVersion)
 	if err != nil {
 		return nil, err
@@ -1365,6 +1405,9 @@ func (s *controllerServer) GetNodeBindings(ctx context.Context, req api.GetNodeB
 	out := api.GetNodeBindings200JSONResponse{Endpoints: []api.EndpointBindings{}}
 	if len(paths) == 0 {
 		return out, nil
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+		return nil, err
 	}
 	// The read is chunked at maxReadPaths, as a targeted read is bounded.
 	var values []AttributeValue
@@ -1459,6 +1502,9 @@ func (s *controllerServer) SetNodeBindings(ctx context.Context, req api.SetNodeB
 		}
 		targets = append(targets, t)
 	}
+	if err := s.awake(ctx, n, req.Body.WaitSeconds, 0); err != nil {
+		return nil, err
+	}
 	st, err := writeList(ctx, n, AttributePath{Endpoint: ep, Cluster: clusterBinding, Attribute: attributeBinding}, targets, req.Body.DataVersion)
 	if err != nil {
 		return nil, err
@@ -1519,6 +1565,16 @@ func (s *controllerServer) UnregisterNodeIcd(ctx context.Context, req api.Unregi
 		return nil, badRequest("the node has no ICD Management")
 	}
 	force := req.Body != nil && req.Body.Force != nil && *req.Body.Force
+	if !force {
+		// Forgetting the registration here does not reach the node.
+		var wait *int
+		if req.Body != nil {
+			wait = req.Body.WaitSeconds
+		}
+		if err := s.awake(ctx, n, wait, 0); err != nil {
+			return nil, err
+		}
+	}
 	if err := n.UnregisterICD(ctx, force); err != nil {
 		return nil, err
 	}
@@ -1557,6 +1613,9 @@ func (s *controllerServer) ListNodeFabrics(ctx context.Context, req api.ListNode
 	if err != nil {
 		return nil, err
 	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, readWake); err != nil {
+		return nil, err
+	}
 	v, err := readOne(ctx, n, AttributePath{Endpoint: 0, Cluster: clusterOperationalCredentials, Attribute: attributeFabrics}, false)
 	if err != nil {
 		return nil, err
@@ -1587,6 +1646,9 @@ func (s *controllerServer) RemoveNodeFabric(ctx context.Context, req api.RemoveN
 	}
 	if req.Index < 1 || req.Index > 254 {
 		return nil, badRequest("index: %d is not a fabric index (1 to 254)", req.Index)
+	}
+	if err := s.awake(ctx, n, req.Params.WaitSeconds, 0); err != nil {
+		return nil, err
 	}
 	own, err := s.ownIndex(ctx, n)
 	if err != nil {
@@ -2094,6 +2156,7 @@ func networkGraph(topo NetworkTopology) api.TopologyGraph {
 		}
 		if n.NodeID != 0 {
 			out.NodeIDHex = ptr(hex64(n.NodeID))
+			out.Asleep = optTrue(n.Asleep)
 			out.Ref = &api.TopologyRef{Page: "controller_node", ID: hex64(n.NodeID)}
 		}
 		if n.RLOC16 != nil {

@@ -65,6 +65,8 @@ const (
 	codeCommissioningTooMany     = "commissioning_too_many_operations"
 	codeAlreadyCommissioned      = "already_commissioned"
 	codeAlreadyOnFabric          = "already_on_fabric"
+	// codeNodeAsleep is 502 for a node that sleeps (contract 0.31.0).
+	codeNodeAsleep = "node_asleep"
 )
 
 // problemTypeBase is the base of every problem's type URI (contract

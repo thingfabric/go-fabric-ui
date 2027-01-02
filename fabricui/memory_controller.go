@@ -1562,6 +1562,36 @@ func (n *memoryNode) AutoSubscribe() bool {
 	return n.subscribed
 }
 
+func (n *memoryNode) Asleep() (nextCheckIn time.Time, asleep bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if i := n.spec.icd; i != nil && i.Registered && i.Available && !i.Awake {
+		return i.NextCheckIn, true
+	}
+	return time.Time{}, false
+}
+
+// memoryCheckIn is how long a sleeping node lets a request wait.
+const memoryCheckIn = time.Second
+
+func (n *memoryNode) AwaitAwake(ctx context.Context, wait time.Duration) error {
+	next, asleep := n.Asleep()
+	if !asleep {
+		return nil
+	}
+	t := time.NewTimer(min(wait, memoryCheckIn))
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+	}
+	if wait < memoryCheckIn {
+		return &NodeAsleepError{Node: n.id, NextCheckIn: next}
+	}
+	return nil
+}
+
 func (n *memoryNode) ICD() (ICDState, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()

@@ -724,7 +724,11 @@ func (s *source) Decommission(ctx context.Context, id datatype.NodeID) error {
 	if reg == nil {
 		return fabricui.ErrNodeNotFound
 	}
-	return decommissionError(reg.Decommission(ctx, n.n))
+	err := reg.Decommission(unheld(ctx), n.n)
+	if _, ok := errors.AsType[*client.ICDPeerAsleepError](err); ok {
+		return n.error(err)
+	}
+	return decommissionError(err)
 }
 
 // Forget drops a node here — client.Registry.Forget, which does not reach the
