@@ -19,7 +19,7 @@
     "status": 409,
     "body": {
       "code": "wake_node_gone",
-      "detail": "the node was removed, or its registration for check-ins ended, while the request waited; nothing was sent",
+      "detail": "the node was being removed, or its registration for check-ins ended, while the request waited; nothing was sent",
       "instance": "/api/v1/controller/nodes/0000000000000012/commands",
       "status": 409,
       "title": "The device is no longer waited for",

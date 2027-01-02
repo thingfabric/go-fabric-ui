@@ -770,8 +770,9 @@ so the window's codes would have reached nobody (409, 0.31.0). Nothing was
 sent. The one that asked does not read this; the operation has it.
 
 ### problem-wake_node_gone
-The node was removed here, or its check-in registration ended, while the
-request waited for it (409, 0.31.0). Nothing was sent.
+The node was being removed here, or its check-in registration ended, while the
+request waited for it (409, 0.31.0). Nothing was sent, also where the removal
+then failed.
 
 ### problem-wake_node_busy
 Another request waits for the device (409, 0.31.0); nothing was started.

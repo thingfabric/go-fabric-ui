@@ -5,8 +5,10 @@ package fabricui
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -84,6 +86,33 @@ func TestWake_TheNodeGoes(t *testing.T) {
 			})
 		}
 	}
+}
+
+type failingForget struct{ *wakeSource }
+
+func (failingForget) Forget(context.Context, datatype.NodeID, ForgetOptions) error {
+	return errors.Join(ErrConflict, errors.New("an operation is under way"))
+}
+
+// The wait ends before the removal, so a removal that fails has ended it too:
+// what is said of it may not claim that the node was removed.
+func TestWake_TheRemovalFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := newWakeSource()
+		_, mux := newTestHandler(t, testOptions{noNode: true, controller: failingForget{src}})
+		answer := waitingCommand(t, mux, "op-00001")
+		synctest.Wait()
+		if rec := do(t, mux, http.MethodPost, sleeper+"/forget", `{"confirm":"forget-without-device"}`); rec.Code != http.StatusConflict {
+			t.Fatalf("forget: %d %s", rec.Code, rec.Body)
+		}
+		rec := <-answer
+		if p := problemOf(t, rec); p.Code != codeWakeNodeGone || p.Detail == "" || strings.Contains(p.Detail, "was removed") || src.sent.Load() != 0 {
+			t.Errorf("the request: %d %s, %d sent", rec.Code, rec.Body, src.sent.Load())
+		}
+		if rec := do(t, mux, http.MethodGet, sleeper, ""); rec.Code != http.StatusOK {
+			t.Errorf("the node: %d %s", rec.Code, rec.Body)
+		}
+	})
 }
 
 // What was sent already is left to end, and a removal that is refused ends no

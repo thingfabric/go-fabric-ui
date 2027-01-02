@@ -1483,7 +1483,7 @@
   "wake.left": "noch {time}",
   "wake.more": "{n} weitere beendete zeigen",
   "wake.no_room": "Das Gerät schläft. Es wurde nichts gesendet, und die Anfrage kann jetzt nicht warten: Zwei andere lange Anfragen sind offen. Bitte erneut versuchen, sobald eine beendet ist.",
-  "wake.node_gone": "Es wurde nichts gesendet: Das Gerät oder seine Anmeldung zum Aufwachen wurde hier entfernt.",
+  "wake.node_gone": "Es wurde nichts gesendet: Das Gerät sollte hier entfernt werden, oder seine Anmeldung zum Aufwachen wurde beendet.",
   "wake.nothing_sent": "Abgebrochen. Es wurde nichts gesendet.",
   "wake.offer": "Senden, sobald das Gerät aufwacht? Die Anfrage wartet dann höchstens 15 Minuten, auch nach dem Verlassen dieser Seite, und lässt sich abbrechen, bis sie gesendet ist.",
   "wake.rejected": "Das Gerät hat es mit dem Status {status} abgelehnt.",

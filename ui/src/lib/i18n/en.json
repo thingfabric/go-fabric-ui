@@ -1399,7 +1399,7 @@
   "wake.left": "{time} left",
   "wake.more": "Show {n} more that have ended",
   "wake.no_room": "The device is asleep. Nothing was sent, and it cannot wait now: two other long requests are open. Try again once one has ended.",
-  "wake.node_gone": "Nothing was sent: the device, or its registration for waking, was removed here.",
+  "wake.node_gone": "Nothing was sent: the device was being removed here, or its registration for waking was ended.",
   "wake.nothing_sent": "Cancelled. Nothing was sent.",
   "wake.offer": "Send it when the device wakes? It then waits 15 minutes at most, also when you leave this page, and can be cancelled until it is sent.",
   "wake.rejected": "The device refused it with status {status}.",
