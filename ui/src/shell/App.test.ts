@@ -117,7 +117,7 @@ describe("gated pages (0.10.0): a request without admin rights", () => {
     expect(screen.queryByRole("link", { name: "Nodes" })).toBeNull();
   });
 
-  it("a refused address is a notice, and the shell does not probe again", async () => {
+  it("a refused address is a notice, and the shell does not ask at once again", async () => {
     let calls = 0;
     serve([], (url) => {
       if (!url.endsWith("/status")) return undefined;
@@ -129,6 +129,49 @@ describe("gated pages (0.10.0): a request without admin rights", () => {
     const seen = calls;
     await new Promise((r) => setTimeout(r, 1500));
     expect(calls).toBe(seen);
+  });
+});
+
+describe("a first answer that does not last", () => {
+  afterEach(() => vi.useRealTimers());
+  const early = (status: number) => () => new Response("<html>", { status });
+
+  for (const status of [403, 404]) {
+    it(`asks again after a ${status}, and shows the families once they answer`, async () => {
+      vi.useFakeTimers();
+      let away = true;
+      serve(["node-status.200", "nodes.200", "controller-status.200", "controller-nodes.200"], (url) => (away && !url.endsWith("/stream") ? early(status)() : undefined));
+      render(App);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(status === 403 ? screen.queryByTestId("denied") : screen.queryByText(/neither|no /i)).not.toBeNull();
+      away = false;
+      await vi.advanceTimersByTimeAsync(5500);
+      expect(screen.queryByTestId("denied")).toBeNull();
+      expect(screen.queryByTestId("node-status")).not.toBeNull();
+      expect(screen.queryByRole("link", { name: "Controller" })).not.toBeNull();
+    });
+  }
+
+  it("asks no more for a family the host does not serve beside one it does", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = serve(["node-status.200", "nodes.200"]);
+    render(App);
+    await vi.advanceTimersByTimeAsync(500);
+    const asked = () => fetchImpl.mock.calls.filter(([u]) => u.endsWith("/controller/status")).length;
+    const before = asked();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(asked()).toBe(before);
+  });
+
+  it("asks nothing after the shell is gone", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = serve([], early(403));
+    const view = render(App);
+    await vi.advanceTimersByTimeAsync(500);
+    view.unmount();
+    const before = fetchImpl.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(fetchImpl.mock.calls.length).toBe(before);
   });
 });
 

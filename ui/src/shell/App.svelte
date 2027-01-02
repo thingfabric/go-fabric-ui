@@ -18,7 +18,8 @@
      node. The API is "./api/v1" relative
      to the page, so the shell works under any base path (an Ingress among
      them). The probes repeat with a backoff while one is undecided (an
-     answer that is neither the family nor a 404); with nothing to show,
+     answer that is neither the family nor a 404), and a refusal is asked
+     again after longer pauses; with nothing to show,
      the shell says the server did not answer and offers a retry. A
      family's stream is open only while its pages are shown;
      the stream helper closes it while the tab is hidden. Contract 0.18.0
@@ -31,6 +32,8 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
   import { ApiError, createClient, deniedCode } from "../lib/api/client";
+  import { ASK_AGAIN_MS, pageHidden } from "../lib/live.svelte";
+  import { repeat } from "../lib/reads";
   import { createFabricUI, provideFabricUI, routesForNode } from "../lib/context";
   import { createTranslator, detectLocale } from "../lib/i18n";
   import { applySkin, isEmbedded, startHaBridge } from "../lib/theme/ha-bridge";
@@ -193,9 +196,10 @@
   // Without admin rights the controller family has no page to show
   // (0.10.0): beside the node family it is hidden, alone it says why.
   const controllerFamily = $derived(controller.present === true && (controller.isAdmin || !nodeFamily));
-  // A status the server refuses (403, 0.10.0) decides its family too:
-  // the shell says why instead of probing again.
-  let denied = $state<string | null>(null);
+  // A status the server refuses (403, 0.10.0) decides its family too: the
+  // shell says why, and askAgain below asks whether that lasts.
+  let nodeDenied = $state<string | null>(null);
+  const denied = $derived(nodeDenied ?? controller.statusDenied);
   const controllerDecided = $derived(controller.present !== null || controller.statusDenied !== null);
   const probed = $derived(nodeServed !== null && controllerDecided);
   // The Operation page waits for the probes as the families do: its log
@@ -317,10 +321,11 @@
     try {
       await ui.client.status();
       nodeServed = true;
+      nodeDenied = null;
     } catch (err) {
       const code = deniedCode(err);
       if (code) {
-        denied = code;
+        nodeDenied = code;
         nodeServed = false;
         return;
       }
@@ -338,8 +343,7 @@
 
   async function probeController() {
     await controller.loadStatus();
-    if (controller.statusDenied) denied ??= controller.statusDenied;
-    else if (controller.present === null) probeError = controller.statusError;
+    if (controller.present === null && controller.statusDenied === null) probeError = controller.statusError;
   }
 
   // Probes what is still undecided, and again with a backoff while
@@ -364,7 +368,8 @@
   }
 
   // The Operation tab shows on an answer only. A refusal (403), no route
-  // (404) or no operations port (503) decides against it; anything else (a
+  // (404) or no operations port (503) decides against it until askAgain;
+  // anything else (a
   // network error, a proxy's 502) is asked again with the families'
   // backoff.
   let operationAttempt = 0;
@@ -382,6 +387,24 @@
       operationTimer = setTimeout(() => void probeOperation(), wait);
     }
   }
+
+  // A host may lack the right for a moment after its start, and a proxy may
+  // answer 403 or 404 for one that is away: a refusal, and a page with
+  // nothing to show, are asked again. Who is asked for the secret is not.
+  const refused = $derived(probed && secretNeed === null && (family === null || nodeDenied !== null || controller.statusDenied !== null));
+  const askAgain = repeat(async () => {
+    if (pageHidden()) return false;
+    await Promise.all([
+      nodeServed ? undefined : probeNode(),
+      controller.present ? undefined : probeController(),
+      operationServed || operationTimer ? undefined : probeOperation(),
+    ]);
+    return !refused;
+  }, ASK_AGAIN_MS);
+  $effect(() => {
+    if (refused) askAgain.later();
+    else askAgain.stop();
+  });
 
   let stopBridge = () => {};
   let media: MediaQueryList | null = null;
@@ -415,6 +438,7 @@
   onDestroy(() => {
     probeGen++;
     destroyed = true;
+    askAgain.stop();
     if (probeTimer) clearTimeout(probeTimer);
     if (operationTimer) clearTimeout(operationTimer);
     window.removeEventListener("hashchange", onHash);
