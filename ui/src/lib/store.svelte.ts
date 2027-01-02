@@ -20,7 +20,7 @@ import {
   type Update,
   type Window,
 } from "./api/client";
-import { subscribeStream, type StreamEvent } from "./api/stream";
+import { subscribeStream, type StreamEvent, type StreamState } from "./api/stream";
 import { secondsUntil } from "./countdown";
 import type { Translate } from "./i18n";
 
@@ -29,6 +29,13 @@ export interface Toast {
   success(message: string): void;
   error(message: string): void;
 }
+
+/**
+ * Whether what a store shows is live. unknown: its channel does not say.
+ * open: connected, and what was missed is read again. lost: what is shown is
+ * as of asOf, the last sign of life (ms since the epoch).
+ */
+export type LiveState = { state: "unknown" | "connecting" | "open" | "lost"; asOf: number | null };
 
 export type CommissioningPhase = "idle" | "open" | "success";
 
@@ -51,9 +58,11 @@ export interface NodeStoreDeps {
   /**
    * Subscribes to the event stream; the default opens an EventSource on
    * the client's stream URL. A subscription that may have missed events
-   * (a reconnect) calls onResync, and the store reloads.
+   * (a reconnect) calls onResync, and the store reloads. One that knows its
+   * connection calls onState with every change of it; without that the
+   * store's live stays "unknown".
    */
-  subscribe?: (onEvent: (ev: StreamEvent) => void, onResync?: () => void) => () => void;
+  subscribe?: (onEvent: (ev: StreamEvent) => void, onResync?: () => void, onState?: (s: StreamState) => void) => () => void;
   /** Called on the stream's nodes_changed (0.6.0) with the keys it names; the context reloads its node list. */
   onNodesChanged?: (keys: string[]) => void;
 }
@@ -90,6 +99,7 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
     status = s;
     statusAt = Date.now();
   }
+  const live = $state<LiveState>({ state: "unknown", asOf: null });
   let statusLoading = $state(false);
   let statusError = $state<string | null>(null);
   // The 403 problem code of the last status read, or null (0.10.0).
@@ -725,6 +735,8 @@ export function createNodeStore(client: FabricClient, deps: NodeStoreDeps) {
 
   return {
     get status() { return status; },
+    /** Whether what the store holds is live, or as of when. */
+    get live() { return live; },
     get statusLoading() { return statusLoading; },
     get statusError() { return statusError; },
     /** When the status was read (ms since the epoch); Status.window_remaining_seconds counts from then. */

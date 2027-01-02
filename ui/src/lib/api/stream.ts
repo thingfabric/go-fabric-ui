@@ -59,9 +59,23 @@ export type StreamEvent =
   | { type: "diagnostic_report"; data: DiagnosticReportSummary }
   | { type: "nodes_changed"; data: NodesChangedEvent };
 
+/**
+ * What a channel says about its connection. lost: the first try to open it
+ * again failed, or it was silent too long; a stream resting in a hidden tab
+ * is not lost. lastAlive is its last sign of life (ms since the epoch), null
+ * before the first.
+ */
+export type StreamState = { state: "connecting" | "open" | "lost"; lastAlive: number | null };
+
 /** The part of EventSource the helper uses, so a test can hand in a fake. */
 export interface EventSourceLike {
-  /** The contract's event types, and the source's own "open" and "error". */
+  /**
+   * Whether the source fires "alive" for everything it reads, the server's
+   * heartbeats included (fetchEventSource does; the browser's EventSource
+   * hides them, so its silence says nothing).
+   */
+  readonly heartbeats?: boolean;
+  /** The contract's event types, and the source's own "open", "error" and "alive". */
   addEventListener(type: string, fn: (ev: MessageEvent) => void): void;
   close(): void;
   /** 2 (CLOSED) after an error the browser does not retry: an answer other than 200 text/event-stream. */
@@ -247,6 +261,12 @@ export interface StreamOptions {
    * and is not reopened. The argument is the problem code, when one came.
    */
   onDenied?: (code: string | undefined) => void;
+  /** Called once when the server answers 404: what the stream is about is gone. The subscription ends, as after onDenied. */
+  onGone?: () => void;
+  /** Called with every change of the connection's state. */
+  onState?: (s: StreamState) => void;
+  /** How long a source with heartbeats may be silent before it is closed and opened again: 30000 by default, 0 for any time. */
+  silenceMs?: number;
 }
 
 /** onResync runs at most once per this many ms; opens within it share one trailing call. */
