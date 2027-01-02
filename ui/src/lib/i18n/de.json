@@ -912,6 +912,7 @@
   "node.maint.erase_done": "„{label}“ zurückgesetzt.",
   "node.maint.erase_hint": "Entfernt alle Kopplungen und löscht, was der Node gespeichert hat; der Host bringt den Node ungekoppelt zurück oder startet neu.",
   "node.maint.erase_this_node": "dieser Node",
+  "node.maint.erase_unfinished": "Das Löschen ist vielleicht nur halb erfolgt; der angezeigte Stand wird neu gelesen.",
   "node.maint.erase_waiting": "Zurückgesetzt — warte, bis der Node wieder antwortet.",
   "node.maint.reassemble": "Endpunkte neu aufbauen",
   "node.maint.reassemble_done": "Endpunkte neu aufgebaut.",

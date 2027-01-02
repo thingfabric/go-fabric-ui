@@ -912,6 +912,7 @@
   "node.maint.erase_done": "\"{label}\" erased.",
   "node.maint.erase_hint": "Removes every pairing and erases what the node stored; the host brings the node back unpaired or restarts.",
   "node.maint.erase_this_node": "this node",
+  "node.maint.erase_unfinished": "The erase may be half done; the state shown is read again.",
   "node.maint.erase_waiting": "Erased — waiting for the node to answer again.",
   "node.maint.reassemble": "Reassemble endpoints",
   "node.maint.reassemble_done": "Endpoints reassembled.",

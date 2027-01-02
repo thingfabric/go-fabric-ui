@@ -150,6 +150,17 @@ describe("Fabrics — erasing the node (0.7.0)", () => {
     expect(await screen.findByTestId("node-erased")).toHaveTextContent("node.maint.erase_waiting");
   });
 
+  it("says that a failed erase may be half done, and reads the state again", async () => {
+    const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation"], answers: { "POST /node/maintenance/erase": { status: 500, body: { title: "Internal", detail: "disk full", code: "internal" } } } });
+    await ui.node.loadStatus();
+    render(Harness, { ui, page: Fabrics });
+    const gap = ui.node.gapEpoch;
+    await fireEvent.click(await screen.findByTestId("node-erase"));
+    await waitFor(() => expect(ui.toastSpy.error).toHaveBeenCalledWith("disk full node.maint.erase_unfinished"));
+    expect(ui.node.gapEpoch).toBe(gap + 1);
+    expect(screen.queryByTestId("node-erased")).toBeNull();
+  });
+
   it("erases nothing when the second confirmation is declined", async () => {
     const ui = testUI({ fixtures: ["node-fabrics.200", "node-status.200-attestation"] });
     let n = 0;

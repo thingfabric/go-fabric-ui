@@ -165,7 +165,9 @@
       erased = true;
       waitForNode();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(`${errorText(err)} ${t("node.maint.erase_unfinished")}`);
+      // The server may have begun: what stands is the node's to say.
+      node.resync();
     } finally {
       busy = false;
     }
