@@ -358,12 +358,20 @@ func (h *handler) selectionStored(ctx context.Context, updates []Update) (reasse
 	if reassemble == nil {
 		return nil
 	}
-	err := reassemble(ctx)
-	h.reassembleFailed.Store(err != nil)
-	if err != nil {
+	if err := h.rebuild(ctx, reassemble); err != nil {
 		h.log.WarnContext(ctx, "fabricui.exposure.reassemble_failed", slog.String("error", err.Error()))
 		return ptr(false)
 	}
-	h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
 	return ptr(true)
+}
+
+// rebuild runs reassemble and says what came of it, on the status and the
+// stream. It runs in its turn ([alone]), so the status is the last one's.
+func (h *handler) rebuild(ctx context.Context, reassemble func(context.Context) error) error {
+	err := reassemble(ctx)
+	h.reassembleFailed.Store(err != nil)
+	if err == nil {
+		h.publish(ctx, Event{Type: EventEndpointsChanged, Data: struct{}{}})
+	}
+	return err
 }

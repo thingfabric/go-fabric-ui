@@ -552,3 +552,24 @@ func TestExposureApply_SaysWhatIsNotInEffect(t *testing.T) {
 		t.Errorf("after a rebuild: %d, still said %v", rec.Code, failed())
 	}
 }
+
+// The status follows the last rebuild, the maintenance one too, in the order
+// they ran.
+func TestStatus_FollowsTheLastRebuild(t *testing.T) {
+	var rebuild error
+	_, mux := newTestHandler(t, testOptions{exposure: newMemoryProvider(), reassemble: func(context.Context) error { return rebuild }})
+	for _, c := range []struct {
+		method, path, body string
+		err                error
+	}{
+		{http.MethodPut, "/node/exposure", `{"items":[{"key":"lamp-1","enabled":true}]}`, nil},
+		{http.MethodPost, "/node/maintenance/reassemble", "", errors.New("disk full")},
+		{http.MethodPost, "/node/maintenance/reassemble", "", nil},
+	} {
+		rebuild = c.err
+		rec := do(t, mux, c.method, c.path, c.body)
+		if got := strings.Contains(do(t, mux, http.MethodGet, "/node/status", "").Body.String(), `"reassemble_failed":true`); got != (c.err != nil) {
+			t.Errorf("%s, rebuild error %v, answered %d: the status says failed %t", c.path, c.err, rec.Code, got)
+		}
+	}
+}
