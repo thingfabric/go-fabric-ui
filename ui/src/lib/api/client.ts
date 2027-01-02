@@ -667,6 +667,7 @@ export function createClient(baseUrl: string, fetchImpl: Fetch = (i, init) => fe
     };
     attach();
     return {
+      heartbeats: true,
       addEventListener(type, fn) {
         const l = listeners.get(type);
         if (l) {
