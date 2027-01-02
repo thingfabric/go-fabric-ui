@@ -101,7 +101,14 @@ describe("the codes of a window that opened after its tab was left", () => {
     return { ui, open, answer: () => answer(WINDOW) };
   }
 
-  it("are on the next visit, with the time that is left, and only on that one", async () => {
+  it("come to the tab that is open again by then", async () => {
+    const { open, answer } = await left();
+    open();
+    answer();
+    expect(await screen.findByText(WINDOW.manual_code)).toBeInTheDocument();
+  });
+
+  it("are on every visit until the window's time is up", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const { open, answer } = await left();
     answer();
@@ -112,7 +119,10 @@ describe("the codes of a window that opened after its tab was left", () => {
     expect(screen.getByTestId("window-left")).toHaveTextContent('"seconds":840');
     cleanup();
     open();
+    expect(screen.getByTestId("window-left")).toHaveTextContent('"seconds":840');
+    await vi.advanceTimersByTimeAsync(840_000);
     expect(screen.queryByTestId("node-window")).toBeNull();
+    expect(screen.getByText("controller.window.expired")).toBeInTheDocument();
   });
 
   it("are gone once the window is, and after a sign-out", async () => {
@@ -378,12 +388,14 @@ describe("codes kept for the next visit", () => {
   it("are not held past the window's time", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const codes = windowCodesOf(testUI().controller);
-    codes.keep(ID, WINDOW);
+    codes.opening(ID)(WINDOW);
     await vi.advanceTimersByTimeAsync(899_000);
-    codes.keep("0000000000000012", WINDOW);
+    codes.opening("0000000000000012")(WINDOW);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(codes.take(ID)).toBeNull();
-    expect(codes.take("0000000000000012")).not.toBeNull();
+    expect(codes.of(ID)).toBe("expired");
+    expect(codes.of("0000000000000012")).toMatchObject({ win: WINDOW });
+    codes.close("0000000000000012");
+    expect(codes.of("0000000000000012")).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
   });
 });

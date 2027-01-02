@@ -1399,6 +1399,7 @@
   "wake.left": "{time} left",
   "wake.more": "Show {n} more that have ended",
   "wake.no_room": "The device is asleep. Nothing was sent, and it cannot wait now: two other long requests are open. Try again once one has ended.",
+  "wake.node_gone": "Nothing was sent: the device, or its registration for waking, was removed here.",
   "wake.nothing_sent": "Cancelled. Nothing was sent.",
   "wake.offer": "Send it when the device wakes? It then waits 15 minutes at most, also when you leave this page, and can be cancelled until it is sent.",
   "wake.rejected": "The device refused it with status {status}.",
@@ -1411,5 +1412,6 @@
   "wake.unattended": "The page that asked was gone, and only it may have the codes. Nothing was sent.",
   "wake.unknown": "Not known whether it was sent. Check the device.",
   "wake.waiting": "Waiting for the device to wake. Nothing has been sent yet.",
-  "wake.waiting_unsure": "Waiting for the device to wake."
+  "wake.waiting_unsure": "Waiting for the device to wake.",
+  "wake.window_codes_lost": "The device is shared, but its codes did not reach this page. Stop sharing and share it again."
 }
