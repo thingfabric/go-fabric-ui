@@ -11,7 +11,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import type { ClusterDetail, ControllerNodeDetail, EndpointDetail } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -26,6 +26,7 @@
 
   let { nodeId, detail, focus }: { nodeId: string; detail: ControllerNodeDetail; focus?: number } = $props();
   const { t, client } = useFabricUI();
+  const away = $derived(detail.node.connection !== "connected");
 
   // BridgedDeviceBasicInformation: an endpoint that serves it is bridged.
   const BRIDGED_BASIC_INFORMATION = 0x0039;
@@ -49,7 +50,7 @@
       const value = await client.controllerEndpointDetail(nodeId, ep);
       if (seq[`ep:${ep}`] === mine) endpoints[ep] = { value };
     } catch (err) {
-      if (seq[`ep:${ep}`] === mine) endpoints[ep] = { error: errorText(err) };
+      if (seq[`ep:${ep}`] === mine) endpoints[ep] = { error: problemText(t, err) };
     }
   }
 
@@ -60,7 +61,7 @@
       const value = await client.controllerClusterDetail(nodeId, ep, hex);
       if (key in clusters && seq[key] === mine) clusters[key] = { value };
     } catch (err) {
-      if (key in clusters && seq[key] === mine) clusters[key] = { error: errorText(err) };
+      if (key in clusters && seq[key] === mine) clusters[key] = { error: problemText(t, err) };
     }
   }
 
@@ -159,7 +160,7 @@
               <Badge title={dt.id_hex}>{dt.name ?? dt.id_hex} r{dt.revision}</Badge>
             {/each}
             {#if isBridged(ep)}
-              <Badge variant={ep.reachable ? "success" : "danger"}>{t(ep.reachable ? "controller.endpoints.reachable" : "controller.endpoints.unreachable")}</Badge>
+              <Badge variant={away ? "muted" : ep.reachable ? "success" : "danger"}>{t(ep.reachable ? "controller.endpoints.reachable" : "controller.endpoints.unreachable")}</Badge>
             {/if}
             {#if ep.conformance}
               <Badge variant={conformanceVariant(ep.conformance.status)} title={ep.conformance.unjudged.length ? t("controller.inventory.unjudged", { clusters: ep.conformance.unjudged.map((c) => c.name ?? c.id_hex).join(", ") }) : undefined}>

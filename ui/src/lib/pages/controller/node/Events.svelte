@@ -11,7 +11,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import type { ControllerNodeDetail, EventRecord } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
   import ErrorState from "../../../kit/ErrorState.svelte";
@@ -46,7 +46,7 @@
       error = null;
       loaded = true;
     } catch (err) {
-      if (mine === seq) error = errorText(err);
+      if (mine === seq) error = problemText(t, err);
     }
   }
 

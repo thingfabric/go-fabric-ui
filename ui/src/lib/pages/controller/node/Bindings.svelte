@@ -12,7 +12,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
   import { isConflict, type BindingTarget, type ControllerNodeDetail, type EndpointBindings } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
@@ -25,8 +27,10 @@
   import { followEpoch } from "../../follow.svelte";
   import { hexId, MAX_ENDPOINT, MAX_GROUP, parseHexId, parseUint16 } from "../format";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
   const { t, toast, client, controller, unsaved } = useFabricUI();
+
+  const wake = createWake();
 
   let lists = $state<EndpointBindings[] | null>(null);
   let error = $state<string | null>(null);
@@ -49,14 +53,15 @@
   async function load(quiet = false) {
     if (!quiet) error = null;
     try {
-      lists = (await client.nodeBindings(nodeId)).endpoints;
+      lists = (await (quiet ? client.nodeBindings(nodeId) : wake.run("read", (c, wait) => c.nodeBindings(nodeId, wait)))).endpoints;
+      error = null;
     } catch (err) {
-      if (!quiet) error = errorText(err);
+      if (!quiet) error = problemText(t, err);
     }
   }
   onMount(() => void load());
   followEpoch(
-    () => controller.gapEpoch,
+    () => controller.gapEpoch + returns,
     () => (busy ? undefined : load(true)),
   );
 
@@ -79,13 +84,15 @@
     busy = true;
     conflict = null;
     try {
-      const res = await client.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version);
+      const res = await wake.run("send", (c, wait) => c.setNodeBindings(nodeId, eb.endpoint, bindings.map(writable), eb.data_version, wait));
       if (res.status === 0) toast.success(t("controller.bindings.saved"));
       else toast.error(t("controller.attributes.write_status", { status: imStatusText(res.status) }));
       await load();
       return res.status === 0;
     } catch (err) {
-      if (!isConflict(err) || eb.data_version === undefined || !(await follow(eb.endpoint, eb.data_version))) toast.error(errorText(err));
+      if (!isConflict(err) || eb.data_version === undefined || !(await follow(eb.endpoint, eb.data_version))) {
+        if (!wake.told(err)) toast.error(problemText(t, err));
+      }
       return false;
     } finally {
       busy = false;
@@ -138,12 +145,13 @@
   }
 </script>
 
+<AsleepNotice {wake} />
 {#if !hasBinding}
   <EmptyState message={t("controller.bindings.none")} />
 {:else if error}
   <ErrorState message={error} onRetry={() => void load()} />
 {:else if !lists}
-  <LoadingState message={t("common.loading")} />
+  {#if wake.waiting.length === 0}<LoadingState message={t("common.loading")} />{/if}
 {:else}
   <div class="space-y-4">
     {#each lists as eb, n (n)}

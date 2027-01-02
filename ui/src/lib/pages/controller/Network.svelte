@@ -15,7 +15,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { refHref, useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type TopologyGraph, type TopologyNode } from "../../api/client";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -55,8 +55,8 @@
     } catch (err) {
       if (!turn.newest) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
-      else if (graph) toast.error(errorText(err));
-      else error = errorText(err);
+      else if (graph) toast.error(problemText(t, err));
+      else error = problemText(t, err);
     } finally {
       if (turn.newest) loading = false;
     }
@@ -75,7 +75,7 @@
         error = null;
       }
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       refreshing = false;
       if (turn.newest) loading = false;

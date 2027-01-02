@@ -18,7 +18,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { windowSecondsLeft } from "../../countdown";
   import { qrSvgOrNull } from "../../qr";
   import Button from "../../kit/Button.svelte";
@@ -43,7 +43,7 @@
     try {
       await node.hydrateCommissioning();
     } catch (err) {
-      hydrateError = errorText(err);
+      hydrateError = problemText(t, err);
     } finally {
       hydrateLoading = false;
     }
@@ -104,7 +104,7 @@
     try {
       await node.openWindow(selectedDuration);
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       opening = false;
     }
@@ -119,7 +119,7 @@
     try {
       await node.closeWindow();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
       closing = false;
       return;
     }

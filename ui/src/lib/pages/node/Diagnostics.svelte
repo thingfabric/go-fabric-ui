@@ -23,7 +23,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount, untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Compatibility, DiagnosticEvent, Mdns, Occupancy, Session, SessionParameters } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -126,7 +126,7 @@
       compat = c;
       events = ev.events;
     } catch (err) {
-      if (turn.newest && !(quiet && shown)) error = errorText(err);
+      if (turn.newest && !(quiet && shown)) error = problemText(t, err);
     } finally {
       if (turn.newest) loading = false;
     }
@@ -149,7 +149,7 @@
       await client.reannounce();
       toast.success(t("node.diag.reannounced"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       announcing = false;
     }

@@ -15,7 +15,7 @@
 <script lang="ts">
   import { flushSync, onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type OnboardingInventoryEntry } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -94,7 +94,7 @@
       if (mine !== seq) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
       else if (err instanceof ApiError && err.status === 403) denied = true;
-      else error = errorText(err);
+      else error = problemText(t, err);
     } finally {
       if (mine === seq) loading = false;
     }
@@ -226,7 +226,7 @@
         detail: t(`controller.inventory.mismatch_${p.field}`, { code: fmt(p.code_value), node: fmt(p.node_value) }),
       };
     }
-    return { title: errorText(err) };
+    return { title: problemText(t, err) };
   }
 
   async function attach() {
@@ -267,7 +267,7 @@
       shown = next;
       await load(true);
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       const next = new Set(busy);
       next.delete(e.node_id_hex);

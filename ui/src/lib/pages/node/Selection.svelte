@@ -18,7 +18,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Item, VerdictState } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import type { IconName } from "../../kit/icons";
@@ -245,7 +245,7 @@
       const items = await node.preview();
       if (node.pending === of) previewItems = items;
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       previewing = false;
     }
@@ -261,7 +261,7 @@
       if (node.exposureNotInEffect) toast.error(t("node.selection.not_in_effect"));
       else toast.success(t("node.selection.saved_toast", { count: applied }));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       saving = false;
     }

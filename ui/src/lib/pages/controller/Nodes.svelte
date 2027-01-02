@@ -16,8 +16,8 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
-  import type { ControllerNodeSummary } from "../../api/client";
+  import { problemText } from "../problem";
+  import { isNoAnswer, type ControllerNodeSummary } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -27,7 +27,9 @@
   import LoadingState from "../../kit/LoadingState.svelte";
   import Select from "../../kit/Select.svelte";
   import Tabs from "../../kit/Tabs.svelte";
-  import { connectionLabel, connectionVariant, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
+  import { createWake } from "./wake.svelte";
+  import AsleepNotice from "./AsleepNotice.svelte";
+  import { connectionLabel, connectionVariant, isAway, nodeIdDecimal, nodeName, nodeWithId, vendorLabel } from "./format";
   import { makeTextMatcher } from "../../kit/utils";
   import Links from "./Links.svelte";
   import Network from "./Network.svelte";
@@ -58,6 +60,8 @@
     void controller.loadNodes();
   });
 
+  const wake = createWake();
+
   let connection = $state("");
   let vendor = $state("");
   let icd = $state("");
@@ -83,7 +87,7 @@
   const rows = $derived(
     controller.nodes.filter(
       (n) =>
-        (!connection || n.connection === connection) &&
+        (!connection || (n.asleep ? "asleep" : n.connection) === connection) &&
         (!vendor || vendorLabel(n.vendor_name, n.vendor_id) === vendor) &&
         (!icd || (icd === "yes") === n.icd),
     ),
@@ -91,7 +95,8 @@
 
   const connectionOptions = $derived([
     { value: "", label: t("controller.nodes.filter_all") },
-    ...(["connected", "reconnecting", "waiting_for_discovery", "disconnected"] as const).map((s) => ({ value: s, label: connectionLabel(t, s) })),
+    ...(["connected", "reconnecting", "waiting_for_discovery", "disconnected"] as const).map((s) => ({ value: s, label: connectionLabel(t, { connection: s }) })),
+    { value: "asleep", label: t("controller.asleep.badge") },
   ]);
   const vendorOptions = $derived([{ value: "", label: t("controller.nodes.filter_all") }, ...vendors.map((v) => ({ value: v, label: v }))]);
   const icdOptions = $derived([
@@ -106,7 +111,7 @@
     (follow ?? ((href: string) => location.assign(href)))(routes.controllerNode + n.node_id_hex);
   }
 
-  async function act(n: ControllerNodeSummary, run: () => Promise<void>, done: string) {
+  async function act(n: ControllerNodeSummary, run: () => Promise<unknown>, done: string) {
     if (busy.has(n.node_id_hex)) return;
     busy = new Set([...busy, n.node_id_hex]);
     try {
@@ -114,7 +119,10 @@
       toast.success(t(done));
       await controller.loadNodes();
     } catch (err) {
-      toast.error(errorText(err));
+      if (wake.told(err)) return;
+      toast.error(problemText(t, err));
+      // It may have been done all the same.
+      if (isNoAnswer(err)) await controller.loadNodes();
     } finally {
       const next = new Set(busy);
       next.delete(n.node_id_hex);
@@ -132,24 +140,29 @@
       destructive: true,
       confirmLabel: t("common.remove"),
     });
-    if (ok) await act(n, () => client.decommissionNode(n.node_id_hex), "controller.nodes.removed");
+    if (ok) await act(n, () => wake.run("send", (c, wait) => c.decommissionNode(n.node_id_hex, wait), nodeName(n)), "controller.nodes.removed");
   }
 
+  // Any node can be dropped once the user confirmed it (0.31.0); offered
+  // where the ordinary removal has little hope.
+  const forgettable = (n: ControllerNodeSummary) => controller.status?.capabilities.local_removal === true && isAway(n);
+
   async function forget(n: ControllerNodeSummary) {
+    const withoutDevice = !n.decommission_unfinished;
     const ok = await confirm({
       title: t("controller.nodes.forget_confirm"),
       body: withCode(n, t("controller.nodes.forget_confirm_body", { name: nodeWithId(n) })),
       destructive: true,
-      confirmLabel: t("controller.nodes.forget"),
+      confirmLabel: t(withoutDevice ? "controller.nodes.forget_local" : "controller.nodes.forget"),
     });
-    if (ok) await act(n, () => client.forgetNode(n.node_id_hex), "controller.nodes.forgotten");
+    if (ok) await act(n, () => client.forgetNode(n.node_id_hex, withoutDevice ? { withoutDevice } : undefined), "controller.nodes.forgotten");
   }
 
   const columns: DataColumn<ControllerNodeSummary>[] = $derived([
     { key: "name", label: t("controller.nodes.col_name"), sortable: true, title: true, get: (n) => nodeName(n) },
     { key: "vendor", label: t("controller.nodes.col_vendor"), sortable: true, get: (n) => vendorLabel(n.vendor_name, n.vendor_id) },
     { key: "node_id", label: t("controller.nodes.col_node_id"), sortable: true, get: (n) => `${n.node_id_hex} ${nodeIdDecimal(n.node_id_hex)}` },
-    { key: "connection", label: t("controller.nodes.col_connection"), sortable: true, get: (n) => n.connection },
+    { key: "connection", label: t("controller.nodes.col_connection"), sortable: true, get: (n) => (n.asleep ? "asleep" : n.connection) },
     { key: "addresses", label: t("controller.nodes.col_addresses"), get: (n) => n.addresses.join(" ") },
     { key: "action", label: "", align: "right", cellClass: "reflow-actions" },
   ]);
@@ -185,6 +198,7 @@
         />
       {/key}
     {/if}
+    <AsleepNotice {wake} />
     {#if controller.nodesLoading && controller.nodes.length === 0}
       <LoadingState message={t("common.loading")} />
     {:else if controller.nodesError}
@@ -228,7 +242,7 @@
               <span class="font-mono text-xs text-[var(--ha-secondary-text-color)]">0x{n.node_id_hex} <span data-testid="node-id-decimal">({nodeIdDecimal(n.node_id_hex)})</span></span>
             {:else if col.key === "connection"}
               <span class="inline-flex flex-wrap items-center gap-1">
-                <Badge variant={connectionVariant(n.connection)}>{connectionLabel(t, n.connection)}</Badge>
+                <Badge variant={connectionVariant(n)}>{connectionLabel(t, n)}</Badge>
                 {#if n.subscription_active}<Badge variant="default">{t("controller.nodes.subscribed")}</Badge>{/if}
               </span>
             {:else if col.key === "addresses"}
@@ -247,7 +261,7 @@
                   <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => (renaming = n)} data-testid="node-rename">
                     {t("controller.rename.action")}
                   </Button>
-                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.interviewNode(n.node_id_hex), "controller.nodes.interviewed")}>
+                  <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => wake.run("read", (c, wait) => c.interviewNode(n.node_id_hex, wait), nodeName(n)), "controller.nodes.interviewed")}>
                     {t("controller.nodes.interview")}
                   </Button>
                   <a class="inline-flex items-center px-2 text-sm text-[var(--fui-primary-text)] hover:underline" href={`${routes.controllerNode}${n.node_id_hex}?tab=window`}>{t("controller.nodes.window")}</a>
@@ -258,6 +272,11 @@
                   {:else}
                     <Button size="sm" variant="ghost" disabled={busy.has(n.node_id_hex)} onclick={() => void act(n, () => client.disableNode(n.node_id_hex), "controller.nodes.disabled_done")}>
                       {t("controller.nodes.disable")}
+                    </Button>
+                  {/if}
+                  {#if forgettable(n)}
+                    <Button size="sm" variant="ghost" class="text-[var(--fui-error-text)]" title={t("controller.nodes.forget_local_hint")} disabled={busy.has(n.node_id_hex)} onclick={() => void forget(n)}>
+                      {t("controller.nodes.forget_local")}
                     </Button>
                   {/if}
                 {/if}

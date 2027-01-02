@@ -10,7 +10,9 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
   import { qrSvgOrNull } from "../../../qr";
   import type { NodeWindow } from "../../../api/client";
   import Button from "../../../kit/Button.svelte";
@@ -18,7 +20,9 @@
   import Select from "../../../kit/Select.svelte";
 
   let { nodeId }: { nodeId: string } = $props();
-  const { t, toast, client } = useFabricUI();
+  const { t, toast } = useFabricUI();
+
+  const wake = createWake();
 
   let win = $state<NodeWindow | null>(null);
   let timeout = $state("900");
@@ -54,11 +58,11 @@
   async function open() {
     busy = true;
     try {
-      win = await client.openNodeWindow(nodeId, Number(timeout));
+      win = await wake.run("send", (c, wait) => c.openNodeWindow(nodeId, Number(timeout), wait));
       expired = false;
       startTimer(win.timeout_seconds);
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -67,12 +71,12 @@
   async function close() {
     busy = true;
     try {
-      await client.closeNodeWindow(nodeId);
+      await wake.run("send", (c, wait) => c.closeNodeWindow(nodeId, wait));
       stopTimer();
       win = null;
       toast.success(t("controller.window.closed"));
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -88,10 +92,12 @@
   }
 </script>
 
+<AsleepNotice {wake} />
 <Card class="p-4">
   <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.window.title")}</h3>
   <p class="mb-2 text-xs text-[var(--ha-secondary-text-color)]" data-testid="window-subtitle">{t("controller.window.subtitle")}</p>
   <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.window.hint")}</p>
+  <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]">{t("controller.window.again")}</p>
   {#if !win}
     {#if expired}
       <p class="mb-3 text-sm text-[var(--ha-secondary-text-color)]" role="status">{t("controller.window.expired")}</p>

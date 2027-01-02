@@ -159,7 +159,8 @@
     }
   }
 
-  const nodeAria = (n: TopologyNode) => t("graph.node_aria", { kind: kindName(n.kind), label: n.label, state: stateName(n.state) });
+  const nodeState = (n: TopologyNode) => (n.asleep ? t("graph.state.asleep") : stateName(n.state));
+  const nodeAria = (n: TopologyNode) => t("graph.node_aria", { kind: kindName(n.kind), label: n.label, state: nodeState(n) });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -226,7 +227,7 @@
             height={ln.height}
             rx={Math.min(shape.rx, ln.height / 2)}
             fill="var(--ha-card-background-color)"
-            stroke={STROKE[n.state] ?? STROKE.unknown}
+            stroke={n.asleep ? STROKE.unknown : (STROKE[n.state] ?? STROKE.unknown)}
             stroke-width={selectedId === n.id ? 3 : 1.5}
             stroke-dasharray={shape.dash}
           />
@@ -256,7 +257,7 @@
       </div>
       <div class="mt-1 flex flex-wrap gap-1">
         <Badge variant="muted">{kindName(selected.kind)}</Badge>
-        <Badge variant={STATE_BADGE[selected.state] ?? "muted"}>{stateName(selected.state)}</Badge>
+        <Badge variant={selected.asleep ? "muted" : (STATE_BADGE[selected.state] ?? "muted")}>{nodeState(selected)}</Badge>
       </div>
       {#if selected.details.length > 0}
         <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">

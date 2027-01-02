@@ -9,7 +9,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { FABRIC_LABEL_MAX_BYTES, utf8Length, type Credential, type CredentialRequest, type ThreadDatasetIdentity } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -72,7 +72,7 @@
       await controller.loadStatus();
       if (fabric.value.label === sent && controller.status?.label === sent.trim()) fabric.clear();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -105,7 +105,7 @@
       if (added.value.secret === secret) added.value.secret = "";
       await controller.loadCredentials();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -118,7 +118,7 @@
       await client.removeCredential(c.kind, c.id);
       await controller.loadCredentials();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     }
   }
 

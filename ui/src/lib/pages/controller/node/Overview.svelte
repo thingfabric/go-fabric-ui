@@ -6,7 +6,7 @@
      per address and the sentence that says what was measured. -->
 <script lang="ts">
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import type { ControllerNodeDetail, PingResult } from "../../../api/client";
   import Badge from "../../../kit/Badge.svelte";
   import Button from "../../../kit/Button.svelte";
@@ -42,7 +42,7 @@
     try {
       ping = await client.pingNode(n.node_id_hex);
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       pinging = false;
     }
@@ -58,7 +58,7 @@
       await client.setNodeAutoSubscribe(n.node_id_hex, on);
       toast.success(t("controller.overview.saved"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -75,7 +75,7 @@
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.software")}</dt><dd>{p.software_version ?? ""}</dd>
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.serial")}</dt><dd>{p.serial_number ?? ""}</dd>
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.connection")}</dt>
-      <dd><Badge variant={connectionVariant(n.connection)}>{connectionLabel(t, n.connection)}</Badge>
+      <dd><Badge variant={connectionVariant(n)}>{connectionLabel(t, n)}</Badge>
         {#if n.subscription_active}<Badge>{t("controller.nodes.subscribed")}</Badge>{/if}
         {#if n.disabled}<Badge variant="warning">{t("controller.nodes.disabled")}</Badge>{/if}</dd>
       <dt class="text-[var(--ha-secondary-text-color)]">{t("controller.overview.addresses")}</dt><dd class="font-mono text-xs">{r.addresses.join(", ")}</dd>
@@ -95,11 +95,15 @@
       <div class="mt-3 text-sm" data-testid="ping-result">
         <p class="text-[var(--ha-secondary-text-color)]">{ping.per_address ? t("controller.ping.method_per_address") : t("controller.ping.method_session")}</p>
         <p class="mt-1">
-          <Badge variant={ping.reachable ? "success" : "danger"}>{ping.reachable ? t("controller.ping.reachable") : t("controller.ping.unreachable")}</Badge>
+          {#if ping.asleep && !ping.reachable}
+            <Badge variant="muted">{t("controller.asleep.badge")}</Badge>
+          {:else}
+            <Badge variant={ping.reachable ? "success" : "danger"}>{ping.reachable ? t("controller.ping.reachable") : t("controller.ping.unreachable")}</Badge>
+          {/if}
           {#if ping.rtt_ms !== undefined}<span class="ml-2">{t("controller.ping.rtt", { ms: ping.rtt_ms })}</span>{/if}
-          {#if ping.error}<span class="ml-2 text-[var(--fui-error-text)]">{ping.error}</span>{/if}
+          {#if ping.error && !ping.asleep}<span class="ml-2 text-[var(--fui-error-text)]">{ping.error}</span>{/if}
         </p>
-        {#if ping.addresses.length > 0}
+        {#if ping.addresses.length > 0 && !(ping.asleep && !ping.reachable)}
           <ul class="mt-1 space-y-0.5 font-mono text-xs">
             {#each ping.addresses as a, i (i)}
               <li data-testid="ping-address">

@@ -7,7 +7,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import Button from "../../../kit/Button.svelte";
   import Icon from "../../../kit/Icon.svelte";
   import Spinner from "../../../kit/Spinner.svelte";
@@ -75,7 +75,7 @@
     try {
       await run.cancel();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     }
   }
 

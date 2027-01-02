@@ -15,7 +15,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
   import Input from "../../kit/Input.svelte";
@@ -59,7 +59,7 @@
       if (typed.value.label?.trim() === sent) typed.clear();
       toast.success(t("node.manage.renamed", { label: sent }));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -89,7 +89,7 @@
       await nodes.remove(key);
       toast.success(t("node.manage.deleted", { label: name }));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }

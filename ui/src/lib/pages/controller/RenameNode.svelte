@@ -12,7 +12,9 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { createWake } from "./wake.svelte";
+  import AsleepNotice from "./AsleepNotice.svelte";
+  import { problemText } from "../problem";
   import type { ControllerNodeSummary } from "../../api/client";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -31,7 +33,9 @@
   };
   let { node, onDone, onCancel, scope = controllerNodeScope(node.node_id_hex) }: Props = $props();
 
-  const { t, toast, client, unsaved } = useFabricUI();
+  const { t, toast, unsaved } = useFabricUI();
+
+  const wake = createWake();
 
   // svelte-ignore state_referenced_locally
   const typed = labelDraft(unsaved, t, scope, node);
@@ -58,12 +62,13 @@
     saving = true;
     refusal = null;
     try {
-      const written = await writeNodeLabel(client, node.node_id_hex, typed.value.label);
+      const label = typed.value.label;
+      const written = await wake.run("send", (c, wait) => writeNodeLabel(c, node.node_id_hex, label, wait));
       typed.clear();
       toast.success(t("controller.rename.saved"));
       onDone(written);
     } catch (err) {
-      refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : errorText(err);
+      if (!wake.told(err)) refusal = err instanceof NodeLabelWriteError ? t("controller.rename.write_status", { status: err.message }) : problemText(t, err);
     } finally {
       saving = false;
     }
@@ -73,6 +78,7 @@
 <Card class="p-4">
   <div role="group" aria-label={t("controller.rename.title", { name: nodeName(node) })} class="space-y-3" data-testid="rename-dialog" bind:this={field}>
     <h3 class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.rename.title", { name: nodeName(node) })}</h3>
+    <AsleepNotice {wake} />
     <form
       class="space-y-2"
       onsubmit={(ev) => {

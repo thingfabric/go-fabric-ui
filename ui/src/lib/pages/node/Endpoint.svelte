@@ -14,7 +14,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { EndpointDetail, EventRecord, SurfaceDecision } from "../../api/client";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -67,7 +67,7 @@
       detail = d;
       error = null;
     } catch (err) {
-      if (turn.newest) error = errorText(err);
+      if (turn.newest) error = problemText(t, err);
     }
   }
 
@@ -87,7 +87,7 @@
       eventsError = null;
       if (before === gap) whole = false;
     } catch (err) {
-      if (turn.newest) eventsError = errorText(err);
+      if (turn.newest) eventsError = problemText(t, err);
     }
   }
 

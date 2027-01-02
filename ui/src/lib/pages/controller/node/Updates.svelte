@@ -6,7 +6,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import type { AvailableUpdate } from "../../../api/client";
   import { formatDate } from "../../../kit/dates";
   import Badge from "../../../kit/Badge.svelte";
@@ -44,7 +44,7 @@
       const failed = res.errors?.some((e) => e.node_id_hex === nodeId) ?? false;
       if (!mine && !failed) toast.info(t("controller.updates.none_available"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }
@@ -56,7 +56,7 @@
       await controller.consentUpdate(u);
       toast.success(t("controller.updates.consented"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       busy = false;
     }

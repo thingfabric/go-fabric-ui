@@ -14,7 +14,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { Endpoint, EndpointList, SurfaceReport } from "../../api/client";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
@@ -51,7 +51,7 @@
       structuralList = eps.structural ?? [];
       surface = rep;
     } catch (err) {
-      if (turn.newest && !(quiet && shown)) error = errorText(err);
+      if (turn.newest && !(quiet && shown)) error = problemText(t, err);
     } finally {
       if (turn.newest) loading = false;
     }

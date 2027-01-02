@@ -30,7 +30,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount, tick, untrack } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, isValidPasscode, type CommissionRequest, type ControllerNodeDetail, type DiagnosticReport, type Discovered } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -178,7 +178,7 @@
       if (err instanceof ApiError && err.problem?.code === "terms_required") {
         await requireTerms(req, err.problem.version ?? 0, err.problem.deadline ?? null);
       } else {
-        failure = errorText(err);
+        failure = problemText(t, err);
         await loadReport((err instanceof ApiError ? err.problem?.report_id : undefined) ?? controller.progress.reportId ?? undefined);
       }
     } finally {
@@ -243,7 +243,7 @@
       form.value.passcodes = Object.fromEntries(Object.entries(form.value.passcodes).filter(([name]) => listed.has(name)));
       form.value.searched = true;
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       searching = false;
     }

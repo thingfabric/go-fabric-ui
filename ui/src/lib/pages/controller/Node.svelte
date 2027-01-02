@@ -15,8 +15,8 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { untrack } from "svelte";
   import { linkWizardHref, useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
-  import type { ControllerNodeDetail } from "../../api/client";
+  import { problemText, timeText } from "../problem";
+  import { ApiError, type ControllerNodeDetail } from "../../api/client";
   import Badge from "../../kit/Badge.svelte";
   import Card from "../../kit/Card.svelte";
   import ErrorState from "../../kit/ErrorState.svelte";
@@ -64,6 +64,10 @@
   });
   let detail = $state<ControllerNodeDetail | null>(null);
   let error = $state<string | null>(null);
+  // When the node was seen to leave; null while it is connected, or when it was away from the start.
+  let leftAt = $state<number | null>(null);
+  // Counts the node's returns: what its tabs read from the device is old then.
+  let returns = $state(0);
   // The endpoint the endpoints tab opened the inventory at.
   // The route's endpoint (?endpoint=, a match in the nodes list) is the
   // first one.
@@ -95,10 +99,18 @@
       if (!turn.take()) return;
       // A label typed on an earlier visit is still in its dialog.
       if (!detail && labelDraft(unsaved, t, controllerNodeScope(d.node.node_id_hex), d.node).changed) renaming = true;
+      const was = detail?.node.connection;
+      const is = d.node.connection;
+      if (was === "connected" && is !== "connected") leftAt = Date.now();
+      if (is === "connected") {
+        leftAt = null;
+        if (was !== undefined && was !== "connected") returns++;
+      }
       detail = d;
       error = null;
     } catch (err) {
-      if (turn.newest) error = errorText(err);
+      // What is shown stays, with what was typed into it, unless the node is gone.
+      if (turn.newest && (!detail || (err instanceof ApiError && err.status === 404))) error = problemText(t, err);
     }
   }
 
@@ -113,6 +125,7 @@
         shown = id;
         reads.drop();
         detail = null;
+        leftAt = null;
         error = null;
         focus = undefined;
         renaming = false;
@@ -180,7 +193,17 @@
         </div>
       </Card>
     {/if}
-    <OfflineHint {nodeId} connection={detail.node.connection} />
+    <OfflineHint {nodeId} node={detail.node} />
+    {#if detail.node.connection !== "connected" && !detail.node.disabled}
+      <p class="text-sm text-[var(--ha-secondary-text-color)]" role="status" data-testid="node-away">
+        {#if detail.node.asleep}
+          {t("controller.asleep.hint")}
+          {#if detail.node.next_check_in}{t("controller.asleep.next", { time: timeText(t, detail.node.next_check_in) })}{/if}
+        {:else}
+          {leftAt === null ? t("controller.node.away") : t("controller.node.away_since", { time: timeText(t, leftAt) })}
+        {/if}
+      </p>
+    {/if}
     <Tabs {items} {active} onSelect={(k) => (chosen = isTab(k) ? k : "overview")} ariaLabel={t("controller.node.tabs")} />
     <!-- Keyed by the node as well: a tab never outlives the node it loaded. -->
     {#key nodeId}
@@ -204,15 +227,15 @@
       {:else if active === "commands"}
         <Commands {nodeId} {detail} />
       {:else if active === "acl"}
-        <Acl {nodeId} {detail} />
+        <Acl {nodeId} {detail} {returns} />
       {:else if active === "bindings"}
-        <Bindings {nodeId} {detail} />
+        <Bindings {nodeId} {detail} {returns} />
       {:else if active === "window"}
         <Window {nodeId} />
       {:else if active === "icd"}
-        <Icd {nodeId} {detail} />
+        <Icd {nodeId} {detail} {returns} />
       {:else if active === "fabrics"}
-        <Fabrics {nodeId} {detail} />
+        <Fabrics {nodeId} {detail} {returns} />
       {:else if active === "updates"}
         <Updates {nodeId} />
       {/if}

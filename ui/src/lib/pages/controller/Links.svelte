@@ -12,7 +12,9 @@
   import { onDestroy, onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { linkWizardHref, useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { createWake } from "./wake.svelte";
+  import AsleepNotice from "./AsleepNotice.svelte";
+  import { problemText } from "../problem";
   import {
     type Link,
     type LinkEndpoint,
@@ -38,6 +40,8 @@
 
   const { t, toast, confirm, client, controller, routes } = useFabricUI();
 
+  const wake = createWake();
+
   let list = $state<LinkList | null>(null);
   let endpoints = $state<LinkEndpoint[]>([]);
   let error = $state<string | null>(null);
@@ -58,7 +62,7 @@
       const keys = new Set([...l.links.map(linkKey), ...l.grants.map(grantKey)]);
       for (const k of [...picked]) if (!keys.has(k)) picked.delete(k);
     } catch (err) {
-      if (turn.newest) error = errorText(err);
+      if (turn.newest) error = problemText(t, err);
     }
   }
 
@@ -113,10 +117,10 @@
   async function readAgain(id: string) {
     reading.add(id);
     try {
-      await client.interviewNode(id);
+      await wake.run("read", (c, wait) => c.interviewNode(id, wait), nodeOf(id));
       await load();
     } catch (err) {
-      toast.error(errorText(err));
+      if (!wake.told(err)) toast.error(problemText(t, err));
     } finally {
       reading.delete(id);
     }
@@ -239,7 +243,7 @@
     try {
       await removal.cancel();
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     }
   }
 
@@ -402,6 +406,7 @@
       <section aria-labelledby="fui-links-unread" data-testid="links-unread">
         <h3 id="fui-links-unread" class="font-medium text-[var(--ha-primary-text-color)]">{t("controller.links.unread")}</h3>
         <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.links.unread_hint")}</p>
+        <AsleepNotice {wake} />
         <ul class="mt-2 space-y-1">
           {#each unreadNodes as id (id)}
             <li class="flex flex-wrap items-center gap-3 text-sm">

@@ -12,7 +12,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
   import { ApiError, type ClusterDetail, type ClusterModel, type ControllerNodeDetail, type ModelField } from "../../../api/client";
   import { jsonText, parseJson, stringifyJson } from "../../../api/json";
   import Button from "../../../kit/Button.svelte";
@@ -28,6 +30,7 @@
 
   let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
   const { t, toast, confirm, client, unsaved } = useFabricUI();
+  const wake = createWake();
 
   const OTHER = "other";
   type Outcome = { status: number; clusterStatus?: number; responseId?: string; responseName?: string; response?: string };
@@ -99,7 +102,7 @@
       loaded = c;
       model = m;
     } catch (err) {
-      if (mine === seq) loadError = errorText(err);
+      if (mine === seq) loadError = problemText(t, err);
     }
   }
 
@@ -120,7 +123,7 @@
     resetForm();
   }
 
-  const formText = (err: unknown) => (err instanceof FormError ? t(`controller.form.error.${err.key}`, { field: err.field, ...err.vars }) : errorText(err));
+  const formText = (err: unknown) => (err instanceof FormError ? t(`controller.form.error.${err.key}`, { field: err.field, ...err.vars }) : problemText(t, err));
 
   // Between the form and JSON what was filled in stays, but for a secret:
   // the JSON text starts without a command's fields that hold one.
@@ -210,7 +213,7 @@
     busy = true;
     outcome = null;
     try {
-      const res = await client.invokeCommand(nodeId, req);
+      const res = await wake.run("send", (c, wait) => c.invokeCommand(nodeId, { ...req, wait_seconds: wait }));
       if (mine !== seq) return;
       const as = input(form.value) === sentAs;
       if (cmd && hidden) dropSecrets(cmd.fields, sent);
@@ -226,13 +229,14 @@
       };
     } catch (err) {
       // A refused payload is quoted in the server's text.
-      if (mine === seq) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : errorText(err));
+      if (mine === seq && !wake.told(err)) toast.error(hidden && err instanceof ApiError && err.status === 400 ? t("controller.commands.refused_secret") : problemText(t, err));
     } finally {
       busy = false;
     }
   }
 </script>
 
+<AsleepNotice {wake} />
 <Card class="space-y-4 p-4">
   <p class="text-sm text-[var(--ha-secondary-text-color)]">{t("controller.commands.hint")}</p>
   <div class="flex flex-wrap items-center gap-2">

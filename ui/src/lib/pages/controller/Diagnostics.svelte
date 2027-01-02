@@ -19,7 +19,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type ControllerMdns, type ControllerPeer, type DiagnosticEvent, type Occupancy, type Session } from "../../api/client";
   import type { DataColumn } from "../../kit/data-table";
   import Badge from "../../kit/Badge.svelte";
@@ -99,7 +99,7 @@
     } catch (err) {
       if (!turn.newest) return;
       if (err instanceof ApiError && err.status === 501) notServed = true;
-      else if (!(quiet && shown)) error = errorText(err);
+      else if (!(quiet && shown)) error = problemText(t, err);
     } finally {
       if (turn.newest) loading = false;
     }
@@ -211,7 +211,7 @@
       <div class="text-xs text-[var(--fui-error-text)]">{p.load_error}</div>
     {/if}
   {:else if col.key === "state"}
-    {#if p.state}<Badge variant={connectionVariant(p.state)}>{connectionLabel(t, p.state)}</Badge>{:else}—{/if}
+    {#if p.state}<Badge variant={connectionVariant({ connection: p.state })}>{connectionLabel(t, { connection: p.state })}</Badge>{:else}—{/if}
     {#if p.subscription_active}<Badge variant="muted">{t("controller.diag.subscribed")}</Badge>{/if}
   {:else if col.key === "reachable"}
     <Badge variant={p.reachable ? "success" : "warning"}>{p.reachable ? t("controller.diag.yes") : t("controller.diag.no")}</Badge>

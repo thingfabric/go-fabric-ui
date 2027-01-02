@@ -11,7 +11,7 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import Button from "../../kit/Button.svelte";
   import { loadScan, ScanOutdatedError } from "./scan-chunk";
   import ScanOutdated from "./ScanOutdated.svelte";
@@ -64,7 +64,7 @@
       if (mine !== scanGen) return;
       open = false;
       if (err instanceof ScanOutdatedError) outdated = true;
-      else toast.error(t("controller.commission.scan_failed", { error: errorText(err) }));
+      else toast.error(t("controller.commission.scan_failed", { error: problemText(t, err) }));
     } finally {
       if (mine === scanGen) starting = false;
     }

@@ -109,7 +109,7 @@
                   {#if r.reason}<span class="block text-xs">{reasonText(r.reason)}</span>{/if}
                 </span>
                 {#if !r.reason && r.endpoint.delivery === "now" && r.endpoint.connection !== "connected"}
-                  <Badge variant={connectionVariant(r.endpoint.connection)}>{connectionLabel(t, r.endpoint.connection)}</Badge>
+                  <Badge variant={connectionVariant(r.endpoint)}>{connectionLabel(t, r.endpoint)}</Badge>
                 {/if}
               </label>
             </li>

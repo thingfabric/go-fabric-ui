@@ -7,7 +7,7 @@
      selection page when onCreate resolves; a failure stays in the dialog. -->
 <script lang="ts">
   import { useFabricUI } from "../lib/context";
-  import { errorText } from "../lib/store.svelte";
+  import { problemText } from "../lib/pages/problem";
   import Button from "../lib/kit/Button.svelte";
   import Input from "../lib/kit/Input.svelte";
   import { draft } from "../lib/unsaved.svelte";
@@ -42,7 +42,7 @@
     try {
       await onCreate(typed.value.label.trim());
     } catch (err) {
-      error = errorText(err);
+      error = problemText(t, err);
     } finally {
       busy = false;
     }

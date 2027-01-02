@@ -15,7 +15,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import { ApiError, type AvailableUpdate, type ControllerNodeSummary, type StoredImage } from "../../api/client";
   import { formatDate } from "../../kit/dates";
   import type { DataColumn } from "../../kit/data-table";
@@ -54,7 +54,7 @@
     } catch (err) {
       if (mine !== imagesSeq) return;
       if (err instanceof ApiError && err.status === 501) imagesNotServed = true;
-      else imagesError = errorText(err);
+      else imagesError = problemText(t, err);
     } finally {
       if (mine === imagesSeq) imagesLoading = false;
     }
@@ -88,7 +88,7 @@
       const res = await controller.checkUpdates();
       if (res.updates.length === 0 && !res.errors?.length) toast.info(t("controller.updates.none_available"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       checking = false;
     }
@@ -101,7 +101,7 @@
       await controller.consentUpdate(u);
       toast.success(t("controller.updates.consented"));
     } catch (err) {
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       const next = new Set(consenting);
       next.delete(u.node_id_hex);

@@ -12,7 +12,7 @@
   import { useFabricUI } from "../../context";
   import { ApiError, deniedCode, type LogLevelName, type LogRecord, type OperationInfo } from "../../api/client";
   import type { StreamState } from "../../api/stream";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import Badge from "../../kit/Badge.svelte";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -91,7 +91,7 @@
       if (log) records = mergeRecords(log.records, records);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 503 || err.status === 404)) unavailable = true;
-      else error = errorText(err);
+      else error = problemText(t, err);
     } finally {
       loading = false;
     }
@@ -216,7 +216,7 @@
       toast.success(t("operation.level_set", { level: level }));
     } catch (err) {
       level = prev;
-      toast.error(errorText(err));
+      toast.error(problemText(t, err));
     } finally {
       saving = false;
     }

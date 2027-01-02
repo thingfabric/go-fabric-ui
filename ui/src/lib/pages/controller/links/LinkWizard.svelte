@@ -10,7 +10,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { useFabricUI, type LinkPreset } from "../../../context";
   import { ApiError, type LinkChange, type LinkEnd, type LinkEndpoint, type LinkPlan, type LinkTarget } from "../../../api/client";
-  import { errorText } from "../../../store.svelte";
+  import { problemText } from "../../problem";
   import Button from "../../../kit/Button.svelte";
   import Card from "../../../kit/Card.svelte";
   import DeniedState from "../../../kit/DeniedState.svelte";
@@ -102,7 +102,7 @@
       if (!run.record) open();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) denied = err.problem?.code ?? "forbidden";
-      else error = errorText(err);
+      else error = problemText(t, err);
     }
   }
 
@@ -131,7 +131,7 @@
       plan = p;
       return p;
     } catch (err) {
-      if (mine === planSeq) planFailure = failureOf(err) ?? { code: "", detail: errorText(err) };
+      if (mine === planSeq) planFailure = failureOf(err) ?? { code: "", detail: problemText(t, err) };
       return null;
     } finally {
       if (mine === planSeq) planning = false;

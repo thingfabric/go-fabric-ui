@@ -14,7 +14,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { useFabricUI } from "../../../context";
-  import { errorText } from "../../../store.svelte";
+  import { createWake } from "../wake.svelte";
+  import AsleepNotice from "../AsleepNotice.svelte";
+  import { problemText } from "../../problem";
   import { isConflict, type AclEntry, type AclEntryList, type AclEntryWrite, type ControllerNodeDetail } from "../../../api/client";
   import { imStatusText } from "../../../kit/im-status";
   import { keep, rebase, without, writable } from "./acl-edit";
@@ -31,8 +33,10 @@
   import { controllerNodeScope, draft } from "../../../unsaved.svelte";
   import { followEpoch } from "../../follow.svelte";
 
-  let { nodeId, detail }: { nodeId: string; detail: ControllerNodeDetail } = $props();
+  let { nodeId, detail, returns = 0 }: { nodeId: string; detail: ControllerNodeDetail; returns?: number } = $props();
   const { t, toast, confirm, client, controller, unsaved } = useFabricUI();
+
+  const wake = createWake();
 
   // svelte-ignore state_referenced_locally
   const scope = controllerNodeScope(nodeId);
@@ -66,18 +70,19 @@
   async function load(quiet = false) {
     if (!quiet) error = null;
     try {
-      const now = await client.nodeAcl(nodeId);
+      const now = await (quiet ? client.nodeAcl(nodeId) : wake.run("read", (c, wait) => c.nodeAcl(nodeId, wait)));
       edit.value = { read: now, entries: now.entries };
       conflict = false;
       refused = null;
+      error = null;
     } catch (err) {
-      if (!quiet) error = errorText(err);
+      if (!quiet) error = problemText(t, err);
     }
   }
   // An edit kept from an earlier visit goes onto the list as it is now.
   onMount(() => void (edit.changed ? follow() : load()));
   followEpoch(
-    () => controller.gapEpoch,
+    () => controller.gapEpoch + returns,
     () => (edit.changed || busy ? undefined : load(true)),
   );
 
@@ -155,7 +160,7 @@
     }
     busy = true;
     try {
-      const res = await client.setNodeAcl(nodeId, list, version);
+      const res = await wake.run("send", (c, wait) => c.setNodeAcl(nodeId, list, version, wait));
       if (res.status === 0) {
         toast.success(t("controller.acl.saved"));
         await load();
@@ -165,7 +170,9 @@
       refused = res.status;
       await afterRefusal();
     } catch (err) {
-      if (!isConflict(err) || version === undefined || !(await follow(version))) toast.error(errorText(err));
+      if (!isConflict(err) || version === undefined || !(await follow(version))) {
+        if (!wake.told(err)) toast.error(problemText(t, err));
+      };
     } finally {
       busy = false;
     }
@@ -203,10 +210,11 @@
   const modeOptions = $derived(MODES.map((m) => ({ value: m, label: t(`controller.acl.mode.${m}`) })));
 </script>
 
+<AsleepNotice {wake} />
 {#if error}
   <ErrorState message={error} onRetry={() => void load()} />
 {:else if !entries}
-  <LoadingState message={t("common.loading")} />
+  {#if wake.waiting.length === 0}<LoadingState message={t("common.loading")} />{/if}
 {:else}
   <div class="space-y-4">
     {#if conflict}

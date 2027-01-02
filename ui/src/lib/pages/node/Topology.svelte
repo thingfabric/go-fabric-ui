@@ -11,7 +11,7 @@
   import DeniedState from "../../kit/DeniedState.svelte";
   import { onMount } from "svelte";
   import { refHref, useFabricUI } from "../../context";
-  import { errorText } from "../../store.svelte";
+  import { problemText } from "../problem";
   import type { TopologyGraph, TopologyNode } from "../../api/client";
   import Button from "../../kit/Button.svelte";
   import Card from "../../kit/Card.svelte";
@@ -46,8 +46,8 @@
       // With a graph drawn, a failed reload keeps it: the failure is a
       // toast, as on the controller's network.
       if (!turn.newest) return;
-      if (graph) toast.error(errorText(err));
-      else error = errorText(err);
+      if (graph) toast.error(problemText(t, err));
+      else error = problemText(t, err);
     } finally {
       if (turn.newest) loading = false;
     }
