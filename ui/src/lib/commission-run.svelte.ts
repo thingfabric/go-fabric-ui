@@ -9,6 +9,7 @@
 import { ApiError, type CommissionRequest, type FabricClient, type Problem } from "./api/client";
 import { pauseBefore } from "./api/pause";
 import { commissionRunKey, type CommissionProgress, type ControllerStore } from "./controller-store.svelte";
+import { heldOf, type Place } from "./held";
 import { pageHidden } from "./reads";
 
 /** The pauses before the server is asked while no request is open, and as a precaution while one is. */
@@ -40,6 +41,11 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   let cancelling = $state(false);
   // The request is open: its answer may still come.
   let open = false;
+  // The open request's place; what closes it, and that it was closed so.
+  let place: Place | null = null;
+  let stop = new AbortController();
+  // The server may still say why it failed.
+  let why = false;
   // The server had it: an event was seen, or it was found in the storage.
   let told = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -53,6 +59,9 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
     const p = progress()?.phase;
     return p === "succeeded" || p === "failed";
   };
+  // Only an event told the failure, without the problem.
+  const problemMissing = () => why && !open && askable() && progress()?.phase === "failed" && !progress()?.problem;
+  const done = () => ended() && !problemMissing();
   const askable = () => controller.status?.capabilities.commission_operations === true;
   // Until a status says what the server can, and while the right is missing, asking waits.
   const mayAsk = () => controller.isAdmin;
@@ -69,7 +78,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   function schedule() {
     if (timer) clearTimeout(timer);
     timer = null;
-    if (id === null || unknown || ended() || controller.closed) return;
+    if (id === null || unknown || done() || controller.closed) return;
     timer = setTimeout(
       () => {
         if (pageHidden()) return schedule();
@@ -97,6 +106,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
     id = controller.beginCommissioning(operation);
     unknown = lost = cancelling = false;
     told = false;
+    why = true;
     asks = 0;
   }
 
@@ -110,7 +120,7 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
   /** Asks the server where it stands. certain: one it does not know will not come any more. */
   async function ask(certain = false): Promise<void> {
     const mine = id;
-    if (mine === null || ended() || controller.closed) return;
+    if (mine === null || done() || controller.closed) return;
     if (!mayAsk()) return schedule();
     // A server before 0.31.0 ties it to its request.
     if (!askable()) return open ? schedule() : endUnknown();
@@ -123,23 +133,35 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
       const before = asks;
       controller.applyCommissioning(op);
       asks = before;
+      followed();
     } catch (err) {
-      if (id !== mine || ended()) return;
+      if (id !== mine || done()) return;
       if (err instanceof ApiError && err.problem?.code === "not_found") {
+        if (ended()) {
+          why = false;
+          return;
+        }
         if (!open || told || certain) return endUnknown();
       } else if (!open) lost = true;
     }
     schedule();
   }
 
+  /** The server showed the operation: it tells the end without the request. */
+  function followed() {
+    const mine = stop;
+    if (askable()) place?.followed(() => mine.abort());
+  }
+
   controller.onCommissioning((moved, gap) => {
     if (moved !== id) return;
     told = true;
+    followed();
     asks = 0;
     // An event of one given up: it goes on after all.
     unknown = false;
     settle();
-    if (gap) void ask();
+    if (gap || problemMissing()) void ask();
   });
   controller.onResync(() => {
     asks = 0;
@@ -189,15 +211,19 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
       onEnd = tellEnd ?? null;
       keep(before);
       open = true;
+      const mine = (stop = new AbortController());
+      const taken = (place = heldOf(controller).take());
       schedule();
       try {
-        const node = await client.commission({ ...req, commissioning_id: before });
+        const node = await client.withSignal(mine.signal).commission({ ...req, commissioning_id: before });
         if (id !== before) return;
         open = false;
         controller.endCommissioning(before, { nodeIdHex: node.node.node_id_hex });
       } catch (err) {
         if (id !== before) return;
         open = false;
+        // Closed for another request's sake: the operation goes on.
+        if (mine.signal.aborted) return schedule();
         const problem = err instanceof ApiError ? err.problem : undefined;
         if (!problem) {
           // The way there broke, or something on it gave up.
@@ -211,6 +237,9 @@ function createCommissionRun(client: FabricClient, controller: ControllerStore) 
           if (id !== before || ended() || !unknown) return;
         }
         controller.endCommissioning(before, { problem });
+      } finally {
+        taken.done();
+        if (place === taken) place = null;
       }
     },
 

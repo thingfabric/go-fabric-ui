@@ -299,6 +299,17 @@ try {
 }
 ```
 
+Over HTTP/1.1 a browser has few connections to one origin (six in Chromium),
+and an open request or event stream keeps one. A context therefore keeps at
+most two long requests open, requests that wait and a commissioning counted
+together. One more closes the oldest whose operation the server has shown: it
+goes on and its end is reported, only the answer's values are lost
+(`ui.wake.released(err)`). A request to open a commissioning window is never
+closed, as its codes go to nobody else. Where none can be closed, the notice
+says why no wait is offered. All tabs share the browser's connections, which a
+context cannot see; a host that serves its page over HTTP/2 is free of the
+limit.
+
 `what` is shown as it is and names the request, never a value or a secret. An
 end that the server does not know any more is reported as not known, not as
 "nothing was sent".

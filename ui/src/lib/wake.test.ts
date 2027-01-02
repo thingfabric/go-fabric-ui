@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { body } from "../test/support";
 import { createClient, type ControllerEvent, type ControllerStatus, type FabricClient, type WakeOperation } from "./api/client";
 import type { ControllerStreamEvent } from "./api/stream";
+import { commissionRunOf } from "./commission-run.svelte";
 import { createFabricUI } from "./context";
 import type { WakeSubject } from "./wake.svelte";
 
@@ -49,11 +50,11 @@ async function host(opts: { capability?: boolean; notice?: boolean; connect?: bo
   const client = createClient("/api/v1", async (input, init) => {
     const url = new URL(String(input), "http://x");
     const path = url.pathname.replace("/api/v1", "");
-    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, wake_operations: opts.capability !== false } });
+    if (path === "/controller/status") return json(200, { ...status, csrf_token: undefined, admin: h.admin, capabilities: { ...status.capabilities, commission_operations: true, wake_operations: opts.capability !== false } });
     if (path === "/controller/nodes") return json(200, { nodes: [{ node_id_hex: NODE, node_label: "Porch" }] });
     if (path === "/controller/wake/operations") return h.lists++, h.list();
     if (path.startsWith("/controller/wake/operations/") && init?.method === "DELETE") return h.cancels.push(path.split("/").at(-1)!), h.cancel();
-    const id = url.searchParams.get("wake_operation");
+    const id = path === "/controller/commission" ? (JSON.parse(String(init?.body)) as { commissioning_id: string }).commissioning_id : url.searchParams.get("wake_operation");
     if (id === null) return h.plain++, ASLEEP();
     return new Promise<Response>((answer, refuse) => {
       h.held.push({ id, signal: init?.signal, answer, lose: () => refuse(new TypeError("network")) });
@@ -398,6 +399,120 @@ describe("the server's list", () => {
     event({ ...h.ops[0], detail: "unattended" } as ControllerEvent);
     await wait();
     expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.unattended" });
+  });
+});
+
+describe("the connections the browser has", () => {
+  const nodes = [1, 2, 3].map((n) => `00000000000000A${n}`);
+  async function several() {
+    const x = await host();
+    /** The n-th device's request, which waits; seen: the server's event tells so. */
+    const begin = async (n: number, more: { kind?: WakeSubject["kind"]; seen?: boolean } = {}) => {
+      const kind = more.kind ?? "invoke";
+      const r = x.run(kind === "window_open" ? (c, op) => c.openNodeWindow(nodes[n], 180, op) : invoke, { ...SUBJECT, kind, node: nodes[n] });
+      await wait();
+      const { id } = x.entry();
+      x.entry().wait();
+      await wait();
+      const op = x.op(id, { kind, node_id_hex: nodes[n] });
+      if (x.entry().state === "waiting") x.h.ops.push(op);
+      if (more.seen !== false) x.event(op as ControllerEvent);
+      return { r, id };
+    };
+    const open = () => x.h.held.filter((h) => !h.signal?.aborted).map((h) => h.id);
+    const at = (id: string) => x.wake.entries.find((e) => e.id === id)!;
+    return { ...x, begin, open, at };
+  }
+
+  it("are never held by more than two: the oldest goes on without its request", async () => {
+    const { wake, h, ended, event, begin, open, at } = await several();
+    const a = await begin(0);
+    const b = await begin(1);
+    expect(a.r.over).toBe(false);
+    const c = await begin(2);
+    expect(open()).toEqual([b.id, c.id]);
+    expect([wake.told(a.r.err), wake.released(a.r.err), wake.released(b.r.err)]).toEqual([true, true, false]);
+    expect(h.cancels).toEqual([]);
+    expect(at(a.id).state).toBe("waiting");
+    expect(at(a.id).outcome).toBeUndefined();
+    h.ops[0] = ended(a.id);
+    event(h.ops[0] as ControllerEvent);
+    await wait();
+    expect(at(a.id).outcome).toEqual({ ok: true, sent: true, text: "wake.succeeded_no_answer" });
+    expect(at(c.id).state).toBe("waiting");
+  });
+
+  it("are not taken from one the server has not shown yet", async () => {
+    const { h, begin, open, at, op, run, entry } = await several();
+    h.list = () => lost();
+    const a = await begin(0, { seen: false });
+    const b = await begin(1, { seen: false });
+    const c = run(invoke, { ...SUBJECT, node: nodes[2] });
+    await wait();
+    expect(open()).toEqual([a.id, b.id]);
+    expect(entry()).toMatchObject({ state: "ended", outcome: { ok: false, sent: false, text: "wake.no_room" } });
+    expect(c.over).toBe(true);
+    expect(at(a.id).state).toBe("waiting");
+    // A channel without the events: the list shows them.
+    h.list = () => json(200, { operations: [op(a.id, { node_id_hex: nodes[0] }), op(b.id, { node_id_hex: nodes[1] })] });
+    run(invoke, { ...SUBJECT, node: nodes[2] });
+    await wait();
+    expect(entry().state).toBe("offered");
+    entry().wait();
+    await wait();
+    expect(open()).toEqual([b.id, entry().id]);
+  });
+
+  it("are not taken from a window's request, and nothing is offered when none can be", async () => {
+    const { wake, h, begin, open, run, entry } = await several();
+    const a = await begin(0, { kind: "window_open" });
+    const b = await begin(1);
+    const c = await begin(2);
+    expect(open()).toEqual([a.id, c.id]);
+    expect(wake.released(b.r.err)).toBe(true);
+    h.held.find((x) => x.id === c.id)!.answer(json(200, { status: 0 }));
+    await wait();
+    const d = await begin(2, { kind: "window_open" });
+    expect(open()).toEqual(expect.arrayContaining([a.id, d.id]));
+    const e = run(invoke, { ...SUBJECT, node: "00000000000000A9" });
+    await wait();
+    expect(wake.told(e.err)).toBe(true);
+    expect(entry().outcome).toEqual({ ok: false, sent: false, text: "wake.no_room" });
+  });
+
+  it("are looked at again when the user says wait", async () => {
+    const { begin, open, run, entry, h } = await several();
+    const r = run(invoke, { ...SUBJECT, node: "00000000000000A9" });
+    await wait();
+    const offer = entry();
+    await begin(0, { kind: "window_open" });
+    await begin(1, { kind: "window_open" });
+    offer.wait();
+    await wait();
+    expect(r.over).toBe(true);
+    expect(open()).toHaveLength(2);
+    expect(h.held).toHaveLength(2);
+  });
+
+  it("count a commissioning, which is let go of and followed as well", async () => {
+    const { ui, h, begin, open } = await several();
+    const run = commissionRunOf(ui.client, ui.controller);
+    const over = run.start({ code: "34970112332" });
+    await wait();
+    const commissioning = (data: object) => ui.controller.applyEvent({ type: "commissioning_progress", data: { commissioning_id: run.id!, ...data } } as never);
+    const a = await begin(0);
+    commissioning({ phase: "started", seq: 1, cancellable: true });
+    const b = await begin(1);
+    expect(open()).toEqual([a.id, b.id]);
+    await over;
+    expect([run.phase, run.lost, run.cancellable]).toEqual(["running", false, true]);
+    commissioning({ phase: "succeeded", seq: 2, cancellable: false, node_id_hex: NODE });
+    expect([run.phase, run.progress?.nodeIdHex]).toEqual(["succeeded", NODE]);
+    const again = run.start({ code: "34970112332" });
+    await wait();
+    expect(open()).toEqual([b.id, run.id]);
+    h.held.at(-1)!.answer(problem(502, "node_error"));
+    await again;
   });
 });
 

@@ -10,6 +10,7 @@ import { untrack } from "svelte";
 import { ApiError, type FabricClient, type WakeOperation } from "./api/client";
 import { pauseBefore } from "./api/pause";
 import { newOperationId, type ControllerStore } from "./controller-store.svelte";
+import { heldOf, type Place } from "./held";
 import type { Translate } from "./i18n";
 import { nodeName } from "./pages/controller/format";
 import { isAsleep, problemText } from "./pages/problem";
@@ -23,6 +24,8 @@ const KEEP_MS = 900_000;
 const LIST_MS = [15_000];
 /** How often a cancel is sent that got no answer. */
 const CANCEL_TRIES = 3;
+/** The reason of the abort that keeps a connection free. */
+const RELEASED = new Error("released");
 
 export type WakeKind = WakeOperation["kind"];
 
@@ -85,6 +88,12 @@ export interface Wake {
   run<T>(subject: WakeSubject, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<T>;
   /** Whether the notice reports what err is about, so the page has nothing to show. */
   told(err: unknown): boolean;
+  /**
+   * Whether the request of err was closed to keep a connection free, its
+   * operation going on: no failure and no cancel. told is true as well; a
+   * page that would have shown the answer's values says that they will not come.
+   */
+  released(err: unknown): boolean;
   /** Called by the notice while it is mounted; returns the unmount. */
   mount(): () => void;
 }
@@ -108,11 +117,17 @@ interface Waiting {
   choose?: (wait: boolean) => void;
   /** The request is open here: it is going to tell the end. Aborts it. */
   held?: AbortController;
+  /** The request's place among the open ones. */
+  place?: Place;
+  /** The server showed the operation. */
+  seen?: boolean;
   /** Why it failed, from its last event; the operation itself does not say it. */
   detail?: string;
 }
 
 const runs = (w: Waiting) => w.state === "waiting" || w.state === "sent";
+/** Whether the list has to be read for it: no request here tells its end, or the server has not shown it yet. */
+const asks = (w: Waiting) => runs(w) && (!w.held || !w.seen);
 /** Nothing more is to learn about it. */
 const settled = (w: Waiting) => w.state === "ended" && w.outcome?.sent !== null;
 const sameNode = (a: string, b: string) => a.toLowerCase().padStart(16, "0") === b.toLowerCase().padStart(16, "0");
@@ -130,7 +145,9 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   let mounted = $state(0);
   const offers = $derived(mounted > 0 && controller.status?.capabilities.wake_operations === true && controller.isAdmin);
 
+  const places = heldOf(controller);
   const told = new WeakSet<object>();
+  const released = new WeakSet<object>();
   // Dropped here; the server's list may still have them.
   let dropped = new Set<string>();
   const ends = new Map<string, ReturnType<typeof setTimeout>>();
@@ -169,7 +186,7 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
   }
 
   const say = (ok: boolean, sent: boolean | null, key: string, vars?: Record<string, string>): WakeOutcome => ({ ok, sent, text: t(key, vars) });
-  const answered = (status = 0) => (status === 0 ? say(true, true, "wake.succeeded") : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
+  const answered = (status = 0, answer = true) => (status === 0 ? say(true, true, answer ? "wake.succeeded" : "wake.succeeded_no_answer") : say(false, true, "wake.rejected", { status: `0x${status.toString(16).toUpperCase().padStart(2, "0")}` }));
   function failed(sent: boolean | null, code: string | undefined, reason: string, detail?: string): WakeOutcome {
     // The device may be asleep again when it is asked: then it was sent.
     const unsent = detail === "unattended" ? "wake.unattended" : code === "node_asleep" ? "wake.expired" : undefined;
@@ -180,9 +197,10 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
 
   const reads = inOrder();
   // The server's list tells of the requests no one here waits for: lost,
-  // begun elsewhere, or before a reload.
+  // begun elsewhere, or before a reload. found: it was read since look().
+  let found = false;
   const list = repeat(async () => {
-    if (!offers || controller.closed) return true;
+    if (!offers || controller.closed || (found && !all.some(asks))) return true;
     const unheld = all.filter((w) => runs(w) && !w.held).map((w) => w.id);
     const turn = reads.next();
     let ops: WakeOperation[];
@@ -192,8 +210,23 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
       return !mayPass(err);
     }
     if (turn.take()) merge(ops, unheld);
-    return !all.some((w) => runs(w) && !w.held);
+    found = true;
+    return !all.some(asks);
   }, LIST_MS);
+  /** Reads the list now. */
+  function look(): Promise<void> {
+    found = false;
+    return list.now();
+  }
+
+  /** The server showed the operation of id: its request is no longer needed to learn the end. */
+  function seen(id: string) {
+    const w = find(id);
+    if (!w || w.seen) return;
+    change(id, { seen: true });
+    // A window's codes go to the request that asked for them, and to no other.
+    if (w.held && w.subject.kind !== "window_open") w.place?.followed(() => w.held?.abort(RELEASED));
+  }
 
   function merge(ops: WakeOperation[], unheld: string[]) {
     const listed = new Set(ops.map((op) => op.wake_operation));
@@ -215,33 +248,41 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     if (op.phase === "started") {
       clearTimeout(ends.get(id));
       change(id, { state: op.sent ? "sent" : "waiting", outcome: undefined, until: op.left_seconds === undefined ? null : performance.now() + op.left_seconds * 1000 });
+      seen(id);
       return;
     }
     // An age by the server's clock, where that and ours agree.
     const age = Date.now() - Date.parse(op.ended_at ?? "");
     const keep = age > 0 && age < KEEP_MS ? KEEP_MS - age : KEEP_MS;
-    end(id, op.phase === "succeeded" ? answered(op.im_status) : failed(op.sent, op.problem?.code, op.problem?.title ?? "", before?.detail), keep);
+    end(id, op.phase === "succeeded" ? answered(op.im_status, !before?.own || before.held !== undefined || op.kind !== "invoke") : failed(op.sent, op.problem?.code, op.problem?.title ?? "", before?.detail), keep);
   }
 
   /** The request that waits; its answer is the page's, its end the notice's. */
   async function held<T>(subject: WakeSubject, id: string, request: (client: FabricClient, wakeOperation?: string) => Promise<T>): Promise<T> {
     const stop = new AbortController();
-    change(id, { held: stop });
+    const place = places.take();
+    change(id, { held: stop, place });
+    list.later();
     try {
       const answer = await request(client.withSignal(stop.signal), id);
-      change(id, { held: undefined });
       end(id, answered(statusOf(subject.kind, answer)));
       return answer;
     } catch (err) {
       change(id, { held: undefined });
-      if (typeof err === "object" && err !== null) told.add(err);
+      if (typeof err === "object" && err !== null) {
+        told.add(err);
+        if (stop.signal.reason === RELEASED) released.add(err);
+      }
       const code = err instanceof ApiError ? err.problem?.code : undefined;
       // Without a problem it is a lost connection or a proxy's page; a
       // conflict says that the server knows the id already.
       if (code && code !== "conflict") end(id, failed(find(id)?.state === "sent" ? true : null, code, problemText(t, err)));
       const w = find(id);
-      if (w && !settled(w)) void list.now();
+      if (w && !settled(w)) void look();
       throw err;
+    } finally {
+      place.done();
+      change(id, { held: undefined, place: undefined });
     }
   }
 
@@ -284,9 +325,10 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
     if (w && ev.detail) change(id, { detail: ev.detail });
     if (w && runs(w) && ev.phase === "started") {
       change(id, { state: ev.sent ? "sent" : "waiting", until: ev.sent ? null : ev.left_seconds === undefined ? w.until : performance.now() + ev.left_seconds * 1000 });
-    } else if (!w?.held) void list.now();
+      seen(id);
+    } else if (!w?.held) void look();
   });
-  controller.onResync(() => void list.now());
+  controller.onResync(() => void look());
   controller.onReset(() => {
     list.stop();
     reads.drop();
@@ -300,6 +342,14 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
       w.held?.abort();
     }
   });
+
+  /** Ends the entry id, new or offered, as one that does not get to wait. */
+  function refuse(id: string, key: string, subject: WakeSubject, err: object): never {
+    add({ id, subject, own: true, state: "waiting", until: null });
+    end(id, say(false, false, key));
+    told.add(err);
+    throw err;
+  }
 
   const entries = $derived(
     controller.adminDenied
@@ -338,36 +388,36 @@ export function createWake({ client, controller, t }: WakeDeps): Wake {
         return await request(client);
       } catch (err) {
         if (!offers || !isAsleep(err)) throw err;
-        const others = all.filter((w) => sameNode(w.subject.node, subject.node));
-        if (others.some(runs)) {
-          told.add(err);
-          const id = `busy-${subject.node}`;
-          add({ id, subject, own: true, state: "waiting", until: null });
-          end(id, say(false, false, "wake.busy"));
-          throw err;
-        }
-        for (const w of others.filter((w) => w.state === "offered")) {
+        const of = (w: Waiting) => sameNode(w.subject.node, subject.node);
+        if (all.some((w) => of(w) && runs(w))) refuse(`busy-${subject.node}`, "wake.busy", subject, err);
+        if (!places.room) await look();
+        if (!places.room) refuse(`room-${subject.node}`, "wake.no_room", subject, err);
+        for (const w of all.filter((w) => of(w) && w.state === "offered")) {
           w.choose?.(false);
           drop(w.id);
         }
         const id = newOperationId();
         const yes = await new Promise<boolean>((choose) => add({ id, subject, own: true, state: "offered", refusal: problemText(t, err), until: null, choose }));
+        change(id, { choose: undefined });
+        if (yes && !places.room) await look();
         if (!yes || !find(id)) {
           told.add(err);
           throw err;
         }
-        change(id, { state: "waiting", refusal: undefined, choose: undefined, until: performance.now() + WAIT_S * 1000 });
+        if (!places.room) refuse(id, "wake.no_room", subject, err);
+        change(id, { state: "waiting", refusal: undefined, until: performance.now() + WAIT_S * 1000 });
         return held(subject, id, request);
       }
     },
     told: (err) => typeof err === "object" && err !== null && told.has(err),
+    released: (err) => typeof err === "object" && err !== null && released.has(err),
     mount() {
       // Not the mounting effect's own dependency.
       untrack(() => mounted++);
       // What waited before this page was loaded, or while nobody was signed in.
       const stop = $effect.root(() => {
         $effect(() => {
-          if (offers) untrack(() => void list.now());
+          if (offers) untrack(() => void look());
         });
       });
       let over = false;

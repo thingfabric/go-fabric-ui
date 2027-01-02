@@ -14,7 +14,7 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 afterEach(() => vi.useRealTimers());
-const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 const NODE = "0000000000000013";
 const error = (status: number, code: string, more: object = {}) =>
@@ -49,6 +49,7 @@ async function host(opts: { operations?: boolean } = {}) {
       h.refuse = no;
     });
   };
+  ui.client.withSignal = () => ui.client;
   ui.client.commissioningOperation = async (id) => {
     h.asked.push(id);
     if (h.op === "down") throw noAnswer();
@@ -93,6 +94,38 @@ describe("a commissioning", () => {
     const asked = h.asked.length;
     await wait(120_000);
     expect(h.asked).toHaveLength(asked);
+  });
+
+  it("asks for the problem of a failure that only an event told", async () => {
+    const { run, h, event } = await host();
+    h.op = { seq: 1 };
+    const ends: unknown[] = [];
+    const over = run.start({ code: "34970112332" }, (end) => ends.push([end.phase, end.problem?.version]));
+    h.refuse(noAnswer());
+    await over;
+    h.op = "down";
+    event({ phase: "failed", seq: 2, cancellable: false, detail: "terms_required" });
+    await wait();
+    expect([run.phase, run.problem]).toEqual(["failed", null]);
+    h.op = { phase: "failed", seq: 2, cancellable: false, problem: { type: "x", title: "x", status: 409, code: "terms_required", version: 3 } as never };
+    await wait(11_000);
+    expect(run.problem?.version).toBe(3);
+    expect(ends).toEqual([["failed", undefined], ["failed", 3]]);
+    const asked = h.asked.length;
+    await wait(120_000);
+    expect(h.asked).toHaveLength(asked);
+  });
+
+  it("stays failed when the server does not know the problem any more", async () => {
+    const { run, h, event } = await host();
+    h.op = { seq: 1 };
+    const over = run.start({ code: "34970112332" });
+    h.refuse(noAnswer());
+    await over;
+    h.op = null;
+    event({ phase: "failed", seq: 2, cancellable: false, detail: "timeout" });
+    await wait(120_000);
+    expect([run.phase, run.progress?.detail]).toEqual(["failed", "timeout"]);
   });
 
   it("keeps asking a server that cannot be reached", async () => {
