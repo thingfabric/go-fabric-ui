@@ -231,6 +231,13 @@ func writeWakeNodeBusy(w http.ResponseWriter, r *http.Request, e *wakeNodeBusy) 
 	}{newProblem(r, http.StatusConflict, codeWakeNodeBusy, "A request waits for the device", "another request waits for the device to wake; wait until it has ended, or cancel it"), e.operation})
 }
 
+// endWaits ends what waits for the node, unsent. It is called before the source
+// ends what the wait rests on, the node or its registration for check-ins: a
+// source may end the wait then as if the node had woken.
+func (s *controllerServer) endWaits(node datatype.NodeID) {
+	s.h.wakes.stopWhere(func(st wakeState) bool { return st.node == node }, errWakeNodeGone)
+}
+
 // awake returns once n can hear a request, for at most wait: nothing for one
 // that changes the node, since a command such as unlock must not run long
 // after the click. Nothing was sent when it fails. The server's stop ends the
@@ -242,6 +249,14 @@ func (s *controllerServer) awake(ctx context.Context, n ControllerNode, wait tim
 	if err != nil && isStopping(waiting) {
 		next, _ := n.Asleep()
 		return &NodeAsleepError{Node: n.ID(), NextCheckIn: next}
+	}
+	return awaited(err)
+}
+
+// awaited is AwaitAwake's error for the request that waited.
+func awaited(err error) error {
+	if errors.Is(err, ErrNodeNotAwaited) {
+		return errWakeNodeGone
 	}
 	return err
 }
@@ -354,10 +369,14 @@ func (o *wakeRun) started(ctx context.Context) {
 // wait returns nil when the request is to be sent, and only then: the node is
 // awake, whoever would get a window's codes is there, and nothing ended the
 // wait. asker is the request's context.
+//
+// What this handler does to the node stops the wait under hold's lock
+// (endWaits). What is done to it elsewhere is the source's to notice: between
+// its last look and hold, a node that goes is missed.
 func (o *wakeRun) wait(asker, waiting context.Context, n ControllerNode) error {
 	err := n.AwaitAwake(waiting, wakeWait)
 	if err != nil && waiting.Err() == nil {
-		return err
+		return awaited(err)
 	}
 	if err == nil {
 		if o.subj.kind == wakeWindowOpen && asker.Err() != nil {

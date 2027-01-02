@@ -1524,6 +1524,9 @@ an operation, also when the device is awake:
   means that the device was asked, not that it has answered.
 - One request waits for a device at a time (409 `wake_node_busy` with the id of
   the one that waits), and 16 in all.
+- Forgetting the node or its registration for check-ins, and decommissioning
+  it, ends a wait for it with 409 `wake_node_gone`; nothing is sent. What was
+  sent already is left to end.
 - A server that stops ends the wait with 503; nothing is sent then, and nothing
   after the next start.
 - `POST …/icd/unregister` with `force` does not reach the device. It waits for

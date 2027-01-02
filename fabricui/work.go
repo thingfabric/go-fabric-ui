@@ -363,6 +363,13 @@ type operation[P any] struct {
 	state P
 }
 
+// stop ends the running operation with cause; the caller holds the lock and has
+// seen that it is not held.
+func (op *operation[P]) stop(cause error) {
+	op.stopped = true
+	op.cancel(cause)
+}
+
 func (o *operations[P]) clock() time.Time {
 	if o.now != nil {
 		return o.now()
@@ -512,7 +519,18 @@ func (o *operations[P]) stop(id string, cause error) error {
 	case op.held:
 		return errOperationHeld
 	}
-	op.stopped = true
-	op.cancel(cause)
+	op.stop(cause)
 	return nil
+}
+
+// stopWhere stops every running operation that match says yes to. One that is
+// held is left to end.
+func (o *operations[P]) stopWhere(match func(P) bool, cause error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, op := range o.by {
+		if op.ended.IsZero() && !op.held && match(op.state) {
+			op.stop(cause)
+		}
+	}
 }
